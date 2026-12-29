@@ -1,0 +1,27 @@
+name: Feature
+description: "A job you'd like Groundroot to help with"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**This page is public.** Don't paste customer data, names, emails, transcripts, private links or keys. Use made-up examples."
+  - type: textarea
+    id: job
+    attributes:
+      label: "What are you trying to get done?"
+      description: "The job, not the button you'd like to see."
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: "How do you do it today?"
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: "Who else needs it?"
+      description: "Roles or kinds of teams. No names of people or customers."
+    validations:
+      required: true

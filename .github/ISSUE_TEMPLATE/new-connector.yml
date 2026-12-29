@@ -1,0 +1,43 @@
+name: New connector
+description: "Connect a tool that Groundroot doesn't read yet"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**This page is public.** Don't paste customer data, names, emails, transcripts, private links or keys. Use made-up examples."
+  - type: input
+    id: tool
+    attributes:
+      label: "Which tool?"
+    validations:
+      required: true
+  - type: textarea
+    id: sign-in
+    attributes:
+      label: "How does sign-in work?"
+      description: "For example: a sign-in button, a key you paste, or a file export."
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: "Link to its public API docs"
+      description: "If it has no API, say so."
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: "Which numbers does it add?"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: "Can you build it?"
+      options:
+        - "Yes"
+        - "With some help"
+        - "No"
+    validations:
+      required: true
