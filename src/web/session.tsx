@@ -1,0 +1,62 @@
+// Who is signed in, what they may open, and the short message after an action.
+import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { Returns } from "../core/contract.ts";
+import { call, listenForSignedOut, type ApiFailure } from "./api.ts";
+import { asFailure } from "./use.ts";
+
+export type Session = Returns<"session">;
+type Shared = {
+  session: Session;
+  /** Asks again, after anything that changes who is signed in or what they see. */
+  refresh: () => Promise<void>;
+  /** Shows a short message, which screen readers also read out. */
+  say: (message: string) => void;
+  said: string;
+};
+const SessionContext = createContext<Shared | null>(null);
+
+export function useSession(): Shared {
+  const shared = use(SessionContext);
+  if (!shared) throw new Error("useSession needs a SessionProvider above it");
+  return shared;
+}
+
+/** Everything inside the signed-in frame has a person and a workspace. */
+export function useSignedIn() {
+  const { session, ...rest } = useSession();
+  if (!session.person || !session.workspace) throw new Error("useSignedIn was used on a public page");
+  return { ...rest, person: session.person, workspace: session.workspace, modules: session.modules, sampleLoaded: session.sampleLoaded, isOwner: session.person.role === "owner" };
+}
+
+/** Always on the page, so that a screen reader notices when its text changes. */
+export function Said() {
+  const { said } = useSession();
+  return <p role="status" className={said ? "said" : "hidden"}>{said}</p>;
+}
+
+export function SessionProvider({ loading, failed, children }: { loading: ReactNode; failed: (failure: ApiFailure, retry: () => void) => ReactNode; children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const [said, say] = useState("");
+
+  const refresh = useCallback(async () => setSession(await call("session")), []);
+  const first = useCallback(async () => {
+    setFailure(null);
+    try {
+      await refresh();
+    } catch (error) {
+      setFailure(asFailure(error));
+    }
+  }, [refresh]);
+
+  useEffect(() => {
+    void first();
+    // The page that was refused shows its own error if this check fails too.
+    listenForSignedOut(() => void refresh().catch(() => undefined));
+  }, [first, refresh]);
+
+  const shared = useMemo(() => session && { session, refresh, say, said }, [session, refresh, said]);
+  if (failure) return failed(failure, () => void first());
+  if (!shared) return loading;
+  return <SessionContext value={shared}>{children}</SessionContext>;
+}

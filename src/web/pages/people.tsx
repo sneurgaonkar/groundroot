@@ -1,0 +1,168 @@
+import { useId, useRef, useState } from "react";
+import type { Returns } from "../../core/contract.ts";
+import { call } from "../api.ts";
+import { ROLE_CHOICES, roleName } from "../choices.ts";
+import { Field, Form, RadioField } from "../form.tsx";
+import { when } from "../format.ts";
+import { Button, Confirm, Dialog, focusTitle, Load, PageHead, Section } from "../parts.tsx";
+import { useSignedIn } from "../session.tsx";
+import { useLoad } from "../use.ts";
+
+type People = Returns<"people">;
+type Person = People["people"][number];
+type Invite = People["invites"][number];
+type Open = { kind: "invite" } | { kind: "role" | "reset" | "remove"; person: Person } | { kind: "cancel"; invite: Invite } | null;
+
+export default function PeoplePage() {
+  const { person: me, workspace, say } = useSignedIn();
+  const list = useLoad("people");
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const done = async (message: string) => { say(message); await list.reload(); };
+  /** For when the button that opened the dialog is about to disappear. */
+  const doneAndGone = async (message: string) => { await done(message); setTimeout(focusTitle); };
+
+  return (
+    <>
+      <PageHead title="People" lead="Who can open this workspace, and what they may do.">
+        <Button kind="main" onClick={() => setOpen({ kind: "invite" })}>Invite someone</Button>
+      </PageHead>
+      <Load from={list} name="people">
+        {({ people, invites }) => (
+          <>
+            <ul className="rows people">
+              {people.map((person) => (
+                <li key={person.id}>
+                  <div className="row-main">
+                    <span className="row-title">{person.name}{person.id === me.id && " (you)"}</span>
+                    <span className="muted">{person.email}</span>
+                    <span className="muted">{roleName(person.role)}. {person.lastSeenAt ? `Last here ${when(person.lastSeenAt, workspace.timeZone)}` : "Hasn't signed in yet"}</span>
+                  </div>
+                  {person.id !== me.id && (
+                    <div className="row-aside">
+                      <Button kind="quiet" label={`Change role of ${person.name}`} onClick={() => setOpen({ kind: "role", person })}>Change role</Button>
+                      <Button kind="quiet" label={`Reset password of ${person.name}`} onClick={() => setOpen({ kind: "reset", person })}>Reset password</Button>
+                      <Button kind="quiet" label={`Remove ${person.name}`} onClick={() => setOpen({ kind: "remove", person })}>Remove</Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Section title="Waiting links" note="Each link works once. Groundroot shows it only when you make it.">
+              {invites.length === 0 ? <p className="muted">No links are waiting to be used.</p> : (
+                <ul className="rows">
+                  {invites.map((invite) => (
+                    <li key={invite.id}>
+                      <div className="row-main">
+                        <span className="row-title">{invite.email}</span>
+                        <span className="muted">{invite.purpose === "invite" ? `Invite as ${roleName(invite.role).toLowerCase()}` : "New password"}. Works until {when(invite.expiresAt, workspace.timeZone)}</span>
+                      </div>
+                      <div className="row-aside"><Button kind="quiet" label={`Cancel link for ${invite.email}`} onClick={() => setOpen({ kind: "cancel", invite })}>Cancel link</Button></div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </>
+        )}
+      </Load>
+
+      {open?.kind === "invite" && <InviteDialog onClose={close} onMade={() => void list.reload()} />}
+      {open?.kind === "reset" && <ResetDialog person={open.person} onClose={close} onMade={() => void list.reload()} />}
+      {open?.kind === "role" && (
+        <Dialog title={`Change role of ${open.person.name}`} onClose={close}>
+          <Form submit="Save role" busyLabel="Saving…" onCancel={close} onSubmit={async (read) => {
+            await call("changeRole", { params: { id: open.person.id }, body: { role: read("role") as Person["role"] } });
+            close();
+            await done(`${open.person.name} is now ${article(read("role"))}.`);
+          }}>
+            <RadioField name="role" label="Role" options={ROLE_CHOICES} value={open.person.role} />
+          </Form>
+        </Dialog>
+      )}
+      {open?.kind === "remove" && (
+        <Confirm title={`Remove ${open.person.name}?`} yes="Remove" busyLabel="Removing…" danger onClose={close} onYes={async () => {
+          await call("removePerson", { params: { id: open.person.id } });
+          await doneAndGone(`${open.person.name} was removed.`);
+        }}>
+          <p>They're signed out at once and can't come back without a new invite. What they did stays in the activity log.</p>
+        </Confirm>
+      )}
+      {open?.kind === "cancel" && (
+        <Confirm title="Cancel this link?" yes="Cancel the link" busyLabel="Canceling…" danger onClose={close} onYes={async () => {
+          await call("cancelInvite", { params: { id: open.invite.id } });
+          await doneAndGone("The link no longer works.");
+        }}>
+          <p>The link for {open.invite.email} stops working. You can make a new one at any time.</p>
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+const article = (role: string) => (/^[aeiou]/.test(role) ? `an ${role}` : `a ${role}`);
+
+function InviteDialog({ onClose, onMade }: { onClose: () => void; onMade: () => void }) {
+  const [made, setMade] = useState<{ email: string; link: Returns<"invite"> } | null>(null);
+  if (made) return <Dialog key="link" title="Send this link yourself" onClose={onClose}><ShownOnce link={made.link} who={made.email} onClose={onClose} /></Dialog>;
+  return (
+    <Dialog key="form" title="Invite someone" onClose={onClose}>
+      <Form submit="Make the link" busyLabel="Making the link…" onCancel={onClose} onSubmit={async (read) => {
+        const email = read("email");
+        const link = await call("invite", { body: { email, role: read("role") as Person["role"] } });
+        setMade({ email, link });
+        onMade();
+      }}>
+        <Field name="email" label="Their work email" type="email" autoComplete="off" />
+        <RadioField name="role" label="Role" options={ROLE_CHOICES} value="reader" />
+      </Form>
+    </Dialog>
+  );
+}
+
+function ResetDialog({ person, onClose, onMade }: { person: Person; onClose: () => void; onMade: () => void }) {
+  const [link, setLink] = useState<Returns<"resetLink"> | null>(null);
+  if (link) return <Dialog key="link" title="Send this link yourself" onClose={onClose}><ShownOnce link={link} who={person.name} onClose={onClose} /></Dialog>;
+  return (
+    <Dialog key="form" title={`Reset password of ${person.name}?`} onClose={onClose}>
+      <Form submit="Make the link" busyLabel="Making the link…" onCancel={onClose} onSubmit={async () => {
+        setLink(await call("resetLink", { params: { id: person.id } }));
+        onMade();
+      }}>
+        <p>You get a private link to send them. With it, they choose a new password. Their current one works until then.</p>
+      </Form>
+    </Dialog>
+  );
+}
+
+function ShownOnce({ link, who, onClose }: { link: Returns<"invite">; who: string; onClose: () => void }) {
+  const { workspace } = useSignedIn();
+  const box = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const [note, setNote] = useState("");
+  const url = new URL(link.url, location.origin).href;
+  const copy = async () => {
+    box.current?.select();
+    try {
+      await navigator.clipboard.writeText(url);
+      setNote("Copied.");
+    } catch {
+      setNote("Your browser didn't allow copying. The link is selected, so press Ctrl+C, or Command+C on a Mac.");
+    }
+  };
+  return (
+    <div className="stack">
+      <p>Groundroot doesn't send email. Give the link only to {who}: anyone who has it can use it, once.</p>
+      <div className="field">
+        <label htmlFor={id}>Private link</label>
+        <div className="with-button">
+          <input ref={box} id={id} type="text" readOnly value={url} onFocus={(event) => event.currentTarget.select()} aria-describedby={`${id}-hint`} />
+          <Button kind="main" onClick={() => void copy()}>Copy</Button>
+        </div>
+        <p id={`${id}-hint`} className="hint">Works until {when(link.expiresAt, workspace.timeZone)}. We can't show it again after you close this.</p>
+        <p role="status">{note}</p>
+      </div>
+      <div className="actions"><Button onClick={onClose}>Done</Button></div>
+    </div>
+  );
+}

@@ -6,6 +6,37 @@ import { fileURLToPath } from "node:url";
 
 export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", "Screen.tsx"];
 
+// The same lists as src/core/module.ts and src/db/schema.ts, checked by the test.
+export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"];
+export const ROLES = ["owner", "editor", "reader"];
+
+/** Says what is wrong with a module.json, in words that say how to fix it. */
+export function checkManifest(manifest, name) {
+  const isText = (value) => typeof value === "string" && value.trim() !== "";
+  const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
+  return [
+    manifest.name !== name && `"name" must be "${name}", the same as its folder.`,
+    !isText(manifest.title) && `"title" must be the page's name.`,
+    !isText(manifest.description) && `"description" must be one sentence.`,
+    ![1, 2, 3, 4].includes(manifest.release) && `"release" must be 1, 2, 3 or 4.`,
+    !(only(ROLES, manifest.roles) && manifest.roles.length > 0) && `"roles" must list at least one of: ${ROLES.join(", ")}.`,
+    !only(DATA_KINDS, manifest.needs) && `"needs" may only list: ${DATA_KINDS.join(", ")}. Use [] if it needs nothing.`,
+    typeof manifest.enabledByDefault !== "boolean" && `"enabledByDefault" must be true or false.`,
+    typeof manifest.order !== "number" && `"order" must be a number. Smaller ones come first in the menu.`,
+  ].filter(Boolean);
+}
+
+function readManifest(file, name) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`src/modules/${name}/module.json isn't valid JSON: ${error.message}`);
+  }
+  const problems = checkManifest(manifest, name);
+  if (problems.length > 0) throw new Error(`src/modules/${name}/module.json:\n- ${problems.join("\n- ")}`);
+}
+
 export function generateModuleList(folder) {
   const names = readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("_"))
@@ -15,8 +46,7 @@ export function generateModuleList(folder) {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`src/modules/${name}: use small letters, digits and "-" in a module's folder name.`);
     const missing = MODULE_FILES.filter((file) => !existsSync(join(folder, name, file)));
     if (missing.length > 0) throw new Error(`src/modules/${name} is missing ${missing.join(", ")}. See docs/write-a-module.md.`);
-    const manifest = JSON.parse(readFileSync(join(folder, name, "module.json"), "utf8"));
-    if (manifest.name !== name) throw new Error(`src/modules/${name}/module.json: "name" must be "${name}".`);
+    readManifest(join(folder, name, "module.json"), name);
   }
   const imports = names.map((name, i) => [
     `import manifest${i} from "./${name}/module.json";`,
@@ -40,7 +70,12 @@ export function generateModuleList(folder) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const folder = join(dirname(fileURLToPath(import.meta.url)), "../src/modules");
   const target = join(folder, "index.gen.ts");
-  const text = generateModuleList(folder);
-  // Writing only on a change keeps the dev server from reloading forever.
-  if (!existsSync(target) || readFileSync(target, "utf8") !== text) writeFileSync(target, text);
+  try {
+    const text = generateModuleList(folder);
+    // Writing only on a change keeps the dev server from reloading forever.
+    if (!existsSync(target) || readFileSync(target, "utf8") !== text) writeFileSync(target, text);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }
