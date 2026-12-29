@@ -1,0 +1,45 @@
+name: Branch rules
+
+# Refuses a pull request to `main` unless it comes from `dev` or `hotfix/...`
+# in this same repo. "edited" is listed so that changing the target branch of
+# an open pull request runs the check again.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  branch-rules:
+    name: branch-rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check where the pull request comes from
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Installed copies follow their own rules. Their updates arrive as
+          # pull requests into their own `main`.
+          if [ "$THIS_REPO" != "sneurgaonkar/groundroot" ]; then
+            echo "This is a copy of Groundroot, so the branch rules don't apply."
+            exit 0
+          fi
+          if [ "$BASE_REF" != "main" ]; then
+            echo "This pull request doesn't go to main. Nothing to check."
+            exit 0
+          fi
+          if [ "$HEAD_REPO" = "$THIS_REPO" ]; then
+            case "$HEAD_REF" in
+              dev | hotfix/?*)
+                echo "Pull requests to main may come from this branch."
+                exit 0
+                ;;
+            esac
+          fi
+          echo "::error::Pull requests to main are only accepted from dev or hotfix/... in this repo. Change the target branch to dev."
+          exit 1
