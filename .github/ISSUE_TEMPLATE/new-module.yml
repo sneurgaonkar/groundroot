@@ -1,0 +1,26 @@
+name: New module
+description: "A new page that answers a question every week"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**This page is public.** Don't paste customer data, names, emails, transcripts, private links or keys. Use made-up examples."
+  - type: textarea
+    id: question
+    attributes:
+      label: "Which question does it answer each week?"
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: "What data does it need?"
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: "Why isn't it a recipe?"
+      description: "A recipe is a text file that reads, thinks and drafts. If that would do the job, please suggest a recipe instead."
+    validations:
+      required: true
