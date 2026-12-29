@@ -1,0 +1,49 @@
+// What a module is. Each one is a folder in src/modules with five files, found
+// by scripts/generate.mjs. Nothing here or elsewhere in core names a module.
+import type { z } from "zod";
+import type { Db } from "../db/index.ts";
+import type { workspace } from "../db/schema.ts";
+import type { Role } from "./http.ts";
+
+export type Workspace = typeof workspace.$inferSelect;
+
+/** module.json */
+export type ModuleManifest = {
+  name: string; // same as the folder
+  title: string;
+  description: string;
+  release: 1 | 2 | 3 | 4;
+  roles: Role[];
+  /** Kinds of data it can't work without, such as "deals". Empty if none. */
+  needs: DataKind[];
+  enabledByDefault: boolean;
+  order: number;
+};
+export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
+export type DataKind = (typeof DATA_KINDS)[number];
+
+export type ReadContext = { db: Db; env: Env; now: Date; workspace: Workspace; role: Role };
+export type JobContext = Omit<ReadContext, "role">;
+
+/** job.ts: `export const job = defineJob({...})` */
+export type ModuleJob<Body> = {
+  /** Local time in the workspace's zone. Never between 1:00 and 3:00. null if it never runs by itself. */
+  schedule: { at: `${number}:${number}`; weekday?: 0 | 1 | 2 | 3 | 4 | 5 | 6 } | null;
+  /** Reads the rows behind the page. It must not write. */
+  read(ctx: ReadContext): Promise<Body>;
+  /** The scheduled work. Safe to repeat. Returns the ids it used. */
+  run?(ctx: JobContext): Promise<{ status: "ok" | "partial"; inputIds: string[] }>;
+};
+export const defineJob = <Body>(job: ModuleJob<Body>): ModuleJob<Body> => job;
+
+/** Every Screen.tsx default-exports a component with these props. */
+export type ScreenProps<Body> = { body: Body; asOf: string | null; sample: boolean };
+
+export type LoadedModule = {
+  manifest: ModuleManifest;
+  job: ModuleJob<unknown>;
+  /** output.ts: `export const output = z.object({...})`. Checked before anything reaches a screen. */
+  output: z.ZodType;
+  /** recipe.md, the AI instruction. The owner's edited copy wins. */
+  recipe: string;
+};

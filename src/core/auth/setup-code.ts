@@ -1,0 +1,24 @@
+import type { Db } from "../../db/index.ts";
+import { workspace } from "../../db/schema.ts";
+import { sameText } from "../crypto.ts";
+import { AppError, defineErrors } from "../errors.ts";
+import { takeTry } from "../limits.ts";
+
+defineErrors({
+  setup_done: { status: 403, what: "This Groundroot is already set up, so the setup code no longer works.", next: "Sign in, or ask an owner for an invite link." },
+  setup_code_wrong: { status: 403, what: "That setup code isn't right.", next: "Use the SETUP_CODE you typed in Cloudflare when you installed Groundroot." },
+  setup_code_missing: { status: 503, what: "Groundroot has no setup code, or it is shorter than 12 characters.", next: "In Cloudflare, open this Worker's Settings, add a secret named SETUP_CODE with at least 12 characters, then reload." },
+});
+
+export async function isSetUp(db: Db): Promise<boolean> {
+  return (await db.select({ id: workspace.id }).from(workspace).limit(1)).length > 0;
+}
+
+/** The code works only until the workspace exists. Whoever saves the workspace row must do it in the same batch() as the first account. */
+export async function requireSetupCode(db: Db, env: Env, ipHash: string, code: string): Promise<void> {
+  if (await isSetUp(db)) throw new AppError("setup_done");
+  if (!env.SETUP_CODE || env.SETUP_CODE.length < 12) throw new AppError("setup_code_missing");
+  await takeTry(db, `setup:${ipHash}`, 10);
+  await takeTry(db, "setup:all", 100);
+  if (!(await sameText(env.ENCRYPTION_SECRET, code, env.SETUP_CODE))) throw new AppError("setup_code_wrong");
+}

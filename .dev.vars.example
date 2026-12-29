@@ -1,0 +1,4 @@
+# A code you make up, at least 12 characters. You type it once, to create the first account.
+SETUP_CODE=
+# One long password, at least 32 characters. It protects saved keys and sign-ins. Keep a copy: without it, saved keys and backups can't be read.
+ENCRYPTION_SECRET=
