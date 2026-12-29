@@ -1,0 +1,16 @@
+import { lt, or } from "drizzle-orm";
+import { forgetOldTries } from "../core/limits.ts";
+import type { Db } from "../db/index.ts";
+import { appErrors, invites, session, verification } from "../db/schema.ts";
+
+/** Removes what has run out. The audit log is never touched. */
+export async function tidyUp(db: Db, now: Date): Promise<void> {
+  const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60_000);
+  await forgetOldTries(db, now);
+  await db.batch([
+    db.delete(session).where(lt(session.expiresAt, now)),
+    db.delete(verification).where(lt(verification.expiresAt, now)),
+    db.delete(invites).where(or(lt(invites.expiresAt, daysAgo(30)), lt(invites.usedAt, daysAgo(30)))),
+    db.delete(appErrors).where(lt(appErrors.lastSeen, daysAgo(90))),
+  ]);
+}
