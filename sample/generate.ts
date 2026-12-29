@@ -349,14 +349,15 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   addCall(plans.findIndex((plan) => plan.closed?.won && plan.kind === "usual" && plan.closed.day < monday(9)), monday(12) + 2, 10 * 60, "Check-in", PLANTED.overtime);
 
   const callDice = chance("calls");
-  let turn = 0;
-  const fromList = <T>(list: readonly T[]): T => list[turn++ % list.length]!;
+  // Each list is used in turn, so that the same words come back as late as possible.
+  const turns = new Map<readonly string[], number>();
+  const fromList = (list: readonly string[]) => { const turn = turns.get(list) ?? 0; turns.set(list, turn + 1); return list[turn % list.length]!; };
   const topics = Object.keys(CUSTOMER.topics) as Topic[];
   for (let n = 0; n < 111; n++) {
     const week = (n % WEEKS) + 1;
     const day = monday(week) + callDice.int(0, 4);
     const deal = callDice.pick(alive(day).filter((i) => !stillOpen.slice(0, 6).includes(i)));
-    const say = (topic: Topic): Line => [true, fromList<string>(CUSTOMER.topics[topic]).replace("{n}", String(companyRows[deal]!.employees)).replace("{rival}", COMPETITORS[1 + (n % 2)]!), topic];
+    const say = (topic: Topic): Line => [true, fromList(CUSTOMER.topics[topic]).replace("{n}", String(companyRows[deal]!.employees)).replace("{rival}", COMPETITORS[1 + (n % 2)]!), topic];
     const rep = (list: string[]): Line => [false, callDice.pick(list)];
     const first = topics[n % topics.length]!;
     const second = topics[(n + 1 + (n % 5)) % topics.length]!;
@@ -385,7 +386,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const change = (day: number, kind: string, title: string, channel: string | null, origin: string) => ({ day, kind, title, channel, origin });
   const changeRows = [
     change(1, "website", "New home page headline went live", null, "manual"),
-    change(17, "campaign", "Raised the budget of \"Google: staff scheduling\" by $100 a week", "Google Ads", "google_ads"),
+    change(17, "campaign", "Rewrote the ads in \"Google: staff scheduling\"", "Google Ads", "google_ads"),
     change(31, "product", "Shift trades by text message released", null, "manual"),
     change(45, "website", "Added three customer stories to the site", null, "manual"),
     change(56, "campaign", "\"Webinar: covering sick days\" opened for sign-ups", "Events", "manual"),
