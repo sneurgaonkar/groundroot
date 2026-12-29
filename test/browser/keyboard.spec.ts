@@ -131,3 +131,13 @@ test("on a phone the menu opens, closes on Escape and after choosing", async ({ 
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeFocused();
   await expect(page.getByRole("link", { name: "Settings" })).toBeHidden();
 });
+
+test("leaving before the first page has loaded still moves focus to the new title", async ({ page, api }) => {
+  await api();
+  // The first page's own code never arrives, as on a very slow connection.
+  await page.route("**/assets/module-*.js", () => undefined);
+  await page.goto("/", { waitUntil: "commit" });
+  await tabTo(page, "Health", "link");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeFocused();
+});

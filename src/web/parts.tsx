@@ -14,6 +14,8 @@ export function Mark() {
 }
 
 let arrived = false;
+/** For someone who moves on before the first page has finished loading. */
+export const markArrived = (): void => { arrived = true; };
 /** Moves focus to the page's title, so a screen reader reads where you are now. */
 export const focusTitle = (): void => document.querySelector<HTMLElement>("h1")?.focus();
 

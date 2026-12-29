@@ -1,9 +1,9 @@
 // The frame around every signed-in page: menu, sample label, alerts, messages.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { call } from "./api.ts";
 import { roleName } from "./choices.ts";
-import { Button, ErrorNote, Mark } from "./parts.tsx";
+import { Button, ErrorNote, Mark, markArrived } from "./parts.tsx";
 import { Said, useSignedIn } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
@@ -12,6 +12,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const came = useRef(pathname);
+  // Runs before the new page looks at it, because layout effects come first.
+  useLayoutEffect(() => {
+    if (came.current !== pathname) markArrived();
+  }, [pathname]);
   useEffect(() => {
     // A message belongs to the page where it happened.
     if (came.current !== pathname) say("");
