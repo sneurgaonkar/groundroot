@@ -53,6 +53,12 @@ export function liveAddress(targets) {
   return host ? `https://${host}` : null;
 }
 
+/** Cloudflare Access sends visitors to a sign-in page of its own. */
+function leadsToAccess(response, url) {
+  const location = response.headers.get("location");
+  return location !== null && URL.canParse(location, url) && new URL(location, url).hostname.endsWith(".cloudflareaccess.com");
+}
+
 /**
  * Needs three good answers in a row, because right after a deploy some of
  * Cloudflare's machines may still run the version before.
@@ -64,7 +70,7 @@ export async function checkHealth({ url, version, fetch, sleep, tries, inARow = 
     if (i > 0) await sleep(5_000);
     try {
       const response = await fetch(`${url}/healthz`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-      if (response.headers.get("location")?.includes("cloudflareaccess.com")) return { ok: false, behindAccess: true };
+      if (leadsToAccess(response, url)) return { ok: false, behindAccess: true };
       const body = await response.json().catch(() => null);
       if (response.ok && body?.ok === true && (version === undefined || body.version === version)) good += 1;
       else {

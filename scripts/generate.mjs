@@ -67,13 +67,22 @@ export function generateModuleList(folder) {
   ].join("\n");
 }
 
+function readIfThere(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const folder = join(dirname(fileURLToPath(import.meta.url)), "../src/modules");
   const target = join(folder, "index.gen.ts");
   try {
     const text = generateModuleList(folder);
     // Writing only on a change keeps the dev server from reloading forever.
-    if (!existsSync(target) || readFileSync(target, "utf8") !== text) writeFileSync(target, text);
+    if (readIfThere(target) !== text) writeFileSync(target, text);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

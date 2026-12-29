@@ -57,7 +57,7 @@ function world(t, { installed = true, placeholders = false, versions = installed
     return { code: 0, stdout: "", output: "" };
   };
   const fetch = async (address) => {
-    assert.ok(String(address).startsWith(URL_LIVE));
+    assert.equal(new URL(address).origin, URL_LIVE);
     const version = healthy[state.live];
     if (typeof version === "function") return version(String(address));
     return version ? Response.json({ ok: true, version }) : Response.json({ error: { what: "It broke.", next: "Fix it." } }, { status: 500 });
@@ -66,6 +66,13 @@ function world(t, { installed = true, placeholders = false, versions = installed
   const ran = (text) => state.commands.some((line) => line.includes(text));
   return { root, state, start, ran };
 }
+
+test("a redirect that only mentions Cloudflare Access isn't taken for it", async (t) => {
+  for (const location of ["https://other.example/?from=team.cloudflareaccess.com", "https://cloudflareaccess.com.other.example/", "http://["]) {
+    const { start } = world(t, { healthy: { old: "0.0.1", new: () => new Response(null, { status: 302, headers: { location } }) } });
+    await assert.rejects(start(), /failed its health check/);
+  }
+});
 
 test("an upgrade goes: build, restore point, databases, deploy, health check", async (t) => {
   const { root, state, start } = world(t);
