@@ -2,7 +2,7 @@
 
 Thank you for helping. You don't need to write code to be useful here.
 
-**Where things stand:** the groundwork is being built. For now, the most useful help is ideas, stories about setting up tools like this, and doc fixes. The rows marked "from Phase 1" open up once that groundwork is in `main`.
+**Where things stand:** the groundwork is being built. For now, the most useful help is ideas, stories about setting up tools like this, and doc fixes. Some rows below say when they open up.
 
 ## Ways to help
 
@@ -10,10 +10,10 @@ Thank you for helping. You don't need to write code to be useful here.
 | --- | --- | --- |
 | Ideas and setup stories | An issue | None needed |
 | Docs and wording | Any page | None needed |
-| Recipe, no code (from Phase 1) | One text file in `src/recipes/` | `docs/write-a-recipe.md` |
-| CSV column match for a new tool (from Phase 1) | One small file and one made-up example | `docs/write-a-connector.md` |
-| Connector (from Phase 1) | One folder copied from `src/connectors/_template/` | `docs/write-a-connector.md` |
-| Module (from Phase 1) | One folder copied from `src/modules/_template/` | `docs/write-a-module.md` |
+| Recipe, no code (opens later, with the AI parts) | One text file | A guide that comes with it |
+| CSV column match for a new tool (opens in Phase 2) | One small file and one made-up example | A guide that comes with it |
+| Connector (opens in Phase 2) | One folder copied from a template | A guide that comes with it |
+| Module | One folder copied from `src/modules/_template/` | `docs/write-a-module.md` |
 
 Core parts such as sign-in, encryption, the database shape and the verifier need an agreed issue first.
 
