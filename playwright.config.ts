@@ -23,7 +23,7 @@ const liveServer = (port: number) => {
       `node -e "require('node:fs').rmSync('${state}', { recursive: true, force: true })"`,
       `npx --no-install wrangler d1 migrations apply DB --local --persist-to ${state}`,
       `npx --no-install wrangler d1 migrations apply SEARCH --local --persist-to ${state}`,
-      `npx --no-install wrangler dev --port ${port} --persist-to ${state} --var SETUP_CODE:live-test-setup-code --var ENCRYPTION_SECRET:live-test-only-secret-long-enough-000`,
+      `npx --no-install wrangler dev --local --port ${port} --persist-to ${state} --var SETUP_CODE:live-test-setup-code --var ENCRYPTION_SECRET:live-test-only-secret-long-enough-000`,
     ].join(" && "),
     url: `http://localhost:${port}/healthz`,
     timeout: 90_000,

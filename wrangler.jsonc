@@ -30,6 +30,8 @@
     { "binding": "SYNC", "name": "groundroot-sync", "class_name": "SyncWorkflow" }
   ],
   // Cloudflare's clock is UTC. The scheduler ticks often and checks local time itself.
+  // Used by Ask. It runs only on Cloudflare's own models, and local runs leave it out.
+  "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/15 * * * *"] },
   // Invocation logs hold full addresses, so only our own log lines are kept.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
@@ -48,7 +50,8 @@
       "workflows": [
         { "binding": "BACKUP", "name": "groundroot-staging-backup", "class_name": "BackupWorkflow" },
         { "binding": "SYNC", "name": "groundroot-staging-sync", "class_name": "SyncWorkflow" }
-      ]
+      ],
+      "ai": { "binding": "AI" }
     }
   }
 }

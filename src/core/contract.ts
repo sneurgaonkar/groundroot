@@ -65,6 +65,12 @@ export const nextStep = z.discriminatedUnion("next", [z.object({ next: z.literal
 export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
 const ok = z.object({ ok: z.literal(true) });
 
+// --- Numbers ---
+
+// --- Brain ---
+
+// --- Ask ---
+
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
   session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
@@ -118,6 +124,12 @@ export const API = {
   importFile: { method: "POST", path: "/api/connections/:id/imports", access: ["owner"], body: z.object({ fileId: z.string().regex(/^[0-9a-f]{32}$/), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)) }), returns: nextStep },
   rejectedRows: { method: "GET", path: "/api/connections/:id/rejected", access: ["owner"], returns: z.object({ rows: z.array(rejectedRow), more: z.number() }) },
   sendTestNote: { method: "POST", path: "/api/connections/:id/test-note", access: ["owner"], returns: ok },
+  // --- Numbers ---
+
+  // --- Brain ---
+
+  // --- Ask ---
+
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;
 export type Api = typeof API;
