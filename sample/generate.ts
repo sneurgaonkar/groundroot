@@ -1,0 +1,432 @@
+// Makes Quillmere Shifts, the made-up company. The same day and time zone
+// always give the same rows. Weeks run from 1 to 26, and week 26 is the last
+// whole week before today. Chance only picks details: weekly totals follow
+// STEADY, so that an ordinary week never looks like news and a planted one does.
+import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, people, quotes, sources, utterances, watchedPages } from "../src/db/schema.ts";
+import { addDays, clock, mondayOf } from "./dates.ts";
+import { CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, LAST_NAMES, PLANTED, REP, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
+
+export const SOURCE_ID = "smp_source";
+export const WEEKS = 26;
+const LAST_DAY = WEEKS * 7;
+
+type Row<T extends { $inferInsert: unknown }> = T["$inferInsert"];
+/** The words of an email. load.ts turns them into a fingerprint and encrypted text. */
+export type PersonRow = Omit<Row<typeof people>, "emailHash" | "emailEncrypted"> & { email: string };
+export type MeetingRow = Omit<Row<typeof meetings>, "guestsHashJson"> & { guests: string[] };
+export type SampleRows = {
+  sources: Row<typeof sources>[]; companies: Row<typeof companies>[]; people: PersonRow[]; campaigns: Row<typeof campaigns>[];
+  leads: Row<typeof leads>[]; deals: Row<typeof deals>[]; dealEvents: Row<typeof dealEvents>[]; dailyMetrics: Row<typeof dailyMetrics>[];
+  calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
+  watchedPages: Row<typeof watchedPages>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
+  documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
+};
+
+// --- Chance, always the same ---
+
+/** Each part of the sample has its own stream, so changing one part leaves the others alone. */
+function chance(part: string) {
+  let state = 0x51a7;
+  for (const char of part) state = Math.imul(state ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
+  const pick = <T>(list: readonly T[]): T => list[int(0, list.length - 1)]!;
+  return { next, int, pick };
+}
+type Chance = ReturnType<typeof chance>;
+
+/** Small swings, in percent. Never more than 6 apart from the middle, and never all near it. */
+const STEADY = [5, -5, 4, -6, 6, -4, 5, -5];
+const steady = (value: number, week: number, shift: number) => value * (1 + STEADY[(week + shift) % 8]! / 100);
+
+/** Splits a whole number by weight. The parts always add up to it. */
+function split(total: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let before = 0;
+  let given = 0;
+  return weights.map((weight) => {
+    before += weight;
+    const part = Math.round((total * before) / sum) - given;
+    given += part;
+    return part;
+  });
+}
+
+const id = (kind: string, n: number | string, digits = 4) => `smp_${kind}_${String(n).padStart(digits, "0")}`;
+const synced = (rowId: string) => ({ id: rowId, sourceId: SOURCE_ID, externalId: rowId.slice(4) });
+/** Day 0 is the Monday of week 1. */
+const monday = (week: number) => (week - 1) * 7;
+const toWeekday = (day: number) => { const n = ((day % 7) + 7) % 7; return n > 4 ? day - (n - 4) : day; };
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
+
+// --- Deals: decided week by week first, turned into rows afterwards ---
+
+type Deal = {
+  created: number; amount: number; changes: { day: number; amount: number }[];
+  closed?: { day: number; won: boolean }; push?: number; kind: "usual" | "big" | "late" | "stale";
+};
+
+function planDeals(): Deal[] {
+  const dice = chance("deals");
+  const deals: Deal[] = [];
+  const add = (created: number, amount: number, kind: Deal["kind"] = "usual") => {
+    const deal: Deal = { created: toWeekday(created), amount, changes: [], kind };
+    deals.push(deal);
+    return deal;
+  };
+  /** What the deal is worth after everything planned so far. */
+  const amountOn = (deal: Deal) => deal.changes.at(-1)?.amount ?? deal.amount;
+  const hundreds = (value: number) => Math.round(value / 100) * 100;
+
+  for (let i = 0; i < 30; i++) add(dice.int(-70, -10), dice.int(120, 300) * 100, i % 8 === 0 ? "stale" : "usual");
+
+  for (let week = 1; week <= WEEKS; week++) {
+    const start = monday(week);
+    const free = deals.filter((deal) => deal.kind === "usual" && !deal.closed && deal.created <= start - 9 && (deal.push === undefined || deal.push <= start - 33));
+
+    // New deals. Their total stays steady, even in the two weeks with a big one.
+    const planted: [number, Deal["kind"]][] = [];
+    if (week === 8) planted.push([14_000, "late"]);
+    if (week === 15) planted.push([72_000, "big"]);
+    if (week === 16) planted.push([64_000, "big"]);
+    if ([1, 2, 4, 5, 6, 7].includes(week)) planted.push([dice.int(120, 260) * 100, "stale"]);
+    for (const [amount, kind] of planted) add(start + 2, amount, kind);
+    const count = 5 - planted.length;
+    const rest = steady(100_000, week, 2) - planted.reduce((sum, [amount]) => sum + amount, 0);
+    for (const part of split(Math.round(rest / 100), Array.from({ length: count }, () => dice.int(60, 140)))) add(start + dice.int(0, 4), part * 100);
+
+    // Deals that close: those whose total comes nearest to the target.
+    const close = (target: number, won: boolean, picked: Deal[]) => {
+      for (const deal of picked) deal.closed ??= { day: start + dice.int(1, 4), won };
+      return target - picked.reduce((sum, deal) => sum + amountOn(deal), 0);
+    };
+    const nearest = (size: 1 | 2, target: number): Deal[] => {
+      const open = free.filter((deal) => !deal.closed);
+      const sets = open.flatMap((one, i) => (size === 1 ? [[one]] : open.slice(i + 1).map((other) => [one, other])));
+      const away = (set: Deal[]) => Math.abs(set.reduce((sum, deal) => sum + amountOn(deal), 0) - target);
+      return sets.reduce((best, set) => (away(set) < away(best) ? set : best));
+    };
+    const late = deals.find((deal) => deal.kind === "late");
+    if (week === 18) {
+      // Signed on the Sunday night before this week. See how the rows are made below.
+      late!.closed = { day: start - 1, won: true };
+      close(0, true, nearest(1, 28_000));
+    } else {
+      close(0, true, week % 2 ? nearest(1, steady(22_000, week, 4)) : nearest(2, steady(42_000, week, 4)));
+    }
+    // Two or three lost deals, in turn. Week 1 loses only two, so that the 90-day win rate starts near its usual level.
+    const three = week % 2 === 1 && week > 1;
+    const lost = steady(three ? 60_000 : 42_000, week, 6);
+    close(0, false, nearest(2, three ? close(lost, false, [dice.pick(free.filter((deal) => !deal.closed))]) : lost));
+
+    // One deal is pushed, always a small one. It then stays open for at least 33 days.
+    const target = week % 2 ? 17_000 : 24_000;
+    const pushed = free.filter((deal) => !deal.closed && deal.push === undefined).sort((a, b) => Math.abs(amountOn(a) - target) - Math.abs(amountOn(b) - target))[0]!;
+    pushed.push = start + 2;
+
+    // One deal grows a little and another shrinks a little.
+    const staying = free.filter((deal) => !deal.closed && deal !== pushed);
+    const grows = dice.pick(staying);
+    const shrinks = dice.pick(staying.filter((deal) => deal !== grows));
+    grows.changes.push({ day: start + dice.int(0, 3), amount: hundreds(amountOn(grows) + steady(3_600, week, 2)) });
+    shrinks.changes.push({ day: start + dice.int(0, 3), amount: hundreds(amountOn(shrinks) - steady(2_400, week, 5)) });
+  }
+
+  // In week 22 the two big deals are pushed too.
+  deals.filter((deal) => deal.kind === "big").forEach((deal, i) => { deal.push = monday(22) + 1 + i * 2; });
+
+  // The planted deals get the first numbers, so the answer key can name them.
+  const order = ["big", "late", "stale", "usual"];
+  return deals.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.created - b.created);
+}
+
+// --- Everything else ---
+
+export const CAMPAIGNS = [
+  { id: "smp_campaign_1", name: "LinkedIn: clinic managers", goal: "Demo requests from clinic managers", channel: "LinkedIn", linkTag: "linkedin-clinic-managers", budget: 9_600_000, starts: 0, ends: null, status: "running" },
+  { id: "smp_campaign_2", name: "Google: our own name", goal: "Catch people who already search for us", channel: "Google Ads", linkTag: "google-brand", budget: 1_400_000, starts: 0, ends: null, status: "running" },
+  { id: "smp_campaign_3", name: "Google: staff scheduling", goal: "Demo requests from people comparing tools", channel: "Google Ads", linkTag: "google-scheduling", budget: 4_600_000, starts: 0, ends: null, status: "running" },
+  { id: "smp_campaign_4", name: "Monthly newsletter", goal: "Bring back clinics that went quiet", channel: "Email", linkTag: "newsletter", budget: 0, starts: 0, ends: null, status: "running" },
+  { id: "smp_campaign_5", name: "Webinar: covering sick days", goal: "80 sign-ups from office managers", channel: "Events", linkTag: "webinar-sick-days", budget: 350_000, starts: 56, ends: 97, status: "ended" },
+  { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned" },
+] as const;
+
+/** Leads per week by channel. The small changes stay well inside the noise rules. */
+function leadPlan(week: number): Record<string, number> {
+  if (week === 21) return { LinkedIn: 1, "Google Ads": 8, "Organic search": 6, Referral: 2, Email: 2, Events: 2 };
+  if (week === 26) return { LinkedIn: 22, "Google Ads": 12, "Organic search": 9, Referral: 3, Email: 4, Events: 3 };
+  if (week === 20) return { LinkedIn: 15, "Google Ads": 8, "Organic search": 6, Referral: 2, Email: 2, Events: 2 };
+  return { LinkedIn: [14, 16, 15][week % 3]!, "Google Ads": [8, 7, 9, 8][week % 4]!, "Organic search": [6, 5, 7][(week + 1) % 3]!, Referral: 2, Email: [2, 3][week % 2]!, Events: [2, 1, 2][week % 3]! };
+}
+const QUALIFIED = { LinkedIn: () => 4, "Google Ads": () => 3, "Organic search": () => 2, Referral: (week: number) => (week % 3 === 0 ? 1 : 0), Email: (week: number) => (week % 3 === 1 ? 1 : 0), Events: (week: number) => (week % 3 === 2 ? 1 : 0) };
+
+const SESSIONS = { LinkedIn: 520, "Google Ads": 910, "Organic search": 2_100, Referral: 380, Email: 290, Direct: 880 };
+const SEARCHES = { quillmere: 260, "quillmere shifts": 170, "clinic staff scheduling": 240, "nurse shift planner": 190, "medical office schedule template": 210, "staff scheduling software": 120 };
+/** Cents and clicks a week. */
+const ADS = [
+  { campaign: "linkedin-clinic-managers", source: "linkedin_ads", spend: 360_000, clicks: 430 },
+  { campaign: "google-brand", source: "google_ads", spend: 52_000, clicks: 310 },
+  { campaign: "google-scheduling", source: "google_ads", spend: 171_000, clicks: 520 },
+];
+const WEB_DAYS = [17, 19, 18, 17, 15, 7, 7];
+const AD_DAYS = [16, 16, 16, 16, 16, 10, 10];
+
+/** Rows of the sample for a workspace whose local day is `today`. */
+export function generateSample(today: string, timeZone: string): SampleRows {
+  const firstDay = addDays(mondayOf(today), -LAST_DAY);
+  const dayText = (day: number) => addDays(firstDay, day);
+  const at = clock(timeZone);
+  const time = (day: number, minutes: number) => at(dayText(day), minutes);
+  const inWorkHours = (dice: Chance) => dice.int(9 * 60, 16 * 60);
+
+  // Companies and people
+  const companyRows = Array.from({ length: 220 }, (_, i) => {
+    const dice = chance(`company${i}`);
+    const n = (i * 57) % 220;
+    const name = `${STEM_STARTS[n % 20]}${STEM_ENDS[Math.floor(n / 20)]} ${CLINIC_KINDS[i % 8]}`;
+    const employees = i < 2 ? 640 + i * 70 : dice.pick([dice.int(14, 49), dice.int(50, 240), dice.int(50, 240)]);
+    return { ...synced(id("company", i + 1)), name, domain: `${slug(name)}.example`, employees, segment: employees < 50 ? "Single clinic" : employees <= 250 ? "Clinic group" : "Regional network" };
+  });
+  const personName = (n: number) => { const k = (n * 487) % 1280; return [FIRST_NAMES[k % 32]!, LAST_NAMES[Math.floor(k / 32)]!] as const; };
+  const person = (rowId: string, n: number, company: number | null, email?: (first: string, last: string, domain: string) => string): PersonRow => {
+    const [first, last] = personName(n);
+    const domain = company === null ? "quillmere.example" : companyRows[company]!.domain;
+    return { ...synced(rowId), companyId: company === null ? null : companyRows[company]!.id, name: `${first} ${last}`, email: email ? email(first, last, domain) : `${slug(first)}.${slug(last)}@${domain}`, isInternal: company === null };
+  };
+  const staff = Array.from({ length: 45 }, (_, i) => person(id("staff", i + 1, 2), 400 + i, null));
+  const contacts = Array.from({ length: 250 }, (_, i) => person(id("person", i + 1), i, i < 220 ? i : i - 220));
+  // 15 people entered twice: ten with the same email typed differently, five with a second email.
+  const duplicates = Array.from({ length: 15 }, (_, i) => person(id("person", 251 + i), 40 + i, 40 + i, (first, last, domain) =>
+    i < 10 ? `${first}.${last}@${domain}` : `${first[0]!.toLowerCase()}${slug(last)}@${domain}`));
+
+  // Deals
+  const plans = planDeals();
+  const dealRows: SampleRows["deals"] = [];
+  const events: SampleRows["dealEvents"] = [];
+  const reps = staff.slice(0, 8);
+  plans.forEach((plan, i) => {
+    const dice = chance(`deal${i}`);
+    const dealId = id("deal", i + 1);
+    const company = companyRows[i]!;
+    const owner = reps[i % reps.length]!.id;
+    // April is when both buyers say their budgets open. Take the first one that is a later month.
+    const april = () => { const pushedOn = dayText(plan.push!); const year = Number(pushedOn.slice(0, 4)); return addDays(pushedOn, 33) <= `${year}-04-15` ? `${year}-04-15` : `${year + 1}-04-15`; };
+    const planned = plan.kind === "stale" ? dayText(plan.created + dice.int(30, 45))
+      : plan.kind === "big" ? april()
+      : dayText(plan.closed ? plan.closed.day + dice.int(-1, 9) : LAST_DAY + dice.int(plan.push === undefined ? 8 : 35, 70));
+
+    type Step = { field: "created" | "stage" | "amount" | "close_date" | "owner"; value: string | null; when: Date };
+    const steps: Step[] = [];
+    const created = time(plan.created, dice.int(9 * 60, 11 * 60));
+    // Until it is pushed, a deal is due within days, so the new date is always in a later month.
+    const firstDate = plan.push === undefined ? planned : dayText(plan.push + 2);
+    const start: [Step["field"], string | null][] = [["created", null], ["stage", "Discovery"], ["amount", String(plan.amount * 100)], ["close_date", firstDate], ["owner", owner]];
+    for (const [field, value] of start) steps.push({ field, value, when: created });
+    for (const change of plan.changes) steps.push({ field: "amount", value: String(change.amount * 100), when: time(change.day, dice.int(12 * 60, 14 * 60)) });
+    if (plan.push !== undefined) steps.push({ field: "close_date", value: planned, when: time(plan.push, 15 * 60) });
+
+    const end = plan.closed?.day ?? (plan.kind === "stale" ? plan.created + 21 : LAST_DAY - 2);
+    const stageDays = new Set<number>();
+    for (let n = dice.int(1, 3); n > 0; n--) stageDays.add(toWeekday(dice.int(plan.created + 3, end - 1)));
+    // An open deal that isn't stale was touched in the last few weeks.
+    if (!plan.closed && plan.kind !== "stale" && plan.created < 140) stageDays.add(toWeekday(dice.int(LAST_DAY - 28, LAST_DAY - 3)));
+    [...stageDays].filter((day) => day > plan.created && day < end).sort((a, b) => a - b).slice(-3)
+      .forEach((day, n) => steps.push({ field: "stage", value: ["Demo", "Proposal", "Contract"][n]!, when: time(day, inWorkHours(dice)) }));
+    if (plan.closed) {
+      // The late one is signed at 11:30 PM in Los Angeles on a Sunday, which is already Monday in the East.
+      const when = plan.kind === "late" ? clock("America/Los_Angeles")(dayText(plan.closed.day), 23 * 60 + 30) : time(plan.closed.day, dice.int(16 * 60 + 30, 17 * 60 + 30));
+      steps.push({ field: "stage", value: plan.closed.won ? "Closed won" : "Closed lost", when });
+    }
+
+    // The deal's current state is what its events add up to, never a second story.
+    const state = new Map<string, string | null>();
+    steps.sort((a, b) => a.when.getTime() - b.when.getTime()).forEach(({ field, value, when }, n) => {
+      events.push({ ...synced(`${dealId}_${String(n + 1).padStart(2, "0")}`), dealId, field, oldValue: state.get(field) ?? null, newValue: value, happenedAt: when, origin: "crm" });
+      state.set(field, value);
+    });
+    const stage = state.get("stage")!;
+    dealRows.push({
+      ...synced(dealId), companyId: company.id, name: `${company.name}: ${company.segment === "Single clinic" ? "one site" : "all sites"}`, ownerRef: owner, stage,
+      amount: Number(state.get("amount")), currency: "USD", createdOn: created, closedAt: plan.closed ? steps.at(-1)!.when : null, closeDate: state.get("close_date")!,
+      source: dice.pick(["LinkedIn", "LinkedIn", "Google Ads", "Organic search", "Referral", "Events"]), isOpen: !plan.closed, isWon: stage === "Closed won",
+    });
+  });
+
+  // Leads
+  type Lead = SampleRows["leads"][number] & { day: number };
+  const leadRows: Lead[] = [];
+  const leadDice = chance("leads");
+  const tagFor = (channel: string, day: number) => {
+    if (channel === "Google Ads") return leadDice.next() < 0.35 ? "google-brand" : "google-scheduling";
+    if (channel === "Events") return day >= 56 && day <= 97 ? "webinar-sick-days" : null;
+    return channel === "LinkedIn" ? "linkedin-clinic-managers" : channel === "Email" ? "newsletter" : null;
+  };
+  for (let week = 1; week <= WEEKS; week++) {
+    for (const [channel, count] of Object.entries(leadPlan(week))) {
+      for (let n = 0; n < count; n++) {
+        const paused = week === 21 && channel === "LinkedIn";
+        const day = paused ? monday(21) : monday(week) + leadDice.pick([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6]);
+        leadRows.push({ ...synced(id("lead", leadRows.length + 1)), companyId: leadDice.next() < 0.6 ? leadDice.pick(companyRows).id : null, createdOn: time(day, paused ? 8 * 60 + 10 : leadDice.int(8 * 60, 20 * 60)), qualifiedOn: null, source: channel, campaign: tagFor(channel, day), createdByImport: false, day });
+      }
+    }
+    for (const [channel, count] of Object.entries(QUALIFIED)) {
+      for (let n = count(week); n > 0; n--) {
+        const day = monday(week) + (week === 1 ? 4 : leadDice.int(0, 4));
+        const ready = leadRows.filter((lead) => lead.source === channel && !lead.qualifiedOn && lead.day <= day - 2 && lead.day >= day - 20);
+        if (ready.length > 0) leadDice.pick(ready).qualifiedOn = time(day, inWorkHours(leadDice));
+      }
+    }
+  }
+  const imported = Array.from({ length: 300 }, (_, i): SampleRows["leads"][number] => ({
+    ...synced(id("lead", 1001 + i)), companyId: null, createdOn: new Date(time(monday(23) + 2, 14 * 60 + 10).getTime() + i * 1_000), qualifiedOn: null, source: "Import", campaign: null, createdByImport: true,
+  }));
+
+  // Web, search and ad numbers, one row per day
+  const metrics: SampleRows["dailyMetrics"] = [];
+  const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number) => {
+    const date = dayText(day);
+    if (value > 0) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
+  };
+  for (let week = 1; week <= WEEKS; week++) {
+    const start = monday(week);
+    const growth = 1 + week * 0.004;
+    const eachDay = (total: number, weights: number[], save: (day: number, value: number) => void) => split(Math.round(total), weights).forEach((value, n) => save(start + n, value));
+    const paused = week === 21;
+    Object.entries(SESSIONS).forEach(([channel, usual], n) => {
+      const total = paused && channel === "LinkedIn" ? 46 : steady(usual, week, n) * growth;
+      eachDay(total, WEB_DAYS, (day, value) => measure(day, "google_analytics", "sessions", { channel }, value));
+    });
+    Object.entries(SEARCHES).forEach(([query, usual], n) => {
+      eachDay(steady(usual, week, n) * growth, WEB_DAYS, (day, value) => {
+        measure(day, "search_console", "search_clicks", { query }, value);
+        measure(day, "search_console", "search_impressions", { query }, value * (query.includes("quillmere") ? 3 : 24) + (day % 5));
+      });
+    });
+    ADS.forEach(({ campaign, source, spend, clicks }) => {
+      const off = paused && source === "linkedin_ads";
+      const days = off ? [1, 0, 0, 0, 0, 0, 0] : AD_DAYS;
+      eachDay(off ? 18_400 : steady(spend, week, 0), days, (day, value) => measure(day, source, "ad_spend", { campaign, currency: "USD" }, value));
+      eachDay(off ? 22 : steady(clicks, week, 3), days, (day, value) => measure(day, source, "ad_clicks", { campaign }, value));
+    });
+  }
+  // Every lead from a web channel filled in the demo form, so both tools agree. Events happen offline.
+  const forms = new Map<string, number>();
+  for (const lead of leadRows) if (lead.source !== "Events") forms.set(`${lead.day}|${lead.source}`, (forms.get(`${lead.day}|${lead.source}`) ?? 0) + 1);
+  for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); }
+
+  // Calls
+  const callRows: SampleRows["calls"] = [];
+  const lines: SampleRows["utterances"] = [];
+  const quoteRows: SampleRows["quotes"] = [];
+  const addCall = (deal: number, day: number, minutes: number, title: string, script: Line[] | null, seconds = 0) => {
+    const callId = id("call", callRows.length + 1);
+    const company = companyRows[deal]!;
+    let second = 4;
+    script?.forEach(([isCustomer, text, topic], n) => {
+      const lineId = `${callId}_${String(n + 1).padStart(2, "0")}`;
+      lines.push({ id: lineId, callId, position: n + 1, speakerRef: isCustomer ? contacts[deal]!.id : dealRows[deal]!.ownerRef!, isCustomer, startSecond: second, text });
+      if (topic) quoteRows.push({ id: id("quote", quoteRows.length + 1), utteranceId: lineId, companyId: company.id, topic, text, startSecond: second, approvedForUse: false });
+      second += 3 + Math.round(text.split(" ").length / 2.4);
+    });
+    callRows.push({ ...synced(callId), companyId: company.id, dealId: dealRows[deal]!.id, title: `${title} with ${company.name}`, startedAt: time(day, minutes), minutes: Math.ceil((script ? second : seconds) / 60), consentConfirmed: script !== null, matchConfidence: 1, fileKey: null });
+  };
+  /** Deals a call could be about on that day, leaving out the planted ones. */
+  const alive = (day: number) => plans.flatMap((plan, i) => (plan.kind === "usual" && plan.created < day && (!plan.closed || plan.closed.day > day) ? [i] : []));
+
+  addCall(0, plans[0]!.push!, 14 * 60, "Contract review", PLANTED.april[0]!);
+  addCall(1, plans[1]!.push!, 14 * 60, "Contract review", PLANTED.april[1]!);
+  // The other planted calls each belong to a different company, so that one never counts twice.
+  const stillOpen = plans.flatMap((plan, i) => (plan.kind === "usual" && !plan.closed && plan.created < monday(24) ? [i] : []));
+  PLANTED.pricePage.forEach((script, n) => addCall(stillOpen[n]!, monday(25) + n, 11 * 60, "Pricing call", script));
+  addCall(stillOpen[4]!, monday(24) + 1, 13 * 60, "Demo", PLANTED.competitor);
+  addCall(stillOpen[5]!, monday(24) + 3, 10 * 60, "Follow-up call", null, 1_260);
+  addCall(alive(monday(16) + 1)[0]!, monday(16) + 1, 15 * 60, "First call", PLANTED.orders);
+  addCall(plans.findIndex((plan) => plan.closed?.won && plan.kind === "usual" && plan.closed.day < monday(9)), monday(12) + 2, 10 * 60, "Check-in", PLANTED.overtime);
+
+  const callDice = chance("calls");
+  let turn = 0;
+  const fromList = <T>(list: readonly T[]): T => list[turn++ % list.length]!;
+  const topics = Object.keys(CUSTOMER.topics) as Topic[];
+  for (let n = 0; n < 111; n++) {
+    const week = (n % WEEKS) + 1;
+    const day = monday(week) + callDice.int(0, 4);
+    const deal = callDice.pick(alive(day).filter((i) => !stillOpen.slice(0, 6).includes(i)));
+    const say = (topic: Topic): Line => [true, fromList<string>(CUSTOMER.topics[topic]).replace("{n}", String(companyRows[deal]!.employees)).replace("{rival}", COMPETITORS[1 + (n % 2)]!), topic];
+    const rep = (list: string[]): Line => [false, callDice.pick(list)];
+    const first = topics[n % topics.length]!;
+    const second = topics[(n + 1 + (n % 5)) % topics.length]!;
+    addCall(deal, day, inWorkHours(callDice), callDice.pick(["First call", "Demo", "Follow-up call"]), [
+      rep(REP.open), [true, fromList(CUSTOMER.now).replace("{n}", String(companyRows[deal]!.employees))], rep(REP.dig), say(first), rep(REP.react),
+      ...(second === first ? [] : [say(second), rep(REP.dig), [true, callDice.pick(["That's most of it.", "Honestly, it depends on the week.", "I'd have to ask the rest of the team.", "More than I'd like."])] as Line]),
+      rep(REP.close), [true, callDice.pick(CUSTOMER.end)],
+    ]);
+  }
+  // A few kind words were cleared for use in public. The overtime number was not.
+  quoteRows.filter((quote) => quote.topic === "praise" && !/\d/.test(quote.text)).slice(0, 6).forEach((quote) => { quote.approvedForUse = true; });
+
+  // Meetings: two on each of the next ten business days
+  const meetingRows: MeetingRow[] = [];
+  const openDeals = [0, 1, ...plans.flatMap((plan, i) => (plan.kind === "usual" && !plan.closed ? [i] : []))];
+  for (let date = addDays(today, 1); meetingRows.length < 20; date = addDays(date, 1)) {
+    if ([0, 6].includes(new Date(date).getUTCDay())) continue;
+    for (const minutes of [10 * 60, 14 * 60 + 30]) {
+      const i = openDeals[meetingRows.length]!;
+      const what = { Discovery: "Intro call", Demo: "Demo", Proposal: "Proposal review", Contract: "Contract questions" }[dealRows[i]!.stage] ?? "Call";
+      meetingRows.push({ ...synced(id("meeting", meetingRows.length + 1, 2)), companyId: companyRows[i]!.id, startsAt: at(date, minutes), title: `${what} with ${companyRows[i]!.name}`, guests: [contacts[i]!.email, staff.find((one) => one.id === dealRows[i]!.ownerRef)!.email] });
+    }
+  }
+
+  // The log of changes. Weeks 20, 25 and 26 are left empty on purpose.
+  const change = (day: number, kind: string, title: string, channel: string | null, origin: string) => ({ day, kind, title, channel, origin });
+  const changeRows = [
+    change(1, "website", "New home page headline went live", null, "manual"),
+    change(17, "campaign", "Raised the budget of \"Google: staff scheduling\" by $100 a week", "Google Ads", "google_ads"),
+    change(31, "product", "Shift trades by text message released", null, "manual"),
+    change(45, "website", "Added three customer stories to the site", null, "manual"),
+    change(56, "campaign", "\"Webinar: covering sick days\" opened for sign-ups", "Events", "manual"),
+    change(72, "sales", "Two new sales people started", null, "manual"),
+    change(97, "campaign", "\"Webinar: covering sick days\" ended", "Events", "manual"),
+    change(108, "product", "License checks released", null, "manual"),
+    change(122, "website", "New price page went live", null, "manual"),
+    change(monday(21), "campaign", "\"LinkedIn: clinic managers\" was paused because the card on file expired", "LinkedIn", "linkedin_ads"),
+    change(monday(22), "campaign", "\"LinkedIn: clinic managers\" was turned back on", "LinkedIn", "linkedin_ads"),
+    change(monday(23) + 2, "import", "300 old contacts were imported from a file", null, "crm"),
+    change(monday(24) + 2, "sales", "New follow-up email for clinics that went quiet", "Email", "manual"),
+  ].map(({ day, ...rest }, i) => ({ id: id("change", i + 1, 2), happenedOn: dayText(day), link: null, ...rest }));
+
+  // Brain
+  const approvedOn = time(4, 10 * 60);
+  const documentRows: SampleRows["documents"] = DOCUMENTS.map((doc, i) => ({
+    id: id("document", i + 1, 2), slug: doc.slug, title: doc.title, version: 1, editedBy: null,
+    markdown: [`# ${doc.title}`, ...FACTS.filter((fact) => !fact.draft && doc.types.includes(fact.type)).map((fact) => fact.statement)].join("\n\n"),
+  }));
+  documentRows.push({ id: id("document", 6, 2), slug: COMPETITOR_PAGE.slug, title: COMPETITOR_PAGE.title, markdown: COMPETITOR_PAGE.markdown, version: 1, editedBy: null });
+  const overtime = quoteRows.find((quote) => quote.text.includes("31 percent"))!;
+  const factRows: SampleRows["facts"] = [];
+  const factSourceRows: SampleRows["factSources"] = [];
+  FACTS.forEach((fact, i) => {
+    const factId = id("fact", i + 1, 2);
+    const owner = staff[8 + (i % 4)]!.id;
+    factRows.push({ id: factId, key: fact.key, type: fact.type, statement: fact.statement, valueJson: fact.value ?? null, status: fact.draft ? "draft" : "approved", ownerId: owner, approvedBy: fact.draft ? null : staff[8]!.id, approvedAt: fact.draft ? null : approvedOn, reviewBy: fact.draft ? null : addDays(today, 60 + i * 5) });
+    const doc = DOCUMENTS.findIndex((one) => one.types.includes(fact.type));
+    factSourceRows.push({ id: id("factsource", i + 1, 2), factId, ...(fact.key === "proof.overtime"
+      ? { kind: "call", ref: overtime.utteranceId!, quote: overtime.text, seenAt: time(monday(12) + 3, 9 * 60) }
+      : fact.draft ? { kind: "person", ref: owner, quote: null, seenAt: time(monday(19), 9 * 60) }
+      : { kind: "document", ref: documentRows[doc]!.id!, quote: fact.statement, seenAt: approvedOn }) });
+  });
+
+  return {
+    sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
+    companies: companyRows, people: [...staff, ...contacts, ...duplicates],
+    campaigns: CAMPAIGNS.map(({ starts, ends, ...campaign }) => ({ ...campaign, currency: "USD", startsOn: dayText(starts), endsOn: ends === null ? null : dayText(ends) })),
+    leads: [...leadRows.map(({ day: _day, ...lead }) => lead), ...imported], deals: dealRows, dealEvents: events, dailyMetrics: metrics,
+    calls: callRows, utterances: lines, meetings: meetingRows, changes: changeRows,
+    watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", lastHash: null, lastSeenAt: time(monday(24), 9 * 60) }],
+    facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
+  };
+}
