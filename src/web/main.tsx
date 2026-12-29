@@ -1,3 +1,7 @@
+import "./zod-setup.ts";
 import { createRoot } from "react-dom/client";
+import { App, startPage } from "./app.tsx";
+import "./styles.css";
 
-createRoot(document.getElementById("root")!).render(<h1>Groundroot</h1>);
+startPage(location.pathname);
+createRoot(document.getElementById("root")!).render(<App />);
