@@ -8,6 +8,7 @@ The groundwork. There is nothing here to use with your own data yet.
 
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
 - Quillmere Shifts, a made-up company, to look around in.
-- An audit log, a health check, and an encrypted weekly backup.
+- Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.
+- An activity log that nobody can edit, a health check, and an encrypted weekly backup that opens in a new install.
 - Updates arrive as a pull request in your own copy. A new version that isn't healthy is taken back by itself.
 - Nothing to do when you upgrade, because this is the first version.

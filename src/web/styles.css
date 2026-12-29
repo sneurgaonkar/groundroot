@@ -245,6 +245,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .event-time { order: 2; }
   .facts div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .row-aside > .quiet:first-child { margin-inline-start: -0.5rem; }
+  /* Under the text on every row, however long the text is. */
+  .row-main + .row-aside:not(:has(button)) { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }

@@ -40,7 +40,7 @@ function Details({ health, timeZone }: { health: Returns<"health">; timeZone: st
               {used === null ? "Size not known right now" : <>{bytes(used)} of {bytes(health.databaseLimitBytes)} used <meter aria-label="Database space used" min={0} max={health.databaseLimitBytes} high={health.databaseLimitBytes * 0.7} value={used} /></>}
             </dd>
           </div>
-          <div><dt>AI spending</dt><dd>{dollars(health.aiSpendUsd)}</dd></div>
+          <div><dt>AI spending this month</dt><dd>{dollars(health.aiSpendUsd)}</dd></div>
         </dl>
       </Section>
       <Section title="Tools" note="A tool is late when its last good update is more than 26 hours old.">
