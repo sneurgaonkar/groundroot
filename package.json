@@ -8,6 +8,16 @@
   "engines": {
     "node": ">=22.12"
   },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_CODE": {
+        "description": "Make up a code of **at least 12 characters**. You type it once, to create the first account. It keeps strangers from doing that before you."
+      },
+      "ENCRYPTION_SECRET": {
+        "description": "Make up a password of **at least 32 characters** and save it in your password manager. It protects saved keys and backups. Nobody can recover it."
+      }
+    }
+  },
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "types": "npm run generate && wrangler types --include-env true > /dev/null",
