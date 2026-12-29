@@ -1,0 +1,66 @@
+import { asc, desc, gte, isNull, sql, sum } from "drizzle-orm";
+import journal from "../../migrations/meta/_journal.json";
+import { API } from "../core/contract.ts";
+import { instantOf, localDay } from "../core/dates.ts";
+import { route } from "../core/http.ts";
+import { log } from "../core/log.ts";
+import { VERSION } from "../core/version.ts";
+import type { Db } from "../db/index.ts";
+import { aiRuns, alerts, appErrors, jobs, sources, workspace } from "../db/schema.ts";
+import { DATABASE_LIMIT_BYTES, databaseBytes, isLate } from "./alerts.ts";
+
+const LAST_MIGRATION = `${journal.entries.at(-1)!.tag}.sql`;
+
+/** The database answers, and has the shape this version needs. A newer shape is fine: that is how a rollback works. */
+async function isHealthy(db: Db): Promise<boolean> {
+  try {
+    const found = await db.all(sql`select 1 from d1_migrations where name = ${LAST_MIGRATION}`);
+    if (found.length === 0) log("error", "migrations_missing", { route: "/healthz" });
+    return found.length > 0;
+  } catch {
+    // Can't go in the error table: that is in the database that just failed.
+    log("error", "database_unavailable", { route: "/healthz" });
+    return false;
+  }
+}
+
+/** For uptime checkers, so it says yes or no and nothing more. */
+const healthz = route({
+  ...API.healthz,
+  handler: async ({ db }) => {
+    const ok = await isHealthy(db);
+    return Response.json({ ok, version: VERSION }, { status: ok ? 200 : 503 });
+  },
+});
+
+const health = route({
+  ...API.health,
+  handler: async ({ db }) => {
+    const now = new Date();
+    const [current] = await db.select().from(workspace).limit(1);
+    const zone = current?.timeZone ?? "UTC";
+    const monthStart = instantOf(`${localDay(now, zone).slice(0, 7)}-01`, "00:00", zone);
+    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]]] = await Promise.all([
+      databaseBytes(db),
+      isHealthy(db),
+      db.batch([
+        db.select({ id: alerts.id }).from(alerts).where(isNull(alerts.closedAt)).limit(1),
+        db.select().from(jobs).orderBy(asc(jobs.name)),
+        db.select().from(sources).orderBy(asc(sources.label)),
+        db.select().from(appErrors).orderBy(desc(appErrors.lastSeen)).limit(20),
+        db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart)),
+      ]),
+    ]);
+    return {
+      ok: healthy && open.length === 0,
+      version: VERSION,
+      databaseBytes: bytes,
+      databaseLimitBytes: DATABASE_LIMIT_BYTES,
+      jobs: jobRows.map((job) => ({ name: job.name, lastOkAt: job.lastOkAt?.toISOString() ?? null, lastErrorCode: job.lastErrorCode, failuresInARow: job.failuresInARow })),
+      sources: sourceRows.map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now) })),
+      errors: errorRows.map((error) => ({ code: error.code, route: error.route, version: error.version, times: error.times, lastSeen: error.lastSeen.toISOString() })),
+      aiSpendUsd: spend?.usd ?? 0, // since the first of this month, in the workspace's time zone
+    };
+  },
+});
+export const healthRoutes = [healthz, health];
