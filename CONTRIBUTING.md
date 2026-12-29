@@ -2,7 +2,7 @@
 
 Thank you for helping. You don't need to write code to be useful here.
 
-**Where things stand:** the app isn't built yet. For now, the most useful help is ideas, stories about setting up tools like this, and doc fixes. The sections marked "from Phase 1" describe how it will work once the first code lands.
+**Where things stand:** the groundwork is being built. For now, the most useful help is ideas, stories about setting up tools like this, and doc fixes. The rows marked "from Phase 1" open up once that groundwork is in `main`.
 
 ## Ways to help
 
@@ -21,24 +21,23 @@ When starter issues open, they are labeled `good first issue`. Comment on one to
 
 ## Local setup
 
-**Today** there is no app to run. With [Node](https://nodejs.org) 22 or later, you can run the same repo checks as CI. Nothing needs installing:
-
-```sh
-node --test scripts/check-repo.test.mjs
-node scripts/check-repo.mjs
-```
-
-Until Phase 1 lands, use these two commands wherever the rules below say `npm test`.
-
-**From Phase 1:**
+It takes about 15 minutes. You don't need a Cloudflare account, a connection account or an AI key.
 
 1. Fork the repo and clone it. Switch to `dev`.
-2. Install the Node version named in `.nvmrc`, then run `npm ci`.
+2. Install the [Node](https://nodejs.org) version named in `.nvmrc`, then run `npm ci`.
 3. Run `npm run setup`. It makes a local database, writes throwaway secrets and loads the sample company.
 4. Run `npm run dev` and open the address it prints. Sign in with the test accounts shown in the terminal, one per role.
-5. Run `npm test` before you push.
+5. Run `npm test` before you push. The first time, get its browser with `npx playwright install chromium`.
 
-You won't need a Cloudflare account, a connection account or an AI key.
+| Command | What it does |
+| --- | --- |
+| `npm test` | Everything below, in order |
+| `npm run typecheck` | Checks the types |
+| `npm run test:repo` | Checks the project rules and tests the scripts |
+| `npm run check:licenses` | Checks every package's license. After a package change, run `npm run notices` and commit the result |
+| `npm run test:unit` | Runs the unit, migration and leak tests in Cloudflare's local runtime. Add `-- path/to/file` for one file |
+| `npm run test:browser` | Clicks through the app in a real browser |
+| `npm run db:generate` | Writes a migration after a change to `src/db/schema.ts` |
 
 ## How review works
 

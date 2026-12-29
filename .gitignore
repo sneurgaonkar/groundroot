@@ -6,6 +6,7 @@ dist/
 !.dev.vars.example
 .env*
 *.gen.ts
+wrangler.deploy.jsonc
 worker-configuration.d.ts
 test-results/
 playwright-report/
