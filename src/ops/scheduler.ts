@@ -48,8 +48,21 @@ export function lastDue(schedule: Schedule, zone: string, now: Date): { key: str
   return { key: `${day}T${clock}`, at: instantOf(day, clock, zone) };
 }
 
-export async function runDueJobs(env: Env, now: Date, installed: { core: Job[]; modules: LoadedModule[] } = { core: coreJobs, modules }): Promise<void> {
+type Installed = { core: Job[]; modules: LoadedModule[] };
+
+export async function runDueJobs(env: Env, now: Date, installed: Installed = { core: coreJobs, modules }): Promise<void> {
   const db = openDb(env);
+  try {
+    await runAll(db, env, now, installed);
+  } catch (error) {
+    // Cloudflare logs whatever is thrown here, so throw only a code.
+    const code = codeOf(error);
+    await recordError(db, code, "job:scheduler");
+    throw new Error(code);
+  }
+}
+
+async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promise<void> {
   const [current] = await db.select().from(workspace).limit(1);
   if (!current) return;
   const context: Context = { db, env, now, workspace: current };
