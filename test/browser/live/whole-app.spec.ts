@@ -8,8 +8,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial", timeout: 60_000 });
 
-const HUB = "http://localhost:4320";
-const NEW_HUB = "http://localhost:4321";
+const PORT = Number(process.env.TEST_PORT ?? 4310);
+const HUB = `http://localhost:${PORT + 10}`;
+const NEW_HUB = `http://localhost:${PORT + 11}`;
 const SETUP_CODE = "live-test-setup-code";
 const OWNER = { name: "Odessa Marlowe", email: "odessa@harborlane.example", password: "tangerine bicycle parade" };
 const READER = { name: "Rafi Lindqvist", email: "rafi@harborlane.example", password: "velvet harbor lantern" };
