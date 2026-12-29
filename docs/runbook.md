@@ -28,7 +28,7 @@ Someone changed `ENCRYPTION_SECRET`. Put the old value back.
 
 ## I can't sign in
 
-- After too many tries, wait 15 minutes.
+- After ten wrong passwords, the account is locked for up to 15 minutes. Wait, then try again. This also happens when someone else is guessing.
 - Forgot your password: ask an owner for a reset link. The app doesn't send email yet.
 - You're the only owner and forgot it: there's no way back in yet. A restored backup has the same password, so it doesn't help. Avoid this: **make a second owner early**, and keep your password in a password manager.
 
@@ -62,7 +62,7 @@ Everything you see in this version is the sample company, and it's made up.
 
 1. Remove them under **People**. That ends their sessions.
 2. Change your own password and choose **Sign out everywhere**.
-3. Read the audit log and export it.
+3. Read the activity log and download it.
 4. If they had your Cloudflare or GitHub account, change those passwords first.
 5. If you think the app itself let them in, [report it privately](../SECURITY.md).
 

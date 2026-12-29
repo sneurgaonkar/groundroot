@@ -9,15 +9,15 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | What | Where | How long |
 | --- | --- | --- |
 | Accounts: name, email, role. Passwords only as a one-way hash | Main database (D1) | Until an owner removes the person |
-| Sign-ins that are still active, which can include the browser and internet address used | Main database | Until they expire or the person signs out |
+| Sign-ins that are still active. The browser and internet address are not saved | Main database | 7 days at most, or 24 hours without use |
 | Workspace settings | Main database | Until you delete the install |
-| Audit log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
-| Errors: a code, a page and a count. Never the text of a message | Main database | Until you delete the install |
+| Activity log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
+| Errors: a code, a page and a count. Never the text of a message | Main database | 90 days after it last happened |
 | The sample company, all made up | Main database | Until an owner removes it |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
-To stop password guessing, tries are counted by a one-way fingerprint, not by a name or address. The audit log uses a fingerprint too.
+To stop password guessing, tries are counted by a one-way fingerprint, not by a name or address. The activity log uses a fingerprint too.
 
 Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of the database is protected by Cloudflare's own encryption, and anyone with access to your Cloudflare account can read it.
 
@@ -32,7 +32,7 @@ Nobody else, in this version. Connecting tools and AI come later. Each of them w
 
 ## Delete it
 
-- **One person's account:** an owner removes them under People. Their ID stays in the audit log, without a name.
+- **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
 - **The sample company:** an owner removes it in Settings.
 - **Everything:** in Cloudflare, delete the Worker, both databases, the storage bucket and the queues. Then delete your copy on GitHub. Cloudflare can bring back a deleted database for 7 days.
 

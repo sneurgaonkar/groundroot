@@ -162,7 +162,7 @@ export const leads = sqliteTable("leads", {
   source: text("source"),
   campaign: text("campaign"),
   createdByImport: flag("created_by_import").notNull().default(false),
-}, (t) => [uniqueIndex("leads_external").on(t.sourceId, t.externalId), index("leads_created").on(t.createdOn), index("leads_qualified").on(t.qualifiedOn)]);
+}, (t) => [uniqueIndex("leads_external").on(t.sourceId, t.externalId), index("leads_created").on(t.createdOn), index("leads_qualified").on(t.qualifiedOn), index("leads_company").on(t.companyId)]);
 
 export const deals = sqliteTable("deals", {
   ...synced(),
@@ -212,7 +212,7 @@ export const calls = sqliteTable("calls", {
   consentConfirmed: flag("consent_confirmed").notNull().default(false),
   matchConfidence: real("match_confidence"),
   fileKey: text("file_key"),
-}, (t) => [uniqueIndex("calls_external").on(t.sourceId, t.externalId), index("calls_company").on(t.companyId, t.startedAt), index("calls_started").on(t.startedAt)]);
+}, (t) => [uniqueIndex("calls_external").on(t.sourceId, t.externalId), index("calls_company").on(t.companyId, t.startedAt), index("calls_started").on(t.startedAt), index("calls_deal").on(t.dealId)]);
 
 export const utterances = sqliteTable("utterances", {
   ...base(),
@@ -230,7 +230,7 @@ export const meetings = sqliteTable("meetings", {
   startsAt: time("starts_at").notNull(),
   title: text("title").notNull(),
   guestsHashJson: json<string[]>("guests_hash_json").notNull(),
-}, (t) => [uniqueIndex("meetings_external").on(t.sourceId, t.externalId), index("meetings_starts").on(t.startsAt)]);
+}, (t) => [uniqueIndex("meetings_external").on(t.sourceId, t.externalId), index("meetings_starts").on(t.startsAt), index("meetings_company").on(t.companyId)]);
 
 export const campaigns = sqliteTable("campaigns", {
   ...base(),
@@ -372,7 +372,7 @@ export const quotes = sqliteTable("quotes", {
   text: text("text").notNull(),
   startSecond: integer("start_second"),
   approvedForUse: flag("approved_for_use").notNull().default(false),
-}, (t) => [index("quotes_topic").on(t.topic), index("quotes_company").on(t.companyId)]);
+}, (t) => [index("quotes_topic").on(t.topic), index("quotes_company").on(t.companyId), index("quotes_utterance").on(t.utteranceId)]);
 
 export const proposals = sqliteTable("proposals", {
   ...base(),
@@ -409,7 +409,7 @@ export const auditEvents = sqliteTable("audit_events", {
   targetId: text("target_id"),
   result: text("result", { enum: ["ok", "refused", "failed"] }).notNull(),
   ipHash: text("ip_hash"),
-}, (t) => [index("audit_events_time").on(t.happenedAt)]);
+}, (t) => [index("audit_events_time").on(t.happenedAt), index("audit_events_actor").on(t.actorId, t.happenedAt)]);
 
 /** Codes only. Never a value, a message from a tool or any customer text. */
 export const appErrors = sqliteTable("app_errors", {

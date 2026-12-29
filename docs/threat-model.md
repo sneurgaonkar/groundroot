@@ -32,7 +32,7 @@ What could go wrong, what stops it today, and what's still missing. Update this 
 | Staging touches production | They share no database, bucket, queue, job or name, and CI fails if they ever do. Their Cloudflare keys sit in separate GitHub environments | The maintainer has to create those environments and their branch limits |
 | A stranger's pull request carries harmful code | Checks run without secrets and with a read-only key. Nothing deploys before a person merges. Outside actions are locked to exact commits | Depends on GitHub's "approve all external contributors" setting |
 | The Update job is misused in a copy | It runs only by schedule or by hand, never from outside events. It can write to its own repo only | It needs permission to write code and pull requests there |
-| A lost or shared laptop | Sessions expire, and "sign out everywhere" ends them all | Owners can't end someone else's session except by removing them |
+| A lost or shared laptop | Sessions end after 7 days, or 24 hours without use, and "sign out everywhere" ends them all | Owners can't end someone else's session except by removing them |
 | The maintainer's GitHub account is taken over | `main` and `dev` refuse direct pushes. Two-step sign-in is on the setup list | Signed tags |
 | Someone floods the app | Limits on sign-in and setup. Cloudflare absorbs simple floods | Limits per person on heavy pages, when those exist |
 
