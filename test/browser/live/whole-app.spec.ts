@@ -1,0 +1,172 @@
+// The whole app, with nothing made up: the real Worker, databases, file storage
+// and backup job on this computer. It starts at an empty install and ends by
+// restoring its backup into a second empty install.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+test.describe.configure({ mode: "serial", timeout: 60_000 });
+
+const HUB = "http://localhost:4320";
+const NEW_HUB = "http://localhost:4321";
+const SETUP_CODE = "live-test-setup-code";
+const OWNER = { name: "Odessa Marlowe", email: "odessa@harborlane.example", password: "tangerine bicycle parade" };
+const READER = { name: "Rafi Lindqvist", email: "rafi@harborlane.example", password: "velvet harbor lantern" };
+
+let owner: Page;
+let reader: Page;
+let backup: string;
+const problems: string[] = [];
+
+/** Collects what a person wouldn't see but we must know about. */
+function watch(page: Page): Page {
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => { if (message.type() === "error" && !/status of 4\d\d/.test(message.text())) problems.push(`console: ${message.text()}`); });
+  page.on("response", (response) => { if (response.status() >= 500) problems.push(`${response.status()} ${new URL(response.url()).pathname}`); });
+  return page;
+}
+async function signIn(page: Page, person: typeof OWNER) {
+  await page.getByLabel("Email").fill(person.email);
+  await page.getByLabel("Password", { exact: true }).fill(person.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.beforeAll(async ({ browser }) => {
+  owner = watch(await (await browser.newContext()).newPage());
+  reader = watch(await (await browser.newContext()).newPage());
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+test("the live check passes on a new install", async () => {
+  expect(execFileSync(process.execPath, ["scripts/smoke.mjs", HUB], { encoding: "utf8" })).toContain("passed the live check");
+});
+
+test("a wrong setup code is refused, and the right one makes the first owner", async () => {
+  await owner.goto(HUB);
+  await expect(owner).toHaveURL(`${HUB}/setup`);
+  await owner.getByLabel("Setup code").fill("not-the-setup-code");
+  await owner.getByLabel("Your name").fill(OWNER.name);
+  await owner.getByLabel("Email").fill(OWNER.email);
+  await owner.getByLabel("Password", { exact: true }).fill(OWNER.password);
+  await owner.getByLabel("Company name").fill("Harbor Lane Software");
+  await owner.getByLabel("Time zone").selectOption("America/Chicago");
+  await owner.getByRole("button", { name: "Create the workspace" }).click();
+  await expect(owner.getByRole("alert")).toBeVisible();
+  await owner.getByLabel("Setup code").fill(SETUP_CODE);
+  await owner.getByRole("button", { name: "Create the workspace" }).click();
+  // Signed in right away, without typing the password again.
+  await expect(owner.getByRole("heading", { name: "Harbor Lane Software is ready" })).toBeVisible();
+});
+
+test("the sample company loads and fills Home", async () => {
+  await owner.getByRole("button", { name: "Load the sample company" }).click();
+  await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible({ timeout: 45_000 });
+  await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeVisible();
+  await expect(owner.getByText("160", { exact: true })).toBeVisible();
+});
+
+test("an invited reader joins, and sees only what a reader may", async () => {
+  await owner.getByRole("link", { name: "People" }).click();
+  await owner.getByRole("button", { name: "Invite someone" }).click();
+  await owner.getByLabel("Their work email").fill(READER.email);
+  await owner.getByRole("button", { name: "Make the link" }).click();
+  const link = await owner.getByLabel("Private link").inputValue();
+  await owner.getByRole("button", { name: "Done" }).click();
+
+  await reader.goto(link);
+  await expect(reader.getByRole("heading", { name: "Join Harbor Lane Software" })).toBeVisible();
+  await reader.getByLabel("Your name").fill(READER.name);
+  await reader.getByLabel("Choose a password", { exact: true }).fill(READER.password);
+  await reader.getByRole("button", { name: "Join" }).click();
+  await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(reader.getByRole("navigation", { name: "Manage" }).getByRole("link")).toHaveText(["Settings"]);
+  // The server refuses too, not only the menu.
+  expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403]);
+
+  const second = await reader.context().browser()!.newContext();
+  const late = await second.newPage();
+  await late.goto(link);
+  await expect(late.getByRole("alert")).toBeVisible();
+  await second.close();
+});
+
+test("signing out and in again works, and a wrong password doesn't", async () => {
+  await reader.getByRole("button", { name: "Sign out" }).click();
+  await expect(reader.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await signIn(reader, { ...READER, password: "not the password" });
+  await expect(reader.getByRole("alert")).toBeVisible();
+  await signIn(reader, READER);
+  await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+});
+
+test("a backup is made and downloaded, and it can't be read", async () => {
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("button", { name: "Back up now" }).click();
+  const download = owner.getByRole("button", { name: /^Download the backup from/ });
+  await expect(download).toBeVisible({ timeout: 45_000 });
+  const saved = owner.waitForEvent("download");
+  await download.click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/\.backup$/);
+  backup = await file.path();
+  const bytes = readFileSync(backup);
+  expect(bytes.length).toBeGreaterThan(10_000);
+  for (const person of [OWNER, READER]) expect(bytes.includes(person.email)).toBe(false);
+});
+
+test("the activity log tells the story, and Health is well", async () => {
+  await owner.getByRole("link", { name: "Activity log" }).click();
+  for (const line of ["Set up the workspace", "Loaded the sample company", "Made an invite link", "Joined with an invite", "Tried to sign in", "Started a backup", "Finished a backup"]) {
+    await expect(owner.getByText(line).first()).toBeVisible();
+  }
+  const saved = owner.waitForEvent("download");
+  await owner.getByRole("button", { name: "Export all" }).click();
+  expect(readFileSync(await (await saved).path(), "utf8")).toContain("invite.accept");
+  await owner.getByRole("link", { name: "Health" }).click();
+  await expect(owner.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+  await expect(owner.getByRole("alert")).toHaveCount(0);
+});
+
+test("the real pages pass the accessibility check", async () => {
+  for (const path of ["/", "/people", "/settings", "/activity", "/health"]) {
+    await owner.goto(`${HUB}${path}`);
+    await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page: owner }).analyze();
+    expect(violations.map((violation) => `${path}: ${violation.id}`)).toEqual([]);
+  }
+});
+
+test("the backup opens in a second, empty install, with the old passwords", async ({ browser }) => {
+  const page = watch(await (await browser.newContext()).newPage());
+  await page.goto(`${NEW_HUB}/restore`);
+  await page.getByLabel("Setup code").fill(SETUP_CODE);
+  await page.getByLabel("Backup file").setInputFiles({ name: "old.backup", mimeType: "application/octet-stream", buffer: readFileSync(backup) });
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your backup is restored" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("row", { name: "Deals 160" })).toBeVisible();
+  await page.getByRole("button", { name: "Go to sign in" }).click();
+  await signIn(page, OWNER);
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(page.getByText("160", { exact: true })).toBeVisible();
+  await page.context().close();
+});
+
+test("removing the reader signs them out at once", async () => {
+  await owner.goto(`${HUB}/people`);
+  await owner.getByRole("button", { name: `Remove ${READER.name}` }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(owner.getByText(`${READER.name} was removed.`)).toBeVisible();
+  await reader.reload();
+  await expect(reader.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("removing the sample leaves an empty workspace", async () => {
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("button", { name: "Remove the sample company" }).click();
+  await owner.getByRole("button", { name: "Remove it" }).click();
+  await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeHidden({ timeout: 45_000 });
+  await owner.getByRole("link", { name: "Home" }).click();
+  await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(owner.getByText("160", { exact: true })).toBeHidden();
+});

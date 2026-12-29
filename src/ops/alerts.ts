@@ -1,0 +1,113 @@
+// Problems the owner should know about, shown as a banner on Home. An alert is
+// open once per kind and subject, however often the problem is seen.
+import { and, desc, eq, gte, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { API } from "../core/contract.ts";
+import { route } from "../core/http.ts";
+import { newId } from "../core/ids.ts";
+import type { Db } from "../db/index.ts";
+import { alerts, appErrors, auditEvents, jobs, sources, syncRuns, user, workspace } from "../db/schema.ts";
+import { modules } from "../modules/index.gen.ts";
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+export const DATABASE_LIMIT_BYTES = 10_000_000_000; // Cloudflare's limit for one D1 database
+export const LATE_AFTER_HOURS = 26;
+/** One missed weekly backup, plus a day. */
+const BACKUP_LATE_DAYS = 8;
+
+/** `subject` is what the alert is about, in words the owner knows. */
+const KINDS = {
+  job_failed: { what: (s) => `The scheduled job "${s}" failed three times in a row.`, next: "Open Health in Settings to see its error code. If it fails again after the next update, report it with that code." },
+  backup_failed: { what: () => "The last backup didn't finish.", next: "Open Backups in Settings and start one. If it fails again, open Health and note the error code." },
+  repeated_errors: { what: () => "The same error has happened ten or more times, and again in the last day.", next: "Open Health in Settings to see which one. Update Groundroot if there is a new version, or report the error code." },
+  database_size: { what: () => "The database is more than 70% full.", next: "Remove tools or calls you no longer need. At 100%, nothing new can be saved." },
+  new_owner: { what: (s) => `${s} is now an owner.`, next: "If you didn't expect this, open People and change their role. This note goes away after a week." },
+  failed_sign_ins: { what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
+  sync_failed: { what: (s) => `The last sync of ${s} failed.`, next: "Open Connections, check that it is still connected, and try the sync again." },
+  sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
+} as const satisfies Record<string, { what: (subject: string) => string; next: string }>;
+export type AlertKind = keyof typeof KINDS;
+
+const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup" };
+
+/** Both return a statement that hasn't run, so it can go in the same batch() as the change. `subject` is an id, never a name. */
+export const openAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>
+  db.insert(alerts).values({ id: newId(), kind, subject, openedAt: now }).onConflictDoNothing();
+export const closeAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>
+  db.update(alerts).set({ closedAt: now }).where(and(eq(alerts.kind, kind), eq(alerts.subject, subject), isNull(alerts.closedAt)));
+
+/** Sample data and uploaded files don't sync by themselves, so they are never late. */
+const syncs = and(notInArray(sources.route, ["sample", "csv"]), ne(sources.status, "disconnected"));
+export const isLate = (source: Pick<typeof sources.$inferSelect, "route" | "status" | "lastOkAt" | "createdAt">, now: Date): boolean =>
+  source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" &&
+  now.getTime() - (source.lastOkAt ?? source.createdAt).getTime() > LATE_AFTER_HOURS * HOUR;
+
+/** Alerts that are true or false at any moment. The check below opens and closes them. */
+const CHECKED: AlertKind[] = ["backup_failed", "repeated_errors", "database_size", "failed_sign_ins", "sync_failed", "sync_late"];
+
+export async function checkAlerts(db: Db, now: Date): Promise<void> {
+  const dayAgo = new Date(now.getTime() - DAY);
+  const [connected, failedRuns, [errors], [backup], [setUp], [burst], size] = await Promise.all([
+    db.select().from(sources).where(syncs),
+    db.select({ sourceId: syncRuns.sourceId }).from(syncRuns)
+      .where(and(eq(syncRuns.status, "failed"), sql`${syncRuns.started} = (select max(later.started) from sync_runs later where later.source_id = ${syncRuns.sourceId} and later.status <> 'running')`)),
+    db.select({ id: appErrors.id }).from(appErrors).where(and(gte(appErrors.lastSeen, dayAgo), gte(appErrors.times, 10))).limit(1),
+    db.select().from(jobs).where(eq(jobs.name, "backup")),
+    db.select({ createdAt: workspace.createdAt }).from(workspace),
+    db.all<{ found: number }>(sql`select 1 as found from (
+      select happened_at, lag(happened_at, 9) over (order by happened_at) as ninth_before from ${auditEvents}
+      where happened_at >= ${dayAgo.getTime()} and action = 'sign_in' and result = 'refused'
+    ) where happened_at - ninth_before <= ${15 * 60_000} limit 1`),
+    databaseBytes(db),
+  ]);
+  if (!setUp) return;
+
+  const wanted: { kind: AlertKind; subject: string }[] = [];
+  const failed = new Set(failedRuns.map((run) => run.sourceId));
+  for (const source of connected) {
+    if (failed.has(source.id)) wanted.push({ kind: "sync_failed", subject: source.id });
+    if (isLate(source, now)) wanted.push({ kind: "sync_late", subject: source.id });
+  }
+  const lastBackup = Math.max((backup?.lastOkAt ?? setUp.createdAt).getTime(), setUp.createdAt.getTime());
+  if ((backup?.failuresInARow ?? 0) > 0 || now.getTime() - lastBackup > BACKUP_LATE_DAYS * DAY) wanted.push({ kind: "backup_failed", subject: "" });
+  if (errors) wanted.push({ kind: "repeated_errors", subject: "" });
+  if (burst) wanted.push({ kind: "failed_sign_ins", subject: "" });
+  if (size >= 0.7 * DATABASE_LIMIT_BYTES) wanted.push({ kind: "database_size", subject: "" });
+
+  const open = await db.select().from(alerts).where(and(isNull(alerts.closedAt), inArray(alerts.kind, [...CHECKED, "new_owner"])));
+  const over = open.filter((alert) => alert.kind === "new_owner"
+    ? now.getTime() - alert.openedAt.getTime() > 7 * DAY
+    : !wanted.some((want) => want.kind === alert.kind && want.subject === alert.subject));
+  for (const { kind, subject } of wanted) await openAlert(db, kind, subject, now);
+  for (const { kind, subject } of over) await closeAlert(db, kind as AlertKind, subject, now);
+}
+
+/** D1 reports the size with every answer. */
+export async function databaseBytes(db: Db): Promise<number> {
+  return (await db.run(sql`select 1`)).meta.size_after;
+}
+
+const listAlerts = route({
+  ...API.alerts,
+  handler: async ({ db }) => {
+    const open = await db.select().from(alerts).where(isNull(alerts.closedAt)).orderBy(desc(alerts.openedAt)).limit(50);
+    const ids = open.map((alert) => alert.subject);
+    const names = new Map<string, string>(Object.entries(CORE_JOBS));
+    for (const { manifest } of modules) names.set(`module:${manifest.name}`, manifest.title);
+    if (ids.length > 0) {
+      const [tools, people] = await db.batch([
+        db.select({ id: sources.id, name: sources.label }).from(sources).where(inArray(sources.id, ids)),
+        db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids)),
+      ]);
+      for (const { id, name } of [...tools, ...people]) names.set(id, name);
+    }
+    return {
+      alerts: open.map((alert) => {
+        const words = KINDS[alert.kind as AlertKind];
+        const subject = names.get(alert.subject) ?? (alert.kind === "new_owner" ? "Someone" : alert.subject);
+        return { id: alert.id, kind: alert.kind, subject, what: words.what(subject), next: words.next, openedAt: alert.openedAt.toISOString() };
+      }),
+    };
+  },
+});
+export const alertRoutes = [listAlerts];

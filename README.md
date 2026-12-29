@@ -6,7 +6,9 @@ It is being built for US B2B companies of about 5 to 300 people, where one or tw
 
 ## Status
 
-**There is nothing to install yet.** This repo holds the plan and the project rules. The app comes next. Code you see here is not a finished release, so don't put real customer data in it.
+**In development. Don't use it with real data.** There is no release yet. The groundwork is being built: sign-in, roles, databases, backups, updates and a made-up company to look around in. Connections to your tools, numbers and AI come after that.
+
+**No Deploy button yet.** It arrives here with the first release, once a full install has passed on a clean account. [How installing will work](docs/install.md) is written down already.
 
 What helps most right now:
 
@@ -14,7 +16,19 @@ What helps most right now:
 - **Setup stories.** Tell us where you got stuck setting up a tool like this.
 - **Doc fixes.** Anything unclear or misspelled.
 
-The sample company, recipes and folder templates mentioned below arrive during the first build phases.
+## Run it on your laptop
+
+You need [Node](https://nodejs.org), in the version named in `.nvmrc`. You don't need a Cloudflare account, a connection account or an AI key.
+
+```sh
+git clone --branch dev https://github.com/sneurgaonkar/groundroot.git
+cd groundroot
+npm ci
+npm run setup
+npm run dev
+```
+
+`npm run setup` makes a local database, writes throwaway secrets and loads Quillmere Shifts, the made-up company. `npm run dev` prints an address to open and a test account for each role. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## What's planned
 
@@ -46,11 +60,14 @@ week.
 
 ## More
 
-- [The plan](docs/plan.md)
+- [The plan](docs/plan.md) and [what's new](CHANGELOG.md)
+- [Install](docs/install.md), [upgrade](docs/upgrade.md), [restore](docs/restore.md) and [what to do when it's broken](docs/runbook.md)
+- [What is stored and who touches it](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
+- [Decisions we'd rather not undo](docs/decisions/0001-wrangler.md), one short note each
 - [How to contribute](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md)
 - [Where to ask what](SUPPORT.md)
 - [How to report a security problem](SECURITY.md)
 
 ## License
 
-Groundroot is under the [MIT license](LICENSE). The code of conduct has its own license, named at the end of that file.
+Groundroot is under the [MIT license](LICENSE). The code of conduct has its own license, named at the end of that file. Packages that ship in the app keep theirs, listed in [the notices](THIRD_PARTY_NOTICES.md).

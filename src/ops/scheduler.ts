@@ -1,0 +1,139 @@
+// Runs jobs at the workspace's local times. Cloudflare's clock is UTC and calls
+// this every 15 minutes. Each call works out the latest time each job was due,
+// so a missed call makes a job late but never lost, and never run twice.
+import { and, eq } from "drizzle-orm";
+import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
+import { AppError, ERRORS } from "../core/errors.ts";
+import { newId } from "../core/ids.ts";
+import type { LoadedModule, ModuleJob, Workspace } from "../core/module.ts";
+import { openDb, type Db } from "../db/index.ts";
+import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
+import { modules } from "../modules/index.gen.ts";
+import { checkAlerts, closeAlert, openAlert } from "./alerts.ts";
+import { startBackup } from "./backup.ts";
+import { codeOf, recordError } from "./errors.ts";
+import { finishFailed, finishOk, takeLock } from "./locks.ts";
+import { tidyUp } from "./tidy.ts";
+
+export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
+type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
+export type Job = { name: string; schedule: Schedule; run(context: Context): Promise<void> };
+
+/** Cloudflare stops a scheduled call after 15 minutes, so an older lock belongs to a run that died. */
+const LOCK_MINUTES = 20;
+const FAILURES_BEFORE_ALERT = 3;
+
+// Backups run after Sunday's syncs, so they hold the week's last numbers.
+export const coreJobs: Job[] = [
+  { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
+  { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
+];
+
+/** When US clocks change, the hour from 2 to 3 AM is skipped and the hour from 1 to 2 AM happens twice. */
+export function isAllowed(schedule: Schedule): boolean {
+  try {
+    const minutes = clockMinutes(schedule.at);
+    return minutes < 60 || minutes >= 3 * 60;
+  } catch {
+    return false;
+  }
+}
+
+/** The latest due time that has passed. The key sorts by time, so an older one can be told from a newer one. */
+export function lastDue(schedule: Schedule, zone: string, now: Date): { key: string; at: Date } {
+  const minutes = clockMinutes(schedule.at);
+  const clock = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  let day = localDay(now, zone);
+  while ((schedule.weekday !== undefined && weekdayOf(day) !== schedule.weekday) || instantOf(day, clock, zone) > now) day = addDays(day, -1);
+  return { key: `${day}T${clock}`, at: instantOf(day, clock, zone) };
+}
+
+type Installed = { core: Job[]; modules: LoadedModule[] };
+
+export async function runDueJobs(env: Env, now: Date, installed: Installed = { core: coreJobs, modules }): Promise<void> {
+  const db = openDb(env);
+  try {
+    await runAll(db, env, now, installed);
+  } catch (error) {
+    // Cloudflare logs whatever is thrown here, so throw only a code.
+    const code = codeOf(error);
+    await recordError(db, code, "job:scheduler");
+    throw new Error(code);
+  }
+}
+
+async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promise<void> {
+  const [current] = await db.select().from(workspace).limit(1);
+  if (!current) return;
+  const context: Context = { db, env, now, workspace: current };
+
+  const switches = new Map((await db.select().from(moduleSettings)).map((row) => [row.id, row.enabled]));
+  const moduleJobs = installed.modules
+    .filter(({ manifest }) => switches.get(manifest.name) ?? manifest.enabledByDefault)
+    .flatMap(({ manifest, job }) => (job.schedule && job.run ? [{ name: `module:${manifest.name}`, schedule: job.schedule, run: (c: Context) => runModule(c, manifest.name, job) }] : []));
+
+  for (const job of [...installed.core, ...moduleJobs]) {
+    try {
+      await runIfDue(context, job);
+    } catch (error) {
+      // The job table itself failed. The other jobs still get their turn.
+      await recordError(db, codeOf(error), `job:${job.name}`);
+    }
+  }
+  // Checked on every call: a night is too long to wait to hear about a break-in attempt.
+  try {
+    await checkAlerts(db, now);
+  } catch (error) {
+    await recordError(db, codeOf(error), "job:check_alerts");
+  }
+}
+
+async function runIfDue(context: Context, job: Job): Promise<void> {
+  const { db, now } = context;
+  if (!isAllowed(job.schedule)) throw new AppError("job_bad_schedule");
+  const due = lastDue(job.schedule, context.workspace.timeZone, now);
+  if (due.at <= context.workspace.createdAt) return; // was due before this install existed
+  const token = newId();
+  const lock = await takeLock(db, job.name, token, now, LOCK_MINUTES, due.key);
+  if (!lock) return;
+
+  let code: string | null = null;
+  if (lock.crashed && lock.failures >= FAILURES_BEFORE_ALERT) {
+    code = "job_crashed"; // It keeps dying partway. Leave it until the next due time.
+  } else {
+    try {
+      await job.run(context);
+    } catch (error) {
+      code = codeOf(error);
+    }
+  }
+  // The run took time, so the clock is read again.
+  const finished = new Date(Math.max(Date.now(), now.getTime()));
+  if (code === null) {
+    await db.batch([finishOk(db, job.name, token, finished, due.key), closeAlert(db, "job_failed", job.name, finished)]);
+    return;
+  }
+  await recordError(db, code, `job:${job.name}`);
+  const [row] = await finishFailed(db, job.name, token, code, due.key);
+  if (row && row.failures >= FAILURES_BEFORE_ALERT) await openAlert(db, "job_failed", job.name, finished);
+}
+
+async function runModule(context: Context, module: string, job: ModuleJob<unknown>): Promise<void> {
+  const { db, now } = context;
+  const id = newId();
+  // This run holds the lock, so an earlier one that still says "running" died.
+  await db.batch([
+    db.update(moduleRuns).set({ status: "failed", finished: now, errorPlain: "It stopped partway." }).where(and(eq(moduleRuns.module, module), eq(moduleRuns.status, "running"))),
+    db.insert(moduleRuns).values({ id, module, started: now, status: "running", inputIdsJson: [] }),
+  ]);
+  const finish = (values: Partial<typeof moduleRuns.$inferInsert>) =>
+    db.update(moduleRuns).set({ finished: new Date(Math.max(Date.now(), now.getTime())), ...values }).where(eq(moduleRuns.id, id));
+  try {
+    const { status, inputIds } = await job.run!(context);
+    await finish({ status, inputIdsJson: inputIds });
+  } catch (error) {
+    // Only our own wording is kept: another error's text could hold customer data.
+    await finish({ status: "failed", errorPlain: error instanceof AppError ? error.what : ERRORS.internal.what });
+    throw error;
+  }
+}

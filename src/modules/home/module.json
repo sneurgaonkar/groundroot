@@ -1,0 +1,10 @@
+{
+  "name": "home",
+  "title": "Home",
+  "description": "What changed, what needs an answer and what's running.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 0
+}

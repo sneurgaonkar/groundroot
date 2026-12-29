@@ -1,0 +1,10 @@
+{
+  "name": "my-module",
+  "title": "My module",
+  "description": "One sentence on what a marketer gets from this page.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["campaigns"],
+  "enabledByDefault": true,
+  "order": 900
+}
