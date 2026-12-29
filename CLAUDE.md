@@ -5,7 +5,7 @@
 - One Worker, one package. Nothing that needs a server or Node-only code.
 - A module is a folder in src/modules with the five standard files.
 - Numbers come from src/metrics. Never compute one in a page or a prompt.
-- Nothing outside src/connectors may name Corsair or Composio.
+- Nothing outside src/connectors may name Corsair.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.

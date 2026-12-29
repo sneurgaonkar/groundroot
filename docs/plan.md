@@ -11,7 +11,7 @@ This is the public copy of the plan. Notes meant only for the maintainer are lef
 - **Who it's for:** US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help.
 - **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are twelve modules, shipped in four releases.
 - **Where it runs:** one Cloudflare Worker in the user's own account, set up from a Deploy button. About $5 a month, plus $0 to $20 of AI for a typical team.
-- **How tools connect:** sign-in buttons through Corsair, an open-source integration platform with a free plan. Composio is the backup, behind the same switch. Call recorders connect directly with a pasted key.
+- **How tools connect:** sign-in buttons through Corsair, an open-source integration platform with a free plan. Pasted keys and CSV files are the backup, and our own connectors can replace it one tool at a time, behind the same switch. Call recorders connect directly with a pasted key.
 - **What comes first:** connections, numbers, the brain and a question box. Then customer calls and the weekly review.
 - **Built to production standard from day one:** tested deploys, safe upgrades, encrypted keys, an audit log and rehearsed backups come before features. "Production standard" says what is needed when.
 - **Where the code lives:** [github.com/sneurgaonkar/groundroot](https://github.com/sneurgaonkar/groundroot), under the MIT license, open to contributors. `main` is production and `dev` is staging.
@@ -213,7 +213,7 @@ groundroot/
     worker.ts            routes, schedule, queue and workflows start here
     core/                sign-in, roles, dates, money, errors, module loader
     db/                  schema and every query
-    connectors/          interface, corsair, composio, direct, csv, _template
+    connectors/          interface, corsair, direct, csv, _template
     sync/                one workflow per source
     metrics/             definitions, snapshots, pipeline bridge
     brain/               facts, versions, decisions, import and export
@@ -242,7 +242,6 @@ Checked on 29 December 2026 on each company's own pages, license files and code.
 | Platform | License, and can this project ship it? | Marketing tools with a ready sign-in app | Where it runs | Price for a small team | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | [Corsair](https://github.com/corsairdev/corsair) | Apache-2.0. Yes | HubSpot, Google Analytics, Search Console, Google Ads, LinkedIn pages, Slack, Gmail, calendars, Sheets | As a library in your app, or hosted and called over the web | [Free](https://corsair.dev/developers) for 50 connections, then $200 a month | **Pick** |
-| [Composio](https://docs.composio.dev/toolkits/managed-auth) | Library is open (MIT on GitHub, ISC on npm), the platform is closed | All of those plus Salesforce, Meta Ads and Gong | Hosted. Your own cloud only on a sales plan | [Free](https://composio.dev/pricing.md) for 20,000 calls a month on its apps, then $29 a month | **Backup** |
 | [Nango](https://nango.dev/pricing) | Elastic License 2.0. Can be shipped, can't be resold as a service | HubSpot, Salesforce, Search Console, calendars. [Not Google Analytics](https://nango.dev/docs/api-integrations/google-analytics) | Hosted. The free self-hosted version lacks syncs and ready apps, and needs a server | Free for 10 connections, then from $50 | Good, but Analytics is a must |
 | [Merge](https://www.merge.dev/pricing) | Closed | CRM, files, chat and email. No ads or analytics | Hosted | Free for 3 accounts, then $650 a month | Doesn't fit |
 | [Prismatic](https://prismatic.io/pricing/) | Platform closed, connectors open | Broad, aimed at software vendors | Hosted | By quote | Doesn't fit |
@@ -271,8 +270,7 @@ Nobody registers an app with Google, Slack or HubSpot. Each company has its own 
 | Route | Sign-in keys live | Data passes through |
 | --- | --- | --- |
 | Corsair Cloud | With Corsair, encrypted with its key | Corsair, on its way to the hub |
-| Composio, if switched | With Composio, encrypted | Composio |
-| Pasted key, such as Fireflies or Fathom | In the hub, encrypted | Nobody else |
+| Our own connector, such as Fireflies or Fathom with a pasted key | In the hub, encrypted | Nobody else |
 | CSV | None | Nobody else |
 
 **Call transcripts MUST never go through a connection platform.** Every call recorder here offers a key or a file, so connect those directly.
@@ -281,16 +279,18 @@ Nobody registers an app with Google, Slack or HubSpot. Each company has its own 
 
 ### If the platform changes its terms
 
-Every connector MUST go through one interface with five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. Nothing outside `connectors/` may mention Corsair or Composio.
+Every connector MUST go through one interface with five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. Nothing outside `connectors/` may mention Corsair.
+
+**Decided: Corsair is the only connection platform.** There is no second platform on standby. When a tool matters enough, or Corsair stops working well for it, we build our own connector for that tool behind the same interface. For Google tools, a sign-in button of our own also needs an app registered and approved by Google, so allow time for that.
 
 | What happens | What users do |
 | --- | --- |
-| Free plan shrinks or ends | Paste a Composio key and sign in again. History stays |
+| Free plan shrinks or ends | Use a pasted key where the tool has one, or a CSV, until our own connector is ready. History stays |
 | Company closes | Same, and the Apache-2.0 connectors can still be copied into the repo with their license and notices |
 | Google or HubSpot blocks the shared app | Use a pasted key, a CSV, or the company's own app |
 | Everything fails | CSV upload covers every number on the Numbers page |
 
-The test suite runs the same checks against Corsair and Composio, so the backup never goes stale.
+The test suite runs the same checks against Corsair, pasted keys and CSV, so the backup never goes stale.
 
 ### Sources, in build order
 
@@ -305,7 +305,8 @@ The test suite runs the same checks against Corsair and Composio, so the backup 
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
 | Google Ads | Corsair | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
 | Calendar, for meeting briefs | Corsair | Read titles, times and guests only |
-| Salesforce, Meta Ads, Gong | Composio has ready apps, Corsair needs more setup | Add when a pilot team asks |
+| Salesforce, Meta Ads | CSV first, then Corsair or our own connector | Corsair needs more setup for these. Add when a pilot team asks |
+| Gong | Upload its transcripts, then our own connector | Add when a pilot team asks. Calls never go through a connection platform |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start). Corsair's LinkedIn connection covers pages and posts, not ads |
 
 ## Data model
@@ -329,7 +330,7 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 
 | Table | Key columns |
 | --- | --- |
-| `sources` | kind, route (corsair, composio, direct, csv), status, secret_encrypted, allowed_actions, last_ok_at |
+| `sources` | kind, route (corsair, direct, csv), status, secret_encrypted, allowed_actions, last_ok_at |
 | `sync_runs` | source_id, workflow_id, started, finished, rows_in, rows_skipped, status (ok, partial, failed), error_plain |
 | `sync_cursors` | source_id, object, position, updated_through |
 | `companies` | external_id, name, domain, employees, segment |
@@ -828,17 +829,17 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 
 **Test A, do marketers want this one?** Build a clickable page of the release 1 and 2 screens with the sample company. Show it to eight marketers or RevOps people at US B2B companies of 5 to 300 people, by video call, across at least two time zones and with no more than two who know the maker. Ask which three modules they'd use next week and what they do today instead. Then show them the setup steps of two comparable tools, and this plan's seven steps, without names, and ask which they'd finish alone.
 
-**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack through Corsair Cloud, then through Composio. Write down each click, every warning on the consent page, the permissions asked, what a failure looks like, and whether the free plan allows it.
+**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack through Corsair Cloud. Write down each click, every warning on the consent page, the permissions asked, what a failure looks like, and whether the free plan allows it.
 
 **Test C, does one click work?** Make a tiny Worker with two databases, a bucket, a queue, a Workflow, a schedule and one secret. Also try one upgrade with a database change, and one rollback. Give the test repo a `dev` branch too, and check that the button copies `main`. Ask two US marketers who don't code to install it from the Deploy button while you watch and say nothing.
 
 **Done when**
 
 - [ ] Five of eight pick the same first module or two, and five say they'd finish setup alone.
-- [ ] All four tools return real rows through at least one of the two platforms.
+- [ ] All four tools return real rows through Corsair.
 - [ ] Both people finish the install, or you know exactly where they stopped.
 
-**Stop or change if:** fewer than four of eight would switch from what they do now. If both platforms fail on Google Analytics, start with CSV and pasted keys. If the install fails twice, plan the hosted version first.
+**Stop or change if:** fewer than four of eight would switch from what they do now. If Corsair fails on Google Analytics, start with CSV and pasted keys, and plan our own Google connector. If the install fails twice, plan the hosted version first.
 
 ### Every phase, before it counts as done
 
@@ -865,12 +866,12 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 - [ ] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
 - [ ] Ten starter issues are open and labeled.
 
-**Phase 2: connections.** Connector interface, Corsair, Composio, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
+**Phase 2: connections.** Connector interface, Corsair, pasted keys, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
 
 - [ ] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
 - [ ] A sync that is stopped halfway continues from the same place.
 - [ ] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
-- [ ] Switching from Corsair to Composio keeps all history.
+- [ ] Switching a source from Corsair to a pasted key or CSV keeps all history.
 - [ ] Any action outside the allowed list is refused, proven by a test.
 - [ ] A wrong key and a missing permission each say what to do next.
 
@@ -965,7 +966,7 @@ Put these in `CLAUDE.md`:
 - One Worker, one package. Nothing that needs a server or Node-only code.
 - A module is a folder in src/modules with the five standard files.
 - Numbers come from src/metrics. Never compute one in a page or a prompt.
-- Nothing outside src/connectors may name Corsair or Composio.
+- Nothing outside src/connectors may name Corsair.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.
@@ -1259,10 +1260,9 @@ A pull request from a fork is code from someone you don't know, and it asks to r
 ## What wasn't checked
 
 - GitHub's branch rules were read about, not tried. Test the "only the maintainer merges into `main`" setting with a second account.
-- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages, and the connection platforms' coverage from their docs and code.
+- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages, and Corsair's coverage from its docs and code.
 - Whether Corsair's free plan covers the hosted version for a product like this, and whether Google shows a warning on its shared sign-in apps.
 - Whether the Deploy button sets up Workflows and schedules in one go, and which branch it copies.
-- Whether Composio's terms suit an open-source product whose users each bring their own account. One line in them limits commercial use, so ask before relying on it.
 - Demand. Only Phase 0 and the pilots can show it.
 - What an outside security test costs, and how long the phases take one person.
 - Which US privacy and recording rules apply to any one company. That's a question for its own lawyer.
