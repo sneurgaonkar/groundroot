@@ -40,8 +40,10 @@ export function safeBack(back: string | null): string {
 }
 
 function OnlyNew() {
-  // Setup sends a new owner on to the welcome page.
-  return useSession().session.setupNeeded ? <Outlet /> : <Navigate to="/welcome" replace />;
+  const { pathname } = useLocation();
+  const { setupNeeded, person } = useSession().session;
+  // Only setup signs someone in here. After a restore, people sign in to a workspace they already know.
+  return setupNeeded ? <Outlet /> : <Navigate to={person && pathname === "/setup" ? "/welcome" : "/"} replace />;
 }
 function OnlyReady() {
   return useSession().session.setupNeeded ? <Navigate to="/setup" replace /> : <Outlet />;
