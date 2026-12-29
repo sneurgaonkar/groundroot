@@ -111,6 +111,9 @@ export const TOOLS: Record<ToolKind, Tool> = {
   },
 };
 
+/** Whether a source of this kind brings data. Slack only gets notes, and the row with the platform's key isn't a tool. */
+export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
+
 /**
  * The daily numbers, with the same names from every route. `sessions` and
  * `key_events` have the dimension `channel`. `search_clicks` and

@@ -1,4 +1,5 @@
 import { count, desc, eq, isNull } from "drizzle-orm";
+import { syncs } from "../../connectors/tools.ts";
 import { defineJob } from "../../core/module.ts";
 import { calls, campaigns, changes, companies, deals, decisions, leads, meetings, moduleRuns, sources } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
@@ -8,7 +9,7 @@ export const job = defineJob<Body>({
   async read({ db }) {
     // One batch, so every part of the page describes the same moment.
     const [sourceRows, decisionRows, [openTotal], changeRows, runRows, ...counts] = await db.batch([
-      db.select({ id: sources.id, label: sources.label, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt }).from(sources).orderBy(sources.label).limit(50),
+      db.select({ id: sources.id, kind: sources.kind, label: sources.label, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt }).from(sources).orderBy(sources.label).limit(50),
       db.select({ id: decisions.id, question: decisions.question, askedAt: decisions.createdAt }).from(decisions).where(eq(decisions.status, "open")).orderBy(desc(decisions.createdAt)).limit(5),
       db.select({ rows: count() }).from(decisions).where(eq(decisions.status, "open")),
       db.select({ id: changes.id, title: changes.title, kind: changes.kind, channel: changes.channel, happenedOn: changes.happenedOn }).from(changes).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(8),
@@ -22,7 +23,8 @@ export const job = defineJob<Body>({
     ]);
     const kinds = ["companies", "leads", "deals", "calls", "meetings", "campaigns"] as const;
     return {
-      sources: sourceRows.map((row) => ({ ...row, lastOkAt: row.lastOkAt?.toISOString() ?? null })),
+      // Slack brings no data, and a sign-in that was never finished hasn't either.
+      sources: sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null))).map(({ kind: _kind, ...row }) => ({ ...row, lastOkAt: row.lastOkAt?.toISOString() ?? null })),
       openDecisions: { total: openTotal?.rows ?? 0, newest: decisionRows.map((row) => ({ ...row, askedAt: row.askedAt.toISOString() })) },
       changes: changeRows,
       runs: runRows.map((row) => ({ ...row, started: row.started.toISOString() })),

@@ -2,6 +2,7 @@
 // through one address. No module is named here: see docs/write-a-module.md.
 import { eq, exists, or, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, sources, workspace } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
@@ -51,10 +52,12 @@ async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set
 async function freshness(db: Db, needs: readonly DataKind[], now: Date): Promise<{ asOf: string | null; late: boolean }> {
   const tables = needs.flatMap((kind) => (kind in SYNCED ? [SYNCED[kind as keyof typeof SYNCED]] : []));
   if (needs.length > 0 && tables.length === 0) return { asOf: null, late: false };
-  const feeding = await db
-    .select({ route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
+  const found = await db
+    .select({ kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
     .from(sources)
     .where(or(...tables.map((table) => exists(db.select({ one: sql`1` }).from(table).where(eq(table.sourceId, sources.id))))));
+  // Slack and the platform's key bring no data, nor does a sign-in that was never finished.
+  const feeding = found.filter((source) => source.route === "sample" || (syncs(source.kind) && !(source.status === "disconnected" && source.lastOkAt === null)));
   // A tool that was replaced keeps its history but shouldn't mark the page late forever.
   const live = feeding.filter((source) => source.status !== "disconnected");
   const used = live.length > 0 ? live : feeding;
