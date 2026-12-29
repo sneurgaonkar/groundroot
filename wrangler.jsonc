@@ -25,7 +25,10 @@
     "producers": [{ "binding": "JOBS", "queue": "groundroot-jobs" }],
     "consumers": [{ "queue": "groundroot-jobs", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "groundroot-jobs-failed" }]
   },
-  "workflows": [{ "binding": "BACKUP", "name": "groundroot-backup", "class_name": "BackupWorkflow" }],
+  "workflows": [
+    { "binding": "BACKUP", "name": "groundroot-backup", "class_name": "BackupWorkflow" },
+    { "binding": "SYNC", "name": "groundroot-sync", "class_name": "SyncWorkflow" }
+  ],
   // Cloudflare's clock is UTC. The scheduler ticks often and checks local time itself.
   "triggers": { "crons": ["*/15 * * * *"] },
   // Invocation logs hold full addresses, so only our own log lines are kept.
@@ -42,7 +45,10 @@
         "producers": [{ "binding": "JOBS", "queue": "groundroot-staging-jobs" }],
         "consumers": [{ "queue": "groundroot-staging-jobs", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "groundroot-staging-jobs-failed" }]
       },
-      "workflows": [{ "binding": "BACKUP", "name": "groundroot-staging-backup", "class_name": "BackupWorkflow" }]
+      "workflows": [
+        { "binding": "BACKUP", "name": "groundroot-staging-backup", "class_name": "BackupWorkflow" },
+        { "binding": "SYNC", "name": "groundroot-staging-sync", "class_name": "SyncWorkflow" }
+      ]
     }
   }
 }

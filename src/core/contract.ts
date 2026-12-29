@@ -32,6 +32,39 @@ export const sampleView = z.object({ loaded: z.boolean(), counts: z.record(z.str
 /** What a module's page gets. `body` has the shape the module's output.ts allows. */
 export const modulePage = z.object({ module: moduleView, state: z.enum(["ready", "needs_data", "late"]), asOf: instant.nullable(), sample: z.boolean(), body: z.unknown() });
 
+// --- Connections ---
+const text = (max: number) => z.string().trim().min(1).max(max);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"]);
+export const routeName = z.enum(["platform", "direct", "csv"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days"]);
+export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
+/** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
+export const syncView = z.object({
+  id, status: z.enum(["running", "ok", "partial", "failed"]), started: instant, finished: instant.nullable(),
+  rowsIn: z.number(), rowsSkipped: z.number(), missing: z.string().nullable(),
+  progress: z.array(z.object({ object: recordKind, label: z.string(), done: z.boolean() })),
+});
+export const connectionView = z.object({
+  id, kind: toolKind, route: routeName, label: z.string(),
+  state: z.enum(["connected", "needs_sign_in", "needs_choice", "needs_file", "needs_attention", "disconnected"]),
+  /** For needs_attention: what happened and what to do next. */
+  problem: z.object({ what: z.string(), next: z.string() }).nullable(),
+  choice: z.string().nullable(), brandWords: z.array(z.string()).nullable(),
+  lastOkAt: instant.nullable(), late: z.boolean(), access: accessNote, sync: syncView.nullable(),
+});
+export const toolView = z.object({
+  kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
+  /** Every way to connect it, best first. `needsKey` is what to paste, or null. */
+  routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: z.object({ label: z.string(), help: z.string(), link: z.string().nullable() }).nullable(), access: accessNote })),
+  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean() }).nullable(),
+  uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean() })) })),
+  connection: connectionView.nullable(),
+});
+export const platformView = z.object({ name: z.string(), saved: z.boolean(), why: z.string(), steps: z.array(z.string()), link: z.string() });
+export const nextStep = z.discriminatedUnion("next", [z.object({ next: z.literal("sign_in"), id, url: z.url() }), z.object({ next: z.enum(["choose", "upload", "syncing", "done"]), id })]);
+export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
+const ok = z.object({ ok: z.literal(true) });
+
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
   session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
@@ -68,6 +101,23 @@ export const API = {
   restore: { method: "POST", path: "/api/restore", access: "public", returns: z.object({ ok: z.literal(true), counts: z.record(z.string(), z.number()) }) },
   loadSample: { method: "POST", path: "/api/sample", access: ["owner"], returns: sampleView },
   removeSample: { method: "DELETE", path: "/api/sample", access: ["owner"], returns: sampleView },
+  // Everyone who can open the Connections page reads it as a module. Only an owner changes anything.
+  savePlatformKey: { method: "POST", path: "/api/platform-key", access: ["owner"], body: z.object({ key: text(500) }), returns: ok },
+  /** Starts, or changes the route of, one tool's connection. History stays. `key` is for the direct route. */
+  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(500).optional() }), returns: nextStep },
+  /** After the person comes back from signing in. */
+  finishSignIn: { method: "POST", path: "/api/connections/:id/finish", access: ["owner"], returns: nextStep },
+  connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })) }) },
+  choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
+  syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
+  /** `data=delete` also removes every row that came from it. */
+  disconnect: { method: "DELETE", path: "/api/connections/:id", access: ["owner"], query: z.object({ data: z.enum(["keep", "delete"]) }), returns: ok },
+  /** The body is the file itself. Answers with its columns, a few rows and our best guess at the match. */
+  uploadFile: { method: "POST", path: "/api/connections/:id/files", access: ["owner"], query: z.object({ object: recordKind }), returns: z.object({ fileId: z.string(), rows: z.number(), columns: z.array(z.string()), examples: z.array(z.array(z.string())), match: z.record(z.string(), z.string()) }) },
+  /** `match` goes from our column name to theirs. */
+  importFile: { method: "POST", path: "/api/connections/:id/imports", access: ["owner"], body: z.object({ fileId: z.string().regex(/^[0-9a-f]{32}$/), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)) }), returns: nextStep },
+  rejectedRows: { method: "GET", path: "/api/connections/:id/rejected", access: ["owner"], returns: z.object({ rows: z.array(rejectedRow), more: z.number() }) },
+  sendTestNote: { method: "POST", path: "/api/connections/:id/test-note", access: ["owner"], returns: ok },
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;
 export type Api = typeof API;
