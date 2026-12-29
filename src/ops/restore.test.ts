@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { aiRuns, appErrors, auditEvents, companies, facts, jobs, session, user, workspace } from "../db/schema.ts";
+import { aiRuns, appErrors, auditEvents, companies, facts, jobs, session, user, watchedPages, workspace } from "../db/schema.ts";
 import { sealFrame, type Frame } from "./backup-format.ts";
 import { recordError } from "./errors.ts";
 import { clearUnfinishedRestore } from "./restore.ts";
@@ -147,7 +147,7 @@ async function restoreUntilCrash(): Promise<void> {
   expect((await db.select().from(appErrors)).map((error) => error.code)).toEqual(expect.arrayContaining(["restore_failed", "restore_not_cleared"]));
 }
 
-test("setup finishing while a restore runs stops the restore, and its data stays untouched", async () => {
+test("setup finishing while a restore runs stops the restore at once", async () => {
   const cut = Math.floor(file.length * 0.7);
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -160,6 +160,8 @@ test("setup finishing while a restore runs stops the restore, and its data stays
   });
   expect(await code(body)).toBe("setup_done");
   expect(await db.select().from(workspace)).toMatchObject([{ name: "Ours" }]);
+  // Not one more row went in after setup.
+  expect(await db.select().from(watchedPages)).toHaveLength(0);
 });
 
 test("an error logged on this install while a restore runs doesn't spoil it", async () => {
