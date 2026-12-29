@@ -1,0 +1,115 @@
+// Automatic accessibility checks and layout, on every page and dialog, in
+// light and dark, on a desktop and on a phone. Then size and security headers.
+import { gzipSync } from "node:zlib";
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { ALERT, type Answers, EMPTY_HOME, expect, homePage, NEW_INSTALL, OWNER, REFUSED, test, TOKEN, VISITOR } from "./mock.ts";
+
+const alerts = { alerts: [ALERT] };
+const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
+const click = (...names: string[]) => async (page: Page) => { for (const name of names) await page.getByRole("button", { name, exact: true }).last().click(); };
+const pages: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
+  ["sign in", "/sign-in", { session: VISITOR }],
+  ["setup with mistakes", "/setup", { session: NEW_INSTALL }, click("Create the workspace")],
+  ["restore", "/restore", { session: NEW_INSTALL }],
+  ["welcome", "/welcome", { session: { ...OWNER, sampleLoaded: false } }],
+  ["invite", `/invite#${TOKEN}`, { session: VISITOR }],
+  ["reset", `/reset#${TOKEN}`, { session: VISITOR, lookUpLink: { purpose: "reset", email: "dev@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" } }],
+  ["home", "/", { alerts }],
+  ["empty home", "/", { module: homePage({ body: EMPTY_HOME }) }],
+  ["late home", "/", { module: homePage({ state: "late" }) }],
+  ["module without data", "/m/weekly-review", { session: { ...OWNER, sampleLoaded: false } }],
+  ["error", "/people", { people: REFUSED }],
+  ["people", "/people"],
+  ["invite dialog", "/people", {}, click("Invite someone")],
+  ["link dialog", "/people", { resetLink: link }, click("Reset password of Dev Kowalczyk", "Make the link")],
+  ["remove dialog", "/people", {}, click("Remove Dev Kowalczyk")],
+  ["settings", "/settings"],
+  ["activity log", "/activity"],
+  ["health", "/health", { alerts }],
+];
+
+// The checker names the same browser page through its own copy of the types.
+type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
+const settled = (page: Page) => page.waitForFunction(() => document.querySelector("h1") && !document.querySelector(".skeleton"));
+async function check(page: Page, how: string) {
+  const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
+}
+/** Nothing may stick out sideways, except inside a part made to scroll. */
+const sticksOut = (page: Page) => page.evaluate(() => {
+  const width = document.documentElement.clientWidth;
+  const out = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
+  return document.documentElement.scrollWidth > width ? ["the whole page"] : out.map((element) => `${element.tagName}.${element.className}`);
+});
+
+for (const [name, path, answers, open] of pages) {
+  test(`looks and reads right: ${name}`, async ({ page, api }) => {
+    await api(answers);
+    await page.goto(path);
+    await settled(page);
+    await open?.(page);
+    await check(page, "light");
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await check(page, "dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await check(page, "phone");
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await sticksOut(page)).toEqual([]);
+  });
+}
+
+test("the open phone menu passes too, and controls are big enough to tap", async ({ page, api }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await api();
+  await page.goto("/people");
+  await settled(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await check(page, "menu");
+  expect(await sticksOut(page)).toEqual([]);
+  const small = await page.locator("button:visible, .menu a:visible, .button:visible").evaluateAll((all) => all.filter((element) => { const { width, height } = element.getBoundingClientRect(); return width < 24 || height < 24; }).map((element) => element.textContent));
+  expect(small).toEqual([]);
+});
+
+test("signing in loads under 130 KB of JavaScript, and nothing from another website", async ({ page, api, baseURL }) => {
+  await api({ session: VISITOR });
+  const sizes: Promise<number>[] = [];
+  const elsewhere: string[] = [];
+  page.on("response", (response) => {
+    if (!response.url().startsWith(baseURL!)) elsewhere.push(response.url());
+    if (new URL(response.url()).pathname.endsWith(".js")) sizes.push(response.body().then((body) => gzipSync(body).length));
+  });
+  await page.goto("/sign-in");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const total = (await Promise.all(sizes)).reduce((sum, size) => sum + size, 0);
+  expect(total).toBeGreaterThan(1000);
+  expect(total, `${Math.round(total / 1000)} KB, zipped`).toBeLessThan(130_000);
+  expect(elsewhere).toEqual([]);
+});
+
+test("static files carry strict headers, and only named files are kept for long", async ({ request }) => {
+  const page = await request.get("/people");
+  const headers = page.headers();
+  expect(headers["content-security-policy"]).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  expect(headers).toMatchObject({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-cache" });
+  expect(headers["strict-transport-security"]).toContain("max-age=31536000");
+  expect(headers["permissions-policy"]).toContain("camera=()");
+  const script = (await page.text()).match(/src="(\/assets\/[^"]+\.js)"/)![1]!;
+  expect((await request.get(script)).headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+});
+
+test("the content rules really block a script written into the page", async ({ page, api }) => {
+  await api({ session: VISITOR });
+  await page.goto("/sign-in");
+  const { ran, blocked } = await page.evaluate(async () => {
+    // Taken here first, so that the check on every page doesn't count it.
+    const told = new Promise<string>((done) => window.addEventListener("securitypolicyviolation", (event) => { event.stopImmediatePropagation(); done(event.violatedDirective); }, true));
+    const script = document.createElement("script");
+    script.textContent = "window.ran = true";
+    document.body.appendChild(script);
+    return { blocked: await told, ran: "ran" in window };
+  });
+  expect(ran).toBe(false);
+  expect(blocked).toContain("script-src");
+});

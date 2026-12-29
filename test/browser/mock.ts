@@ -1,0 +1,181 @@
+// Made-up answers for the screens. Each one is typed by src/core/contract.ts
+// and checked against it, so a test can't pass on an answer the Worker can't give.
+import { test as base, expect, type Page, type Request } from "@playwright/test";
+import type { z } from "zod";
+import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
+import type { Body as HomeBody } from "../../src/modules/home/output.ts";
+
+export { expect };
+type Key = keyof Api;
+export class Refusal {
+  constructor(readonly status: number, readonly code: string, readonly what: string, readonly next: string, readonly fields?: Record<string, string>) {}
+}
+export const REFUSED = new Refusal(500, "internal", "Something went wrong on our side.", "Try again.");
+export const SIGNED_OUT = new Refusal(401, "signed_out", "You're signed out.", "Sign in and try again.");
+const file = (name: string, text: string) => ({ file: name, text });
+type File = ReturnType<typeof file>;
+export const NEVER = "never" as const;
+type Answer<K extends Key> = (Returns<K> extends Response ? File : Returns<K>) | Refusal | typeof NEVER;
+type Asked = { params: Record<string, string>; query: Record<string, string>; body: unknown; request: Request };
+export type Answers = { [K in Key]?: Answer<K> | ((asked: Asked) => Answer<K>) };
+
+// --- One made-up workspace ---
+
+const at = (day: string, time = "14:05") => `${day}T${time}:00.000Z`;
+export const NOW = new Date(at("2027-03-01", "15:00"));
+
+const homeModule = { name: "home", title: "Home", description: "What changed, what needs an answer and what's running.", release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
+export const reviewModule = { ...homeModule, name: "weekly-review", title: "Weekly review", description: "What moved, and why it probably moved.", release: 2, enabled: false, dataReady: false, needs: ["deals", "leads"] };
+
+const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false };
+export const OWNER: Returns<"session"> = {
+  setupNeeded: false, version: "0.0.1",
+  person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner" },
+  workspace, modules: [homeModule, reviewModule], sampleLoaded: true,
+};
+export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader" }, modules: [homeModule] };
+export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false };
+export const NEW_INSTALL: Returns<"session"> = { ...VISITOR, setupNeeded: true };
+
+export const HOME: HomeBody = {
+  sources: [
+    { id: "smp_s1", label: "Quillmere Shifts (sample)", route: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10") },
+    { id: "s2", label: "Trade show list", route: "csv", status: "connected", lastOkAt: at("2027-02-24") },
+  ],
+  openDecisions: { total: 7, newest: [
+    { id: "d1", question: "Four companies found the price page confusing. Should it show prices per clinic or per person?", askedAt: at("2027-02-27") },
+    { id: "d2", question: "Does a free trial count as a qualified lead?", askedAt: at("2027-02-25") },
+  ] },
+  changes: [
+    { id: "c1", title: "LinkedIn campaign paused", kind: "campaign", channel: "linkedin", happenedOn: "2027-02-23" },
+    { id: "c2", title: "Price page rewritten", kind: "website", channel: null, happenedOn: "2027-02-19" },
+    { id: "c3", title: "Spring webinar invites sent", kind: "email", channel: "email", happenedOn: "2027-02-16" },
+  ],
+  runs: [
+    { id: "r1", module: "weekly-review", started: at("2027-03-01", "11:00"), status: "ok", errorPlain: null },
+    { id: "r2", module: "weekly-review", started: at("2027-02-22", "11:00"), status: "partial", errorPlain: "Two calls couldn't be read. The rest is included." },
+  ],
+  stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
+};
+export const EMPTY_HOME: HomeBody = { sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] };
+export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
+
+export const PEOPLE: Returns<"people"> = {
+  people: [
+    { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", lastSeenAt: at("2027-03-01") },
+    { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", lastSeenAt: at("2027-02-26") },
+    { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader", lastSeenAt: null },
+  ],
+  invites: [{ id: "i1", purpose: "invite", email: "sam.whitlock@harborlane.example", role: "editor", expiresAt: at("2027-03-06") }],
+};
+const event = (id: string, day: string, action: string, more: Partial<Returns<"audit">["events"][number]> = {}) =>
+  ({ id, happenedAt: at(day), actorName: "Maya Ortiz", action, targetKind: null, targetId: null, result: "ok" as const, ...more });
+export const EVENTS: Returns<"audit"> = {
+  before: "page-2",
+  events: [
+    event("e1", "2027-03-01", "sign_in"),
+    event("e2", "2027-03-01", "sign_in", { actorName: null, result: "refused" }),
+    event("e3", "2027-02-28", "module.switch", { targetKind: "module", targetId: "weekly-review" }),
+    event("e4", "2027-02-28", "invite.create"),
+    event("e5", "2027-02-26", "backup.download"),
+    event("e6", "2027-02-26", "somebody.did_something_new", { actorName: "Dev Kowalczyk" }),
+  ],
+};
+export const HEALTH: Returns<"health"> = {
+  ok: true, version: "0.0.1", databaseBytes: 48_300_000, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 3.4,
+  jobs: [
+    { name: "backup.weekly", lastOkAt: at("2027-02-28", "09:00"), lastErrorCode: null, failuresInARow: 0 },
+    { name: "tries.forget", lastOkAt: at("2027-02-26", "09:00"), lastErrorCode: "internal", failuresInARow: 3 },
+  ],
+  sources: [
+    { id: "smp_s1", label: "Quillmere Shifts (sample)", kind: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10"), late: false },
+    { id: "s2", label: "Customer records", kind: "crm", status: "needs_attention", lastOkAt: at("2027-02-26"), late: true },
+  ],
+  errors: [{ code: "internal", route: "/api/modules/:name", version: "0.0.1", times: 4, lastSeen: at("2027-02-27") }],
+};
+export const ALERT = { id: "a1", kind: "backup_failed", subject: "", what: "The last backup didn't finish.", next: "Open Settings and start one now.", openedAt: at("2027-02-28") };
+export const BACKUPS: Returns<"backups"> = { running: false, backups: [
+  { key: "backups/2027-02-28.grb", createdAt: at("2027-02-28", "09:00"), bytes: 3_420_000 },
+  { key: "backups/2027-02-21.grb", createdAt: at("2027-02-21", "09:00"), bytes: 3_180_000 },
+] };
+export const TOKEN = "made-up-token-made-up-token-made-up-token";
+
+const DEFAULTS: Answers = {
+  session: OWNER,
+  module: ({ params }) => (params.name === "home" ? homePage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
+  alerts: { alerts: [] },
+  people: PEOPLE,
+  audit: ({ query }) => (query.before ? { events: [event("e9", "2027-02-20", "setup")], before: null } : EVENTS),
+  health: HEALTH,
+  backups: BACKUPS,
+  lookUpLink: { purpose: "invite", email: "sam.whitlock@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" },
+};
+
+// --- Answering ---
+
+export type Api_ = {
+  /** Changes answers from here on. */
+  now: (answers: Answers) => void;
+  /** What the screens sent, newest last. */
+  sent: { key: Key; params: Record<string, string>; body: unknown; headers: Record<string, string> }[];
+  last: (key: Key) => Api_["sent"][number];
+};
+
+const routes = (Object.keys(API) as Key[]).map((key) => {
+  const names: string[] = [];
+  const pattern = API[key].path.replace(/:(\w+)/g, (_, name: string) => { names.push(name); return "([^/]+)"; });
+  return { key, method: API[key].method, names, pattern: new RegExp(`^${pattern}$`) };
+});
+
+async function answerWith(page: Page, answers: Answers): Promise<Api_> {
+  const current: Answers = { ...DEFAULTS, ...answers };
+  const sent: Api_["sent"] = [];
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const match = routes.find((item) => item.method === request.method() && item.pattern.test(url.pathname));
+    if (!match) throw new Error(`The screens asked for an address that isn't in contract.ts: ${request.method()} ${url.pathname}`);
+    const { key } = match;
+    const values = url.pathname.match(match.pattern)!.slice(1).map(decodeURIComponent);
+    const params = Object.fromEntries(match.names.map((name, i) => [name, values[i]!]));
+    const definition = API[key] as { body?: z.ZodType; returns: z.ZodType | "file" };
+    const body = definition.body ? definition.body.parse(request.postDataJSON()) : undefined;
+    sent.push({ key, params, body, headers: request.headers() });
+
+    const given = current[key];
+    if (given === undefined) throw new Error(`No made-up answer for ${key}`);
+    const answer = typeof given === "function" ? given({ params, query: Object.fromEntries(url.searchParams), body, request }) : given;
+    if (answer === NEVER) return; // Leaves the page waiting.
+    if (answer instanceof Refusal) {
+      const { status, code, what, next, fields } = answer;
+      return route.fulfill({ status, json: errorBody.parse({ error: { code, what, next, fields, ref: "3fa94c01b7de" } }) });
+    }
+    if (definition.returns === "file") {
+      const { file: name, text } = answer as File;
+      return route.fulfill({ body: text, headers: { "content-disposition": `attachment; filename="${name}"` } });
+    }
+    return route.fulfill({ json: definition.returns.parse(answer) });
+  });
+  return {
+    now: (more) => Object.assign(current, more),
+    sent,
+    last: (key) => sent.findLast((item) => item.key === key) ?? (() => { throw new Error(`${key} was never asked for`); })(),
+  };
+}
+
+/** `page` fails its test on a script error or anything our content rules block. */
+export const test = base.extend<{ api: (answers?: Answers) => Promise<Api_> }>({
+  page: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
+    await page.exposeFunction("reportBlocked", (text: string) => problems.push(`blocked by our content rules: ${text}`));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (event) => (window as unknown as { reportBlocked(text: string): void }).reportBlocked(`${event.violatedDirective} ${event.blockedURI}`));
+    });
+    await page.clock.setFixedTime(NOW);
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+  api: async ({ page }, use) => { await use((answers = {}) => answerWith(page, answers)); },
+});
+export { file };
