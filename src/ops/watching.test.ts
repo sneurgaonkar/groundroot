@@ -196,3 +196,15 @@ test("a cell can't act as a formula", () => {
   expect(csvCell('a "b", c')).toBe('"a ""b"", c"');
   expect(csvCell(null)).toBe('""');
 });
+
+test("downloads and backup starts are limited per person", async () => {
+  await addWorkspace();
+  const using = { ...env, BACKUP: { create: async () => ({}) } } as unknown as Env;
+  for (const [method, path, max] of [["GET", "/api/audit/export", 10], ["POST", "/api/backups", 5]] as const) {
+    for (let n = 1; n <= max + 1; n++) {
+      const response = await request(method, path, "owner", undefined, using);
+      await response.text();
+      expect([path, n, response.status]).toEqual([path, n, n > max ? 429 : 200]);
+    }
+  }
+});
