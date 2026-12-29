@@ -62,7 +62,7 @@ test("a wrong setup code is refused, and the right one makes the first owner", a
 test("the sample company loads and fills Home", async () => {
   await owner.getByRole("button", { name: "Load the sample company" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible({ timeout: 45_000 });
-  await expect(owner.getByText("Sample data", { exact: true })).toBeVisible();
+  await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeVisible();
   await expect(owner.getByText("160", { exact: true })).toBeVisible();
 });
 
@@ -165,7 +165,7 @@ test("removing the sample leaves an empty workspace", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("button", { name: "Remove the sample company" }).click();
   await owner.getByRole("button", { name: "Remove it" }).click();
-  await expect(owner.getByText("Sample data", { exact: true })).toBeHidden({ timeout: 45_000 });
+  await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeHidden({ timeout: 45_000 });
   await owner.getByRole("link", { name: "Home" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await expect(owner.getByText("160", { exact: true })).toBeHidden();
