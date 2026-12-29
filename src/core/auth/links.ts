@@ -2,6 +2,7 @@
 // The token is shown once, to the owner who made it. Only its fingerprint is saved.
 import { and, eq, exists, isNull, lte, not, or } from "drizzle-orm";
 import type { Db } from "../../db/index.ts";
+import { openAlert } from "../../ops/alerts.ts";
 import { account, invites, session, user } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
@@ -68,6 +69,7 @@ export const linkRoutes: Route[] = [
           db.insert(user).values({ id: userId, name: body.name!, email: link.email, role: link.role }),
           db.insert(account).values({ id: newId(), accountId: userId, providerId: "credential", userId, password }),
           markUsed,
+          ...(link.role === "owner" ? [openAlert(db, "new_owner", userId)] : []),
           auditInsert(db, { actorId: userId, action: "invite.accept", targetKind: "invite", targetId: link.id, result: "ok", ipHash }),
         ]);
       } else {

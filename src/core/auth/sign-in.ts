@@ -1,6 +1,7 @@
 // The session, setup, signing in and out, and changing your own password.
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { account, invites, session, sources, user, workspace } from "../../db/schema.ts";
+import { and, eq, isNull, ne, notExists, sql } from "drizzle-orm";
+import { clearUnfinishedRestore } from "../../ops/restore.ts";
+import { account, invites, jobs, session, sources, user, workspace } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { emailFingerprint } from "../crypto.ts";
@@ -47,18 +48,20 @@ export const signInRoutes: Route[] = [
       await requireSetupCode(db, ctx.env, ctx.ipHash, body.setupCode);
       const userId = newId();
       const password = await (await passwordTools(ctx)).hash(body.password);
-      try {
-        // There can be only one workspace row, so of two people setting up at once, one loses everything here.
-        await db.batch([
-          db.insert(workspace).values({ id: "workspace", name: body.workspaceName, timeZone: body.timeZone, fiscalYearStartMonth: body.fiscalYearStartMonth }),
-          db.insert(user).values({ id: userId, name: body.name, email: body.email, role: "owner" }),
-          db.insert(account).values({ id: newId(), accountId: userId, providerId: "credential", userId, password }),
-          auditInsert(db, { actorId: userId, action: "setup", targetKind: "person", targetId: userId, result: "ok", ipHash: ctx.ipHash }),
-        ]);
-      } catch (error) {
-        if (await isSetUp(db)) throw new AppError("setup_done");
-        throw error;
-      }
+      // A restore that died partway leaves its row, and old accounts that must not be able to sign in here.
+      const restoring = db.select({ id: jobs.id }).from(jobs).where(eq(jobs.name, "restore"));
+      const anyone = db.select({ id: user.id }).from(user);
+      if ((await restoring).length > 0 || (await anyone.limit(1)).length > 0) await clearUnfinishedRestore(ctx.env);
+      // Checked again inside the batch: of two people setting up at once, or a setup and a restore, only one gets through.
+      await changeIf(db, {
+        setup_done: notExists(db.select({ id: workspace.id }).from(workspace)),
+        restore_running: and(notExists(restoring), notExists(db.select({ id: user.id }).from(user)))!,
+      }, [
+        db.insert(workspace).values({ id: "workspace", name: body.workspaceName, timeZone: body.timeZone, fiscalYearStartMonth: body.fiscalYearStartMonth }),
+        db.insert(user).values({ id: userId, name: body.name, email: body.email, role: "owner" }),
+        db.insert(account).values({ id: newId(), accountId: userId, providerId: "credential", userId, password }),
+        auditInsert(db, { actorId: userId, action: "setup", targetKind: "person", targetId: userId, result: "ok", ipHash: ctx.ipHash }),
+      ]);
       await startSession(ctx, body.email, body.password);
       return { ok: true };
     },

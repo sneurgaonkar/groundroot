@@ -1,5 +1,6 @@
 import { and, desc, eq, exists, inArray, isNull, max, ne, not, or } from "drizzle-orm";
 import type { Db } from "../../db/index.ts";
+import { closeAlert, openAlert } from "../../ops/alerts.ts";
 import { auditEvents, invites, session, user } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
@@ -45,10 +46,10 @@ export const peopleRoutes: Route[] = [
       const [person] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
       if (!person) throw new AppError("not_found");
       if (person.role === body.role) return { ok: true };
-      const staysOwner = body.role === "owner";
-      await changeIf(db, { no_access: isOwner(db, actor.id), not_found: personExists(db, id), ...(staysOwner ? {} : { last_owner: ownerRemains(db, id) }) }, [
+      const becomesOwner = body.role === "owner";
+      await changeIf(db, { no_access: isOwner(db, actor.id), not_found: personExists(db, id), ...(becomesOwner ? {} : { last_owner: ownerRemains(db, id) }) }, [
         db.update(user).set({ role: body.role }).where(eq(user.id, id)),
-        ...(staysOwner ? [] : [endLinksBy(db, id)]),
+        ...(becomesOwner ? [openAlert(db, "new_owner", id)] : [endLinksBy(db, id), closeAlert(db, "new_owner", id)]),
         auditInsert(db, { actorId: actor.id, action: "role.change", targetKind: "person", targetId: id, result: "ok", ipHash }),
       ]);
       return { ok: true };
@@ -64,6 +65,7 @@ export const peopleRoutes: Route[] = [
         endLinksBy(db, id),
         // The invite they once used still holds their email.
         db.delete(invites).where(inArray(invites.email, theirEmail)),
+        closeAlert(db, "new_owner", id),
         // Their sessions and password go with them. Audit rows keep the id, which now leads to no name.
         db.delete(user).where(eq(user.id, id)),
         auditInsert(db, { actorId: actor.id, action: "person.remove", targetKind: "person", targetId: id, result: "ok", ipHash }),
