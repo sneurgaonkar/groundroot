@@ -14,10 +14,10 @@ import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { companies, moduleSettings, people, sources } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
-import { look, lookupForm, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
+import { joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
 import { gather, type Found, type Gathered } from "./packet.ts";
-import { PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
-import { hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing } from "./refuse.ts";
+import { borrowedWords, PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
+import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing } from "./refuse.ts";
 
 export type Answer = z.output<typeof answerView>;
 type Part = z.output<typeof answerPart>;
@@ -54,7 +54,13 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
   const today = localDay(now, workspace.timeZone);
   const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const plan: Plan = await ask({ env, db, now, timeoutMs: ctx.timeoutMs }, {
-    job: "ask.plan", module: MODULE, instruction: PLAN_INSTRUCTION, schema: planSchema,
+    job: "ask.plan", module: MODULE, instruction: PLAN_INSTRUCTION, schema: planSchema.superRefine(({ lookups }, check) => {
+      const named = daysNamedIn(question);
+      lookups.forEach((lookup, i) => {
+        const when = "when" in lookup ? lookup.when : null;
+        if (named.length > 0 && when && "week" in when && when.week === "of" && !named.includes(when.day.slice(5))) check.addIssue({ code: "custom", path: ["lookups", i, "from"], message: "Give the day that the question names, not the day its week begins. Code works that out." });
+      });
+    }),
     material: { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
   });
 
@@ -63,7 +69,8 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
     const { what, next } = REFUSAL_TEXT[plan.refuse];
     return { ...blank, kind: "refused", lines: [[plainText(what)]], next };
   }
-  if (plan.lookups.length === 0) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? "other"] };
+  // It asked for one thing, and that isn't here. What the AI chose in its place is a near miss.
+  if (plan.lookups.length === 0 || (plan.missing && !plan.refuse && !hasMoreParts(question))) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? "other"] };
 
   const { answer, gathered } = await collect(ctx, blank, plan.lookups, plan.missing ?? guess);
   if (!gathered) return answer;
@@ -73,7 +80,9 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
   try {
     const lines = await write(ctx, ask, question, gathered);
     // Someone who asks why gets what changed, which never is the whole answer.
-    if (!Array.isArray(lines) && plan.refuse !== "cause") return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] };
+    // Approved facts and quotes were found by the question's own words, so they are shown as they are.
+    const found = gathered.textFacts.size > 0 || Object.keys(gathered.packet.quotes).length > 0;
+    if (!Array.isArray(lines) && !found && plan.refuse !== "cause") return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] };
     return !Array.isArray(lines) ? answer : withLines(answer, "answer", lines, gathered);
   } catch (error) {
     // The numbers are right either way, so show them without the AI's words.
@@ -96,9 +105,10 @@ async function blankAnswer({ db, now }: AskContext, question: string): Promise<A
 
 /** Runs the lookups. The answer it gives is already complete, only without prose. */
 async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null): Promise<{ answer: Answer; gathered: Gathered | null }> {
-  const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors };
+  const chosen = joinLookups(ctx, lookups.slice(0, MAX_LOOKUPS));
+  const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors, ownNames: manyTimes(ctx, chosen) };
   const found: Found[] = [];
-  for (const lookup of lookups.slice(0, MAX_LOOKUPS)) found.push(await look(inner, lookup));
+  for (const lookup of chosen) found.push(await look(inner, lookup));
   const gathered = gather(found);
   const gaps = found.flatMap((item) => (item.missing ? [item.missing] : []));
   const { facts, quotes, changes } = gathered.packet;
@@ -129,7 +139,18 @@ function withLines(answer: Answer, kind: "answer" | "plain", sentences: readonly
 }
 
 /** Sentences, or what is missing if the AI finds that these rows are about something else than the question. */
-async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[] | { missing: Missing | null }> {
+async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes, sources, from, textFacts }: Gathered): Promise<string[] | { missing: Missing | null }> {
+  const material = {
+    question,
+    packet: {
+      facts: Object.fromEntries(Object.entries(packet.facts).map(([id, fact]) => [id, { label: fact.label, value: fact.shown, ...(fact.direction && { moved: fact.direction }) }])),
+      quotes: Object.fromEntries(Object.entries(packet.quotes).map(([id, { company, text }]) => [id, { company, text }])),
+      changes: Object.fromEntries(Object.entries(packet.changes).map(([id, { on, title }]) => [id, { on, title }])),
+    },
+    meanings: Object.fromEntries(Object.entries(packet.facts).flatMap(([id, fact]) => { const source = sources.get(from.get(id)!); return source?.kind === "number" && source.detail && !textFacts.has(id) ? [[fact.label.split(/ from |, /)[0]!, source.detail]] : []; })),
+    // The person sees these under the answer, so there is no need to repeat them.
+    shown_below: notes,
+  };
   const schema = z.object({ answered: z.enum(["all", "part", "none"]), missing: z.enum(MISSING).nullable(), sentences: z.array(z.string().max(600)).max(6) }).superRefine(async ({ answered, sentences }, check) => {
     if (answered === "none") return;
     if (sentences.length === 0) check.addIssue({ code: "custom", path: ["sentences"], message: "Write at least one sentence." });
@@ -141,19 +162,11 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
         if (ids.length > 0 && ids.every((id) => said.has(id))) check.addIssue({ code: "custom", path: ["sentences", i], message: "It only repeats what was already said. Leave it out." });
         for (const id of ids) said.add(id);
       }
+      const borrowed = borrowedWords(question, sentence, packet, material.meanings);
+      if (borrowed.length > 0) check.addIssue({ code: "custom", path: ["sentences", i], message: `The question says "${borrowed.join('", "')}", but the packet doesn't. If it has nothing about that, "answered" is "none". Otherwise use the packet's words.` });
     });
     if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
   });
-  const material = {
-    question,
-    packet: {
-      facts: Object.fromEntries(Object.entries(packet.facts).map(([id, fact]) => [id, { label: fact.label, value: fact.shown, ...(fact.direction && { moved: fact.direction }) }])),
-      quotes: Object.fromEntries(Object.entries(packet.quotes).map(([id, { company, text }]) => [id, { company, text }])),
-      changes: Object.fromEntries(Object.entries(packet.changes).map(([id, { on, title }]) => [id, { on, title }])),
-    },
-    // The person sees these under the answer, so there is no need to repeat them.
-    shown_below: notes,
-  };
   const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema });
   return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }

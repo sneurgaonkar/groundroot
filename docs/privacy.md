@@ -61,7 +61,7 @@ Two things use AI, and only when you start them: a question you type or pick as 
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
 
-The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. No other AI company is involved. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
+The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek and OpenAI, but Cloudflare runs them, and your text doesn't go to either company. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
 
 Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save".
 

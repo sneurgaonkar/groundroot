@@ -19,7 +19,11 @@ import { pickQuotes, searchWords, TOPICS, type Topic } from "./words.ts";
 /** The parts of the app Ask reads through. Tests pass stand-ins. */
 export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readBridge: typeof readBridge; formatValue: typeof formatValue; readFacts: typeof readFacts };
 export const realDoors: Doors = { readMetric, readWeeks, readBridge, formatValue, readFacts };
-export type LookupContext = { env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors };
+export type LookupContext = {
+  env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors;
+  /** The time that a number is compared with goes by its own name or dates, never "the week before". */
+  ownNames?: boolean;
+};
 
 export const MAX_LOOKUPS = 4;
 const TREND_WEEKS = [4, 8, 12, 26] as const;
@@ -97,6 +101,34 @@ export function toLookup(form: LookupForm): Lookup | string {
   }
 }
 
+/**
+ * "February, and January against the month before" is one comparison written
+ * as two, and it would leave two different months called "the month before".
+ * Here it becomes February against the month before.
+ */
+export function joinLookups(ctx: Clock, lookups: readonly Lookup[]): Lookup[] {
+  const kept = [...lookups];
+  for (let i = 0; i < kept.length; i++) {
+    const newer = kept[i]!;
+    if (newer.kind !== "metric" || newer.compare === "usual") continue;
+    const { period, named } = periodOf(ctx, newer.when);
+    const prior = before(period, named);
+    const at = kept.findIndex((older, j) => {
+      if (j === i || older.kind !== "metric" || older.metric !== newer.metric || older.compare === "usual" || simple(older.part ?? "all") !== simple(newer.part ?? "all")) return false;
+      const days = spanOf(ctx, older.when);
+      return days.from === prior.from && days.to === prior.to;
+    });
+    if (at < 0) continue;
+    kept[i] = { ...newer, compare: "before", part: newer.part ?? (kept[at] as typeof newer).part };
+    kept.splice(at, 1);
+    if (at < i) i--;
+  }
+  return kept;
+}
+/** Do these numbers start from different times? Then "the week before" could mean more than one week. */
+export const manyTimes = (ctx: Clock, lookups: readonly Lookup[]): boolean =>
+  new Set(lookups.flatMap((lookup) => { if (lookup.kind !== "metric") return []; const { from, to } = spanOf(ctx, lookup.when); return [`${from} ${to}`]; })).size > 1;
+
 // --- Running them ---
 
 export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
@@ -155,7 +187,8 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
   const { period, named } = periodOf(ctx, when);
   if (period.from > localDay(ctx.now, ctx.workspace.timeZone)) return nothing("I can't predict that. I only show what has already happened.", "Ask about a time that has passed.");
   const { readMetric: read, formatValue: show } = ctx.doors;
-  const earlier = compare === "before" ? before(period, named) : null;
+  const prior = compare === "before" ? before(period, named) : null;
+  const earlier = prior && ctx.ownNames ? nameDays(prior.from, prior.to, ctx.now, ctx.workspace).period : prior;
   const [now, then] = await Promise.all([read(metricsOf(ctx), metric, period), earlier && read(metricsOf(ctx), metric, earlier)]);
   // Ad platforms know a campaign by its link tag. People know its name, or only its channel.
   const known = now.definition.splitBy === "campaign" ? await ctx.db.select({ name: campaigns.name, tag: campaigns.linkTag, channel: campaigns.channel }).from(campaigns).limit(1_000) : [];

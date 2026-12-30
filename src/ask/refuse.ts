@@ -54,5 +54,8 @@ export function notMeasured(question: string): Missing | null {
   const text = question.toLowerCase().replace(/[’`]/g, "'");
   return ABOUT_WORDS.test(text) ? null : (NOT_MEASURED.find(([pattern]) => pattern.test(text))?.[1] ?? null);
 }
+const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b(?!\s*,?\s*weeks?)/gi;
+/** Days a question names, such as "feb 1", as "02-01". */
+export const daysNamedIn = (question: string): string[] => [...question.matchAll(MONTH_DAY)].map(([, month, day]) => `${String("janfebmaraprmayjunjulaugsepoctnovdec".indexOf(month!.toLowerCase()) / 3 + 1).padStart(2, "0")}-${day!.padStart(2, "0")}`);
 /** Is there more to the question than the thing we can't measure? */
 export const hasMoreParts = (question: string): boolean => /\?.*\S|\b(?:and|also|plus|as well as|vs|versus|compared)\b|[;&]/i.test(question.replace(/\?\s*$/, ""));

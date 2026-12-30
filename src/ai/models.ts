@@ -1,12 +1,17 @@
 // Which model does which job, and what it costs. No other file names a model.
 // Prices are US dollars per million tokens, from
-// https://developers.cloudflare.com/workers-ai/platform/pricing/ on December 29, 2026.
+// https://developers.cloudflare.com/workers-ai/platform/pricing/ on December 30, 2026.
 import type { AiJob } from "./index.ts";
 
 export type Model = { id: string; usdPerMillionIn: number; usdPerMillionOut: number };
 
 const GPT_OSS: Model = { id: "@cf/openai/gpt-oss-120b", usdPerMillionIn: 0.35, usdPerMillionOut: 0.75 };
-const QWEN: Model = { id: "@cf/qwen/qwen3.8-27b", usdPerMillionIn: 0.45, usdPerMillionOut: 3.2 };
+/**
+ * The best of three in our evals, and the fastest. It needs the Workers Paid
+ * plan and allows 20 requests a minute, so the other one, which has neither
+ * limit, steps in. https://developers.cloudflare.com/workers-ai/platform/limits/
+ */
+const DEEPSEEK: Model = { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", usdPerMillionIn: 0.3, usdPerMillionOut: 1.2 };
 
 export type JobSettings = {
   model: Model;
@@ -17,9 +22,9 @@ export type JobSettings = {
   timeoutMs: number;
 };
 export const JOBS: Record<AiJob, JobSettings> = {
-  "ask.plan": { model: GPT_OSS, fallback: QWEN, maxTokens: 2_000, timeoutMs: 20_000 },
-  "ask.write": { model: GPT_OSS, fallback: QWEN, maxTokens: 2_500, timeoutMs: 25_000 },
-  "brain.suggest": { model: GPT_OSS, fallback: QWEN, maxTokens: 6_000, timeoutMs: 60_000 },
+  "ask.plan": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 20_000 },
+  "ask.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_500, timeoutMs: 25_000 },
+  "brain.suggest": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
 };
 
 export const costOf = (model: Model, tokensIn: number, tokensOut: number): number =>
