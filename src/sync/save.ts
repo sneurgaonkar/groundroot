@@ -7,7 +7,7 @@ import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
 import { companies, dailyMetrics, dealEvents, deals, leads, people } from "../db/schema.ts";
 
-export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string> };
+export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
 
 /** Mail services anyone can use. An owner who signs in with one doesn't make everyone else on it a colleague. */
 const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
@@ -61,21 +61,21 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
   ];
 }
 
-type SavedDeal = { external_id: string; stage: string; amount: number | null; close_date: string | null; owner_ref: string | null; deleted_at: number | null };
+type SavedDeal = { external_id: string; stage: string; amount: number | null; close_date: string | null; owner_ref: string | null; is_open: number; is_won: number; deleted_at: number | null };
 type Field = "created" | "stage" | "amount" | "close_date" | "owner";
 type Change = { field: Field; oldValue: string | null; newValue: string | null; happenedAt: Date; origin: "crm" | "upload" };
 
 async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D1PreparedStatement[]> {
-  const { env: { DB }, sourceId, now } = context;
+  const { env: { DB }, sourceId, now, rerouted } = context;
   const all = once(records, (one) => one.externalId);
   const ids = all.map((one) => one.externalId);
-  const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, deleted_at FROM deals", sourceId, ids);
+  const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, is_open, is_won, deleted_at FROM deals", sourceId, ids);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
     createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
   }));
   const events = all.flatMap((deal) => {
-    const changes = deal.history ? fromHistory(deal, deal.history) : fromComparing(deal, saved.get(deal.externalId), now);
+    const changes = deal.history ? fromHistory(deal, deal.history) : fromComparing(deal, saved.get(deal.externalId), now, rerouted);
     // Two changes of one field in the same moment are one change.
     return once(changes, (one) => `${one.field}|${one.happenedAt.getTime()}`).map((one) => ({ ...synced(context, `${deal.externalId}|${one.field}|${one.happenedAt.toISOString()}`), dealId: deal.externalId, ...one }));
   });
@@ -111,7 +111,7 @@ function fromHistory(deal: DealRecord, history: NonNullable<DealRecord["history"
 }
 
 /** For a route without history: what is different from the deal we saved last time. */
-function fromComparing(deal: DealRecord, saved: SavedDeal | undefined, now: Date): Change[] {
+function fromComparing(deal: DealRecord, saved: SavedDeal | undefined, now: Date, rerouted: boolean): Change[] {
   if (!saved) {
     const created = new Date(deal.createdAt);
     // Of a closed deal we know when it reached its last stage, and that wasn't the day it was created.
@@ -122,7 +122,14 @@ function fromComparing(deal: DealRecord, saved: SavedDeal | undefined, now: Date
     ];
   }
   const before = { stage: saved.stage, amount: saved.amount === null ? null : String(saved.amount), close_date: saved.close_date, owner: saved.owner_ref };
-  return currentValues(deal).filter(([field, value]) => value !== before[field]).map(([field, value]) => ({ field, oldValue: before[field], newValue: value, happenedAt: now, origin: "upload" }));
+  const sameState = deal.isOpen === (saved.is_open === 1) && deal.isWon === (saved.is_won === 1);
+  const isNews = (field: Field): boolean => {
+    // An owner we didn't know before isn't a change of owner.
+    if (field === "owner") return before.owner !== null && !rerouted;
+    // One route gives a stage's id and another its label. Only a deal that opened, closed or was won surely moved.
+    return field !== "stage" || !rerouted || !sameState;
+  };
+  return currentValues(deal).filter(([field, value]) => value !== before[field] && isNews(field)).map(([field, value]) => ({ field, oldValue: before[field], newValue: value, happenedAt: now, origin: "upload" }));
 }
 
 function saveDays(context: SaveContext, records: DayRecord[]): D1PreparedStatement[] {

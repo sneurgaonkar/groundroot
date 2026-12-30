@@ -51,9 +51,18 @@ export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, obje
   return results.at(-1)!.results[0]!.n;
 }
 
-export async function closeCursor({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, started: string, now: Date): Promise<void> {
-  await DB.prepare("UPDATE sync_cursors SET position = NULL, updated_through = ?3, updated_at = ?4 WHERE source_id = ?1 AND object = ?2")
-    .bind(sourceId, object, Date.parse(started), now.getTime()).run();
+/**
+ * Which route last read this kind of record, kept as a row of its own beside
+ * the cursor. Routes word the same deal differently, so a sync has to know when
+ * it is the first one after a change of route.
+ */
+export const routeRow = (object: ObjectName): string => `${object}:route`;
+
+export async function closeCursor({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, read: { started: string; route: string }, now: Date): Promise<void> {
+  await DB.batch([
+    DB.prepare("UPDATE sync_cursors SET position = NULL, updated_through = ?3, updated_at = ?4 WHERE source_id = ?1 AND object = ?2").bind(sourceId, object, Date.parse(read.started), now.getTime()),
+    DB.prepare("UPDATE sync_cursors SET position = ?3 WHERE source_id = ?1 AND object = ?2").bind(sourceId, routeRow(object), read.route),
+  ]);
 }
 
 /** Records the last complete read found. Kept companies and deleted deals are left out, as they are at the tool. */

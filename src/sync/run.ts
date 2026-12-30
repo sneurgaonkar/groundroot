@@ -2,7 +2,7 @@
 // and the next position in one batch, so a stop at any moment loses nothing and
 // counts nothing twice. Cloudflare stores what steps return: only counts, ids,
 // codes and our own wording.
-import { and, desc, eq, exists, ne } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
@@ -10,12 +10,13 @@ import { TOOLS } from "../connectors/tools.ts";
 import { TryAgain, type Connector, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { addDays, localDay, localParts, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
+import { newId } from "../core/ids.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { jobs, sources, syncCursors, syncRuns, user, workspace } from "../db/schema.ts";
 import { closeAlert, openAlert } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
-import { closeCursor, countSaved, findGone, removeGone } from "./gone.ts";
+import { closeCursor, countSaved, findGone, removeGone, routeRow } from "./gone.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
 import { ownDomainsOf, savePage } from "./save.ts";
@@ -43,7 +44,9 @@ const skippedRecord = z.object({ ref: z.string(), why: z.string() });
 /** What `sync_cursors.position` holds while a read is under way. */
 const position = z.object({
   /** The route and file it belongs to. A position from another one means nothing here. */
-  basis: z.string(),
+  route: z.enum(["platform", "direct", "csv", "sample"]), file: z.string().nullable(),
+  /** The records we have came by another route. */
+  rerouted: z.boolean(),
   started: z.iso.datetime(),
   /** Where the next page starts, in the connector's own words. */
   at: z.string().nullable(),
@@ -203,14 +206,17 @@ async function readObject(job: Job, object: ObjectName, before: { rowsIn: number
 async function readPage(job: Job, object: ObjectName, first: boolean, before: { rowsIn: number; skipped: number }): Promise<Read | Failed> {
   const { env, db, params } = job;
   const { source, zone, weekStartsOn, ownerEmails } = await load(job);
-  const [cursor] = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), eq(syncCursors.object, object)));
+  const rows = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), inArray(syncCursors.object, [object, routeRow(object)])));
+  const cursor = rows.find((row) => row.object === object);
+  const lastRoute = rows.find((row) => row.object !== object)?.position;
   const now = job.now();
-  const upload = routeOf(source) === "csv";
-  const basis = `${routeOf(source)}|${upload ? (await openSettings(env, source)).file?.id ?? "" : ""}`;
-  const saved = readPosition(cursor?.position ?? null, basis);
+  const route = routeOf(source);
+  const upload = route === "csv";
+  const file = upload ? (await openSettings(env, source)).file?.id ?? null : null;
+  const saved = readPosition(cursor?.position ?? null, route, file);
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { basis, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -236,9 +242,11 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(await savePage({ env, sourceId: source.id, now: seen, ownDomains: ownDomainsOf(ownerEmails) }, object, page.records)),
+    ...(await savePage({ env, sourceId: source.id, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, page.records)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
-      ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(crypto.randomUUID().replaceAll("-", ""), source.id, object, JSON.stringify(after), now.getTime()),
+      ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
+    // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
+    env.DB.prepare("INSERT INTO sync_cursors (id, source_id, object, position) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (source_id, object) DO NOTHING").bind(newId(), source.id, routeRow(object), route),
     env.DB.prepare("UPDATE sync_runs SET rows_in = ?2, rows_skipped = ?3, updated_at = ?4 WHERE id = ?1").bind(params.runId, before.rowsIn + after.rowsIn, before.skipped + after.skipped, now.getTime()),
   ]);
   return { state: after.done ? "read" : "more", counts: countsOf(after) };
@@ -246,10 +254,10 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
 
 const countsOf = ({ started, rowsIn, skipped, examples }: Position): Counts => ({ started, rowsIn, skipped, examples });
 
-function readPosition(text: string | null, basis: string): Position | null {
+function readPosition(text: string | null, route: Position["route"], file: string | null): Position | null {
   if (text === null) return null;
   const parsed = position.safeParse(JSON.parse(text));
-  return parsed.success && parsed.data.basis === basis ? parsed.data : null;
+  return parsed.success && parsed.data.route === route && parsed.data.file === file ? parsed.data : null;
 }
 
 /**
@@ -301,7 +309,7 @@ async function dropGone(job: Job, object: ObjectName, removes: boolean): Promise
       for (let n = 1; left > 0; n++) left = (await step(`${object} remove ${n}`, (read) => removeGone(env, params.sourceId, object, read, job.now()))) ?? 0;
     }
   }
-  await step(`${object} close`, async (read) => { await closeCursor(env, params.sourceId, object, read.started, job.now()); return true; });
+  await step(`${object} close`, async (read) => { await closeCursor(env, params.sourceId, object, read, job.now()); return true; });
   return kept;
 }
 

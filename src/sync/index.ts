@@ -1,6 +1,6 @@
 // Starting a sync, or the removal of everything a source brought. The work
 // itself is in run.ts and remove.ts, and runs as a Workflow.
-import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, notLike, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { routeOf } from "../connectors/index.ts";
 import { syncs, TOOLS } from "../connectors/tools.ts";
@@ -25,7 +25,7 @@ export const isBusy = (db: Db, sourceId: string, now = new Date()): SQL =>
   or(isDeleting(db, sourceId), exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), gt(jobs.lockedUntil, now)))))!;
 
 /** The next sync starts over, with the first load. For a new website, new search words or another route. Returns a statement that hasn't run. */
-export const forgetPosition = (db: Db, sourceId: string) => db.update(syncCursors).set({ position: null, updatedThrough: null }).where(eq(syncCursors.sourceId, sourceId));
+export const forgetPosition = (db: Db, sourceId: string) => db.update(syncCursors).set({ position: null, updatedThrough: null }).where(and(eq(syncCursors.sourceId, sourceId), notLike(syncCursors.object, "%:route")));
 
 /** Starts a sync unless one is running for this source. Returns false if it was. */
 export async function startSync(env: Env, db: Db, sourceId: string, now = new Date()): Promise<boolean> {
@@ -103,7 +103,7 @@ export async function latestSyncs(db: Db, sourceIds: string[]): Promise<Map<stri
   const [runs, cursors] = await db.batch([
     db.select({ run: syncRuns, kind: sources.kind, route: sources.route }).from(syncRuns).innerJoin(sources, eq(sources.id, syncRuns.sourceId))
       .where(and(inArray(syncRuns.sourceId, sourceIds), sql`${syncRuns.started} = (select max(newer.started) from sync_runs newer where newer.source_id = ${syncRuns.sourceId})`)),
-    db.select().from(syncCursors).where(inArray(syncCursors.sourceId, sourceIds)),
+    db.select().from(syncCursors).where(and(inArray(syncCursors.sourceId, sourceIds), notLike(syncCursors.object, "%:route"))),
   ]);
   return new Map(runs.map(({ run, kind, route }) => {
     const touched = cursors.filter((one) => one.sourceId === run.sourceId && one.updatedAt >= run.started);

@@ -25,17 +25,15 @@ const LOCK_MINUTES = 20;
 const FAILURES_BEFORE_ALERT = 3;
 
 const NIGHTLY = { at: "03:00" } as const;
-const MONDAY = 1;
+const MONDAY = { at: "04:00", weekday: 1 } as const;
+/** The day whose night is due counts, not the day it is: Sunday's sync may run late, on Monday. */
+const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => weekdayOf(lastDue(NIGHTLY, timeZone, now).key.slice(0, 10)) === MONDAY.weekday;
 
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
-  { name: "sync_sources", schedule: NIGHTLY, run: async ({ db, env, now, workspace: { timeZone } }) => {
-    // The day it was due counts, not the day it is: Sunday's sync may run late, on Monday.
-    const [day] = lastDue(NIGHTLY, timeZone, now).key.split("T");
-    if (weekdayOf(day!) !== MONDAY) await syncAll(env, db, now);
-  } },
-  { name: "sync_sources_monday", schedule: { at: "04:00", weekday: MONDAY }, run: ({ db, env, now }) => syncAll(env, db, now) },
+  { name: "sync_sources", schedule: NIGHTLY, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
+  { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 
