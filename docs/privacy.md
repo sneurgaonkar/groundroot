@@ -14,6 +14,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Two-step sign-in, for people who use it: the key they share with their authenticator app, and their backup codes. Both encrypted | Main database | Until they turn it off, an owner resets it, or the person is removed |
 | Sign-ins that are still active. The browser and internet address are not saved | Main database | 7 days at most, or 24 hours without use |
 | Workspace settings | Main database | Until you delete the install |
+| Personal keys for AI assistants: a name you choose, the last four characters, when it ends and when it was last used. The key itself only as a one-way fingerprint | Main database | 30 days after it ends, or until the person is removed. An export lists them without the fingerprint, and a restored backup brings none back |
 | Activity log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
 | Errors: a code, a page and a count. Never the text of a message | Main database | 90 days after it last happened |
 | The sample company, all made up | Main database | Until an owner removes it |
@@ -71,6 +72,14 @@ The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account.
 Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save".
 
 To switch the AI off, see [Ask](ask.md#the-spending-limit).
+
+### Your own assistant
+
+An owner can let people connect an assistant of their own, such as Claude or Cursor. It's off until then. The company behind that assistant, such as Anthropic, then sees everything the person asks it for: numbers, approved facts, customer quotes with the company's name, a company's deals, logged changes, and the approved weekly review. The person's own agreement with that company applies, not Cloudflare's.
+
+Never sent: contact records, emails and phone numbers, whole transcripts, drafts, keys, or data that the person's role can't see. If a customer says a person's name inside a quote, that name is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
+
+Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistant.md) says how to turn it on and off.
 
 ## Delete it
 

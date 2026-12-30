@@ -23,6 +23,8 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 
 **What does the AI get?** Your question and the few rows that answer it, which can include customers' words. Never your contacts' emails, or keys. An owner can turn the AI off.
 
+**Can we use our own AI assistant?** Only if an owner turns that on. The company behind it, such as Anthropic, then sees what your people ask it for. It can read what each person can read, and change nothing.
+
 **Can Groundroot change my tools?** No. It only reads, apart from its own notes in one Slack channel that you pick. The keys you give it can't do more than that either.
 
 **How do I delete something?** An owner opens **Settings, Your data**:
