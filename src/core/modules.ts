@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, ROLES, sources, workspace } from "../db/schema.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, sources, workspace } from "../db/schema.ts";
 import { manifests } from "../modules/manifests.gen.ts";
 import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
@@ -13,6 +13,7 @@ import { AppError, defineErrors } from "./errors.ts";
 import { route, type Role, type Route, type SignedIn } from "./http.ts";
 import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest, type SubPage } from "./module.ts";
 import { pagesFor, type Page } from "./page-list.ts";
+import { reaches } from "./reaches.ts";
 
 type View = z.output<typeof moduleView>;
 type Listed = Pick<LoadedModule, "manifest">;
@@ -27,8 +28,6 @@ defineErrors({
 });
 
 const kindsOf = ({ needs, showsWith = [], pages = [] }: ModuleManifest): DataKind[] => [...needs, ...showsWith, ...pages.flatMap((page) => page.needs ?? [])];
-/** ROLES starts with the one who may do the most. */
-const reaches = (role: Role, { min_role }: SubPage) => !min_role || ROLES.indexOf(role) <= ROLES.indexOf(min_role);
 /** Is a module's own page there for this role at all? Whether it is switched on doesn't matter here. */
 export const isFor = (role: Role, name: string, list: readonly Listed[] = manifests): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
 const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
