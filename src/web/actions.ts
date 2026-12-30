@@ -1,7 +1,25 @@
 // The activity log in plain words. test/audit.test.ts fails for an action without them.
+import { voicesActions } from "../core/api/voices.ts";
+import { reviewActions } from "../core/api/review.ts";
+import { accountsActions } from "../core/api/accounts.ts";
+import { writeActions } from "../core/api/write.ts";
+import { campaignsActions } from "../core/api/campaigns.ts";
+import { signalsActions } from "../core/api/signals.ts";
+import { cleanupActions } from "../core/api/cleanup.ts";
+import { automationsActions } from "../core/api/automations.ts";
+import { assistantActions } from "../core/api/assistant.ts";
 
 /** Each action as it reads when it worked, and after "Tried to". One that isn't here still shows, from its code. */
 export const ACTIONS: Record<string, [done: string, tried: string]> = {
+  ...voicesActions,
+  ...reviewActions,
+  ...accountsActions,
+  ...writeActions,
+  ...campaignsActions,
+  ...signalsActions,
+  ...cleanupActions,
+  ...automationsActions,
+  ...assistantActions,
   "setup": ["Set up the workspace", "set up the workspace"],
   "sign_in": ["Signed in", "sign in"],
   "sign_out": ["Signed out", "sign out"],

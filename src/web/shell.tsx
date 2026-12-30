@@ -40,6 +40,12 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="trunk">
             <p className="workspace">{workspace.name}</p>
             <nav aria-label="Pages"><ul>{links("main")}</ul></nav>
+            {shown.some((module) => module.menu.group === "work") && (
+              <nav aria-label="Do the work">
+                <p className="nav-title">Do the work</p>
+                <ul>{links("work")}</ul>
+              </nav>
+            )}
             <nav aria-label="Set up">
               <p className="nav-title">Set up</p>
               <ul>

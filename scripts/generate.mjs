@@ -9,7 +9,7 @@ export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", 
 // The same lists as src/core/module.ts and src/db/schema.ts, checked by the test.
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"];
 export const ROLES = ["owner", "editor", "reader"];
-export const MENU_GROUPS = ["main", "setup"];
+export const MENU_GROUPS = ["main", "work", "setup"];
 const LONGEST_NOTE = 30;
 
 /** Says what is wrong with a module.json, in words that say how to fix it. */

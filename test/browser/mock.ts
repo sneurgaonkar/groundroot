@@ -29,7 +29,7 @@ export type Answers = { [K in Key]?: Answer<K> | ((asked: Asked) => Answer<K>) }
 const at = (day: string, time = "14:05") => `${day}T${time}:00.000Z`;
 export const NOW = new Date(at("2027-03-01", "15:00"));
 
-const homeModule = { name: "home", title: "Home", description: "What stands out, what waits for you and what changed.", menu: { group: "main" as "main" | "setup", note: null as string | null }, release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
+const homeModule = { name: "home", title: "Home", description: "What stands out, what waits for you and what changed.", menu: { group: "main" as "main" | "work" | "setup", note: null as string | null }, release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
 export const reviewModule = { ...homeModule, name: "weekly-review", title: "Weekly review", description: "What moved, and why it probably moved.", release: 2, enabled: false, dataReady: false, needs: ["deals", "leads"] };
 
 export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers", description: "Leads, pipeline, visits and spend, each with the rows behind it." };
@@ -76,7 +76,7 @@ export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Retu
 export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: askModule, state: "ready", asOf: null, sample: true, body: { ...ASK, ...body }, ...more });
 // --- Connections ---
 
-const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
+const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "work" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
 export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, connectionsModule, reviewModule] };
 export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
 type Kind = ToolShown["kind"];

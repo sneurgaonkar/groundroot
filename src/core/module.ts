@@ -20,14 +20,14 @@ export type ModuleManifest = {
   /** Its place within its part of the menu. */
   order: number;
   menu?: {
-    /** "main", unless it says otherwise: a page people read. "setup": one they visit to change how things work. */
+    /** "main", unless it says otherwise: a page people read. "work": one they make something with, such as a draft. "setup": one they visit to change how things work. */
     group?: MenuGroup;
     /** A few words under the title, when the title alone doesn't say what the page is. */
     note?: string;
   };
 };
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
-export const MENU_GROUPS = ["main", "setup"] as const;
+export const MENU_GROUPS = ["main", "work", "setup"] as const;
 export type MenuGroup = (typeof MENU_GROUPS)[number];
 export type DataKind = (typeof DATA_KINDS)[number];
 

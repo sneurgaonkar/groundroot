@@ -1,6 +1,15 @@
 // The agreement between the Worker and the screens: every address, what it
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
+import { accountsApi } from "./api/accounts.ts";
+import { assistantApi } from "./api/assistant.ts";
+import { automationsApi } from "./api/automations.ts";
+import { campaignsApi } from "./api/campaigns.ts";
+import { cleanupApi } from "./api/cleanup.ts";
+import { reviewApi } from "./api/review.ts";
+import { signalsApi } from "./api/signals.ts";
+import { voicesApi } from "./api/voices.ts";
+import { writeApi } from "./api/write.ts";
 import { MENU_GROUPS } from "./module.ts";
 
 export const role = z.enum(["owner", "editor", "reader"]);
@@ -328,6 +337,17 @@ export const API = {
   confirmRestored: { method: "POST", path: "/api/your-data/restored", access: ["owner"], returns: ok },
   /** `left` names the tools whose access we couldn't end from here. */
   deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
+
+  // --- Later releases, one file for each ---
+  ...voicesApi,
+  ...reviewApi,
+  ...accountsApi,
+  ...writeApi,
+  ...campaignsApi,
+  ...signalsApi,
+  ...cleanupApi,
+  ...automationsApi,
+  ...assistantApi,
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;
