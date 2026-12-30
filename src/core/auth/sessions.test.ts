@@ -56,7 +56,6 @@ test("someone else's session can't be ended, or told apart from one that doesn't
 test("an owner signs someone out everywhere, also in the middle of signing in", async () => {
   const owner = await setUp();
   const { browser: editor, id, email } = await join(owner, "editor");
-  await editor.turnOnTwoStep();
   const half = new Browser();
   await half.password(email);
   expect((await owner.call("endPersonSessions", {}, { id: "nobody" })).code).toBe("not_found");
@@ -94,17 +93,17 @@ test("after a new password a copied cookie is worthless, and this browser stays 
 
 test("the same goes for turning two-step sign-in on, moving it, and turning it off", async () => {
   const owner = await setUp();
-  const { browser: editor } = await join(owner, "editor");
-  let copy = copyOf(editor);
-  const { backupCodes } = await editor.turnOnTwoStep();
-  expect([await copy.who(), (await editor.who())?.role]).toEqual([null, "editor"]);
-  copy = copyOf(editor);
-  const { body: { key, sealed } } = await editor.call("startTwoStep", { password: PASSWORD, code: backupCodes[0] });
-  const moved = await editor.call("confirmTwoStep", { sealed, code: await codeFor(key, stepAt(Date.now())) });
-  expect([await copy.who(), (await editor.who())?.role]).toEqual([null, "editor"]);
-  copy = copyOf(editor);
-  expect((await editor.call("turnOffTwoStep", { password: PASSWORD, code: moved.body.backupCodes[0] })).status).toBe(200);
-  expect([await copy.who(), (await editor.who())?.role]).toEqual([null, "editor"]);
+  const { browser: reader } = await join(owner, "reader");
+  let copy = copyOf(reader);
+  const { backupCodes } = await reader.turnOnTwoStep();
+  expect([await copy.who(), (await reader.who())?.role]).toEqual([null, "reader"]);
+  copy = copyOf(reader);
+  const { body: { key, sealed } } = await reader.call("startTwoStep", { password: PASSWORD, code: backupCodes[0] });
+  const moved = await reader.call("confirmTwoStep", { sealed, code: await codeFor(key, stepAt(Date.now())) });
+  expect([await copy.who(), (await reader.who())?.role]).toEqual([null, "reader"]);
+  copy = copyOf(reader);
+  expect((await reader.call("turnOffTwoStep", { password: PASSWORD, code: moved.body.backupCodes[0] })).status).toBe(200);
+  expect([await copy.who(), (await reader.who())?.role]).toEqual([null, "reader"]);
 });
 
 test("a stolen owner session can't make a reset link for itself, but another owner can", async () => {

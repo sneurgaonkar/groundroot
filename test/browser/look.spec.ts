@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, PLAIN } from "./answers.ts";
 import { LATE, NO_NUMBERS } from "./board.ts";
-import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EDITOR, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
+import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -16,7 +16,7 @@ const scan = async (page: Page) => { await password(page); await click("Continue
 const codes = async (page: Page) => { await scan(page); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await click("Turn it on")(page); await page.getByRole("list", { name: "Backup codes" }).waitFor(); };
 const toCode = async (page: Page) => { await page.getByLabel("Email").fill("maya@harborlane.example"); await page.getByLabel("Password", { exact: true }).fill("tangerine bicycle parade"); await click("Sign in")(page); await page.getByRole("heading", { name: "Enter your code" }).waitFor(); };
 const setUp = { session: NEW_OWNER, startTwoStep: STARTED, confirmTwoStep: CODES };
-const withTwoSteps = { session: { ...EDITOR, person: { ...EDITOR.person!, twoStep: true } }, newBackupCodes: CODES };
+const withTwoSteps = { session: { ...READER, person: { ...READER.person!, twoStep: true } }, newBackupCodes: CODES };
 const pages: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
   ["sign in", "/sign-in", { session: VISITOR }],
   ["the code at sign-in", "/sign-in", { session: VISITOR, signIn: { ok: true, codeNeeded: true } }, toCode],

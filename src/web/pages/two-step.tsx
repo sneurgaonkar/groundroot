@@ -1,8 +1,8 @@
 // Setting up two-step sign-in, or moving it to a new phone: password, QR code,
-// first code, backup codes. An owner without it lands here after signing in.
+// first code, backup codes. An owner or editor without it lands here after signing in.
 import { useId, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import type { Returns } from "../../core/contract.ts";
+import { TWO_STEP_ROLES, type Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { safeBack } from "../back.ts";
 import { Field, Form, PasswordField } from "../form.tsx";
@@ -20,7 +20,7 @@ export default function TwoStep() {
   const [started, setStarted] = useState<Started | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   if (!person) return null; // signed out a moment ago: the router is about to leave
-  const required = person.role === "owner" && !person.twoStep;
+  const required = TWO_STEP_ROLES.includes(person.role) && !person.twoStep;
   const back = safeBack(query.get("back"));
 
   if (codes) {
@@ -55,7 +55,7 @@ export default function TwoStep() {
       <PageHead
         key="start"
         title={person.twoStep ? "Use a new phone" : "Set up two-step sign-in"}
-        lead={person.twoStep ? "Your old phone keeps working until the new one does." : required ? "Owners need it, because their account opens everything. It takes about two minutes." : "Then a stolen password isn't enough to get in."}
+        lead={person.twoStep ? "Your old phone keeps working until the new one does." : required ? "Owners and editors need it, because their accounts open customer calls and can change things. It takes about two minutes." : "Then a stolen password isn't enough to get in."}
       />
       <p>You need an authenticator app on your phone. Password managers often have one built in. If you have none yet, search your phone's app store for "authenticator".</p>
       <Form

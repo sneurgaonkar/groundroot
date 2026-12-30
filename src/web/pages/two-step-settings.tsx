@@ -1,6 +1,7 @@
 // The part of Settings about two-step sign-in.
 import { useState } from "react";
 import { Link } from "react-router";
+import { TWO_STEP_ROLES } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { Form, PasswordField } from "../form.tsx";
 import { Button, Dialog, Section, Tag } from "../parts.tsx";
@@ -10,19 +11,20 @@ import { BackupCodes, CodeField } from "./two-step.tsx";
 const PAGE = "/two-step?back=%2Fsettings%23two-step";
 
 export function TwoStepSettings() {
-  const { person, isOwner, refresh, say } = useSignedIn();
+  const { person, refresh, say } = useSignedIn();
+  const required = TWO_STEP_ROLES.includes(person.role);
   const [open, setOpen] = useState<"codes" | "off" | null>(null);
   const close = () => setOpen(null);
   return (
     <Section title="Two-step sign-in" id="two-step" note="A code from your phone after your password. Then a stolen password isn't enough to get in.">
       <p>{person.twoStep ? <Tag tone="good">On</Tag> : <Tag>Off</Tag>}</p>
-      {isOwner && <p className="muted">Owners need it, so it can't be turned off.</p>}
+      {required && <p className="muted">Owners and editors need it, so it can't be turned off.</p>}
       <div className="actions">
         {person.twoStep ? (
           <>
             <Button onClick={() => setOpen("codes")}>Make new backup codes</Button>
             <Link className="button plain" to={PAGE}>Use a new phone</Link>
-            {!isOwner && <Button onClick={() => setOpen("off")}>Turn it off</Button>}
+            {!required && <Button onClick={() => setOpen("off")}>Turn it off</Button>}
           </>
         ) : <Link className="button plain" to={PAGE}>Set it up</Link>}
       </div>

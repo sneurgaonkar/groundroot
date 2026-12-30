@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import type { Returns } from "../../core/contract.ts";
+import { TWO_STEP_ROLES, type Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { ROLE_CHOICES, roleName } from "../choices.ts";
 import { Field, Form, RadioField } from "../form.tsx";
@@ -37,7 +37,7 @@ export default function PeoplePage() {
                     <span className="row-title">{person.name}{person.id === me.id && " (you)"}</span>
                     <span className="muted">{person.email}</span>
                     <span className="muted">{roleName(person.role)}. {person.lastSeenAt ? `Last here ${when(person.lastSeenAt, workspace.timeZone)}` : "Hasn't signed in yet"}</span>
-                    <span className="muted">Two-step sign-in is {person.twoStep ? "on" : person.role === "owner" ? "off, so they can't use owner pages yet" : "off"}</span>
+                    <span className="muted">Two-step sign-in is {person.twoStep ? "on" : TWO_STEP_ROLES.includes(person.role) ? "off, so they can't use Groundroot yet" : "off"}</span>
                   </div>
                   {person.id !== me.id && (
                     <div className="row-aside">
@@ -89,7 +89,7 @@ export default function PeoplePage() {
           await doneAndGone(`Two-step sign-in of ${open.person.name} is off, and they're signed out everywhere.`);
         }}>
           <p>For someone who lost their phone and their backup codes. <strong>Make sure it's really them asking,</strong> in person or by a call: afterwards their password alone lets them in.</p>
-          <p>They're signed out everywhere{open.person.role === "owner" && ", and they set it up again before they can use owner pages"}. Every owner sees a note about it.</p>
+          <p>They're signed out everywhere{TWO_STEP_ROLES.includes(open.person.role) && ", and they set it up again before they can use anything else"}. Every owner sees a note about it.</p>
         </Confirm>
       )}
       {open?.kind === "signOut" && (

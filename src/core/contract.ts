@@ -3,6 +3,8 @@
 import { z } from "zod";
 
 export const role = z.enum(["owner", "editor", "reader"]);
+/** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
+export const TWO_STEP_ROLES: readonly z.infer<typeof role>[] = ["owner", "editor"];
 const instant = z.iso.datetime(); // UTC, such as 2027-03-01T11:00:00.000Z
 const id = z.string().min(1).max(64);
 const name = z.string().trim().min(1, "Enter a name.").max(100, "Use 100 characters or fewer.");

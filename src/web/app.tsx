@@ -2,6 +2,7 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
 import { ApiFailure } from "./api.ts";
+import { TWO_STEP_ROLES } from "../core/contract.ts";
 import { safeBack } from "./back.ts";
 import { Entry } from "./entry.tsx";
 import { later } from "./later.tsx";
@@ -53,8 +54,8 @@ function OnlySignedIn() {
   const here = pathname + search + hash;
   const { person } = useSession().session;
   if (!person) return <Navigate to={here === "/" ? "/sign-in" : `/sign-in?back=${encodeURIComponent(here)}`} replace />;
-  // The server refuses an owner everything else until then. This only leads the way.
-  if (person.role === "owner" && !person.twoStep && pathname !== "/two-step") return <Navigate to={here === "/" ? "/two-step" : `/two-step?back=${encodeURIComponent(here)}`} replace />;
+  // The server refuses an owner or editor everything else until then. This only leads the way.
+  if (TWO_STEP_ROLES.includes(person.role) && !person.twoStep && pathname !== "/two-step") return <Navigate to={here === "/" ? "/two-step" : `/two-step?back=${encodeURIComponent(here)}`} replace />;
   return <Outlet />;
 }
 

@@ -6,7 +6,8 @@ import { CODES, EDITOR, expect, NEVER, NEW_OWNER, OWNER, PEOPLE, READER, Refusal
 const HALF = { ok: true, codeNeeded: true } as const;
 const WRONG = new Refusal(401, "code_wrong", "That code isn't right, or it was used before.", "Wait for the next code in your app and type that one.", { code: "Check the code." });
 const OVER = new Refusal(401, "code_step_over", "This sign-in took too long.", "Sign in again.");
-const SECURE: typeof EDITOR = { ...EDITOR, person: { ...EDITOR.person!, twoStep: true } };
+const SECURE: typeof READER = { ...READER, person: { ...READER.person!, twoStep: true } };
+const NEW_EDITOR: typeof EDITOR = { ...EDITOR, person: { ...EDITOR.person!, twoStep: false }, modules: [] };
 const SECRET = "tangerine bicycle parade";
 
 async function password(page: Page) {
@@ -135,8 +136,22 @@ test("someone who becomes an owner while working is led to the setup", async ({ 
   await expect(page).toHaveURL("/two-step");
 });
 
-test("anyone may turn it on in Settings, or not now", async ({ page, api }) => {
-  const server = await api({ session: EDITOR, startTwoStep: STARTED, confirmTwoStep: CODES });
+test("an editor without it is led there too, and can't turn it off afterwards", async ({ page, api }) => {
+  const server = await api({ session: NEW_EDITOR });
+  await page.goto("/settings");
+  await expect(page).toHaveURL("/two-step?back=%2Fsettings");
+  await expect(page.getByText("Owners and editors need it")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Not now" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  server.now({ session: EDITOR });
+  await page.goto("/settings");
+  await expect(page.getByText("so it can't be turned off")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make new backup codes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn it off" })).toHaveCount(0);
+});
+
+test("a reader may turn it on in Settings, or not now", async ({ page, api }) => {
+  const server = await api({ session: READER, startTwoStep: STARTED, confirmTwoStep: CODES });
   await page.goto("/settings");
   await page.getByRole("link", { name: "Set it up" }).click();
   await page.getByRole("link", { name: "Not now" }).click();
@@ -177,7 +192,7 @@ test("a new phone, new backup codes and turning it off each take the password an
   await page.getByRole("textbox", { name: "Code" }).fill("123456");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("That code isn't right");
-  server.now({ turnOffTwoStep: () => { server.now({ session: EDITOR }); return { ok: true }; } });
+  server.now({ turnOffTwoStep: () => { server.now({ session: READER }); return { ok: true }; } });
   await page.getByRole("dialog").getByRole("button", { name: "Turn it off" }).click();
   await expect(page.getByText("Two-step sign-in is off. Your other devices are signed out.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Set it up" })).toBeVisible();
@@ -186,7 +201,7 @@ test("a new phone, new backup codes and turning it off each take the password an
 test("an owner has no button to turn it off", async ({ page, api }) => {
   await api();
   await page.goto("/settings");
-  await expect(page.getByText("Owners need it, so it can't be turned off.")).toBeVisible();
+  await expect(page.getByText("Owners and editors need it, so it can't be turned off.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn it off" })).toHaveCount(0);
 });
 

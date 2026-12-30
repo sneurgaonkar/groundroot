@@ -3,8 +3,8 @@ import type { Option, OptionGroup } from "./form.tsx";
 
 export const ROLE_CHOICES = [
   { value: "reader", label: "Reader", hint: "Can open pages and read them. Can't change anything." },
-  { value: "editor", label: "Editor", hint: "Everything a reader can do, plus editing and approving content." },
-  { value: "owner", label: "Owner", hint: "Everything, including people, settings, backups and the activity log." },
+  { value: "editor", label: "Editor", hint: "Everything a reader can do, plus editing and approving content. Needs an authenticator app on their phone." },
+  { value: "owner", label: "Owner", hint: "Everything, including people, settings, backups and the activity log. Needs an authenticator app too." },
 ];
 export const roleName = (role: string): string => ROLE_CHOICES.find((choice) => choice.value === role)?.label ?? role;
 

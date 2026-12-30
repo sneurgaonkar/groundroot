@@ -87,7 +87,7 @@ export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"m
 
 const connectionsModule = { ...homeModule, name: "connections", title: "Connections", description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
 export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, modules: [homeModule, connectionsModule, reviewModule] };
-export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: false }, modules: [homeModule, connectionsModule] };
+export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
 const PLATFORM = { name: "Linkwell", saved: true, why: "Linkwell handles the sign-in to HubSpot, Google and Slack, so you don't have to set up an app with each of them.", steps: ["Open Linkwell and make a free account.", "Open Keys and press New key.", "Copy the key and paste it below."], link: "https://linkwell.example/keys" };
 type Kind = ToolShown["kind"];
 const access = (kind: Kind, route: string): Connection["access"] => ({

@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { openDb } from "../../db/index.ts";
 import { auditEvents, twoFactor, user } from "../../db/schema.ts";
-import { API } from "../contract.ts";
+import { API, TWO_STEP_ROLES } from "../contract.ts";
 import { buildApp, type Role } from "../http.ts";
 import { authRoutes, getActor } from "./index.ts";
 import { codeFor, stepAt } from "./totp.ts";
@@ -95,16 +95,19 @@ export async function newOwner(): Promise<Browser> {
 
 export const tokenIn = (url: string) => url.split("#")[1]!;
 
-/** Invites someone and accepts, as they would. An owner also sets up two-step sign-in. */
-export async function join(owner: Browser, role: Role, email = `${role}2@quillmere.example`) {
+/** Invites someone and accepts, as they would. Whoever must also sets up two-step sign-in, unless `steps` says otherwise. */
+export async function join(owner: Browser, role: Role, email = `${role}2@quillmere.example`, steps = TWO_STEP_ROLES.includes(role)) {
   const invite = await owner.call("invite", { email, role });
   const browser = new Browser();
   const answer = await browser.call("acceptLink", { token: tokenIn(invite.body.url), name: `Jo ${role}`, password: PASSWORD });
   if (answer.status !== 200) throw new Error(`accept: ${answer.code}`);
-  if (role === "owner") await browser.turnOnTwoStep();
+  if (steps) await browser.turnOnTwoStep();
   const [row] = await db.select().from(user).where(eq(user.email, email));
   return { browser, email, id: row!.id };
 }
+
+/** The same, as they are right after the invite, with two-step sign-in still off. */
+export const joinWithout = (owner: Browser, role: Role, email?: string) => join(owner, role, email, false);
 
 export const audit = async () => (await db.select().from(auditEvents)).map(({ action, result, actorId, targetId }) => ({ action, result, actorId, targetId }));
 export const auditCount = async (action: string, result = "ok") => (await audit()).filter((row) => row.action === action && row.result === result).length;

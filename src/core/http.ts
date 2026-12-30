@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { openDb, type Db } from "../db/index.ts";
 import type { ROLES } from "../db/schema.ts";
 import { recordError } from "../ops/errors.ts";
-import { IN_PARTS } from "./contract.ts";
+import { IN_PARTS, TWO_STEP_ROLES } from "./contract.ts";
 import { fingerprint } from "./crypto.ts";
 import { AppError } from "./errors.ts";
 import { newId } from "./ids.ts";
@@ -59,13 +59,12 @@ export function route<B extends z.ZodType | undefined = undefined, Q extends z.Z
 ): Route {
   return definition as unknown as Route;
 }
-/** An owner's account opens everything, so a password alone isn't enough for it. */
-export const needsTwoStep = (actor: Pick<Actor, "role" | "twoStep">): boolean => actor.role === "owner" && !actor.twoStep;
+export const needsTwoStep = (actor: Pick<Actor, "role" | "twoStep">): boolean => TWO_STEP_ROLES.includes(actor.role) && !actor.twoStep;
 
 type Out<T> = T extends z.ZodType ? z.output<T> : undefined;
 
 /**
- * All that an owner without two-step sign-in may use, besides public routes:
+ * All that an owner or editor without two-step sign-in may use, besides public routes:
  * setting it up, leaving, and changing their password. Anything not named here
  * is refused, so a new route is closed to them without anyone thinking of it.
  */
