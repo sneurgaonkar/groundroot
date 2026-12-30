@@ -205,6 +205,8 @@ export type Api_ = {
   /** What the screens sent, newest last. */
   sent: { key: Key; params: Record<string, string>; body: unknown; headers: Record<string, string> }[];
   last: (key: Key) => Api_["sent"][number];
+  /** For `expect.poll`, right after a click: the request may still be on its way. */
+  lastBody: (key: Key) => unknown;
 };
 
 const routes = (Object.keys(API) as Key[]).map((key) => {
@@ -245,6 +247,7 @@ async function answerWith(page: Page, answers: Answers): Promise<Api_> {
   return {
     now: (more) => Object.assign(current, more),
     sent,
+    lastBody: (key) => sent.findLast((item) => item.key === key)?.body,
     last: (key) => sent.findLast((item) => item.key === key) ?? (() => { throw new Error(`${key} was never asked for`); })(),
   };
 }

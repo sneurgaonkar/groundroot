@@ -16,7 +16,7 @@ test("asking by keyboard moves to the answer, and its numbers open their rows", 
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("last week?");
   await page.keyboard.press("Enter");
-  expect(server.last("ask").body).toEqual({ question: "how many leads\nlast week?", chat: null, turn: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  await expect.poll(() => server.lastBody("ask")).toEqual({ question: "how many leads\nlast week?", chat: null, turn: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   const answer = page.getByRole("article", { name: ANSWER.question });
   await expect(answer.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(answer).toContainText("You got 311 new leads last week."); // 31, and the mark of source 1
@@ -52,7 +52,7 @@ test("six good questions show first, and the rest behind one click", async ({ pa
   await list.getByText("More questions").press("Enter");
   await expect(shown).toHaveCount(10);
   await list.getByRole("button", { name: label(7) }).click();
-  expect(server.last("askReady").body).toMatchObject({ id: "campaigns_now", chat: null });
+  await expect.poll(() => server.lastBody("askReady")).toMatchObject({ id: "campaigns_now", chat: null });
   // Without AI, only the questions that need none are offered.
   server.now({ module: askPage({ ...full, ai: "off" }) });
   await page.goto("/m/ask");
@@ -64,7 +64,7 @@ test("a ready-made question needs no AI", async ({ page, api }) => {
   const server = await api({ session: withAsk() });
   await page.goto("/m/ask");
   await page.getByRole("button", { name: PLAIN.question }).click();
-  expect(server.last("askReady").body).toMatchObject({ id: "leads_week", chat: null });
+  await expect.poll(() => server.lastBody("askReady")).toMatchObject({ id: "leads_week", chat: null });
   await expect(page.getByRole("article").getByRole("listitem").first()).toContainText("New leads, last week: 31");
   await page.getByText("New leads, week by week").click();
   await expect(page.getByRole("table")).toContainText("Feb 22 to Feb 28, 2027");

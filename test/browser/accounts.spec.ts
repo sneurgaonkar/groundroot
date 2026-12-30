@@ -232,7 +232,7 @@ test("Google Calendar: the address to share with, a list of calendars, a wrong o
   await expect(dialog(page).getByRole("alert")).toContainText("The second calendar can't be read.");
   server.now({ saveCalendars: { next: "syncing", id: waiting.id }, module: connectionsPage({ google_calendar: connection("google_calendar") }) });
   await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
-  expect(server.last("saveCalendars").body).toEqual({ calendars: ["maya@harborlane.example", "dev@harborlane.example"] });
+  await expect.poll(() => server.lastBody("saveCalendars")).toEqual({ calendars: ["maya@harborlane.example", "dev@harborlane.example"] });
   await expect(dialog(page).getByLabel("Calendars to read")).toHaveCount(0);
 });
 

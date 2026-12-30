@@ -59,6 +59,7 @@ test("paid media: the platform's own leads beside ours, and a platform opens its
   await platforms.getByRole("link", { name: "18, LinkedIn Ads, Leads" }).click();
   await expect(page).toHaveURL(/show=paid_people&part=platform%3ALinkedIn/);
   await expect(page.getByRole("heading", { level: 2, name: "Leads from ads", exact: true })).toBeVisible();
+  await expect(page.locator(".card-value")).toHaveCount(1); // the report before it is gone
   await expect(page.locator(".card-value")).toHaveText("18");
   await expect(page.getByText("LinkedIn Ads").first()).toBeVisible();
 });
