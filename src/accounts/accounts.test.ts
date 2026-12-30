@@ -7,6 +7,7 @@ import { API } from "../core/contract.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import { addDays, instantOf, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
+import { openDb } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import { addWorkspace, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { tidyUp } from "../ops/tidy.ts";
@@ -280,7 +281,10 @@ test("a day that starts late or has too many meetings still works", async () => 
   for (let i = 0; i < many.length; i += 11) await db.insert(meetings).values(many.slice(i, i + 11));
   // The day clocks change has 23 hours, and both of its ends count.
   const ctx = await context();
-  expect(await makeBriefsFor(ctx, "2027-03-14")).toMatchObject({ status: "partial", inputIds: { length: 40 } });
+  expect(await makeBriefsFor(ctx, "2027-03-14")).toMatchObject({ status: "partial", inputIds: { length: 30 } });
+  // The next run starts with the ones that are still missing.
+  expect((await makeBriefsFor(ctx, "2027-03-14")).inputIds.slice(0, 14).every((id) => many.some((one) => one.id === id))).toBe(true);
+  expect(await countOutputs()).toBe(44);
   const { briefs, more } = await readBriefs(ctx, "2027-03-14");
   expect([briefs.length, more]).toEqual([40, true]);
   // Nothing is known about this company, so the AI isn't asked.
@@ -295,4 +299,29 @@ test("many leads of one day are one line, and a deal's start is no news", async 
   await db.insert(schema.dealEvents).values(([["e1", "created", null, null], ["e2", "stage", null, "Demo"], ["e3", "amount", "2000000", "3800000"], ["e4", "close_date", "2027-03-01", "2027-04-15"], ["e5", "owner", "s1", "s2"]] as const).map(([id, field, oldValue, newValue], i) => ({ id, sourceId: "crm", externalId: id, dealId: "d1", field, oldValue, newValue, happenedAt: new Date(Date.UTC(2027, 0, 5 + i, 15)), origin: "crm" })));
   const { timeline } = (await get("/api/accounts/c1")).body;
   expect(timeline.map((one: any) => one.title)).toEqual(["Demo with Harborlane Clinic", "Call nobody agreed to", "2 new leads from LinkedIn", "The deal got a new owner", "Planned close date: Mar 1, 2027 to Apr 15, 2027", "Value: $20,000 to $38,000", "Deal created"]);
+});
+
+test("the busiest evening stays well inside the 1,000 questions that D1 answers in one run", async () => {
+  await oneCompany();
+  const hash = await emailFingerprint(env.ENCRYPTION_SECRET, "dana@harborlane.example");
+  for (let part = 0; part < 5; part++) await db.insert(meetings).values(Array.from({ length: 8 }, (_, i) => ({ id: `z${part}${i}`, sourceId: "crm", externalId: `z${part}${i}`, companyId: "c1", startsAt: instantOf("2027-03-14", "10:00", ZONE), title: "Call", guestsHashJson: [hash] })));
+  let asked = 0;
+  // A database that counts. Each statement in a batch is one question.
+  const own = new WeakMap<object, D1PreparedStatement>();
+  const counted = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const proxy = new Proxy(statement, { get: (one, name) => {
+      const value = Reflect.get(one, name) as (...args: unknown[]) => unknown;
+      if (name === "bind") return (...args: unknown[]) => counted(one.bind(...args));
+      return typeof value === "function" ? (...args: unknown[]) => { asked++; return value.apply(one, args); } : value;
+    } });
+    own.set(proxy, statement);
+    return proxy;
+  };
+  const DB = { prepare: (text: string) => counted(env.DB.prepare(text)), batch: (all: D1PreparedStatement[]) => { asked += all.length; return env.DB.batch(all.map((one) => own.get(one)!)); } } as unknown as D1Database;
+  const using = { ...env, DB };
+  expect(await makeBriefsFor(await context({ env: using, db: openDb(using) }), "2027-03-14")).toMatchObject({ inputIds: { length: 30 } });
+  expect(calledWith).toHaveLength(30);
+  // The AI's own questions, about five for each, come on top.
+  expect(asked).toBeGreaterThan(200);
+  expect(asked).toBeLessThan(650);
 });

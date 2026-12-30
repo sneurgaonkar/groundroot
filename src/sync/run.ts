@@ -3,6 +3,7 @@
 // counts nothing twice. Cloudflare stores what steps return: only counts, ids,
 // codes and our own wording.
 import { consentGiven } from "../calls/consent.ts";
+import { CONFIDENCE } from "../calls/match.ts";
 import { saveCalls } from "../calls/save.ts";
 import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -229,7 +230,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const saved = readPosition(cursor?.position ?? null, route, file);
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -292,6 +293,13 @@ const stillMine = (env: Env, { sourceId, runId }: SyncParams, object: ObjectName
 
 /** The part of a calendar that is read. */
 export const meetingDays = (today: string) => ({ from: addDays(today, -7), to: addDays(today, 14) });
+
+/** Has a CRM been read for the first time since these calls were? Then the calls without a company are worth another look, all of them, once. */
+const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams): Promise<boolean> =>
+  (await DB.prepare(`SELECT EXISTS (SELECT 1 FROM calls WHERE source_id = ?1 AND company_id IS NULL AND match_confidence < ${CONFIDENCE.person}) AND EXISTS (
+    SELECT 1 FROM sync_runs r JOIN sources s ON s.id = r.source_id WHERE s.route <> 'sample' AND s.kind IN (SELECT value FROM json_each(?3)) AND r.status IN ('ok', 'partial') GROUP BY r.source_id
+    HAVING min(r.finished) > (SELECT max(started) FROM sync_runs WHERE source_id = ?1 AND id <> ?2 AND status IN ('ok', 'partial'))) AS yes`)
+    .bind(sourceId, runId, JSON.stringify(Object.entries(TOOLS).filter(([, tool]) => tool.objects.includes("companies")).map(([kind]) => kind))).first<number>("yes")) === 1;
 
 /** Whole days only, up to yesterday. After nights without a sync it goes back further, so no day is left half counted. */
 function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number): { from: string; to: string } {

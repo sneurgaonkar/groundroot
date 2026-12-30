@@ -13,7 +13,7 @@ You can also start from an answer that you saved under [Ask](ask.md): open it th
 ## What goes in
 
 - Facts that someone approved in the [Brain](brain.md). Drafts of facts stay out.
-- Customer quotes that someone marked safe to use, word for word.
+- Customer quotes that someone marked safe to use, word for word. Once a tool or file of your own is connected, the sample company's customers and campaigns stay out. Its facts stay until you remove the sample.
 - Numbers from the Numbers page, and one campaign, if the recipe asks for them.
 - What you typed.
 

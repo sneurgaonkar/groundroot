@@ -64,10 +64,16 @@ export async function runReview(env: Env, id: string, { week, by }: ReviewWork, 
     await step("freeze", async () => { await saveWeeks({ db, now: now(), workspace: await settings() }); return true; });
     const made = await step("draft", async () => {
       const draft = await makeDraft({ db, workspace: await settings(), now: now() }, id, week, await nextVersion(db, week));
-      await saveDraft(db, draft, by, now());
+      try {
+        await saveDraft(db, draft, by, now());
+      } catch (error) {
+        // While this one was put together, someone started on the draft that is there. Theirs counts.
+        if (by === null && codeOf(error) === "review_has_draft") return null;
+        throw error;
+      }
       return draft.id;
     });
-    await step("write", async () => {
+    if (made !== null) await step("write", async () => {
       await settings();
       const review = await loadReview(db, made);
       // Someone approved, changed or replaced it meanwhile. Theirs counts.

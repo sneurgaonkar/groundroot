@@ -135,3 +135,14 @@ test("the real Workflow removes a source", async () => {
   await (await workflow.get())[0]!.waitForStatus("complete");
   expect(await count("sources")).toBe(0);
 });
+
+test("a draft that an automation started stays, without the name of the deleted deal", async () => {
+  await addWorkspace();
+  await addSource("s1");
+  const draft = (id: string, note: string) => ({ id, module: "write", kind: "draft", bodyJson: { title: "Email", text: "Someone's own words", notes: [note] }, sourcesJson: {}, status: "draft" as const });
+  await db.insert(outputs).values([draft("a", 'An automation started this: An open deal has had no change for 60 days. The deal is "Tern & Co 1".'), draft("b", "Something was left out.")]);
+  expect(await remove("s1")).toEqual({ status: "deleted" });
+  expect((await db.select().from(outputs).orderBy(outputs.id)).map((row) => row.bodyJson)).toEqual([
+    { title: "Email", text: "Someone's own words", notes: ["An automation started this for a deal that was deleted since."] }, { title: "Email", text: "Someone's own words", notes: ["Something was left out."] },
+  ]);
+});

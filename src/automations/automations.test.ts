@@ -8,7 +8,7 @@ import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { alerts, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, outputs, proposals, sources, user, workspace } from "../db/schema.ts";
+import { alerts, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, moduleSettings, outputs, proposals, sources, user, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
@@ -290,4 +290,19 @@ test("the scheduler runs them only while Clean-up is on", async () => {
 test("every trigger has an action, and every action a trigger", () => {
   expect(new Set(TRIGGERS.flatMap((when) => FITS[when]))).toEqual(new Set(REACTIONS));
   expect(STORIES.staleDeals.dealIds).toHaveLength(10);
+});
+
+test("a tool that is disconnected or late says nothing about its deals, and neither starts a draft while Write is off", async () => {
+  await happen.deal_stale();
+  await on(rule("deal_stale", "start_draft"));
+  await db.update(sources).set({ status: "disconnected" });
+  await run();
+  await db.update(sources).set({ status: "connected", lastOkAt: ago(30) });
+  await run();
+  expect(await runs()).toEqual([]);
+  await db.update(sources).set({ lastOkAt: ago(2) });
+  await db.insert(moduleSettings).values({ id: "write", enabled: false });
+  await run();
+  expect((await runs()).map(([, status, code]) => [status, code])).toEqual([["failed", "automation_write_off"]]);
+  expect(await listDrafts(db, false)).toEqual([]);
 });

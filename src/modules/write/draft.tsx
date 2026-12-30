@@ -109,7 +109,8 @@ function Editor({ first }: { first: Draft }) {
     requestAnimationFrame(() => { box.current?.focus({ preventScroll: true }); box.current?.setSelectionRange(at + added.length, at + added.length); });
   };
 
-  const take = (next: Draft) => { setDraft(next); setTitle(next.title); setText(next.text); setMark(next.mark); setChecked({ text: next.text, claims: next.claims }); void reread(); };
+  /** What someone typed while the answer was on its way stays, and isn't saved yet. */
+  const take = (next: Draft) => { setDraft(next); setTitle((now) => (now === title ? next.title : now)); setText((now) => (now === text ? next.text : now)); setMark(next.mark); setChecked({ text: next.text, claims: next.claims }); void reread(); };
   const save = async (): Promise<Draft> => {
     const next = await call("saveDraft", { params: { id: draft.id }, body: { title, text, mark } });
     take(next);

@@ -26,6 +26,8 @@ What was added after the backup was made is not in it. Data from connected tools
 
 Keys for [AI assistants](assistant.md) don't come back. Everyone who uses one makes a new key.
 
+Three more things don't start again by themselves, because someone may have ended them after the backup was made: private links to a weekly review are gone, automations are off, and no call comes in until an owner confirms the consent again under **Voices**. The calls that were in the backup stay.
+
 ### People you had forgotten
 
 A backup holds what was there on its day. If you [forgot someone](privacy.md#forget-a-person) after it was made, restoring it brings them back, and the list that kept them out doesn't know them yet. Groundroot can't tell who they are, because it never keeps a list of names. So:

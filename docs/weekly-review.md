@@ -48,6 +48,7 @@ Customer names are hidden: companies, people, their emails and web addresses, al
 
 ## Good to know
 
+- If a tool's data arrives only after Monday's review was made, the review is made again the next morning, with all of the data. If someone has already changed or approved it, theirs stays.
 - If Monday's review can't be made, the page says so, and owners get an alert. It is tried again the next morning, or you can make it by hand.
 - A review keeps its numbers. When a call or person is deleted, their words go from old reviews too.
 

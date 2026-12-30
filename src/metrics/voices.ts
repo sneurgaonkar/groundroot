@@ -2,8 +2,10 @@
 // mentions: a customer who says it nine times is one voice. Few companies talk
 // to anyone in a month, so a difference counts as one only when luck alone
 // would hardly make it.
-import { sql } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { SAMPLE_PREFIX } from "../db/schema.ts";
 import { addDays, daysBetween, instantOf } from "../core/dates.ts";
+import type { Db } from "../db/index.ts";
 import { PROMISE, TOPICS, type Topic } from "../voices/topics.ts";
 import { formatValue } from "./format.ts";
 import type { MetricsContext, Period } from "./types.ts";
@@ -20,6 +22,11 @@ export type VoiceCounts = {
 
 /** One company is one voice, however often it says something. */
 export const companiesIn = (ids: Iterable<string | null>): number => new Set([...ids].filter((id) => id !== null)).size;
+
+/** The made-up company's calls count only until the first call of your own is here. Never both. */
+export const heardFrom = (id: SQL | SQLWrapper): SQL => sql`(${id} glob ${`${SAMPLE_PREFIX}*`}) = ${ONLY_SAMPLE}`;
+const ONLY_SAMPLE = sql.raw(`(not exists (select 1 from calls where id not glob '${SAMPLE_PREFIX}*') and not exists (select 1 from quotes where id not glob '${SAMPLE_PREFIX}*'))`);
+export const onlySampleHeard = async (db: Db): Promise<boolean> => (await db.all<{ only: number }>(sql`select ${ONLY_SAMPLE} as only`))[0]!.only === 1;
 
 const LUCK = 0.05;
 /**
@@ -61,12 +68,12 @@ export async function countVoices({ db, workspace: { timeZone } }: Pick<MetricsC
     db.all<{ topic: string; late: number; companies: number }>(sql`
       select q.topic as topic, coalesce(c.started_at >= ${middle}, q.said_on >= ${period.from}) as late, count(distinct q.company_id) as companies
       from quotes q left join utterances u on u.id = q.utterance_id left join calls c on c.id = coalesce(q.call_id, u.call_id)
-      where q.topic <> ${PROMISE} and q.company_id is not null and coalesce(c.consent_confirmed, 1) = 1 and coalesce(u.is_customer, 1) = 1
+      where ${heardFrom(sql`q.id`)} and q.topic <> ${PROMISE} and q.company_id is not null and coalesce(c.consent_confirmed, 1) = 1 and coalesce(u.is_customer, 1) = 1
         and case when c.id is null then q.said_on between ${before.from} and ${period.to} else c.started_at >= ${start} and c.started_at < ${end} end
       group by 1, 2`),
     db.all<{ late: number; companies: number; unmatched: number }>(sql`
       select c.started_at >= ${middle} as late, count(distinct c.company_id) as companies, sum(c.company_id is null) as unmatched
-      from calls c where c.consent_confirmed = 1 and c.started_at >= ${start} and c.started_at < ${end}
+      from calls c where ${heardFrom(sql`c.id`)} and c.consent_confirmed = 1 and c.started_at >= ${start} and c.started_at < ${end}
         and (c.transcript_deleted_at is not null or exists (select 1 from utterances u where u.call_id = c.id and u.is_customer = 1))
       group by 1`),
   ]);

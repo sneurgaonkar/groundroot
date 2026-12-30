@@ -37,13 +37,13 @@ const KINDS = {
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
   sync_stopped: { what: (s) => `Groundroot can't read ${s} any more, so it stopped syncing it.`, next: "Open Connections to see why and connect it again. Until then, its numbers stay as they are." },
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
-  backup_restored: { what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there." },
+  backup_restored: { what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there. Automations are off, private links are gone, and no call comes in until an owner confirms the consent again." },
 } as const satisfies Record<string, { what: (subject: string) => string; next: string }>;
 export type AlertKind = keyof typeof KINDS;
 /** After a rollback, the database can hold an alert that this version has no words for. */
 const FROM_A_NEWER_VERSION = { what: (_: string) => "A newer version of Groundroot found a problem that this version can't describe.", next: "Open Health in Settings, and update Groundroot again when you can." };
 
-const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", expire_transcripts: "Deleting old transcripts", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync", weekly_review: "Weekly review", sync_calendars: "Afternoon calendar sync", morning_briefs: "Morning meeting briefs" };
+const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", expire_transcripts: "Deleting old transcripts", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync", weekly_review: "Weekly review", save_weeks: "Saving the finished weeks", check_facts: "Nightly check of the facts", search_by_meaning: "Search by meaning", sync_calendars: "Afternoon calendar sync", morning_briefs: "Morning meeting briefs" };
 
 /** Both return a statement that hasn't run, so it can go in the same batch() as the change. `subject` is an id, never a name. */
 export const openAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>

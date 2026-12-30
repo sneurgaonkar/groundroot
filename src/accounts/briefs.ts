@@ -37,8 +37,10 @@ const CHANGED = "Something changed since this brief was written. These are the f
 export type BriefContext = { env: Env; db: Db; workspace: Workspace; now: Date; ask?: AskModel; timeoutMs?: number };
 type Person = { id: string; ipHash: string };
 
-/** One day shows this many at most, and one run writes this many. Each takes about 20 of the 1,000 queries a request may use. */
+/** One day shows this many at most. */
 export const MOST_A_DAY = 40;
+/** One run writes this many. Each takes 20 to 25 of the 1,000 questions that D1 answers in one run, which other jobs share. */
+const MOST_A_RUN = 30;
 const AT_ONCE = 4;
 /** Cloudflare stops a scheduled call after 15 minutes. */
 const NO_MORE_AFTER_MS = 9 * 60_000;
@@ -136,8 +138,10 @@ async function write(ctx: BriefContext, meeting: Meeting, made: Draft): Promise<
 /** Makes or refreshes the briefs of one day. Safe to run again: a brief that still fits is left alone. */
 export async function makeBriefsFor(ctx: BriefContext, day: string): Promise<{ status: "ok" | "partial"; inputIds: string[] }> {
   const started = Date.now();
-  const found = await ctx.db.select({ id: meetings.id }).from(meetings).where(and(onDay(day, ctx.workspace.timeZone), isNotNull(meetings.companyId))).orderBy(meetings.startsAt, meetings.id).limit(MOST_A_DAY + 1);
-  const made = await eachOf(found.slice(0, MOST_A_DAY), async ({ id }) => {
+  const found = await ctx.db.select({ id: meetings.id }).from(meetings).where(and(onDay(day, ctx.workspace.timeZone), isNotNull(meetings.companyId)))
+    // The ones without a brief first, so that the morning writes what the evening had no room for.
+    .orderBy(sql`exists (select 1 from outputs o where o.id = meetings.id || ${`-${KIND}`})`, meetings.startsAt, meetings.id).limit(MOST_A_RUN + 1);
+  const made = await eachOf(found.slice(0, MOST_A_RUN), async ({ id }) => {
     if (Date.now() - started > NO_MORE_AFTER_MS) return null;
     try {
       await makeBrief(ctx, id, null);

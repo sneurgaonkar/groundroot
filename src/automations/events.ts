@@ -12,6 +12,7 @@ import type { JobContext } from "../core/module.ts";
 import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX, sources } from "../db/schema.ts";
 import { METRICS, presetPeriod, readBoard } from "../metrics/index.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
+import { LATE_AFTER_HOURS } from "../ops/alerts.ts";
 import type { Happened } from "./words.ts";
 
 const DAY = 24 * 60 * 60_000;
@@ -30,7 +31,10 @@ const real = (id: SQL | { getSQL(): SQL }, { sample }: Look): SQL | undefined =>
 export async function eventsOf(context: EventContext, { when, amount }: Pick<AutomationInput, "when" | "amount">, look: Look): Promise<Happened[]> {
   const { db, now, workspace } = context;
   const { since } = look;
-  const large = sql`${deals.isOpen} = 1 and ${deals.deletedAt} is null and ${deals.currency} = ${workspace.currency} and coalesce(${deals.amount}, 0) >= ${minorUnits(amount ?? 0, workspace.currency)} and ${real(deals.id, look) ?? sql`1`}`;
+  const large = sql`${deals.isOpen} = 1 and ${deals.deletedAt} is null and ${deals.currency} = ${workspace.currency} and coalesce(${deals.amount}, 0) >= ${minorUnits(amount ?? 0, workspace.currency)} and ${real(deals.id, look) ?? sql`1`}
+    and exists (select 1 from ${sources} where ${sources.id} = ${deals.sourceId} and ${sources.status} <> 'disconnected')`;
+  // Nothing new arrives from a tool that stopped syncing, so there a deal only looks quiet.
+  const fresh = sql`exists (select 1 from ${sources} where ${sources.id} = ${deals.sourceId} and (${sources.route} in ('sample', 'csv') or coalesce(${sources.lastOkAt}, ${sources.createdAt}) >= ${now.getTime() - LATE_AFTER_HOURS * 60 * 60_000}))`;
   const worth = (value: number | null) => (value === null ? "An open deal without an amount" : `An open deal of ${formatValue(value, "money", workspace.currency)}`);
 
   switch (when) {
@@ -51,7 +55,7 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       const last = db.$with("last").as(db.select({ dealId: dealEvents.dealId, at: sql<number>`max(${dealEvents.happenedAt})`.as("at") }).from(dealEvents).groupBy(dealEvents.dealId));
       const quiet = QUIET_DAYS * DAY;
       const rows = await db.with(last).select({ id: deals.id, name: deals.name, amount: deals.amount, at: last.at }).from(deals).innerJoin(last, eq(last.dealId, deals.id))
-        .where(and(large, sql`${last.at} > ${since.getTime() - quiet}`, sql`${last.at} <= ${now.getTime() - quiet}`)).orderBy(sql`${last.at} desc`).limit(MOST_EVENTS);
+        .where(and(large, fresh, sql`${last.at} > ${since.getTime() - quiet}`, sql`${last.at} <= ${now.getTime() - quiet}`)).orderBy(sql`${last.at} desc`).limit(MOST_EVENTS);
       return rows.map(({ id, name, amount: value, at }) => ({ key: `deal_stale:${id}:${at}`, at: new Date(at + quiet), say: `${worth(value)} has had no change for ${QUIET_DAYS} days.`, name, next: "Open Clean-up in Groundroot to see it." }));
     }
     case "deal_pushed": {

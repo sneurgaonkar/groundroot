@@ -24,8 +24,9 @@ const SELECT = `SELECT c.id, c.title, c.started_at AS startedAt, c.minutes, s.la
   FROM calls c JOIN sources s ON s.id = c.source_id LEFT JOIN companies o ON o.id = c.company_id LEFT JOIN deals d ON d.id = c.deal_id`;
 type Row = { id: string; title: string; startedAt: number; minutes: number | null; source: string; companyId: string | null; company: string | null; dealId: string | null; deal: string | null; consent: number; readState: "waiting" | "read" | "failed" | null; gone: number | null; asks: number | null; hasLines: number; hasCustomer: number };
 
-const show = (row: Row): Item => ({
-  id: row.id, title: row.title, startedAt: new Date(row.startedAt).toISOString(), minutes: row.minutes, source: row.source,
+/** A title often names the people on the call, so it goes with the words. */
+const show = (row: Row, maySeeWords: boolean): Item => ({
+  id: row.id, title: maySeeWords ? row.title : "A call", startedAt: new Date(row.startedAt).toISOString(), minutes: row.minutes, source: row.source,
   company: row.companyId && row.company !== null ? { id: row.companyId, name: row.company } : null, deal: row.dealId && row.deal !== null ? { id: row.dealId, name: row.deal } : null,
   transcript: row.gone !== null ? "gone" : row.hasLines ? row.readState ?? "waiting" : row.consent ? "none" : "refused",
   asks: row.asks === null ? null : row.asks >= CONFIDENCE.severalDeals ? "deal" : "company",
@@ -45,13 +46,13 @@ export async function stateOfCalls({ env, workspace }: { env: Env; workspace: Wo
 }
 
 /** Newest first. `before` is the last call of the page above: its time and its ID, because two calls can start at once. */
-export async function listCalls({ DB }: Env, { before, only }: { before?: string; only?: "questions" }): Promise<Returns<"calls">> {
+export async function listCalls({ DB }: Env, { before, only }: { before?: string; only?: "questions" }, maySeeWords: boolean): Promise<Returns<"calls">> {
   const [time, id] = before?.split("|") ?? [];
   const { results } = await DB.prepare(`${SELECT} WHERE (?1 IS NULL OR c.started_at < ?1 OR (c.started_at = ?1 AND c.id < ?2)) ${only ? `AND ${ASKS}` : ""} ORDER BY c.started_at DESC, c.id DESC LIMIT ${PAGE + 1}`)
     .bind(time !== undefined && /^-?\d{1,15}$/.test(time) ? Number(time) : null, id ?? "").all<Row>();
   const shown = results.slice(0, PAGE);
   const last = shown.at(-1);
-  return { calls: shown.map(show), before: results.length > PAGE && last ? `${last.startedAt}|${last.id}` : null };
+  return { calls: shown.map((row) => show(row, maySeeWords)), before: results.length > PAGE && last ? `${last.startedAt}|${last.id}` : null };
 }
 
 async function findCall({ DB }: Env, id: string | undefined): Promise<Row> {
@@ -65,7 +66,7 @@ const NAME = "coalesce(p.name, CASE WHEN p.id IS NULL THEN u.speaker_ref ELSE 'S
 
 export async function showCall(env: Env, id: string | undefined, after: number, maySeeWords: boolean): Promise<Returns<"callDetail">> {
   const row = await findCall(env, id);
-  if (!maySeeWords) return { call: show(row), transcript: null };
+  if (!maySeeWords) return { call: show(row, false), transcript: null };
   const [speakers, lines] = await env.DB.batch([
     env.DB.prepare(`SELECT u.speaker_ref AS ref, ${NAME} AS name, max(u.is_customer) AS isCustomer, count(*) AS lines FROM utterances u LEFT JOIN people p ON p.id = u.speaker_ref WHERE u.call_id = ?1 GROUP BY u.speaker_ref ORDER BY min(u.position)`).bind(row.id),
     env.DB.prepare(`SELECT u.position, ${NAME} AS speaker, u.is_customer AS isCustomer, u.start_second AS startSecond, u.text FROM utterances u LEFT JOIN people p ON p.id = u.speaker_ref WHERE u.call_id = ?1 AND u.position > ?2 ORDER BY u.position LIMIT ${LINES + 1}`).bind(row.id, after),
@@ -74,7 +75,7 @@ export async function showCall(env: Env, id: string | undefined, after: number, 
   type Line = { position: number; speaker: string; isCustomer: number; startSecond: number | null; text: string };
   const shown = (lines!.results as Line[]).slice(0, LINES);
   return {
-    call: show(row),
+    call: show(row, true),
     transcript: {
       speakers: (speakers!.results as Speaker[]).map((one) => ({ ...one, isCustomer: one.isCustomer === 1 })),
       lines: shown.map((one) => ({ ...one, isCustomer: one.isCustomer === 1 })),

@@ -13,16 +13,18 @@ const MOVING: RegExp[] = [
   /\b\d{4}-\d{2}-\d{2}(?:t[\d:.]+z?)?\b/g, /\b\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})\b/g,
   /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]\.?m\b\.?)?/g,
   /\b(?:\d+|an?) (?:seconds?|minutes?|mins?|hours?|days?|weeks?|months?|years?) ago\b/g,
-  /(?:©|\(c\)|\bcopyright)[ ©]*\d{4}(?: ?[-–] ?\d{4})?/g,
-  /\b\d[\d.,]*[km]?\+? (?:views?|visits?|visitors?|downloads?|likes?|followers?|shares?|comments?|reads?|(?:people|users) (?:online|viewing|watching|are (?:online|viewing|watching)))\b/g,
+  /(?:©|\(c\)|\bcopyright)[ ©]{0,3}\d{4}(?: ?[-–] ?\d{4})?/g,
+  /\b\d[\d.,]{0,15}[km]?\+? (?:views?|visits?|visitors?|downloads?|likes?|followers?|shares?|comments?|reads?|(?:people|users) (?:online|viewing|watching|are (?:online|viewing|watching)))\b/g,
 ];
 const COOKIES = /\bcookies?\b.*\b(?:accept|agree|consent|settings|preferences|polic(?:y|ies)|reject|decline|manage|use)\b|\b(?:accept|agree|consent|settings|preferences|polic(?:y|ies)|reject|decline|manage|uses?)\b.*\bcookies?\b/;
+/** A cookie notice is short. In a long text, looking for one would take a very long time. */
+const NOTICE_LETTERS = 500;
 const BANNER_BUTTON = /^(?:accept|allow|reject|decline|manage)(?: all| necessary| essential)?(?: choices| preferences| settings)?$/;
 
 /** The line as it is compared. Null for a line that says nothing about the page. */
 function keyOf(line: string): string | null {
   let key = line.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-  if (!/[\p{L}\p{N}]/u.test(key) || COOKIES.test(key) || BANNER_BUTTON.test(key)) return null;
+  if (!/[\p{L}\p{N}]/u.test(key) || (key.length <= NOTICE_LETTERS && COOKIES.test(key)) || BANNER_BUTTON.test(key)) return null;
   for (const pattern of MOVING) key = key.replace(pattern, "~");
   return /[\p{L}\p{N}]/u.test(key) ? key : null;
 }

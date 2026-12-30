@@ -20,7 +20,7 @@ Good to know:
 - **No known company, no brief.** Groundroot compares the domains of the guests' emails with the companies in your CRM. If none matches, or two companies do, it counts the meeting and guesses nothing. Free addresses, such as Gmail's, never match.
 - **Something changed?** If the deal, a quote or the time of the meeting changed since the brief was written, you see today's facts and **Make it again**. The old summary isn't shown.
 - **Without AI,** or once its monthly limit is reached, you get the facts and quotes without a summary and questions.
-- **Up to 40 briefs a day.** For a later meeting, press **Make a brief now**.
+- **Up to 40 meetings a day are shown.** The evening writes 30 briefs, and the next morning goes on with the rest. For any meeting, you can press **Make a brief now**.
 - A brief is deleted 30 days after its meeting.
 
 ## Companies

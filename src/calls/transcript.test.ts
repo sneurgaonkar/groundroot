@@ -148,3 +148,10 @@ test("a voice with an endless list of classes doesn't take long", async () => {
   await read("slow.vtt", `WEBVTT\n\n00:00.000 --> 00:05.000\n<v${".!".repeat(2_000)} Maya\n`).catch(() => null);
   expect(performance.now() - started).toBeLessThan(1_000);
 });
+
+test("a row of blanks doesn't take long", async () => {
+  const row = `A${" ".repeat(1_998)}x`;
+  const started = performance.now();
+  await read("slow.txt", `Maya Ortiz: Hello there.\n${Array(400).fill(row).join("\n")}`).catch(() => null);
+  expect(performance.now() - started).toBeLessThan(1_000);
+});

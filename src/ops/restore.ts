@@ -46,6 +46,10 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
       asStatement(env, auditInsert(db, { actorId: null, action: "backup.restore", targetKind: "backup", result: "ok", ipHash })),
       // A key that was ended after the backup was made would work again. Everyone makes a new one.
       env.DB.prepare("DELETE FROM personal_keys"),
+      // The same goes for a private link, for the consent to calls, and for an automation that was turned off. An owner decides again.
+      env.DB.prepare("DELETE FROM shared_links"),
+      env.DB.prepare("UPDATE automations SET enabled = 0"),
+      env.DB.prepare("UPDATE workspace SET calls_consent_at = NULL, calls_consent_by = NULL"),
       // Whoever was forgotten after the backup was made is back, and only the owner can know who that was.
       asStatement(env, openAlert(db, "backup_restored", counts.madeAt)),
       env.DB.prepare("DELETE FROM jobs WHERE name = ?").bind(LOCK),

@@ -132,7 +132,7 @@ function* cues(text: string): Generator<Line> {
 }
 
 function fromText(text: string): Transcript {
-  const rows = text.split("\n").map((row) => row.trim());
+  const rows = text.split("\n").map((row) => row.replace(/\s+/g, " ").trim());
   // Only the start of a row can name a speaker.
   const heads = rows.map((row) => row.slice(0, 2_000));
   const read = (style: (typeof STYLES)[number], row: string) => { for (const one of style) { const found = one(row); if (found) return found; } return null; };
