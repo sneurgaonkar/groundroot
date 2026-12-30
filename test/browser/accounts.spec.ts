@@ -1,0 +1,301 @@
+// Accounts: the list, one company, the day's briefs, and connecting a calendar.
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import type { Returns } from "../../src/core/contract.ts";
+import type { Body } from "../../src/modules/accounts/output.ts";
+import { connection, connectionsPage, EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
+
+const accountsModule = { ...OWNER.modules[0]!, name: "accounts", title: "Accounts", description: "What you know about each company, and a half-page brief before each meeting.", menu: { group: "work" as const, note: "Companies and meeting briefs" }, release: 3, needs: ["companies"] };
+const brainModule = { ...OWNER.modules[0]!, name: "brain", title: "Brain", description: "What your company agreed on." };
+const withAccounts = (session: Returns<"session">): Returns<"session"> => ({ ...session, modules: [OWNER.modules[0]!, accountsModule, brainModule] });
+const session = withAccounts({ ...WITH_CONNECTIONS, sampleLoaded: false });
+
+const row = (n: number, more: Partial<Returns<"accounts">["accounts"][number]> = {}) => ({ id: `c${n}`, name: `Aspenfield Clinic ${n}`, domain: `aspenfield${n}.example`, nextMeeting: null, deal: null, lastCall: null, ...more });
+const LIST: Returns<"accounts"> = { page: 1, more: true, accounts: [
+  row(1, { name: "Harborlane Family Medicine", nextMeeting: "2027-03-02T15:00:00.000Z", deal: { stage: "Proposal", value: "$38,000", others: 1 }, lastCall: "2027-02-20T15:00:00.000Z" }),
+  row(2, { deal: { stage: "Discovery", value: null, others: 0 } }), row(3, { domain: null }),
+] };
+const BODY: Body = { briefs: { today: { day: "2027-03-01", meetings: 1 }, tomorrow: { day: "2027-03-02", meetings: 2 }, next: null }, calendar: "ok", list: LIST };
+const page_ = (body: Partial<Body> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: accountsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { ...BODY, ...body }, ...more });
+
+const quote = (n: number, text: string, more = {}) => ({ id: `q${n}`, text, topic: "objection", saidOn: "2027-02-20", callTitle: "Demo with Harborlane Family Medicine", ...more });
+const ACCOUNT: Returns<"account"> = {
+  id: "c1", name: "Harborlane Family Medicine", domain: "harborlane.example", employees: "120", segment: "Clinic group",
+  people: { count: 2, names: ["Dana Reyes", "Lee Moss"] },
+  fit: [
+    { key: "ideal_customer.size", statement: "Our best customers are clinics with 30 to 250 staff.", answer: "yes", why: "Your CRM says 120 people work there." },
+    { key: "ideal_customer.sites", statement: "Our best customers run two or more sites.", answer: "unknown", why: "Nothing in your connected tools says this, so it's yours to judge." },
+    { key: "ideal_customer.segment", statement: "We sell to regional networks.", answer: "no", why: "Your CRM puts it in the segment \"Clinic group\"." },
+  ],
+  deals: [{ id: "d1", name: "Harborlane: all sites", stage: "Proposal", value: "$38,000", isOpen: true, day: "2027-04-15" }, { id: "d2", name: "Harborlane: one site", stage: "Closed lost", value: null, isOpen: false, day: "2026-10-02" }],
+  meetings: [{ id: "m1", startsAt: "2027-03-02T15:00:00.000Z", title: "Proposal review" }],
+  quotes: [quote(1, "We lose a full day every month to the schedule."), quote(2, "I'd have to ask the rest of the team."), quote(3, "The price page confused two of us."), quote(4, "Our budget opens in spring.", { topic: "timing" })],
+  promises: [quote(5, "I'll send the license list by Friday.", { topic: "promise" })], quotesHidden: false,
+  timeline: [
+    { id: "k1", kind: "call", day: "2027-02-20", title: "Demo with Harborlane Family Medicine", detail: "20 min" }, { id: "e1", kind: "deal", day: "2027-02-20", title: "Stage: Demo to Proposal", detail: "Harborlane: all sites" },
+    ...Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, kind: "lead" as const, day: `2027-01-${19 - i}`, title: "New lead from LinkedIn", detail: null })),
+  ],
+  older: false,
+};
+const SOURCES = [{ id: "s1", label: "People at Harborlane Family Medicine", link: "/m/accounts?company=c1#people" }, { id: "s2", label: "Deal: Harborlane: all sites", link: "/m/accounts?company=c1#deal-d1" }, { id: "s3", label: "Demo with Harborlane Family Medicine, Feb 20, 2027", link: "/m/accounts?company=c1#quote-q4" }];
+type Brief = Returns<"briefs">["briefs"][number];
+const BRIEF: Brief = {
+  meeting: { id: "m1", startsAt: "2027-03-02T15:00:00.000Z", title: "Proposal review", companyId: "c1", company: "Harborlane Family Medicine" },
+  state: "ready", writtenAt: "2027-03-01T23:00:00.000Z",
+  summary: [[{ kind: "text", text: "The deal is at ", source: null }, { kind: "value", text: "Proposal", source: "s2" }, { kind: "text", text: ".", source: null }]],
+  who: [[{ kind: "value", text: "Dana Reyes", source: "s1" }]],
+  standing: [[{ kind: "text", text: "Open deal, value: ", source: null }, { kind: "value", text: "$38,000", source: "s2" }]],
+  said: [[{ kind: "quote", text: "Our budget opens in spring.", source: "s3" }]],
+  questions: ["What has to happen before your budget opens?", "Who else needs to see the proposal?", "What would make the start easy for your team?"].map((text, i) => [{ kind: "text" as const, text, source: i ? "s2" : "s3" }]),
+  notes: ["One guest isn't in your CRM, so we can't say who."], sources: SOURCES,
+};
+const NOT_YET: Brief = { ...BRIEF, meeting: { ...BRIEF.meeting, id: "m2", startsAt: "2027-03-02T19:30:00.000Z", company: "Aspenfield Clinic 2" }, state: "none", writtenAt: null, summary: [], questions: [] };
+const CHANGED: Brief = { ...BRIEF, state: "changed", summary: [], questions: [], notes: ["Something changed since this brief was written."] };
+const DAY: Returns<"briefs"> = { day: "2027-03-02", briefs: [BRIEF, NOT_YET], unmatched: 1, more: false };
+const answers: Answers = { session, module: page_(), accounts: LIST, account: ACCOUNT, briefs: DAY };
+
+test("the list: tomorrow's briefs first, then companies, search and pages", async ({ page, api }) => {
+  const server = await api({ ...answers, accounts: ({ query }) => (query.search === "zzz" ? { accounts: [], page: 1, more: false } : { accounts: [row(7)], page: Number(query.page), more: false }) });
+  await page.goto("/m/accounts");
+  await expect(page.getByRole("link", { name: "Open tomorrow's briefs" })).toHaveAttribute("href", "/m/accounts?day=2027-03-02");
+  await expect(page.getByRole("link", { name: "Today's briefs" })).toBeVisible();
+  const first = page.getByRole("listitem").filter({ hasText: "Harborlane Family Medicine" });
+  await expect(first).toContainText("Meeting Mar 2, 2027, 10:00 AM EST");
+  await expect(first).toContainText("Open deal: Proposal, $38,000 and 1 more");
+  await expect(first).toContainText("Last call: Feb 20, 2027");
+  // The first page came with the page itself.
+  expect(server.sent.map((item) => item.key)).not.toContain("accounts");
+  await page.getByRole("link", { name: "Next page" }).click();
+  await expect(page.getByText("Page 2")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Aspenfield Clinic 7" })).toBeVisible();
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await page.getByLabel("Find a company").fill("zzz");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("No company matches “zzz”.")).toBeVisible();
+  await page.getByRole("link", { name: "Show all" }).click();
+  await expect(first).toBeVisible();
+  await expect(page.getByLabel("Find a company")).toHaveValue("");
+});
+
+test("the list while it loads, when it fails, and without a calendar", async ({ page, api }) => {
+  const server = await api({ ...answers, module: NEVER });
+  await page.goto("/m/accounts");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ module: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ module: page_({ calendar: "none", briefs: { today: { day: "2027-03-01", meetings: 0 }, tomorrow: { day: "2027-03-02", meetings: 0 }, next: null } }) });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("No calendar is connected.")).toBeVisible();
+  await expect(page.locator("#main").getByRole("link", { name: /brief/ })).toHaveCount(0);
+  server.now({ module: page_({ calendar: "late" }, { state: "late" }) });
+  await page.reload();
+  await expect(page.getByText("The calendar hasn't been read for over a day.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  server.now({ module: page_({ calendar: "old_file", briefs: { today: { day: "2027-03-01", meetings: 0 }, tomorrow: { day: "2027-03-02", meetings: 0 }, next: "2027-03-08" } }) });
+  await page.reload();
+  await expect(page.getByText("The uploaded calendar file is over a week old.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the briefs for Monday, Mar 8, 2027" })).toBeVisible();
+});
+
+test("one company: what is coming, deals, words, promises, fit and what happened", async ({ page, api }) => {
+  await api(answers);
+  await page.goto("/m/accounts");
+  await page.getByRole("link", { name: "Harborlane Family Medicine" }).click();
+  await expect(page.getByRole("heading", { name: "Harborlane Family Medicine" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the brief for tomorrow" })).toHaveAttribute("href", "/m/accounts?day=2027-03-02");
+  const fit = page.getByRole("region", { name: "Your ideal customer" });
+  for (const answer of ["Yes", "No", "Unknown"]) await expect(fit.getByText(answer, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Promises from calls" })).toContainText("We can't tell whether one was kept.");
+  await expect(page.getByText("Our budget opens in spring.")).toBeHidden();
+  await page.getByRole("button", { name: "Show 1 more" }).click();
+  await expect(page.getByText("Our budget opens in spring.")).toBeVisible();
+  await page.getByRole("button", { name: "Show 2 more days" }).click();
+  await expect(page.getByText("Monday, Jan 11, 2027")).toBeVisible();
+  await expect(page.getByText("Dana Reyes")).toBeHidden();
+  await page.getByText("2 contacts in your CRM").click();
+  await expect(page.getByText("Dana Reyes")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "Open tomorrow's briefs" })).toBeVisible();
+});
+
+test("a company without anything says so, and one that is gone leads back", async ({ page, api }) => {
+  const server = await api({ ...answers, account: { ...ACCOUNT, domain: null, segment: null, employees: null, people: { count: 0, names: [] }, fit: [], deals: [], meetings: [], quotes: [], promises: [], timeline: [] } });
+  await page.goto("/m/accounts?company=c1");
+  for (const text of ["Your CRM has no more details.", "Your CRM has no deals with this company.", "Quotes come from calls whose recording was agreed to.", "No fact says who your ideal customer is yet.", "Nothing yet.", "0 contacts in your CRM."]) await expect(page.getByText(text).first()).toBeVisible();
+  await expect(page.getByText("Promises")).toHaveCount(0);
+  server.now({ account: new Refusal(404, "not_found", "There is nothing here.", "It may have been deleted.") });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("There is nothing here.");
+  await expect(page.getByRole("link", { name: "All accounts" })).toBeVisible();
+});
+
+test("a reader sees the account without names, and no briefs", async ({ page, api }) => {
+  const server = await api({ ...answers, session: withAccounts(READER), module: page_({ briefs: null }), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true, meetings: [{ ...ACCOUNT.meetings[0]!, title: null }] } });
+  await page.goto("/m/accounts");
+  await expect(page.getByRole("link", { name: "Harborlane Family Medicine" })).toBeVisible();
+  await expect(page.locator("#main").getByRole("link", { name: /brief/ })).toHaveCount(0);
+  await page.goto("/m/accounts?company=c1");
+  await expect(page.getByText("2 contacts in your CRM.")).toBeVisible();
+  await expect(page.getByText("your role sees only the ones marked safe to use")).toBeVisible();
+  await expect(page.locator("#main").getByRole("link", { name: /brief/ })).toHaveCount(0);
+  await page.goto("/m/accounts?day=2027-03-02");
+  await expect(page.getByRole("heading", { name: "Briefs are for owners and editors" })).toBeVisible();
+  expect(server.sent.map((item) => item.key)).not.toContain("briefs");
+});
+
+test("briefs: every line leads to its source, and lands on it", async ({ page, api }) => {
+  await api(answers);
+  await page.goto("/m/accounts?day=2027-03-02");
+  await expect(page.getByRole("heading", { name: "Tomorrow, Tuesday, Mar 2, 2027" })).toBeVisible();
+  const brief = page.getByRole("article", { name: /10:00 AM EST, Harborlane/ });
+  await expect(brief.getByRole("heading", { level: 4 })).toHaveText(["Who's coming", "Where things stand", "What they last said", "Ask them"]);
+  for (const line of [...await brief.locator("h4 + ul > li").all(), brief.locator(".brief-summary")]) expect(await line.getByRole("link").count()).toBeGreaterThan(0);
+  await expect(page.getByText("1 more meeting has guests whose company isn't in your CRM. We don't guess, so there's no brief.")).toBeVisible();
+  // The fourth quote is folded away on the company's page, and opens by itself.
+  await brief.getByRole("link", { name: "Our budget opens in spring." }).click();
+  await expect(page.locator("#quote-q4")).toBeFocused();
+  await expect(page.locator("#quote-q4")).toBeInViewport();
+});
+
+test("a brief can be made, made again, copied and printed", async ({ page, api, context }) => {
+  const server = await api({ ...answers, briefs: { ...DAY, briefs: [NOT_YET, CHANGED] }, makeBrief: new Refusal(429, "too_many_tries", "That's a lot of tries.", "Wait 15 minutes.") });
+  await page.goto("/m/accounts?day=2027-03-02");
+  await page.getByRole("button", { name: "Make a brief now: Aspenfield Clinic 2" }).click();
+  await expect(page.getByRole("alert")).toContainText("Wait 15 minutes.");
+  server.now({ makeBrief: { ...NOT_YET, state: "ready", writtenAt: "2027-03-01T15:00:00.000Z", summary: BRIEF.summary, questions: BRIEF.questions } });
+  await page.getByRole("button", { name: "Make a brief now: Aspenfield Clinic 2" }).click();
+  const made = page.getByRole("article", { name: /Aspenfield Clinic 2/ });
+  await expect(made.getByText("What has to happen before your budget opens?")).toBeVisible();
+  await expect(made.getByText("Summary and questions by AI, Mar 1, 2027")).toBeVisible();
+  await expect(made.getByRole("button", { name: /Make/ })).toHaveCount(0);
+  expect(server.last("makeBrief").params).toEqual({ id: "m2" });
+  await expect(page.getByRole("button", { name: "Make it again: Harborlane Family Medicine" })).toBeVisible();
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await made.getByRole("button", { name: /Copy/ }).click();
+  await expect(page.getByText("Copied, with its sources.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("Aspenfield Clinic 2: Tuesday, Mar 2, 2027, 2:30 PM EST\nProposal review\n\nThe deal is at Proposal.\n\nWho's coming\n- Dana Reyes (People at Harborlane Family Medicine: http");
+  expect(copied).toContain('- "Our budget opens in spring." (Demo with');
+
+  await page.evaluate(() => { window.print = () => { document.body.dataset.printed = "yes"; }; });
+  await page.getByRole("button", { name: "Print" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await page.emulateMedia({ media: "print" });
+  await expect(made).toBeVisible();
+  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".side")).toBeHidden();
+});
+
+test("a day without a brief says why, and other days are a click away", async ({ page, api }) => {
+  const server = await api({ ...answers, briefs: ({ query }) => ({ day: query.day!, briefs: [], unmatched: query.day === "2027-03-02" ? 2 : 0, more: false }) });
+  await page.goto("/m/accounts?day=2027-03-02");
+  await expect(page.getByText("none of the guests belongs to a company in your CRM")).toBeVisible();
+  await page.getByRole("link", { name: "Day after" }).click();
+  await expect(page.getByRole("heading", { name: "Wednesday, Mar 3, 2027" })).toBeVisible();
+  await expect(page.getByText("Nothing is in the calendar for this day.")).toBeVisible();
+  server.now({ briefs: new Refusal(400, "bad_input", "Something in the form needs another look.", "Fix the marked field.") });
+  await page.goto("/m/accounts?day=soon");
+  await expect(page.getByRole("alert")).toBeVisible();
+});
+
+test("Home says how many meetings to prepare for", async ({ page, api }) => {
+  await api({ ...answers, module: ({ params }) => (params.name === "home" ? homePage({ body: { ...HOME, waiting: { ...HOME.waiting, meetings: { day: "2027-03-02", meetings: 2 } } } }) : page_()) });
+  await page.goto("/");
+  await page.getByRole("link", { name: "2 meetings to prepare for tomorrow" }).click();
+  await expect(page.getByRole("heading", { name: "Tomorrow, Tuesday, Mar 2, 2027" })).toBeVisible();
+});
+
+// --- Connecting a calendar ---
+
+const dialog = (page: Page) => page.getByRole("dialog");
+const EMAIL = "groundroot@made-up-project.iam.gserviceaccount.com";
+const calendarAnswers: Answers = { session: { ...WITH_CONNECTIONS, sampleLoaded: false }, module: connectionsPage() };
+
+test("Google Calendar: the address to share with, a list of calendars, a wrong one, and saved", async ({ page, api }) => {
+  const waiting = connection("google_calendar", { state: "needs_choice" });
+  const server = await api({ ...calendarAnswers, module: connectionsPage({ google_calendar: waiting }), calendars: { email: EMAIL, calendars: [{ address: "maya@harborlane.example", shared: true }, { address: "dev@harborlane.example", shared: false }] } });
+  await page.goto("/m/connections");
+  await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button").first().click();
+  await expect(dialog(page).getByLabel("Address of the service account")).toHaveValue(EMAIL);
+  await expect(dialog(page).getByText("One calendar can't be read right now.")).toBeVisible();
+  const list = dialog(page).getByLabel("Calendars to read");
+  await expect(list).toHaveValue("maya@harborlane.example\ndev@harborlane.example");
+  await list.fill("maya@harborlane.example\nnot an address");
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(page).getByText(/Number 2 in your list isn't a full email address/)).toBeVisible();
+  await list.fill("Maya@harborlane.example, dev@harborlane.example");
+  server.now({ saveCalendars: new Refusal(400, "calendar_not_shared", "The second calendar can't be read.", "Share it, then save again.") });
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("The second calendar can't be read.");
+  server.now({ saveCalendars: { next: "syncing", id: waiting.id }, module: connectionsPage({ google_calendar: connection("google_calendar") }) });
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  expect(server.last("saveCalendars").body).toEqual({ calendars: ["maya@harborlane.example", "dev@harborlane.example"] });
+  await expect(dialog(page).getByLabel("Calendars to read")).toHaveCount(0);
+});
+
+test("a calendar file: nothing chosen, refused, then read", async ({ page, api }) => {
+  const server = await api({ ...calendarAnswers, connect: { next: "upload", id: "src-google_calendar" }, uploadCalendar: new Refusal(400, "calendar_file", "We can't read this file as a calendar.", "Choose the .ics file.") });
+  await page.goto("/m/connections");
+  await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button", { name: /file/i }).click();
+  await dialog(page).getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("No file is chosen yet.");
+  await dialog(page).getByLabel("Calendar file").setInputFiles({ name: "work.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR\r\nEND:VCALENDAR") });
+  await dialog(page).getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("We can't read this file as a calendar.");
+  server.now({ uploadCalendar: { meetings: 5, matched: 3 } });
+  await dialog(page).getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(dialog(page).getByText(/5 meetings with someone from outside/)).toBeVisible();
+  await expect(dialog(page).getByText(/3 of them are with a/)).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("with the keyboard alone: from the list to a brief and its source", async ({ page, api }) => {
+  await api(answers);
+  await page.goto("/m/accounts");
+  const press = async (name: string | RegExp) => { const target = page.getByRole("link", { name }).first(); await target.focus(); await expect(target).toBeFocused(); await page.keyboard.press("Enter"); };
+  await press("Open tomorrow's briefs");
+  await expect(page.getByRole("heading", { name: /^Tomorrow, / })).toBeVisible();
+  await press("$38,000");
+  await expect(page.locator("#deal-d1")).toBeFocused();
+});
+
+// --- Looks ---
+
+type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
+const looks: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
+  ["accounts", "/m/accounts"], ["accounts without a calendar", "/m/accounts", { module: page_({ calendar: "none" }) }],
+  ["one account", "/m/accounts?company=c1#deal-d1"], ["briefs", "/m/accounts?day=2027-03-02"], ["briefs that changed", "/m/accounts?day=2027-03-02", { briefs: { ...DAY, briefs: [CHANGED] } }],
+  ["an account for a reader", "/m/accounts?company=c1", { session: withAccounts(READER), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true } }],
+  ["briefs for an editor on an empty day", "/m/accounts?day=2027-03-02", { session: withAccounts(EDITOR), briefs: { day: "2027-03-02", briefs: [], unmatched: 0, more: false } }],
+  ["calendars dialog", "/m/connections", { ...calendarAnswers, module: connectionsPage({ google_calendar: connection("google_calendar", { state: "needs_choice" }) }), calendars: { email: EMAIL, calendars: [{ address: "dev@harborlane.example", shared: false }] } }, async (page) => { await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button").first().click(); await dialog(page).getByLabel("Calendars to read").waitFor(); }],
+  ["calendar file dialog", "/m/connections", calendarAnswers, async (page) => { await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button", { name: /file/i }).click(); await dialog(page).getByLabel("Calendar file").waitFor(); }],
+];
+for (const [name, path, more, open] of looks) {
+  test(`looks and reads right: ${name}`, async ({ page, api }) => {
+    await api({ ...answers, ...more });
+    await page.goto(path);
+    await page.waitForFunction(() => document.querySelector("h1") && !document.querySelector(".skeleton"));
+    await open?.(page);
+    const check = async (how: string) => {
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name.replaceAll(" ", "-")}-${how}.png`, fullPage: true });
+      const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+      expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
+    };
+    await check("light");
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await check("dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await check("phone");
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => {
+      const sheet = document.styleSheets[0]!;
+      sheet.insertRule('* { font-family: "DejaVu Sans", Verdana, sans-serif !important }', sheet.cssRules.length);
+      const width = document.documentElement.clientWidth;
+      return [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg")).map((element) => `${element.tagName}.${element.className}`);
+    })).toEqual([]);
+  });
+}

@@ -1,5 +1,6 @@
 // What to do with records that a complete read no longer found in the tool.
 import type { ObjectName } from "../connectors/types.ts";
+import { utcRange } from "../core/dates.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 
 type Read = { started: string; from: string; to: string; rowsIn: number };
@@ -12,14 +13,20 @@ const TABLES = {
   contacts: { table: "people", present: "1", removable: "1" },
   deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
   days: { table: "daily_metrics", present: "1", removable: "1" },
+  meetings: { table: "meetings", present: "1", removable: "1" },
 } as const satisfies Record<ObjectName, { table: string; present: string; removable: string }>;
 
+/** Only a part of these is read, so only that part can be missing. */
+const RANGE: Partial<Record<ObjectName, string>> = { days: " AND t.day BETWEEN ?3 AND ?4", meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4" };
 /** ?1 is the source and ?2 the start of the read. */
 const goneRows = (object: ObjectName): string => {
   const { table, present, removable } = TABLES[object];
-  return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${object === "days" ? " AND t.day BETWEEN ?3 AND ?4" : ""}`;
+  return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${RANGE[object] ?? ""}`;
 };
-const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : [])];
+const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : []), ...(object === "meetings" ? Object.values(utcRange(read)).map((one) => one.getTime()) : [])];
+
+/** A brief says when and with whom, so it goes with its meeting. */
+export const BRIEFS_OF = "DELETE FROM outputs WHERE module = 'accounts' AND kind = 'brief' AND subject_ref IN";
 
 export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, read: Read): Promise<{ missing: number; total: number; tooMany: boolean }> {
   const { table, present } = TABLES[object];
@@ -31,6 +38,8 @@ export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object
   const total = all!.results[0]!.n;
   // Daily numbers can be read again at any time, so revised days only need one sign that the tool answers at all.
   if (object === "days") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
+  // A canceled meeting has to go, however many there are.
+  if (object === "meetings") return { missing, total, tooMany: false };
   return { missing, total, tooMany: missing > 10 && missing > 0.2 * total };
 }
 
@@ -46,7 +55,7 @@ export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, obje
           ON CONFLICT (source_id, external_id) DO NOTHING`).bind(...bound, now.getTime()),
         DB.prepare(`UPDATE deals SET deleted_at = ?3 WHERE id IN (${some})`).bind(...bound, now.getTime()),
       ]
-    : [DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound)];
+    : [...(object === "meetings" ? [DB.prepare(`${BRIEFS_OF} (${some})`).bind(...bound)] : []), DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound)];
   const results = await DB.batch<{ n: number }>([...change, count]);
   return results.at(-1)!.results[0]!.n;
 }

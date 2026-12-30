@@ -7,10 +7,11 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
+import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
 
 export type Start = { step: "paste" | "choose" | "file" };
-type Next = Returns<"connect">;
+export type Next = Returns<"connect">;
 
 type Props = { tool: ToolShown; start: Start; onClose: () => void; refresh: () => Promise<void>; wait: (on: boolean) => void };
 export function Connect({ tool, start, onClose, refresh, wait }: Props) {
@@ -28,9 +29,9 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
 
   return (
     <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
-      {at.step === "choose" && <Choose tool={tool} id={id} go={go} onClose={onClose} />}
+      {at.step === "choose" && (tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
-      {at.step === "file" && <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />}
+      {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
     </Dialog>
   );
 }
@@ -45,7 +46,7 @@ export function Step({ title, children }: { title: string; children: ReactNode }
   return <div className="stack"><h3 ref={heading} tabIndex={-1}>{title}</h3>{children}</div>;
 }
 export const Steps = ({ items }: { items: string[] }) => <ol className="steps">{items.map((item) => <li key={item}>{item}</li>)}</ol>;
-const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}<span className="hidden"> (opens a new tab)</span></a>;
+export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}<span className="hidden"> (opens a new tab)</span></a>;
 const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="notes">{items.map(({ title, url }) => <li key={url}><Out to={url}>{title}</Out></li>)}</ul>;
 
 /** What a tool shares by one way of connecting, and every company that sees it. */
@@ -68,7 +69,7 @@ const Trouble = ({ items }: { items: KeyHelp["trouble"] }) => items.map(({ title
 ));
 
 /** The address that a key signs in as, and how to let it in at the tool. */
-function LetIn({ email, help }: { email: string; help: KeyHelp }) {
+export function LetIn({ email, help }: { email: string; help: KeyHelp }) {
   const box = useRef<HTMLInputElement>(null);
   const field = useId();
   const [note, setNote] = useState("");
@@ -187,7 +188,7 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
   );
 }
 
-const keyHelp = (tool: ToolShown): KeyHelp => tool.routes.find((way) => way.route === "direct")!.needsKey!;
+export const keyHelp = (tool: ToolShown): KeyHelp => tool.routes.find((way) => way.route === "direct")!.needsKey!;
 /** A key is far smaller than this. */
 const MAX_KEY = 10_000;
 
@@ -220,7 +221,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
   );
 }
 
-/** One Google key works for both Google tools, so the second one takes a click. */
+/** One Google key works for every Google tool, so the next one takes a click. */
 function Share({ tool, shared, go, onClose, onAnother }: { tool: ToolShown; shared: NonNullable<KeyHelp["shared"]>; go: (next: Next) => Promise<void>; onClose: () => void; onAnother: () => void }) {
   const { busy, failure, run } = useAction();
   return (

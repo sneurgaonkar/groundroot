@@ -1,5 +1,67 @@
 // Accounts, calendars and meeting briefs. Part of the agreement in ../contract.ts.
-export const accountsApi = {} as const;
+import { z } from "zod";
+
+const address = z.email("Enter a full address, such as maya@quillmere.example.").max(254).transform((value) => value.toLowerCase());
+/** More people than this rarely sell in one company, and each calendar is read on its own. */
+export const MOST_CALENDARS = 20;
+
+const instant = z.iso.datetime();
+const id = z.string().min(1).max(64);
+const everyone = ["owner", "editor", "reader"] as const;
+/** Briefs name the guests and quote calls, so readers don't get them. */
+const team = ["owner", "editor"] as const;
+
+/** One company in the list, with what decides its place in it. */
+const accountRow = z.object({
+  id, name: z.string(), domain: z.string().nullable(), nextMeeting: instant.nullable(),
+  /** The newest open deal. `others` is how many more are open. */
+  deal: z.object({ stage: z.string(), value: z.string().nullable(), others: z.number() }).nullable(),
+  lastCall: instant.nullable(),
+});
+const quoteView = z.object({ id, text: z.string(), topic: z.string().nullable(), saidOn: z.iso.date().nullable(), callTitle: z.string().nullable() });
+export const accountView = z.object({
+  id, name: z.string(), domain: z.string().nullable(), employees: z.string().nullable(), segment: z.string().nullable(),
+  /** Names are null for a role that may not see them. */
+  people: z.object({ count: z.number(), names: z.array(z.string()).nullable() }),
+  /** Each approved fact about the ideal customer, and what the records say to it. Never a score. */
+  fit: z.array(z.object({ key: z.string(), statement: z.string(), answer: z.enum(["yes", "no", "unknown"]), why: z.string() })),
+  deals: z.array(z.object({ id, name: z.string(), stage: z.string(), value: z.string().nullable(), isOpen: z.boolean(), day: z.iso.date().nullable() })),
+  meetings: z.array(z.object({ id, startsAt: instant, title: z.string().nullable() })),
+  quotes: z.array(quoteView), promises: z.array(quoteView),
+  /** True when this role sees only the quotes that someone marked safe to use, and there are others. */
+  quotesHidden: z.boolean(),
+  timeline: z.array(z.object({ id, kind: z.enum(["deal", "call", "meeting", "lead"]), day: z.iso.date(), title: z.string(), detail: z.string().nullable() })),
+  /** True when older entries were left out. */
+  older: z.boolean(),
+});
+
+/** Every line points at the record it came from: a part's `source` is the ID of one of `sources`. */
+const briefLine = z.array(z.object({ kind: z.enum(["text", "value", "quote"]), text: z.string(), source: z.string().nullable() }));
+export const briefView = z.object({
+  meeting: z.object({ id, startsAt: instant, title: z.string(), companyId: id, company: z.string() }),
+  /** "changed": the records moved on since it was written, so only the facts are shown, as they are now. */
+  state: z.enum(["none", "ready", "changed"]),
+  writtenAt: instant.nullable(),
+  summary: z.array(briefLine), who: z.array(briefLine), standing: z.array(briefLine), said: z.array(briefLine), questions: z.array(briefLine),
+  notes: z.array(z.string()),
+  sources: z.array(z.object({ id: z.string(), label: z.string(), link: z.string().startsWith("/") })),
+});
+
+export const accountsApi = {
+  accounts: { method: "GET", path: "/api/accounts", access: everyone, query: z.object({ search: z.string().trim().max(100, "Use 100 characters or fewer.").optional(), page: z.coerce.number().int().min(1).max(2_000).optional() }), returns: z.object({ accounts: z.array(accountRow), page: z.number(), more: z.boolean() }) },
+  account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView },
+  /** The briefs of one local day, in order. `unmatched` counts the meetings whose company isn't known. */
+  briefs: { method: "GET", path: "/api/briefs", access: team, query: z.object({ day: z.iso.date("Pick a day.") }), returns: z.object({ day: z.iso.date(), briefs: z.array(briefView), unmatched: z.number(), more: z.boolean() }) },
+  /** Asking again while nothing changed gives the same brief and uses no AI. */
+  makeBrief: { method: "POST", path: "/api/meetings/:id/brief", access: team, returns: briefView },
+  /** The calendars in use, and whether each can be read right now. `email` is the address to share them with. */
+  calendars: { method: "GET", path: "/api/connections/:id/calendars", access: ["owner"], returns: z.object({ email: z.string().nullable(), calendars: z.array(z.object({ address: z.string(), shared: z.boolean() })) }) },
+  saveCalendars: { method: "POST", path: "/api/connections/:id/calendars", access: ["owner"], body: z.object({ calendars: z.array(address).min(1, "Add at least one calendar.").max(MOST_CALENDARS, `Use ${MOST_CALENDARS} calendars at most.`) }), returns: z.object({ next: z.literal("syncing"), id: z.string() }) },
+  /** The body is an .ics file as it is. It is read right away and never stored. */
+  uploadCalendar: { method: "POST", path: "/api/connections/:id/calendar-file", access: ["owner"], returns: z.object({ meetings: z.number(), matched: z.number() }) },
+} as const;
 
 /** Each action in the activity log: as it reads when it worked, and after "Tried to". */
-export const accountsActions: Record<string, [done: string, tried: string]> = {};
+export const accountsActions: Record<string, [done: string, tried: string]> = {
+  "brief.make": ["Made a meeting brief", "make a meeting brief"],
+};

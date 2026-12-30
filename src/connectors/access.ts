@@ -23,6 +23,15 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: ["Clicks and views in Google search per day. Totals only, not the searches themselves", "The list of your websites, so that you can pick one"],
     wider: "Whoever has the key can see every website that you let the service account into. As a Restricted user it can change nothing. To end the access for good, also delete the key in Google Cloud.",
   },
+  google_calendar: {
+    company: "Google",
+    reads: [
+      "Meetings with someone from outside, from the last 7 days to the next 14: the title, the start time and who is invited",
+      "Guests are kept as one-way fingerprints, never as addresses. The title is kept only if we know the company",
+      "Never read: descriptions, attachments, links and places. Left out: private, all-day, canceled and declined events, and meetings only among your team",
+    ],
+    wider: "Whoever has the key can see every calendar that is shared with the service account, descriptions included. It can change nothing. Each person can stop sharing in their own calendar settings at any time. To end the access for good, also delete the key in Google Cloud.",
+  },
   slack: {
     company: "Slack",
     reads: ["Nothing. It only posts its own notes, to the one channel you pick in Slack"],
@@ -34,6 +43,7 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
   const direct = DIRECT[kind];
+  if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

@@ -12,7 +12,7 @@ import type { Db } from "../db/index.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { SAMPLE_PREFIX, sources, type proposals } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
-import { FREE_MAIL } from "../sync/save.ts";
+import { FREE_MAIL } from "../connectors/company-match.ts";
 import type { ProposalKind } from "./kinds.ts";
 
 export const STALE_DAYS = 60;

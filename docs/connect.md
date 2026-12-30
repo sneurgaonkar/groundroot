@@ -35,12 +35,13 @@ This key can only read. If you want Groundroot to change close dates for you, [C
 
 To move to a different HubSpot account, disconnect first and choose **Delete it**. Otherwise records of both accounts end up side by side.
 
-## Google Analytics and Search Console
+## Google Analytics, Search Console and Calendar
 
 **Analytics brings:** visits and key actions by channel, one total a day. Nothing about single visitors.
 **Search Console brings:** clicks and views in Google search, one total a day. Not the searches themselves.
+**Calendar brings:** meetings with someone from outside your company. [More below](#google-calendar).
 
-Both use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website. One key works for both tools. It is free, and Google asks for no card.
+All three use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website or a calendar. One key works for all of them. It is free, and Google asks for no card.
 
 ### 1. Make the service account and its key
 
@@ -48,6 +49,7 @@ Both use a **service account**: a Google account for a program instead of a pers
 2. Turn on what you need. Check each time that your project is picked at the top, then press **Enable**:
    - For Analytics: the [Google Analytics Admin API](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com) and the [Google Analytics Data API](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com).
    - For Search Console: the [Google Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com).
+   - For Calendar: the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
 3. Back under **Service accounts**, press **Create service account**. Name it Groundroot, press **Create and continue**, leave the optional parts empty, and press **Done**.
 4. Click the email address of the new account and open **Keys**. Press **Add key**, then **Create new key**. Keep **JSON** and press **Create**. Google downloads a file, and only this once.
 
@@ -55,7 +57,7 @@ Both use a **service account**: a Google account for a program instead of a pers
 
 Press **Connect** beside the Google tool, choose the file and press **Connect**. Groundroot shows the address of the service account. It ends in `gserviceaccount.com`.
 
-If the other Google tool is connected already, press **Use this key** instead. You don't need the file again.
+If another Google tool is connected already, press **Use this key** instead. You don't need the file again.
 
 ### 3. Let the address in
 
@@ -117,6 +119,32 @@ Search Console may say **"Failed to add user: email not found"**, and Analytics 
 - If your company has an older service account, make a key for that one. It usually works at once.
 - Until then, [use a file](#upload-a-file). You can change to the key later and keep your history.
 
+## Google Calendar
+
+**Brings:** the title, start time and guests of meetings with someone from outside your company, from the last 7 days to the next 14. [Meeting briefs](accounts.md) are made from them.
+**Leaves out:** descriptions, places, links, attachments, private events, all-day events, and meetings that the person declined. A guest's email is kept only as a one-way fingerprint.
+
+Make the key [as above](#1-make-the-service-account-and-its-key), or use the one you have. Then each person shares their own calendar. Add only people who agreed to it.
+
+### Share a calendar
+
+1. On a computer, open [Google Calendar](https://calendar.google.com/). Under **My calendars**, point to your own calendar, press the three dots, and open **Settings and sharing**.
+2. Under **Share with specific people or groups**, press **Add people and groups**, and paste the address of the service account.
+3. Choose **See event details**. That can only read. Press **Send**.
+4. In Groundroot, add the calendar's address to **Calendars to read**, one on each line, and press **Save**. A person's calendar has the same address as their email.
+
+Google's own guide is [Share your calendar with someone](https://support.google.com/calendar/answer/37082). **To stop,** take the address off the list, or remove the service account in the same Google settings. Coming meetings from that calendar go with the next update.
+
+### If a calendar can't be read
+
+- **Google won't share with the address, or only offers free and busy times.** In a company account, an admin has to allow it. In the Google Admin console, they open **Apps, Google Workspace, Calendar, Sharing settings**. Under **External sharing options for primary calendars**, they choose **Share all information, but outsiders cannot change calendars**. It applies to the whole company, so ask before you change it. [Google's guide for admins](https://knowledge.workspace.google.com/admin/calendar/set-google-calendar-sharing-options)
+- **Meetings come in without their guests.** The organizer has hidden the guest list. Only the organizer is known then.
+- **Google refuses the address.** See [above](#if-google-refuses-the-address), or use a file.
+
+### Use a calendar file
+
+Press **Use a file instead** beside Google Calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
+
 ## Slack
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
@@ -134,7 +162,7 @@ Treat the address like a password: whoever has it can post to that channel. Slac
 
 ## Upload a file
 
-Press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
+A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
 
 ## The first load
 
@@ -165,12 +193,12 @@ You can also keep it now and press **Delete its data** later.
 Groundroot forgets the key at once. The key itself keeps working until you delete it where you made it:
 
 - **HubSpot:** Development, Keys, Service keys.
-- **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If both Google tools use the same key, disconnect both first.
+- **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Slack:** your Slack app, Incoming Webhooks.
 
 ## Replace a key
 
-Make a new key as above. Then press **Replace the key** at the tool, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If both Google tools used it, replace it in both first.
+Make a new key as above. Then press **Replace the key** at the tool, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
 
 ## When something goes wrong
 
@@ -183,6 +211,7 @@ Make a new key as above. Then press **Replace the key** at the tool, or **Replac
 | Google no longer accepts the key | It was deleted or turned off, or its account was. Make a new key |
 | Google says the time is wrong | Try again in a few minutes. If it stays, open an issue: the clock is Cloudflare's, not your computer's |
 | Your website isn't in the list | The address of the service account isn't in it yet. Open **The right website isn't here** and follow the steps |
+| None of the calendars is shared any more | Someone stopped sharing, or only shares free and busy times. Follow [Share a calendar](#share-a-calendar) again |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |

@@ -9,7 +9,7 @@ import { Access, Connect, type Start } from "./connect.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, isRunning } from "./words.ts";
+import { asRunning, choiceWords, isRunning } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | Start };
@@ -142,13 +142,13 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
     <>
       {(connection.choice || connection.email) && (
         <dl className="facts">
-          {connection.choice && <div><dt>Website</dt><dd>{connection.choice}</dd></div>}
+          {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
         </dl>
       )}
       {problem && <LateNote title={problem.what}>{problem.next}</LateNote>}
-      {state === "needs_choice" && <p>The key works. Pick the website, and loading starts.{connection.route === "csv" && " Until then, your file stays in use."}</p>}
+      {state === "needs_choice" && <p>{choiceWords(tool).left}{connection.route === "csv" && " Until then, your file stays in use."}</p>}
       {state === "needs_file" && <p>No file has been read yet.</p>}
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
@@ -187,11 +187,11 @@ function Actions({ tool, act, refresh }: ToolProps) {
   const id = { id: connection?.id ?? "" };
   const state = connection?.state;
   const loading = isRunning(connection);
-  const change = `Change website${tool.choice?.asksBrandWords ? " or names" : ""}`;
+  const { change, pick } = choiceWords(tool);
 
   const connect = (label: string) => <Button kind="main" label={`${label}: ${title}`} onClick={() => act(begin(route))}>{label}</Button>;
   const main = !connection ? connect(route === "csv" ? "Upload a file" : "Connect")
-    : state === "needs_choice" ? <Button kind="main" label={`Pick the website: ${title}`} onClick={() => act({ step: "choose" })}>Pick the website</Button>
+    : state === "needs_choice" ? <Button kind="main" label={`${pick}: ${title}`} onClick={() => act({ step: "choose" })}>{pick}</Button>
     : state === "needs_file" ? connect("Upload a file")
     : state === "needs_attention" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
@@ -231,7 +231,7 @@ function WhoSees() {
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
         <div><dt>The tools themselves</dt><dd>HubSpot and Google have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
-        <div><dt>AI companies</dt><dd>Connecting a tool doesn't send its data to an AI. When you pick a website for Search Console, Cloudflare's AI reads its public home page to suggest your names.</dd></div>
+        <div><dt>AI companies</dt><dd>Connecting a tool doesn't send its data to an AI. With a calendar and the Accounts page, Cloudflare's AI gets a company's deal and up to three quotes for each meeting brief. When you pick a website for Search Console, Cloudflare's AI reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>
     </Section>

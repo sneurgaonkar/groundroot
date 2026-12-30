@@ -46,6 +46,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
 | Times that an automation acts | 10 a day | An automation |
+| Making a meeting brief | 30 in 15 minutes, and 40 a day by itself | A person, and the workspace |
 | AI cost | $20 a month, unless changed | The workspace |
 
 **Someone who knows your email can lock you out of signing in** for up to 15 minutes at a time, by typing wrong passwords. Whoever is signed in already stays signed in. This is a known gap.
@@ -87,6 +88,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | --- | --- | --- | --- |
 | Numbers, Home, Ask, approved facts, the newest documents | Yes | Yes | Yes |
 | Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
+| Accounts: companies, deals, what happened | Yes | Yes | Yes, without contacts' names or the titles of meetings and calls |
+| Meeting briefs | Yes | Yes | No |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Which tools are connected | Yes, and change them | Yes | No |
@@ -109,6 +112,7 @@ Three things belong to one person, whatever the role: saved answers, sessions an
 | File | Accepted | Refused |
 | --- | --- | --- |
 | Records from a tool | A table as text (CSV). 90 MB, 100,000 rows, 1,000 columns | Workbooks, zips, PDFs and web pages, by their content |
+| Calendar | A calendar file (.ics). 20 MB, 50,000 events | Anything else, by its content |
 | Brain import | `.md`, or a `.zip` of them. 10 MB unpacked, 2,000 files, 1 MB each | Other folders, tags, anchors and anything our own export doesn't write |
 | Restore | Our own encrypted backup | Anything changed, cut or made with another key |
 
@@ -140,7 +144,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | --- | --- | --- |
 | HubSpot: `api.hubapi.com` | Connecting and syncing | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
 | HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
-| Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing | The same. Addresses in the pasted key file are ignored |
+| Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |

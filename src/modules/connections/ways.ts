@@ -4,10 +4,12 @@ import type { ToolKind } from "../../connectors/index.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of the other Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
-export const fileWay: Way =
-  { route: "csv", title: "Use a file", how: "You save your records as a file and upload it. The numbers change when you upload a newer one.", needsKey: null };
+export const fileWay = (kind: ToolKind): Way => ({
+  route: "csv", title: "Use a file", needsKey: null,
+  how: kind === "google_calendar" ? "You save your calendar as a file and upload it. Meetings change when you upload a newer one." : "You save your records as a file and upload it. The numbers change when you upload a newer one.",
+});
 
 const CLOUD = "https://console.cloud.google.com";
 const api = (title: string, name: string) => ({ title: `Turn on the ${title}`, url: `${CLOUD}/apis/library/${name}.googleapis.com` });
@@ -90,6 +92,29 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     },
     "It may say “Failed to add user: email not found”.",
   ),
+  google_calendar: google(
+    "Google Calendar",
+    [api("Google Calendar API", "calendar-json")],
+    "the Google Calendar API",
+    {
+      steps: [
+        "On a computer, each person opens Google Calendar. Under My calendars, point to your own calendar, press the three dots, and open Settings and sharing.",
+        "Under Share with specific people or groups, press Add people and groups, and paste the address above.",
+        "Choose the permission See event details, which can only read, and press Send.",
+      ],
+      links: [{ title: "Open Google Calendar", url: "https://calendar.google.com/" }, { title: "Read Google's guide", url: "https://support.google.com/calendar/answer/37082" }],
+    },
+    "It may say that the address isn't valid, or not send the invitation.",
+    [{
+      title: "Google only offers to share free and busy times",
+      text: "In most companies, an admin has to allow sharing with an address from outside, and Google counts the service account as outside. A Google Workspace admin opens Apps, Google Workspace, Calendar, then Sharing settings. Under the external sharing options for primary calendars, they choose “Share all information, but outsiders cannot change calendars”. It can take up to a day. This lets people share. It shares nobody's calendar by itself.",
+      links: [{ title: "Read Google's guide for admins", url: "https://knowledge.workspace.google.com/admin/calendar/set-google-calendar-sharing-options" }],
+    }, {
+      title: "Meetings come in without their guests",
+      text: "Then whoever set up the meeting has switched off “See guest list” for it, so Groundroot can't tell which company it is with. It leaves such a meeting out and guesses nothing.",
+      links: [],
+    }],
+  ),
   slack: {
     label: "Slack webhook address", heading: "Make an address for one channel, then paste it", submit: "Connect and send a first note", isFile: false, letIn: null,
     how: "Slack gives you an address that can only post, and only to one channel. Groundroot sends its notes there and can read nothing in Slack.",
@@ -104,7 +129,7 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
   },
 };
 
-/** `sharedBy` is the title of the other Google tool, if that one is connected with a key. */
+/** `sharedBy` is the title of another Google tool, if one is connected with a key. */
 export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = null): Way {
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);

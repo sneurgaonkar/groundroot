@@ -1,9 +1,9 @@
 // Only for tests: a connector that reads from arrays and fails when told to.
 import type { OpenConnector } from "../connectors/index.ts";
-import type { Action, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, ObjectName, Skipped, Status } from "../connectors/types.ts";
+import type { Action, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, Skipped, Status } from "../connectors/types.ts";
 
 export type Script = {
-  companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[];
+  companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[];
   pageSize?: number;
   /** Bad records, all on the first page. */
   skipped?: Partial<Record<ObjectName, Skipped[]>>;

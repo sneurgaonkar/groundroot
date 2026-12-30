@@ -6,6 +6,7 @@ import { answerWith, json, SLACK_ADDRESS } from "./test-helpers.ts";
 afterEach(() => void vi.restoreAllMocks());
 
 const SITE = "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aharborlane.example";
+const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/maya%40harborlane.example";
 const HUB = "https://api.hubapi.com/crm/objects/2026-09";
 const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA = "https://analyticsdata.googleapis.com/v1beta";
@@ -21,9 +22,13 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     `POST ${DATA}/properties/1/audienceExports`, `POST ${DATA}/properties/1:runRealtimeReport`, `POST ${DATA}/properties/x:runReport`, "POST https://www.google-analytics.com/mp/collect",
   ],
   search_console: [`PUT ${SITE}`, `DELETE ${SITE}`, `PUT ${SITE}/sitemaps/x`, `DELETE ${SITE}/sitemaps/x`, `GET ${SITE}/sitemaps`, "POST https://indexing.googleapis.com/v3/urlNotifications:publish", "GET https://www.googleapis.com/drive/v3/files"],
+  google_calendar: [
+    ...["POST", "PUT", "PATCH", "DELETE"].flatMap((method) => [`${method} ${CALENDAR}/events`, `${method} ${CALENDAR}/events/1`]), `POST ${CALENDAR}/events/quickAdd`, `POST ${CALENDAR}/events/import`, `POST ${CALENDAR}/events/watch`, `POST ${CALENDAR}/events/1/move`, `POST ${CALENDAR}/clear`,
+    `GET ${CALENDAR}/events/1`, `GET ${CALENDAR}/events/1/instances`, `GET ${CALENDAR}/acl`, `POST ${CALENDAR}/acl`, `GET ${CALENDAR}`, "GET https://www.googleapis.com/calendar/v3/users/me/calendarList", "POST https://www.googleapis.com/calendar/v3/users/me/calendarList", "GET https://www.googleapis.com/calendar/v3/users/me/settings", "POST https://www.googleapis.com/calendar/v3/freeBusy", "POST https://www.googleapis.com/calendar/v3/calendars",
+  ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, slack: `POST ${SLACK_ADDRESS}` };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, slack: `POST ${SLACK_ADDRESS}` };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
 const attempt = (service: Service, line: string) => {

@@ -1,0 +1,41 @@
+# Accounts and meeting briefs
+
+**Accounts** shows what you know about each company, and a half-page brief before each meeting. It needs a CRM under [Connections](connect.md). Briefs also need a calendar.
+
+## Briefs
+
+The evening before, at 6 PM in your workspace's time zone, Groundroot writes a brief for each of tomorrow's meetings with someone from a company in your CRM. In the morning it looks again, so a meeting that was moved or added late has one too. Press **Open tomorrow's briefs** to read, copy or print them.
+
+A brief has:
+
+- **Who's coming.** The guests who are contacts in your CRM. The others are only counted.
+- **Where things stand.** The open deal's stage, value and planned close date, the last change, the last call, and which of your approved facts about your ideal customer it fits.
+- **What they last said.** Up to three quotes, word for word, from calls whose recording was agreed to.
+- **A summary and three questions.** The AI writes these from the facts above.
+
+**Every line leads to where it comes from.** Code puts in each number, date and quote. The AI only writes the words around them, and what doesn't pass the checks isn't shown. The brief says when something is missing.
+
+Good to know:
+
+- **No known company, no brief.** Groundroot compares the domains of the guests' emails with the companies in your CRM. If none matches, or two companies do, it counts the meeting and guesses nothing. Free addresses, such as Gmail's, never match.
+- **Something changed?** If the deal, a quote or the time of the meeting changed since the brief was written, you see today's facts and **Make it again**. The old summary isn't shown.
+- **Without AI,** or once its monthly limit is reached, you get the facts and quotes without a summary and questions.
+- **Up to 40 briefs a day.** For a later meeting, press **Make a brief now**.
+- A brief is deleted 30 days after its meeting.
+
+## Companies
+
+Companies with a meeting coming up are first, then those with an open deal, then those you called lately. Each company's page has its deals, quotes, promises made on calls, and what happened day by day.
+
+**Your ideal customer** compares the company with each approved fact in the [Brain](brain.md) that says who your best customers are. The answer is yes, no or unknown, with the reason. There is no score. If a fact is only a sentence, or your CRM doesn't have the detail, the answer is unknown and says why.
+
+**Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept.
+
+## Who sees what
+
+| | Owner and editor | Reader |
+| --- | --- | --- |
+| Companies, deals, what happened | Yes | Yes, without the titles of meetings and calls |
+| Names of contacts | Yes | Only how many there are |
+| Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
+| Briefs | Yes | No |

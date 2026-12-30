@@ -1,4 +1,5 @@
 // Turns one row of a file into our own record, or says which column stopped it.
+import { AppError } from "../../core/errors.ts";
 import { z } from "zod";
 import { addDays } from "../../core/dates.ts";
 import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
@@ -164,6 +165,7 @@ const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: deal
 
 export function convertRow(object: ObjectName, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
+  if (object === "meetings") throw new AppError("upload_wrong_kind"); // a calendar comes as another kind of file
   const cells = new Cells(row.values);
   if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   try {

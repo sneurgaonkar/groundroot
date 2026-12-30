@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { sources } from "../db/schema.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "slack"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
@@ -12,9 +12,9 @@ export type SourceRow = typeof sources.$inferSelect;
 
 // --- What a connector may be asked to do. Anything else is refused. ---
 
-export const OBJECTS = ["companies", "contacts", "deals", "days"] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings"] as const;
 export type ObjectName = (typeof OBJECTS)[number];
-export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "count", "choices"] as const;
+export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "meetings.page", "count", "choices"] as const;
 export type Action = (typeof ACTIONS)[number];
 
 // --- The records. Every answer is checked against these before anyone uses it. ---
@@ -23,6 +23,8 @@ const instant = z.iso.datetime();
 const day = z.iso.date();
 const externalId = z.string().min(1).max(200);
 const short = z.string().max(500);
+/** Beyond this it is an event for a crowd, and the first ones have to do. */
+export const MOST_GUESTS = 100;
 
 export const companyRecord = z.object({ externalId, name: short.min(1), domain: short.nullable(), employees: z.number().int().nonnegative().nullable(), segment: short.nullable() });
 export const contactRecord = z.object({
@@ -42,11 +44,14 @@ export const dealRecord = z.object({
 });
 /** One number for one day. Metric names and dimensions are listed in tools.ts. */
 export const dayRecord = z.object({ day, source: short.min(1), metric: short.min(1), dimensions: z.record(z.string(), short), value: z.number(), isFinal: z.boolean() });
+/** One meeting at one time. Guests are the addresses of everyone else, and only their fingerprints are kept. */
+export const meetingRecord = z.object({ externalId: z.string().min(1).max(1100), title: short.min(1), startsAt: instant, guests: z.array(z.string().max(254)).min(1).max(MOST_GUESTS) });
 export type CompanyRecord = z.output<typeof companyRecord>;
 export type ContactRecord = z.output<typeof contactRecord>;
 export type DealRecord = z.output<typeof dealRecord>;
 export type DealChange = z.output<typeof dealChange>;
 export type DayRecord = z.output<typeof dayRecord>;
+export type MeetingRecord = z.output<typeof meetingRecord>;
 
 /** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
 export type Skipped = { ref: string; why: string };
@@ -59,12 +64,13 @@ export type Page<T> = {
 export type Choice = { id: string; label: string };
 
 type Position = { position: string | null };
-/** `from` and `to` are days, both included. */
+/** `from` and `to` are days, both included. For meetings they are days in UTC. */
 export type Reads = {
   "companies.page": { params: Position; gives: Page<CompanyRecord> };
   "contacts.page": { params: Position; gives: Page<ContactRecord> };
   "deals.page": { params: Position; gives: Page<DealRecord> };
   "days.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
+  "meetings.page": { params: Position & { from: string; to: string }; gives: Page<MeetingRecord> };
   /** How many records the tool itself says it has. null when it can't say. */
   count: { params: { object: ObjectName }; gives: number | null };
   /** What the owner can pick from once the key works, such as a web property. */
@@ -99,7 +105,7 @@ export type Connector = {
 export const connectionSettings = z.object({
   /** A key as text. For Google it is a small piece of JSON, and for Slack it is the address that notes go to. */
   key: z.string().optional(),
-  /** The web property or site. */
+  /** The web property or site. For a calendar, the addresses of all calendars with a space between them. */
   choice: z.object({ id: z.string(), label: z.string() }).optional(),
   brandWords: z.array(z.string()).optional(),
   /** For uploads: which column goes where, by kind of record. */

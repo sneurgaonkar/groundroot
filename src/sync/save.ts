@@ -1,20 +1,15 @@
 // Turns the records a connector gives into rows. Saving the same page twice
 // leaves the same rows. sample/generate.ts writes deal history in the same way,
 // because the Numbers page reads both.
-import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, ObjectName } from "../connectors/types.ts";
-import { emailFingerprint, encryptText } from "../core/crypto.ts";
+import { domainOf, matchCompanies, outsiders } from "../connectors/company-match.ts";
+import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName } from "../connectors/types.ts";
+import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
-import { companies, dailyMetrics, dealEvents, deals, leads, people } from "../db/schema.ts";
-import { guardContacts, guardNames } from "../your-data/forgotten.ts";
+import { companies, dailyMetrics, dealEvents, deals, leads, meetings, people } from "../db/schema.ts";
+import { guardContacts, guardGuests, guardNames } from "../your-data/forgotten.ts";
 
 export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
-
-/** Mail services anyone can use. An owner who signs in with one doesn't make everyone else on it a colleague. */
-export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
-
-const domainOf = (email: string): string => email.slice(email.lastIndexOf("@") + 1).trim().toLowerCase();
-export const ownDomainsOf = (ownerEmails: readonly string[]): Set<string> => new Set(ownerEmails.map(domainOf).filter((domain) => !FREE_MAIL.has(domain)));
 
 /** If a record comes twice in one page, the last one counts. */
 const once = <T>(records: readonly T[], idOf: (record: T) => string): T[] => [...new Map(records.map((record) => [idOf(record), record])).values()];
@@ -27,6 +22,7 @@ export async function savePage(context: SaveContext, object: ObjectName, records
     case "contacts": return saveContacts(context, records as ContactRecord[]);
     case "deals": return saveDeals(context, records as DealRecord[]);
     case "days": return saveDays(context, records as DayRecord[]);
+    case "meetings": return saveMeetings(context, records as MeetingRecord[]);
   }
 }
 
@@ -150,6 +146,27 @@ function saveDays(context: SaveContext, records: DayRecord[]): D1PreparedStateme
     };
   }), (row) => row.externalId);
   return [...markSeen(context.env.DB, dailyMetrics, context.sourceId, rows.map((row) => row.externalId), context.now), ...saveRows(context.env.DB, dailyMetrics, rows)];
+}
+
+/** What a meeting is called while we don't know the company. Its real title could be private, and nothing here would use it. */
+export const UNTITLED = "Meeting";
+
+/** Only meetings with someone from outside. A guest is kept as a one-way fingerprint, and never as an address. */
+async function saveMeetings(context: SaveContext, records: MeetingRecord[]): Promise<D1PreparedStatement[]> {
+  const { env: { DB, ENCRYPTION_SECRET: secret }, sourceId, tool, ownDomains, now } = context;
+  const all = once(records, (one) => one.externalId).map((one) => ({ ...one, guests: outsiders(one.guests, ownDomains) })).filter((one) => one.guests.length > 0);
+  const companyIds = await matchCompanies(DB, all.map((one) => one.guests), ownDomains);
+  const rows = await Promise.all(all.map(async ({ externalId, startsAt, title, guests }, i) => ({
+    // A calendar's own ID can hold someone's address.
+    ...synced(context, await fingerprint(secret, "meeting", externalId)), companyId: companyIds[i]!, startsAt: new Date(startsAt), title: companyIds[i] ? title : UNTITLED,
+    guestsHashJson: await Promise.all(guests.map((email) => emailFingerprint(secret, email))),
+  })));
+  const ids = rows.map((row) => row.externalId);
+  return [
+    ...markSeen(DB, meetings, sourceId, ids, now), ...saveRows(DB, meetings, rows),
+    ...(await guardNames(context.env, tool, "meetings", sourceId, ids)),
+    ...(await guardGuests(context.env, sourceId, all.flatMap(({ guests }, i) => guests.map((email, n) => ({ externalId: ids[i]!, email, hash: rows[i]!.guestsHashJson[n]! }))))),
+  ];
 }
 
 async function readSaved<T extends { external_id: string }>(db: D1Database, select: string, sourceId: string, ids: string[]): Promise<Map<string, T>> {

@@ -70,6 +70,9 @@ export function dayRange(day: string, zone: string): { from: Date; to: Date } {
   return { from: instantOf(day, "00:00", zone), to: instantOf(addDays(day, 1), "00:00", zone) };
 }
 
+/** From the first moment of the first day up to, not including, the end of the last, in UTC. For calendars, which each have their own time zone. */
+export const utcRange = ({ from, to }: { from: string; to: string }): { from: Date; to: Date } => ({ from: new Date(parseDay(from)), to: new Date(parseDay(to) + DAY) });
+
 export const addDays = (day: string, count: number): string => toDay(parseDay(day) + count * DAY);
 export const daysBetween = (from: string, to: string): number => (parseDay(to) - parseDay(from)) / DAY;
 export const weekdayOf = (day: string): number => new Date(parseDay(day)).getUTCDay();

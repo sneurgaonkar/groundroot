@@ -12,7 +12,7 @@ import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { quote, readTables } from "../ops/tables.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
-import { addPrints, emailPrint, onTheList, recordPrint } from "./forgotten.ts";
+import { addPrints, emailPrint, NAME_OF, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
 
 /** What the owner typed and ticked. */
 export type Who = { email: string; name: string; picked: readonly string[] };
@@ -226,9 +226,9 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, li
         }
         if (table === "calls") calls.add(id);
         if (table === "utterances") calls.add(row.call_id!);
-        if ((table === "companies" || table === "deals") && cleaned.some(({ column }) => column === "name")) {
+        if (Object.hasOwn(NAME_OF, table) && cleaned.some(({ column }) => column === NAME_OF[table as Nameless])) {
           // Its name comes from the tool, and would come back with the next sync.
-          statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, table, row.external_id!)]));
+          statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, table as Nameless, row.external_id!)]));
         }
         // A file's address is needed to delete the file. The address goes with it.
         const changes = cleaned.filter(({ column }) => column !== "file_key").map(({ column, value }) => ({ column, value: column === "external_id" ? `removed-${newId()}` : value }));

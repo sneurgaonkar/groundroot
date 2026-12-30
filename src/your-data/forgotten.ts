@@ -9,7 +9,9 @@ import { jsonChunks } from "../db/bulk.ts";
 
 type Keys = Pick<Env, "DB" | "ENCRYPTION_SECRET">;
 /** Tables where a record stays when a person in its name is forgotten, and comes in without that name from then on. */
-export type Nameless = "companies" | "deals";
+export type Nameless = "companies" | "deals" | "meetings";
+/** The column that holds the name. */
+export const NAME_OF: Record<Nameless, string> = { companies: "name", deals: "name", meetings: "title" };
 export const NAME_REMOVED = "Name removed";
 
 /** Apart from the fingerprint in `people`, so the two lists can't be laid side by side. */
@@ -57,11 +59,19 @@ export async function guardContacts({ DB, ENCRYPTION_SECRET: secret }: Keys, too
     DB.prepare(`DELETE FROM ${table} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk)));
 }
 
-/** For the end of the batch that saves companies or deals: the ones that carried a forgotten person's name lose it again. */
+/** For the end of the batch that saves companies, deals or meetings: the ones that carried a forgotten person's name lose it again. */
 export async function guardNames({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, table: Nameless, sourceId: string, externalIds: readonly string[]): Promise<D1PreparedStatement[]> {
   const rows = await Promise.all(externalIds.map(async (externalId) => [externalId, await recordPrint(secret, tool, table, externalId)]));
   return [...jsonChunks(rows)].map((chunk) =>
-    DB.prepare(`UPDATE ${table} SET name = ?3 WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId, NAME_REMOVED));
+    DB.prepare(`UPDATE ${table} SET ${NAME_OF[table]} = ?3 WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId, NAME_REMOVED));
+}
+
+/** For the end of the batch that saves meetings: a guest on the list is no guest, and the title may name them. */
+export async function guardGuests({ DB, ENCRYPTION_SECRET: secret }: Keys, sourceId: string, guests: readonly { externalId: string; email: string; hash: string }[]): Promise<D1PreparedStatement[]> {
+  const rows = await Promise.all(guests.map(async ({ externalId, email, hash }) => [externalId, hash, await emailPrint(secret, email)]));
+  const listed = (column: number) => `(SELECT j.value ->> ${column} FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 2)`;
+  return [...jsonChunks(rows)].map((chunk) => DB.prepare(`UPDATE meetings SET title = ?3, guests_hash_json = (SELECT json_group_array(g.value) FROM json_each(meetings.guests_hash_json) g WHERE g.value NOT IN ${listed(1)})
+    WHERE source_id = ?2 AND external_id IN ${listed(0)}`).bind(chunk, sourceId, NAME_REMOVED));
 }
 
 /** Adds to the list. Adding someone twice changes nothing. */

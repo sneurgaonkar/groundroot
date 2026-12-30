@@ -168,14 +168,14 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
     });
     if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
   });
-  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema });
+  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipeOf(ctx.db, MODULE)}\n${WRITE_RULES}`, material, schema });
   return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }
 
 /** The owner's edited copy wins. The rules that keep answers honest aren't part of it. */
-async function recipe(db: Db): Promise<string> {
-  const [row] = await db.select({ recipe: moduleSettings.recipe }).from(moduleSettings).where(eq(moduleSettings.id, MODULE)).limit(1);
-  return row?.recipe ?? modules.find((module) => module.manifest.name === MODULE)!.recipe;
+export async function recipeOf(db: Db, name: string): Promise<string> {
+  const [row] = await db.select({ recipe: moduleSettings.recipe }).from(moduleSettings).where(eq(moduleSettings.id, name)).limit(1);
+  return row?.recipe ?? modules.find((module) => module.manifest.name === name)!.recipe;
 }
 
 /** Names from the database that appear in a text, whatever their capitals. */
