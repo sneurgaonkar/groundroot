@@ -18,6 +18,8 @@ export const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday",
 const U = "(day|week|month|quarter|year)";
 const M = `(${MONTHS.join("|").replace("|may|", "|may_month|")})`;
 const D = `(${WEEKDAYS.join("|")})`;
+/** In "last week after the event", the week is last week. */
+const ALONE = "(?<!\\b(?:last|this|past|that|same) )";
 const FULL = "(?:(?:full|whole|entire|complete|fiscal|business) )*";
 /** No period ever has this name. */
 const NEVER = "?";
@@ -32,8 +34,8 @@ const PATTERNS: [RegExp, (...parts: (string | undefined)[]) => string | Pick<Tim
   [`${U} before last`, (unit) => `${unit} before last`],
   [`(first|last|final) ${FULL}week (?:of|in) (?:the )?(?:month of )?(?:${M}|(last|this) month)`, (which, month, near) => `${which === "first" ? "first" : "last"} week of ${month ?? `${near} month`}`],
   [`(?:(\\d+) )?${U}s (?:before|earlier|prior)|(?:previous|prior|preceding) (?:(\\d+|few|several) )?${U}s`, (count, unit, other, unit2) => `${/\d/.test(count ?? other ?? "") ? `${count ?? other} ` : ""}${unit ?? unit2}s before`],
-  [`${U} (?:before|earlier|prior)|(?:previous|prior|preceding) ${FULL}${U}`, (a, b) => `${a ?? b} before`],
-  [`(?:next|coming|upcoming|following) (?:\\w+ )?${U}s?|${U}s? (?:after|later|ago|from now)|(?:last|this|previous|next) calendar ${U}`, () => NEVER],
+  [`${ALONE}${U} (?:before|earlier|prior)|(?:previous|prior|preceding) ${FULL}${U}`, (a, b) => `${a ?? b} before`],
+  [`(?:next|coming|upcoming|following) (?:\\w+ )?${U}s?|${ALONE}${U}s? (?:after|later|ago|from now)|(?:last|this|previous|next) calendar ${U}`, () => NEVER],
   [`(?:last|past|recent|this past|these past|these last) (?:(\\d+)|few|several|many|couple of|recent)? ?${FULL}${U}s`, (count, unit) => `last ${count ? `${count} ` : ""}${unit}s`],
   [`(?:these|those|all|across the|over the|of the) ${U}s`, (unit) => `those ${unit}s`],
   [`(last|this past|past|this|current) ${FULL}${U}`, (which, unit) => `${which === "current" ? "this" : which === "this past" ? "past" : which} ${unit}`],

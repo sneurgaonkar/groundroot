@@ -179,7 +179,7 @@ describe("a time word has to fit the days of the number beside it", () => {
     "You had {{f4}} leads last week, up from {{f3}} the week before.", "Last week brought {{f4}} leads and the week before brought {{f3}}.", "Last week you had {{f3}} leads and {{f1}} visits.", "You had {{f3}} leads and {{f1}} visits last week.", "Last week you had {{f3}} leads, and you had {{f5}} visits.", "You had {{f5}} visits last month and {{f3}} leads.",
     "Visits went from {{f5}} to {{f6}}.", "Last month visits went from {{f5}} to {{f6}}.", "Visits came to {{f6}}, from {{f5}}.", "The same week you saw {{f1}} leads and {{f3}} visits.", "Visits changed by {{f13}} in January.", "In January you won {{f7}}.",
     // Nothing to check it against.
-    "Last week was slow.", "The price last month was {{f10}}.", "Next week you will have {{f3}} leads.", "Tomorrow it is {{f8}}.",
+    "Last week was slow.", "The price last month was {{f10}}.", "Next week you will have {{f3}} leads.", "Tomorrow it is {{f8}}.", "You had {{f3}} leads the week after.",
     "Last week May Street Clinic said {{q1}}.", "This was logged last week: {{c1}}.",
   ]) test(`refused: ${JSON.stringify(text)}`, () => expect(wrong(text)).toBe(true));
 
@@ -189,7 +189,7 @@ describe("a time word has to fit the days of the number beside it", () => {
     "You had {{f5}} visits last month.", "February brought {{f5}} visits, against {{f6}} in January.", "Visits went from {{f6}} in January to {{f5}} in February.", "In Feb you had {{f5}} visits.", "Visits changed by {{f13}} from January.", "Visits changed by {{f13}} month over month.",
     "You have won {{f7}} this quarter so far.", "You have won {{f7}} this year.", "Since January you have won {{f7}}.", "The open pipeline is {{f8}} right now.", "Your current pipeline is {{f8}}.", "As of today it is {{f8}}.", "At the end of January the pipeline was {{f9}}.",
     "The plan now costs this: {{f10}}", "In February you had {{f5}} visits, and the approved price says {{f10}}", "The first week of February brought {{f11}} leads.", "The first week of last month brought {{f11}} leads.",
-    "Last month May Street Clinic said {{q1}}.", "May Street Clinic said {{q1}}.", "This was logged in January: {{c1}}.", "The \"March webinar was paused\" change is {{c1}}.", "You may have seen {{f3}} already.",
+    "Last month May Street Clinic said {{q1}}.", "May Street Clinic said {{q1}}.", "This was logged in January: {{c1}}.", "The \"March webinar was paused\" change is {{c1}}.", "You may have seen {{f3}} already.", "You had {{f3}} leads last week after they looked for you.", "You had {{f3}} leads last week before they signed.",
   ]) test(`fine: ${text}`, () => expect(wrong(text)).toBe(false));
 
   test("\"that week\" is a week spoken of before", () => {
