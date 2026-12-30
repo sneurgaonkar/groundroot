@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Role } from "./http.ts";
-import { findPages, fixedFor, isOpen, pagesFor } from "./page-list.ts";
+import { findPages } from "./find-pages.ts";
+import { fixedFor, isOpen, pagesFor } from "./page-list.ts";
 
 const view = (name: string, title: string, description: string, more: object = {}) => ({
   name, title, description, menu: { group: "main" as const, note: null }, release: 1, roles: ["owner", "editor", "reader"] as Role[], enabled: true, dataReady: true, needs: [] as string[], reads: [] as string[], pages: [], ...more,

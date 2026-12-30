@@ -2,6 +2,9 @@
 // came from. One fixed list, so that "LinkedIn", "linkedin" and "li" can't
 // become three channels. No database here: the page imports it too.
 
+import { LONGEST_TAG, type PLACE_IDS } from "../core/api/campaigns.ts";
+
+export type Place = (typeof PLACE_IDS)[number];
 /** The pairs land in the right channel in Google Analytics and in HubSpot, by the rules each of them publishes. */
 export const PLACES = {
   linkedin_ad: { label: "LinkedIn ad", source: "linkedin", medium: "paid-social" },
@@ -16,11 +19,8 @@ export const PLACES = {
   event: { label: "Event or webinar page", source: "event", medium: "event" },
   partner: { label: "Partner's website", source: "partner", medium: "referral" },
   print: { label: "Printed page or QR code", source: "print", medium: "offline" },
-} as const;
-export type Place = keyof typeof PLACES;
-export const PLACE_IDS = Object.keys(PLACES) as [Place, ...Place[]];
+} as const satisfies Record<Place, { label: string; source: string; medium: string }>;
 
-export const LONGEST_TAG = 100;
 /** Small letters and digits, with single "-", "_" or "." between them. */
 export const TAG = /^[a-z0-9]+([._-][a-z0-9]+)*$/;
 

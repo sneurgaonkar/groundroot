@@ -16,8 +16,8 @@ export async function getWorkspace(db: Db): Promise<Workspace> {
 }
 
 export function showWorkspace(row: Workspace): z.output<typeof workspaceView> {
-  const { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts } = row;
-  return { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts };
+  const { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts, morningNote, sellsByUsage } = row;
+  return { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts, morningNote, sellsByUsage };
 }
 
 export const settingsRoutes: Route[] = [

@@ -49,6 +49,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | The brain: facts, with who may hear them and the line to say, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Ad campaigns from Google Ads or your ad spend file: the name, status and budget of each, for the day of each sync or upload | Main database | Until you delete the connection's data |
 | Campaigns: plans, budgets, other names, forms, tagged links and launch lists that you type in. A campaign's report is counted each time you open it, and not saved | Main database | Until you delete them |
+| Files in the library under Write: the text, what it is for, who added it and who approved it. Keys and personal data that we recognize are refused before anything is saved | Main database | Until the author or an owner deletes them. Forgetting a person takes their name out |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
 | Companies you hid from the list of active ones | Main database | 30 days |
@@ -80,7 +81,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | A calendar file you upload | Only Cloudflare |
-| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
+| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
 No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
@@ -130,6 +131,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
+- **A file in the library:** its author or an owner opens it and presses "Delete".
 - **One customer or lead:** see [Forget a person](#forget-a-person).
 - **Everything:** see [Delete everything](#delete-everything).
 

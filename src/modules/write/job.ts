@@ -5,14 +5,16 @@ import { campaigns } from "../../db/schema.ts";
 import { listDrafts } from "../../write/drafts.ts";
 import { notMadeUp } from "../../write/material.ts";
 import { listRecipes } from "../../write/recipes.ts";
-import type { Body } from "./output.ts";
+import { listLibrary, ourFiles } from "../../write/library.ts";
+import type { Body, Library } from "./output.ts";
 
-export const job = defineJob<Body>({
+export const job = defineJob<Body | Library>({
   // Drafts are written when someone asks for one, and each says itself when it was saved.
   schedule: null,
   synced: false,
-  async read({ db, env, now, role }) {
+  async read({ db, env, now, role, page, personId = "" }) {
     const canEdit = role !== "reader";
+    if (page === "library") return { page, canEdit, files: await listLibrary(db, { id: personId, role }), ours: ourFiles() };
     const [ai, recipes, drafts, picks] = await Promise.all([
       aiState(env, db, now),
       canEdit ? listRecipes(db) : [],

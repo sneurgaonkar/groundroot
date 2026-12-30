@@ -111,7 +111,7 @@ test("an owner who is made an editor loses the links they made", async () => {
 test("settings change only the fields sent", async () => {
   const owner = await setUp();
   const changed = await owner.call("settings", { currency: "EUR", weekStartsOn: 0 });
-  expect(API.settings.returns.parse(changed.body)).toEqual({ name: "Quillmere Shifts", currency: "EUR", timeZone: "America/Chicago", weekStartsOn: 0, fiscalYearStartMonth: 2, readersSeeTranscripts: false });
+  expect(API.settings.returns.parse(changed.body)).toEqual({ name: "Quillmere Shifts", currency: "EUR", timeZone: "America/Chicago", weekStartsOn: 0, fiscalYearStartMonth: 2, readersSeeTranscripts: false, morningNote: false, sellsByUsage: false });
   expect((await owner.call("session")).body.workspace).toEqual(changed.body);
   expect((await owner.call("settings", { timeZone: "Mars/Base" })).body.error.fields).toEqual({ timeZone: "Choose a time zone from the list." });
   expect((await owner.call("settings", {})).body).toEqual(changed.body);

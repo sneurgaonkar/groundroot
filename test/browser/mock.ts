@@ -37,7 +37,7 @@ export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers",
 
 export const askModule = { ...homeModule, name: "ask", title: "Ask", description: "Ask about your numbers, customers and campaigns. Every answer shows where it comes from." };
 
-const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false };
+const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false, morningNote: false, sellsByUsage: false };
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
   person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", twoStep: true },
@@ -130,6 +130,16 @@ export const EVENTS: Returns<"audit"> = {
     event("e6", "2027-02-26", "somebody.did_something_new", { actorName: "Dev Kowalczyk" }),
   ],
 };
+export const RUNS: Returns<"runs"> = {
+  runs: [
+    { id: "n1", kind: "morning", title: "Morning message", does: "Sends one Slack message with what waits for your team.", counts: "Sent", state: "ok", startedAt: "2027-03-01T13:00:00.000Z", finishedAt: "2027-03-01T13:00:02.000Z", problem: null },
+    { id: "n2", kind: "automation", title: "When a page you watch changes, post a note to Slack.", does: "An automation from the Clean-up page.", counts: null, state: "waits", startedAt: "2027-03-01T12:00:00.000Z", finishedAt: null, problem: null },
+    { id: "n3", kind: "sync", title: "Sync of HubSpot", does: "Copies what is new. It reads the tool and changes nothing there.", counts: "1,204 records came in, 3 records left out", state: "failed", startedAt: "2027-03-01T08:00:00.000Z", finishedAt: "2027-03-01T08:04:00.000Z", problem: "HubSpot doesn't accept the key any more." },
+  ],
+  before: null,
+  nightly: [{ id: "tidy_up", title: "Nightly tidy-up", does: "Deletes what has run out: old sessions, links, meeting briefs and chats.", lastOkAt: "2027-03-01T05:15:00.000Z", failures: 0, problem: null }],
+  late: null,
+};
 export const HEALTH: Returns<"health"> = {
   ok: true, version: "0.0.1", databaseBytes: 48_300_000, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 3.4,
   stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
@@ -188,6 +198,7 @@ const DEFAULTS: Answers = {
     { id: "s2", startedAt: at("2027-02-27", "14:10"), lastUsedAt: at("2027-03-01", "02:45"), here: false },
   ] },
   health: HEALTH,
+  runs: RUNS,
   callsState: CALLS_STATE,
   backups: BACKUPS,
   yourData: YOUR_DATA,

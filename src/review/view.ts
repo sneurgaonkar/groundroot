@@ -118,7 +118,7 @@ async function workOf(db: Db, workspace: Workspace, review: Loaded, now: Date): 
     writtenNote: body.writtenCode ? WRITTEN[body.writtenCode] ?? "The AI's text didn't pass our checks or didn't arrive, so this one is put together from the numbers. It is complete." : null,
     summary: editable(body.summary, body, review.findings.flatMap((finding) => finding.body.ids).concat(every.filter((id) => body.summary.includes(`{{${id}}}`)))),
     findings: Object.fromEntries(review.findings.map(({ id, body: finding }) => [id, { text: editable(finding.text, body, finding.ids), next: editable(finding.next, body, finding.ids) }])),
-    slack: slackView(body.slack, workspace.reviewToSlack && review.status === "approved", now),
+    slack: slackView(body.slack, workspace, review.status === "approved", now),
     links: links.filter((link) => !link.revokedAt && link.expiresAt > now).map((link) => ({ id: link.id, createdAt: link.createdAt.toISOString(), expiresAt: link.expiresAt.toISOString(), showNames: link.showNames })),
     other: other ? { id: other.id, status: other.status } : null,
   };

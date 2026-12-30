@@ -26,7 +26,7 @@ What was added after the backup was made is not in it. Data from connected tools
 
 Keys for [AI assistants](assistant.md) don't come back. Everyone who uses one makes a new key.
 
-Three more things don't start again by themselves, because someone may have ended them after the backup was made: private links to a weekly review are gone, automations are off, and no call comes in until an owner confirms the consent again under **Voices**. The calls that were in the backup stay.
+Some more things don't start again by themselves. Someone may have ended these after the backup was made: private links to a weekly review are gone, automations are off, and no call comes in until an owner confirms the consent again under **Voices**. The calls that were in the backup stay. The morning message in Slack is off too, because its links would lead to the old install. Turn it on again in Settings.
 
 ### People you had forgotten
 

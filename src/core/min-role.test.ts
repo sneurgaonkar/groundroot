@@ -20,7 +20,7 @@ import { API } from "./contract.ts";
 import { buildApp, type Actor, type Role } from "./http.ts";
 import type { LoadedModule } from "./module.ts";
 import { buildModuleRoutes, listModules, openPages } from "./modules.ts";
-import { findPages } from "./page-list.ts";
+import { findPages } from "./find-pages.ts";
 import { getWorkspace } from "./settings.ts";
 
 const ORIGIN = "https://hub.example";

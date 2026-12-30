@@ -8,7 +8,8 @@ import { addDays, daysBetween, formatDay, formatTime, localDay, weekStart } from
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import { openPages } from "../core/modules.ts";
-import { findPages, kindsInWords, type Page } from "../core/page-list.ts";
+import { findPages } from "../core/find-pages.ts";
+import { kindsInWords, type Page } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, changes, companies, deals, FACT_TYPES, facts, meetings, user } from "../db/schema.ts";
 import { formatValue, METRICS, readMetric, readPipeline, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";

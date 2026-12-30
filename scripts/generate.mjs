@@ -12,12 +12,13 @@ export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", 
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"];
 export const ROLES = ["owner", "editor", "reader"];
 export const MENU_GROUPS = ["main", "work", "setup"];
+export const ONLY_IF = ["sells_by_usage"];
 const LONGEST_NOTE = 30;
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
 const isPart = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const PAGE_KEYS = ["name", "title", "section", "description", "needs", "reads", "min_role"];
+const PAGE_KEYS = ["name", "title", "section", "description", "needs", "reads", "min_role", "only_if"];
 
 function checkPage(page, i, all) {
   if (!isPart(page)) return [`page ${i + 1} in "pages" must have "name", "title", "section" and "description".`];
@@ -30,6 +31,7 @@ function checkPage(page, i, all) {
     !isText(page.description) && `${at}: "description" must be one sentence.`,
     ...["needs", "reads"].map((key) => page[key] !== undefined && !only(DATA_KINDS, page[key]) && `${at}: "${key}" may only list: ${DATA_KINDS.join(", ")}.`),
     page.min_role !== undefined && !ROLES.includes(page.min_role) && `${at}: "min_role" must be one of: ${ROLES.join(", ")}. Leave it out if everyone who sees the module may open the page.`,
+    page.only_if !== undefined && !ONLY_IF.includes(page.only_if) && `${at}: "only_if" must be one of: ${ONLY_IF.join(", ")}. Leave it out if the page is always there.`,
     unknown.length > 0 && `${at}: "${unknown.join('", "')}" isn't a setting. Use only: ${PAGE_KEYS.join(", ")}.`,
   ];
 }

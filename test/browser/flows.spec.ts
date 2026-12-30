@@ -148,7 +148,7 @@ test("workspace settings save, and what follows the time zone follows it", async
   await page.getByLabel("Readers may open full call transcripts").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Workspace settings saved.")).toBeVisible();
-  expect(server.last("settings").body).toEqual({ name: "Harbor Lane", currency: "USD", timeZone: "America/Phoenix", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: true });
+  expect(server.last("settings").body).toEqual({ name: "Harbor Lane", currency: "USD", timeZone: "America/Phoenix", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: true, sellsByUsage: false });
   await expect(page.getByText("Feb 28, 2027, 2:00 AM MST")).toBeVisible();
 });
 
@@ -319,7 +319,7 @@ test("the menu keeps pages to read apart from pages to set up, and says what an 
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText(["Home", "BrainYour approved facts"]);
   const setUp = page.getByRole("navigation", { name: "Set up" });
-  await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health"]);
+  await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health", "Runs"]);
   await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
 });
 
@@ -348,7 +348,7 @@ test("Settings: each link at the top leads to a part that is there, in the same 
   await api();
   await page.goto("/settings");
   const links = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
-  await expect(links).toHaveCount(11);
+  await expect(links).toHaveCount(12);
   await expect(page.locator("main h2")).toHaveText(await links.allTextContents());
   await links.filter({ hasText: "Backups" }).press("Enter");
   await expect(page).toHaveURL(/#backups$/);

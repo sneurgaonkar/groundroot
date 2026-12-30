@@ -22,8 +22,8 @@ export async function seedPeople(): Promise<void> {
 export const approved = (key: string, statement: string, more: Partial<typeof facts.$inferInsert> = {}) =>
   db.insert(facts).values({ id: `id-${key}`, key, type: key.split(".")[0] as "price", statement, status: "approved", approvedBy: "owner", approvedAt: new Date(0), reviewBy: "2099-01-01", ...more });
 
-type Key = "saveFact" | "approveFact" | "retireFact" | "confirmFact" | "acceptChange" | "rejectChange" | "factHistory" | "answerDecision" | "document" | "saveDocument" | "exportBrain" | "previewImport" | "importBrain" | "suggestFacts";
-export const BRAIN_KEYS: Key[] = ["saveFact", "approveFact", "retireFact", "confirmFact", "acceptChange", "rejectChange", "factHistory", "answerDecision", "document", "saveDocument", "exportBrain", "previewImport", "importBrain", "suggestFacts"];
+type Key = "saveFact" | "approveFact" | "retireFact" | "confirmFact" | "acceptChange" | "rejectChange" | "shareCalculator" | "factHistory" | "answerDecision" | "document" | "saveDocument" | "exportBrain" | "previewImport" | "importBrain" | "suggestFacts";
+export const BRAIN_KEYS: Key[] = ["saveFact", "approveFact", "retireFact", "confirmFact", "acceptChange", "rejectChange", "shareCalculator", "factHistory", "answerDecision", "document", "saveDocument", "exportBrain", "previewImport", "importBrain", "suggestFacts"];
 const nothing: Parameters<typeof buildBrainRoutes>[0] = { ask: () => { throw new Error("no AI here"); }, fetcher: () => { throw new Error("no network here"); } };
 
 /** `as` is a role, which is also the person's id. */

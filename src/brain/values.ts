@@ -3,6 +3,7 @@
 // screens use the same rules, so this file must not touch the database.
 import { z } from "zod";
 import { factValue } from "../core/contract.ts";
+import { planShape } from "../metrics/price.ts";
 import { RULES } from "../metrics/rules.ts";
 import { isPlaybookType, PLAYBOOK } from "./playbook.ts";
 
@@ -34,6 +35,7 @@ export function checkValue(key: string, value: unknown): Checked {
   const rule = strict || key.startsWith("target.");
   const type = key.split(".")[0]!;
   if (isPlaybookType(type)) return checkPlaybook(PLAYBOOK[type], value);
+  if (type === "price" && isSoldByUse(value)) return checkPlaybook(planShape as unknown as z.ZodType<FactValue>, value);
   if (value === null || value === undefined) return rule ? { problem: "This fact needs its details, because numbers are counted by them." } : { value: null };
   const plain = factValue.safeParse(value);
   if (!plain.success) return { problem: firstWords(plain.error) };
@@ -49,6 +51,9 @@ export function checkValue(key: string, value: unknown): Checked {
   const checked = TARGET.safeParse(cleaned);
   return checked.success ? { value: checked.data } : { problem: firstWords(checked.error) };
 }
+/** Only these prices have to fit the calculator. Any other price keeps its details in whatever form it has them. */
+export const isSoldByUse = (value: unknown): boolean => typeof value === "object" && value !== null && (value as FactValue).sold_by === "use";
+
 function checkPlaybook(schema: z.ZodType<FactValue>, value: unknown): Checked {
   const plain = factValue.safeParse(value ?? {});
   if (!plain.success) return { problem: firstWords(plain.error) };

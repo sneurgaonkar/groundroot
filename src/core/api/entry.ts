@@ -21,7 +21,7 @@ export const IN_PARTS = "application/x-ndjson";
 
 export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.string(), next: z.string(), ref: z.string(), fields: z.record(z.string(), z.string()).optional() }) });
 
-export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
+export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean(), morningNote: z.boolean(), sellsByUsage: z.boolean() });
 const dataKinds = z.array(z.string());
 export const pageView = z.object({ name: z.string(), title: z.string(), section: z.string(), description: z.string(), needs: dataKinds, reads: dataKinds, dataReady: z.boolean() });
 /** `pages` has only those that the person may open. */

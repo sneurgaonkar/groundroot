@@ -20,6 +20,10 @@ The secret `ENCRYPTION_SECRET` is gone or too short. Under **Settings, Variables
 
 Someone changed `ENCRYPTION_SECRET`. Put the old value back.
 
+## Something didn't run
+
+Open **Runs** (owners only). It lists each sync, each page's own work, each automation and the morning message, with the reason if one failed. **Show only what went wrong** hides the rest. If it says that no scheduled work has finished for a while, open your Worker in Cloudflare, then **Settings, Triggers**, and check that the Cron Trigger is there. The next upgrade puts it back too.
+
 ## The setup code doesn't work
 
 - **"This Groundroot is already set up":** someone already made the first account. If it wasn't you or a colleague, delete the install and start again with a new setup code.

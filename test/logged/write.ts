@@ -2,5 +2,6 @@
 export const writeLogged: Record<string, string[] | string> = {
   createDraft: ["draft.create"], saveDraft: ["draft.save"], readyDraft: ["draft.ready", "draft.unready"], deleteDraft: ["draft.delete"],
   checkDraft: "it only compares a text with the facts, and saves nothing",
+  saveLibraryFile: ["library.add", "library.edit"], decideLibraryFile: ["library.approve", "library.refuse", "library.retire"], deleteLibraryFile: ["library.delete"],
   saveRecipe: ["recipe.save"], resetRecipe: ["recipe.reset"],
 };

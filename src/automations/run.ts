@@ -15,6 +15,7 @@ import type { Db } from "../db/index.ts";
 import { automationRuns, automations, changes, moduleSettings } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { startDraft } from "../write/drafts.ts";
+import { HELD } from "./errors.ts";
 import { eventsOf, OWN } from "./events.ts";
 import { changeTitle, draftNote, noteFor, questionFor, recipeFor, type Happened } from "./words.ts";
 
@@ -70,7 +71,7 @@ async function runOne(context: JobContext, row: Row, automation: AutomationInput
     const id = await claim(db, row, event, now, allowed);
     if (id === null || !allowed) continue;
     const code = await act(context, automation, event, post);
-    await db.update(automationRuns).set({ status: code === null ? "ok" : "failed", errorCode: code }).where(eq(automationRuns.id, id));
+    await db.update(automationRuns).set({ status: code === null || code === HELD ? "ok" : "failed", errorCode: code }).where(eq(automationRuns.id, id));
   }
 }
 
@@ -83,9 +84,10 @@ async function claim(db: Db, row: Row, event: Happened, now: Date, allowed: bool
   return meta.changes === 1 ? id : null;
 }
 
-/** Returns why it didn't work, or null. */
+/** Returns why it didn't work, or null. HELD means that it is part of the next morning message. */
 async function act({ db, env, now, workspace }: JobContext, { when, then, names }: AutomationInput, event: Happened, post: Post): Promise<string | null> {
   try {
+    if (then === "slack_note" && workspace.morningNote) return HELD;
     if (then === "slack_note") return (await post({ env, db }, noteFor(event, names))) ? null : "automation_no_slack";
     if (then === "open_decision") {
       await openDecision(db, {

@@ -45,6 +45,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Drafts by the AI, and outlines without it | 15, and 60, in 15 minutes | A person |
+| Files saved in the library | 60 in 15 minutes | A person |
 | Searching in Voices, and reading new calls | 200 in 15 minutes each | A person |
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
@@ -96,11 +97,13 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Follow-ups | Everyone's, and can mark them, set the rules and say who is who in the CRM | Their own, and can mark them | Their own, without titles and contacts' names. They can't mark them |
 | Activity by week: emails, calls, meetings, deals won | Their own, and the team's totals without names where at least four people had some | Their own | Their own |
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |
+| The price calculator, if the workspace sells by use | Yes, and say whether customers may see it | Yes | Yes |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
 | Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
+| The library under Write | Yes, and approve, refuse, take out of use, change or delete any file | Yes, add files, and change or delete their own | Only approved files, to read and copy |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |
@@ -110,7 +113,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Clean-up: approving changes, undo, automations | Yes | Yes | No |
 | Clean-up: letting Groundroot change close dates | Yes, with the password | No | No |
 | Problems and waiting work on Home | Yes | Some | No |
-| People, activity log, health, backups, settings, your data | Yes | No | No |
+| People, activity log, health, runs, backups, settings, the morning message, your data | Yes | No | No |
 
 Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity, and an export leaves out who did an activity.
 

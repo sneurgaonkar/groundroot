@@ -1,6 +1,6 @@
 // Tells the owner's Slack channel about an approved review, once. Only approved
 // text goes out, with customers' names hidden, and never a quote or a deal.
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { reviewView } from "../core/api/review.ts";
 import { postNote } from "../connectors/index.ts";
@@ -9,24 +9,26 @@ import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { outputs } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
-import { read, weekLabel, type ReviewBody } from "./body.ts";
+import { KIND, MODULE, read, weekLabel, type ReviewBody } from "./body.ts";
 import type { Loaded } from "./store.ts";
 import { maskFor } from "./view.ts";
 
 const LINES = 5;
+const IN_MORNING = "morning_note";
 /** Longer than any request lives, so a note that is still "sending" after this was cut off. */
 const STUCK_MS = 5 * 60_000;
-export type SlackResult = "off" | "sent" | "failed" | "unsure";
+export type SlackResult = "off" | "morning" | "sent" | "failed" | "unsure";
 type SlackView = NonNullable<NonNullable<z.output<typeof reviewView>["work"]>["slack"]>;
 
-export function slackView(slack: ReviewBody["slack"], on: boolean, now: Date): SlackView | null {
+export function slackView(slack: ReviewBody["slack"], { reviewToSlack, morningNote }: Pick<Workspace, "reviewToSlack" | "morningNote">, approved: boolean, now: Date): SlackView | null {
+  const on = reviewToSlack && approved;
   if (!slack) return on ? { state: "waiting", what: "This review hasn't been sent to Slack.", canSend: true } : null;
   const stuck = slack.state === "sending" && now.getTime() - Date.parse(slack.at) > STUCK_MS;
   const state = stuck ? "unsure" : slack.state;
   const what = {
-    waiting: "This review hasn't been sent to Slack yet.",
+    waiting: on && morningNote ? "It is in the next morning message in Slack." : "This review hasn't been sent to Slack yet.",
     sending: "It is on its way to Slack.",
-    sent: "The short version is in Slack.",
+    sent: slack.code === IN_MORNING ? "The morning message in Slack had a link to it." : "The short version is in Slack.",
     failed: slack.code === "slack_missing" ? "It didn't go to Slack, because Slack isn't connected. Connect it under Connections, and then send it." : "Slack didn't take it. The review is approved all the same. Check Slack under Connections, and then send it again.",
     unsure: "Slack didn't answer in time, so it may or may not be there. Look in the channel before you send it again.",
   }[state];
@@ -56,6 +58,18 @@ export async function sendDigest(env: Env, db: Db, workspace: Workspace, review:
     return result;
   }
 }
+
+const isWaiting = sql`json_extract(${outputs.bodyJson}, '$.slack.state') = 'waiting'`;
+/** Approved, and waiting for the morning message. After two weeks it is no longer news. */
+export async function reviewsForMorning(db: Db, now: Date): Promise<{ id: string; week: { from: string; to: string } }[]> {
+  const rows = await db.select({ id: outputs.id, week: sql<string>`json_extract(${outputs.bodyJson}, '$.week')`, sample: sql<number>`json_extract(${outputs.bodyJson}, '$.sample')` }).from(outputs)
+    .where(and(eq(outputs.module, MODULE), eq(outputs.kind, KIND), eq(outputs.status, "approved"), isWaiting, gt(outputs.approvedAt, new Date(now.getTime() - 14 * 24 * 60 * 60_000)))).limit(3);
+  return rows.filter(({ sample }) => !sample).map(({ id, week }) => ({ id, week: JSON.parse(week) as { from: string; to: string } }));
+}
+/** Only what still waits: a person may have sent one in the meantime. */
+export const reviewsSaid = (db: Db, ids: readonly string[], now: Date) =>
+  db.update(outputs).set({ bodyJson: sql`json_set(${outputs.bodyJson}, '$.slack', json_object('state', 'sent', 'code', ${IN_MORNING}, 'at', ${now.toISOString()}))` })
+    .where(and(isWaiting, sql`${outputs.id} in (select value from json_each(${JSON.stringify(ids)}))`));
 
 export async function digestOf(db: Db, workspace: Workspace, review: Loaded, origin: string): Promise<string> {
   const mask = await maskFor(db, workspace, review);

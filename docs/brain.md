@@ -41,10 +41,11 @@ These have their own small forms. Anything that Numbers couldn't follow is refus
 | Qualified lead, won deal, lost deal | Only the wording. The stage in the CRM is fixed |
 | Brand search words | Up to 20 words |
 | A target | A whole number or an amount in dollars, for each month |
+| A price by use | A plan with one price for each month or year, what is included, and what extra use costs. See [the price calculator](#the-price-calculator) |
 
 ## The Playbook
 
-Four pages in the menu, under Brain. They are made from approved facts each time you open them, and nothing is stored twice. Change a fact and every page that uses it changes.
+Pages in the menu, under Brain. They are made from approved facts each time you open them, and nothing is stored twice. Change a fact and every page that uses it changes.
 
 | Page | What is on it | Made from |
 | --- | --- | --- |
@@ -54,6 +55,27 @@ Four pages in the menu, under Brain. They are made from approved facts each time
 | Competitor cards | What they're good at, where they stop, your edge, what isn't an edge, and questions to ask | `competitor` |
 
 Whatever is for your team alone stands apart, with the label "Internal: for your team only". Only the line to say has a copy button.
+
+### The price calculator
+
+For companies that sell by use, such as credits or messages. An owner switches it on in Settings with **We sell by use**. Without that, the page isn't there for anyone.
+
+A salesperson types how much a customer will use in a usual month. The page shows which plan costs the least, what a year costs, and what the work costs. It counts twelve such months, before tax and discounts, and nothing typed there is saved.
+
+It works with approved `price` facts only. Change one, approve it, and the calculator changes too. A draft never shows. To add a plan, add or edit a price and pick **By use, with an allowance**:
+
+| Field | It means |
+| --- | --- |
+| Price | One amount, for each month or for each year |
+| How many are included each month | The allowance. What isn't used doesn't carry over |
+| Price of extra use, and how many that buys | Extra use is sold in blocks. A block that is started costs the whole price. Leave both empty if a customer can't go over the allowance |
+| What one piece of work takes | For work that uses up different amounts, such as `Call minute = 10`. Leave it empty if you sell the unit itself |
+
+Prices with other details stay as they are. They count everywhere else, and the calculator lists them as left out. The sentence of a fact and its fields are separate, so change both.
+
+The page says "Internal: for your team only" until an owner switches on **It may be shown to customers**. It keeps saying so while one of the plans is marked internal. That switch only changes the label: Groundroot sends the page to nobody.
+
+In a file, such a price has these details: `sold_by: use`, `plan`, `cents_per_month` or `cents_per_year`, `unit`, `units_included`, and if you need them `cents_extra`, `units_per_extra`, `work` and `weights`.
 
 ### The state of a feature
 

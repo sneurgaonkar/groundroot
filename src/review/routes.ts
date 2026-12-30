@@ -22,7 +22,10 @@ export function buildReviewRoutes(post: typeof postNote): Route[] {
   const send = async (ctx: SignedIn<unknown, unknown>, again: boolean): Promise<SlackResult> => {
     const review = await loadReview(ctx.db, ctx.params.id!);
     if (!review) throw new AppError("review_gone");
-    return sendDigest(ctx.env, ctx.db, await getWorkspace(ctx.db), review, originOf(ctx.request), new Date(), again, post);
+    const space = await getWorkspace(ctx.db);
+    // The sample company's has no place among real news.
+    if (!again && space.reviewToSlack && space.morningNote && !review.body.sample) return "morning";
+    return sendDigest(ctx.env, ctx.db, space, review, originOf(ctx.request), new Date(), again, post);
   };
   return [
     route({

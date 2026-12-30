@@ -195,3 +195,17 @@ test("only an owner can switch modules, and only ones that exist", async () => {
   expect((await ask([fake("one")], "PATCH", "one", "owner", { enabled: "no" })).body.error.code).toBe("bad_input");
   expect(await db.select().from(moduleSettings)).toEqual([]);
 });
+
+test("a page that hangs on a switch in Settings is there for nobody while that is off", async () => {
+  const page = { name: "prices", title: "Prices", section: "More", description: "What a year costs.", only_if: "sells_by_usage" as const };
+  const one = fake("one", { pages: [page] });
+  for (const role of ["owner", "reader"] as const) {
+    expect((await listModules(db, role, [one]))[0]!.pages).toEqual([]);
+    expect(await ask([one], "GET", "one/prices", role)).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
+  }
+  expect(one.read).not.toHaveBeenCalled();
+  await db.update(workspace).set({ sellsByUsage: true });
+  const [shown] = (await listModules(db, "reader", [one])).map((view) => moduleView.parse(view));
+  expect(shown!.pages[0]).toEqual({ name: "prices", title: "Prices", section: "More", description: "What a year costs.", needs: [], reads: [], dataReady: true });
+  expect((await ask([one], "GET", "one/prices", "reader")).status).toBe(200);
+});

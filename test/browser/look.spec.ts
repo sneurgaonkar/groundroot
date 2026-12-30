@@ -73,6 +73,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["everything deleted", "/your-data", { deleteEverything: { left: ["HubSpot", "Slack"] } }, async (page) => { await page.getByLabel("Type Harbor Lane Software to confirm").fill("Harbor Lane Software"); await page.getByRole("textbox", { name: "Your password" }).fill("tangerine bicycle parade"); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await page.getByRole("button", { name: "Delete everything" }).click(); await page.getByRole("heading", { name: "Your data is being deleted" }).waitFor(); }],
   ["activity log", "/activity"],
   ["health", "/health", { alerts }],
+  ["runs", "/runs"],
 ];
 
 // The checker names the same browser page through its own copy of the types.

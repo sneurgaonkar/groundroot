@@ -222,6 +222,18 @@ You can also upload transcripts as files. [Bring in your calls](calls.md) says h
 
 A first note arrives in the channel. **Send a test note** posts another one at any time. Everyone in that channel sees the notes. To use another channel, add a second webhook in the same Slack app, and press **Replace the address**.
 
+### One morning message
+
+Many small notes are easy to miss. Under **Settings, Morning message**, an owner can have one message instead, at 8 AM in the workspace's time zone:
+
+- the questions that wait for an answer, each with a link to it,
+- the problems, such as a tool that stopped syncing,
+- what is new: an approved weekly review, suggestions to look at, and what your automations noticed.
+
+While it is on, these don't send notes of their own. What may mean that someone broke in, such as many failed sign-ins or a new owner, still goes to Slack at once. If nothing is new, no message is sent. It holds counts, titles of Groundroot's own pages and links, and never the name of a person, a company or a deal.
+
+If Slack can't take it, Groundroot tries again until noon. If Slack doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
+
 Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
 
 ## Upload a file

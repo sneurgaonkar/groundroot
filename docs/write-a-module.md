@@ -67,6 +67,7 @@ One module can have more than one page. The settings above are for its first pag
 | `description` | One sentence on what the page shows. Search and Ask find the page by it, so use the words people would |
 | `needs`, `reads` | As above, for this page alone. Without `needs`, those of the module count |
 | `min_role` | You can leave this out. `"editor"` closes the page to readers, `"owner"` to everyone but owners. To them it doesn't exist. Someone must also be in the module's `roles` |
+| `only_if` | You can leave this out. `"sells_by_usage"` shows the page only while **We sell by use** is on in Settings. While it is off, the page doesn't exist for anyone |
 
 `read` in `job.ts` gets the page's name as `page`, and so does your `Screen.tsx`. On the first page it is left out. If the pages have different shapes, make `output.ts` a `z.discriminatedUnion("page", [...])` and put the page's name in each body.
 

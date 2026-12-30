@@ -9,14 +9,19 @@ import { when } from "../../web/format.ts";
 import { Button, Empty, focusTitle, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { DraftPage } from "./draft.tsx";
-import { type Body, output } from "./output.ts";
+import { LibraryPage } from "./library.tsx";
+import { type Body, type Library, main } from "./output.ts";
 import { EditRecipe } from "./recipe.tsx";
 import { type Shared, useWrite, WriteContext } from "./shared.tsx";
 import { Start } from "./start.tsx";
 
 const FIRST_DRAFTS = 3;
 
-export default function Screen({ body: first }: ScreenProps<Body>) {
+export default function Screen({ body }: ScreenProps<Body | Library>) {
+  return "page" in body ? <LibraryPage body={body} /> : <Drafting body={body} />;
+}
+
+function Drafting({ body: first }: { body: Body }) {
   const [params] = useSearchParams();
   const [body, setBody] = useState(first);
   const [old, setOld] = useState(false);
@@ -27,7 +32,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
   /** What was done is saved by now, so a failure here only means that the lists are out of date. */
   const reread = useCallback(async () => {
     try {
-      setBody(output.parse((await call("module", { params: { name: "write" } })).body));
+      setBody(main.parse((await call("module", { params: { name: "write" } })).body));
       setOld(false);
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;

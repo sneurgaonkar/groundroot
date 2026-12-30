@@ -57,10 +57,10 @@ export const reviewApi = {
   editReview: { method: "PATCH", path: review, access: EDITORS, body: z.object({ rev, /** null for the summary. */ finding: id.nullable(), text: edited, next: edited.nullable() }), returns: ok },
   removeFinding: { method: "POST", path: `${review}/findings/:finding/remove`, access: EDITORS, body: z.object({ rev }), returns: ok },
   judgeReason: { method: "POST", path: `${review}/reasons/:reason/judge`, access: EDITORS, body: z.object({ rev, verdict: z.enum(["right", "wrong"]).nullable() }), returns: ok },
-  approveReview: { method: "POST", path: `${review}/approve`, access: EDITORS, body: z.object({ rev }), returns: z.object({ ok: z.literal(true), slack: z.enum(["off", "sent", "failed", "unsure"]) }) },
+  approveReview: { method: "POST", path: `${review}/approve`, access: EDITORS, body: z.object({ rev }), returns: z.object({ ok: z.literal(true), slack: z.enum(["off", "morning", "sent", "failed", "unsure"]) }) },
   /** An approved text stays as it is. A correction is a new version, which replaces it once it is approved. */
   correctReview: { method: "POST", path: `${review}/correct`, access: EDITORS, returns: z.object({ id: z.string() }) },
-  sendReview: { method: "POST", path: `${review}/slack`, access: EDITORS, returns: z.object({ ok: z.literal(true), slack: z.enum(["off", "sent", "failed", "unsure"]) }) },
+  sendReview: { method: "POST", path: `${review}/slack`, access: EDITORS, returns: z.object({ ok: z.literal(true), slack: z.enum(["off", "morning", "sent", "failed", "unsure"]) }) },
   reviewToSlack: { method: "POST", path: "/api/review/slack-switch", access: ["owner"], body: z.object({ on: z.boolean() }), returns: ok },
   shareReview: { method: "POST", path: `${review}/links`, access: EDITORS, body: z.object({ showNames: z.boolean() }), returns: z.object({ url: z.string(), expiresAt: instant }) },
   endReviewLink: { method: "DELETE", path: "/api/review/links/:id", access: EDITORS, returns: ok },

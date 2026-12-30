@@ -11,6 +11,7 @@ import { cleanupApi } from "./api/cleanup.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { leadershipApi } from "./api/leadership.ts";
+import { opsApi } from "./api/ops.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
@@ -234,7 +235,7 @@ export const API = {
   endPersonSessions: { method: "DELETE", path: "/api/people/:id/sessions", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   /** For someone who lost their phone and their backup codes. */
   resetTwoStep: { method: "DELETE", path: "/api/people/:id/two-step", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
-  settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean() }).partial(), returns: workspaceView },
+  settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean(), sellsByUsage: z.boolean() }).partial(), returns: workspaceView },
   module: { method: "GET", path: "/api/modules/:name", access: ["owner", "editor", "reader"], query: z.record(z.string(), z.string()), returns: modulePage },
   subPage: { method: "GET", path: "/api/modules/:name/:page", access: ["owner", "editor", "reader"], query: z.record(z.string(), z.string()), returns: modulePage },
   switchModule: { method: "PATCH", path: "/api/modules/:name", access: ["owner"], body: z.object({ enabled: z.boolean() }), returns: moduleView },
@@ -280,6 +281,8 @@ export const API = {
   saveFact: { method: "POST", path: "/api/brain/facts", access: ["owner", "editor"], body: saveFactBody, returns: z.object({ id: factId }) },
   /** `replaces` is the approved version the person saw next to the draft. */
   approveFact: { method: "POST", path: "/api/brain/facts/:id/approve", access: ["owner", "editor"], body: z.object({ replaces: factId.nullable() }), returns: ok },
+  /** Whether the price calculator may be shown to customers. It only changes what the page says. */
+  shareCalculator: { method: "POST", path: "/api/brain/price-calculator", access: ["owner"], body: z.object({ on: z.boolean() }), returns: ok },
   retireFact: { method: "POST", path: "/api/brain/facts/:id/retire", access: ["owner", "editor"], returns: ok },
   /** "Still right": the words stay, and the day someone last said so moves to today. */
   confirmFact: { method: "POST", path: "/api/brain/facts/:id/confirm", access: ["owner", "editor"], returns: ok },
@@ -325,6 +328,7 @@ export const API = {
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,
+  ...opsApi,
   ...assistantApi,
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },

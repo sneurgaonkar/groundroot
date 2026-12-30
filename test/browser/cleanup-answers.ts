@@ -40,8 +40,8 @@ export const AUTOMATION: AutomationRow = {
   id: "a1", on: true, by: "Dev Kowalczyk", sentence: "When a deal of $25,000 or more has had no change for 60 days, post a note to Slack.", total: 2,
   rule: { when: "deal_stale", then: "slack_note", amount: 25_000, names: false },
   runs: [
-    { id: "r2", at: "2027-02-28T15:00:00.000Z", done: false, problem: { what: "Slack isn't connected, so the note wasn't sent.", next: "Connect Slack under Connections. The next event sends a note again." } },
-    { id: "r1", at: "2027-02-20T15:00:00.000Z", done: true, problem: null },
+    { id: "r2", at: "2027-02-28T15:00:00.000Z", done: false, waits: false, problem: { what: "Slack isn't connected, so the note wasn't sent.", next: "Connect Slack under Connections. The next event sends a note again." } },
+    { id: "r1", at: "2027-02-20T15:00:00.000Z", done: true, waits: false, problem: null },
   ],
 };
 export const FULL: Body = { ...WRITES, batches: [FINISHED], automations: [AUTOMATION, { ...AUTOMATION, id: "a2", on: false, sentence: "When a tool stops syncing, write it down in the list of changes.", rule: { when: "sync_failed", then: "add_change", amount: null, names: false }, runs: [], total: 0 }], sorted: [row(40, { state: "left_out", by: "Maya Okafor" }), row(41, { state: "done" })] };

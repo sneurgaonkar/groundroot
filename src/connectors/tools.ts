@@ -182,6 +182,4 @@ export const DAY_METRICS = [
 /** The part of a day that belongs to none of the named pages or devices. */
 export const REST = "All others";
 
-/** One vocabulary for channels, whatever a tool calls them, so that spend, visits and leads line up. */
-export const CHANNELS = ["LinkedIn", "Google Ads", "Other ads", "Organic search", "Organic social", "Email", "Referral", "Direct", "Events", "Import", "Other"] as const;
-export type Channel = (typeof CHANNELS)[number];
+export { CHANNELS, type Channel } from "./channel-names.ts";

@@ -14,13 +14,14 @@ import { cleanupLogged } from "./logged/cleanup.ts";
 import { automationsLogged } from "./logged/automations.ts";
 import { assistantLogged } from "./logged/assistant.ts";
 import { reportsLogged } from "./logged/reports.ts";
+import { opsLogged } from "./logged/ops.ts";
 import { askLogged } from "./logged/ask.ts";
 
 // The activity log must show every action the plan lists. So each route that
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
-const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged };
+const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged, ...opsLogged };
 const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
   ...(laterOnes(false) as Record<string, string>),
@@ -43,7 +44,7 @@ const LOGGED: Record<string, string[]> = {
   saveActivityKinds: ["connection.activity"], syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
-  saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],
+  shareCalculator: ["price_calculator.share"], saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],
   exportAudit: ["audit.export"], startExport: ["export.start"], downloadExport: ["export.download"], forgetPerson: ["person.forget"], deleteEverything: ["workspace.delete"],
 };
 

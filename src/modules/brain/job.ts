@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { CALCULATOR } from "../../brain/calculator.ts";
 import { listDocuments } from "../../brain/documents.ts";
 import { readDecisions } from "../../brain/decisions.ts";
 import { viewFacts, type FactType } from "../../brain/facts.ts";
@@ -7,8 +8,9 @@ import { readKeepCurrent } from "../../current/page.ts";
 import { CURRENT_TABLES, startCurrent } from "../../current/run.ts";
 import { localDay } from "../../core/dates.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
-import { facts, user } from "../../db/schema.ts";
-import { PLAYBOOK_PAGES, type Body, type KeepCurrent, type Playbook } from "./output.ts";
+import { facts, moduleSettings, user } from "../../db/schema.ts";
+import { planShape } from "../../metrics/price.ts";
+import { PLAYBOOK_PAGES, type Body, type Calculator, type KeepCurrent, type Playbook } from "./output.ts";
 
 const MOST = 1000;
 /** Which facts each page of the Playbook is made of. */
@@ -30,7 +32,20 @@ async function readPlaybook({ db, role }: ReadContext, page: Playbook["page"]): 
   };
 }
 
-export const job = defineJob<Body | KeepCurrent | Playbook>({
+async function readCalculator({ db, role }: ReadContext): Promise<Calculator> {
+  const [found, [choice]] = await Promise.all([
+    viewFacts(db, and(eq(facts.status, "approved"), eq(facts.type, "price")), sql`${facts.key}`, MOST + 1),
+    db.select({ on: moduleSettings.enabled }).from(moduleSettings).where(eq(moduleSettings.id, CALCULATOR)),
+  ]);
+  const read = found.slice(0, MOST).map((fact) => ({ fact, plan: planShape.safeParse(fact.value).data }));
+  return {
+    page: "price-calculator", canEdit: role !== "reader", shared: choice?.on ?? false, more: found.length > MOST,
+    plans: read.flatMap(({ fact: { id, key, audience, questioned }, plan }) => (plan ? [{ id, key, internal: audience === "internal", questioned, plan }] : [])),
+    leftOut: read.flatMap(({ fact: { id, key, statement }, plan }) => (plan ? [] : [{ id, key, statement }])),
+  };
+}
+
+export const job = defineJob<Body | Calculator | KeepCurrent | Playbook>({
   // After the calls were read, and before the briefs. It only starts the look, which may take longer than a scheduled job gets.
   // The nightly check for questions is a core job: it goes on when this page is off.
   schedule: { at: "5:45" },
@@ -40,6 +55,7 @@ export const job = defineJob<Body | KeepCurrent | Playbook>({
     const { db, now, workspace, role } = ctx;
     const page = PLAYBOOK_PAGES.find((one) => one === ctx.page);
     if (page) return readPlaybook(ctx, page);
+    if (ctx.page === "price-calculator") return readCalculator(ctx);
     if (ctx.page === "keep-current") return readKeepCurrent(ctx);
     const canEdit = role !== "reader";
     const [approved, drafts, questions, documents, people] = await Promise.all([

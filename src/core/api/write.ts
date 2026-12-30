@@ -27,7 +27,21 @@ export const draftView = draftRow.extend({
   versions: z.array(z.object({ title: z.string(), text: z.string(), savedAt: instant, by: z.string().nullable() })),
 });
 
+export const LIBRARY_KINDS = ["skill", "prompt", "recipe"] as const;
+/** A new file's random ID, or "ours:" and the name of a recipe that ships with the app. */
+const file = z.string().regex(/^(?:[A-Za-z0-9_-]{8,64}|ours:[a-z0-9-]{1,59})$/);
+const said = (max: number) => z.string().trim().min(1, "Fill this in.").max(max, `Use ${max} characters or fewer.`);
+const about = { kind: z.enum(LIBRARY_KINDS), title: said(80), purpose: said(300), needs: said(300).nullable(), worksWith: z.array(said(40)).max(10, "Name 10 tools at most.") };
+export const libraryRow = z.object({ ...about, id: file, status: z.enum(["waiting", "approved", "refused", "retired"]), author: z.string().nullable(), isMine: z.boolean(), savedAt: instant.nullable(), mark });
+export const libraryFile = libraryRow.extend({ body: z.string() });
+
 export const writeApi = {
+  /** A file from the library: only ever text. Those that aren't approved exist for owners and their author alone. */
+  libraryFile: { method: "GET", path: "/api/write/library/:id", access: ["owner", "editor", "reader"], returns: libraryFile },
+  /** `id` is made on the page and `mark` is null for a new one. The file is looked through for keys and personal data first. */
+  saveLibraryFile: { method: "POST", path: "/api/write/library/:id", access: ["owner", "editor"], maxBytes: 200_000, body: z.object({ ...about, body: z.string().max(40_000, "Use 40,000 characters or fewer.").refine((text) => text.trim() !== "", "Fill this in."), mark: mark.nullable() }), returns: libraryFile },
+  decideLibraryFile: { method: "POST", path: "/api/write/library/:id/decide", access: ["owner"], body: z.object({ to: z.enum(["approved", "refused", "retired"]), mark }), returns: libraryFile },
+  deleteLibraryFile: { method: "DELETE", path: "/api/write/library/:id", access: ["owner", "editor"], returns: ok },
   /** `id` is made on the page, so that asking twice makes one draft. "hand" lays out the outline and uses no AI. */
   createDraft: { method: "POST", path: "/api/write/drafts", access: ["owner", "editor"], body: z.object({
     id, recipe: recipeName, how: z.enum(["ai", "hand"]),
@@ -57,6 +71,12 @@ export const writeActions: Record<string, [done: string, tried: string]> = {
   "draft.ready": ["Marked a draft ready for readers", "mark a draft ready for readers"],
   "draft.unready": ["Hid a draft from readers", "hide a draft from readers"],
   "draft.delete": ["Deleted a draft in Write", "delete a draft in Write"],
+  "library.add": ["Added a file to the library", "add a file to the library"],
+  "library.edit": ["Changed a file in the library", "change a file in the library"],
+  "library.approve": ["Approved a file in the library", "approve a file in the library"],
+  "library.refuse": ["Refused a file for the library", "refuse a file for the library"],
+  "library.retire": ["Took a file out of the library", "take a file out of the library"],
+  "library.delete": ["Deleted a file from the library", "delete a file from the library"],
   "recipe.save": ["Changed a recipe", "change a recipe"],
   "recipe.reset": ["Put back or deleted a recipe", "put back or delete a recipe"],
 };

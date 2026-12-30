@@ -11,7 +11,7 @@ import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
 import { AppError, defineErrors } from "./errors.ts";
 import { route, type Role, type Route, type SignedIn } from "./http.ts";
-import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest, type SubPage } from "./module.ts";
+import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest, type OnlyIf, type SubPage } from "./module.ts";
 import { pagesFor, type Page } from "./page-list.ts";
 import { reaches } from "./reaches.ts";
 
@@ -27,6 +27,14 @@ defineErrors({
   module_output: { status: 500, what: "This page put together something we couldn't check, so we didn't show it.", next: "Try again. If it keeps happening, give the reference code to the person who runs Groundroot for you." },
 });
 
+/** The switches in Settings that a page can hang on. */
+const SWITCHES = { sells_by_usage: workspace.sellsByUsage } satisfies Record<OnlyIf, unknown>;
+async function switchedOn(db: Db, list: readonly Listed[]): Promise<Set<OnlyIf>> {
+  if (!list.some(({ manifest }) => manifest.pages?.some((page) => page.only_if))) return new Set();
+  const [row] = await db.select(SWITCHES).from(workspace).limit(1);
+  return new Set((Object.keys(SWITCHES) as OnlyIf[]).filter((name) => row?.[name]));
+}
+
 const kindsOf = ({ needs, showsWith = [], pages = [] }: ModuleManifest): DataKind[] => [...needs, ...showsWith, ...pages.flatMap((page) => page.needs ?? [])];
 /** Is a module's own page there for this role at all? Whether it is switched on doesn't matter here. */
 export const isFor = (role: Role, name: string, list: readonly Listed[] = manifests): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
@@ -36,7 +44,7 @@ const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
 export async function listModules(db: Db, role: Role, list: readonly Listed[] = manifests): Promise<View[]> {
   const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
-  const ready = await kindsWithRows(db, list);
+  const [ready, on] = await Promise.all([kindsWithRows(db, list), switchedOn(db, list)]);
   return [...list]
     .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
     .map(({ manifest }) => {
@@ -46,7 +54,7 @@ export async function listModules(db: Db, role: Role, list: readonly Listed[] = 
       // A new install shows release 1, plus later modules once their data is there.
       const early = shown.release === 1 || (shown.needs.length > 0 && dataReady) || (dataReady && showsWith.some((kind) => ready.has(kind)));
       return {
-        ...shown, reads, pages: pages.filter((page) => reaches(role, page)).map(({ needs = shown.needs, reads = [], min_role: _min, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
+        ...shown, reads, pages: pages.filter((page) => reaches(role, page) && (!page.only_if || on.has(page.only_if))).map(({ needs = shown.needs, reads = [], min_role: _min, only_if: _if, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
         menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early),
       };
     })
@@ -107,13 +115,15 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
     if (!view.enabled) throw new AppError("module_off");
     const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
     const found = params.page === undefined ? undefined : view.pages.find((page) => page.name === params.page);
+    // Its switch in Settings is off, so nobody has this page.
+    if (params.page !== undefined && !found) throw new AppError("not_found");
     const page = { module: view, ...(found && { page: found }), sample: sample !== undefined };
     const { needs, reads, dataReady } = found ?? view;
     if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
 
     const now = new Date();
     const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now);
-    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, ...(found && { page: found.name }) }));
+    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, personId: actor.id, ...(found && { page: found.name }) }));
     if (!body.success) throw new AppError("module_output");
     return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
   };

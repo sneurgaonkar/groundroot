@@ -21,6 +21,7 @@ const pages = {
   "/your-data": later(() => import("./pages/your-data.tsx")),
   "/activity": later(() => import("./pages/activity.tsx")),
   "/health": later(() => import("./pages/health.tsx")),
+  "/runs": later(() => import("./pages/runs.tsx")),
 };
 const privateLink = later(() => import("./pages/private-link.tsx"));
 const sharedPage = later(() => import("./pages/shared.tsx"));
@@ -131,6 +132,7 @@ export function App() {
                   {draw("/your-data")}
                   {draw("/activity")}
                   {draw("/health")}
+                  {draw("/runs")}
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>
