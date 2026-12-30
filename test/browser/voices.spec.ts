@@ -6,7 +6,7 @@ import type { Body } from "../../src/modules/voices/output.ts";
 import { CALLS } from "./calls-answers.ts";
 import { type Answers, CALLS_STATE, expect, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 
-const about: Returns<"module">["module"] = { name: "voices", title: "Voices", description: "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.", menu: { group: "main", note: "What customers say" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [] };
+const about: Returns<"module">["module"] = { name: "voices", title: "Voices", description: "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.", menu: { group: "main", note: "What customers say" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
 const [home] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about] }, reader = { ...READER, modules: [home!, about] };
 type Quote = Body["quotes"][number];
@@ -57,7 +57,7 @@ test("before the first call it says how to start, and offers nothing to filter",
   await expect(page.getByRole("heading", { name: "Before the first transcript" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No calls yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Last 13 weeks" })).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("searchbox")).toHaveCount(0);
 });
 
 test("a page that is late says so and still shows what is there", async ({ page, api }) => {

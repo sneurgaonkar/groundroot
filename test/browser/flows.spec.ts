@@ -1,6 +1,6 @@
 // What people do, step by step, and what reaches the server.
 import { readFile } from "node:fs/promises";
-import { EVENTS, expect, file, NEW_INSTALL, OWNER, PEOPLE, READER, Refusal, REFUSED, SIGNED_OUT, test, TOKEN, VISITOR, reviewModule } from "./mock.ts";
+import { EVENTS, expect, file, homePage, NEW_INSTALL, numbersPage, OWNER, PEOPLE, READER, Refusal, REFUSED, SIGNED_OUT, test, TOKEN, VISITOR, reviewModule } from "./mock.ts";
 
 const DONE = { ok: true } as const;
 const IN = { ok: true, codeNeeded: false } as const;
@@ -321,6 +321,27 @@ test("the menu keeps pages to read apart from pages to set up, and says what an 
   const setUp = page.getByRole("navigation", { name: "Set up" });
   await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health"]);
   await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
+});
+
+test("the menu lists a module's other pages by section while it is open, and they open by keyboard", async ({ page, api }) => {
+  const [home] = OWNER.modules;
+  const one = (name: string, title: string, section: string) => ({ name, title, section, description: `About ${title.toLowerCase()}.`, needs: [], reads: [], dataReady: name !== "ads" });
+  const reports = { ...home!, name: "numbers", title: "Reports", pages: [one("deals", "Deals", "Sales"), one("leads", "Leads", "Sales"), one("ads", "Ads", "Marketing")] };
+  await api({
+    session: { ...OWNER, modules: [home!, reports] }, module: ({ params }) => (params.name === "numbers" ? numbersPage(undefined, { module: reports }) : homePage()),
+    subPage: ({ params }) => ({ ...homePage(), module: reports, page: { ...reports.pages.find((item) => item.name === params.page)!, needs: ["daily_metrics"] }, state: "needs_data", asOf: null, body: null }),
+  });
+  await page.goto("/");
+  const menu = page.getByRole("navigation", { name: "Pages" });
+  await expect(menu.getByRole("link")).toHaveText(["Home", "Reports"]);
+  await menu.getByRole("link", { name: "Reports" }).press("Enter");
+  await expect(menu.getByRole("group", { name: "Reports: Sales" }).getByRole("link")).toHaveText(["Deals", "Leads"]);
+  await menu.getByRole("link", { name: "Ads", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Ads" })).toBeVisible();
+  await expect(page.getByText("About ads.")).toBeVisible();
+  await expect(page.getByText("This page needs daily web, search and ad numbers")).toBeVisible();
+  await expect(menu.locator("[aria-current=page]")).toHaveText("Ads");
+  await expect(page).toHaveURL("/m/numbers/ads");
 });
 
 test("Settings: each link at the top leads to a part that is there, in the same order", async ({ page, api }) => {

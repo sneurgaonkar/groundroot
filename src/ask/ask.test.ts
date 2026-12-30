@@ -7,8 +7,9 @@ import { generateSample } from "../../sample/generate.ts";
 import { loadSample, removeSample } from "../../sample/index.ts";
 import { API } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
-import type { Workspace } from "../core/module.ts";
+import type { LoadedModule, Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
+import { openPages } from "../core/modules.ts";
 import { modules } from "../modules/index.gen.ts";
 import { aiRuns, auditEvents, outputs, user, utterances, workspace } from "../db/schema.ts";
 import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
@@ -529,4 +530,37 @@ test("the page lists only questions whose data is here", async () => {
   expect((await read()).ready).toHaveLength(8);
   await removeSample(env);
   expect(await read()).toMatchObject({ ready: [], examples: [] });
+});
+
+describe("pages", () => {
+  const listed = (pages: LoadedModule["manifest"]["pages"]): Doors => {
+    const home = modules.find((item) => item.manifest.name === "home")!;
+    const dummy: LoadedModule = { ...home, manifest: { ...home.manifest, name: "team-news", title: "Team news", description: "Who joined, and which birthdays are coming.", needs: [], reads: ["meetings"], pages } };
+    return { ...doors, openPages: (at, role) => openPages(at, role, [...modules, dummy]) };
+  };
+
+  test("a new module's page is named by Ask without anything else being changed, and without the AI", async () => {
+    const { ctx, sent } = setUp();
+    const answer = await answerQuestion(ctx({ doors: listed([{ name: "trips", title: "Trips", section: "Travel", description: "Flights and hotels that are booked." }]) }), "Where can I see which birthdays are coming?");
+    expect(answer).toMatchObject({ kind: "plain", sources: [{ kind: "page", link: "/m/team-news", detail: "Shows meetings." }] });
+    expect(text(answer)).toEqual(["Team news, under Pages: Who joined, and which birthdays are coming."]);
+    const trips = await answerQuestion(ctx({ doors: listed([{ name: "trips", title: "Trips", section: "Travel", description: "Flights and hotels that are booked." }]) }), "Which page shows the hotels?");
+    expect(trips.sources.map((source) => source.link)).toEqual(["/m/team-news/trips"]);
+    expect(sent).toHaveLength(0);
+  });
+
+  test("a page closed to the role is never named", async () => {
+    const where = async (role: Role) => (await looked({ kind: "page", text: "invite people" }, { role })).sources.map((source) => source.link);
+    expect(await where("owner")).toContain("/people");
+    for (const role of ["editor", "reader"] as const) expect(await where(role)).not.toContain("/people");
+    expect((await looked({ kind: "page", text: "zebra" })).kind).toBe("not_found");
+  });
+
+  test("when the answer isn't here, the closest page is named, but never for something no page could know", async () => {
+    const none = { refuse: null, missing: "other", lookups: [] };
+    expect(await answerQuestion(setUp(none).ctx(), "Which web pages do we watch?")).toMatchObject({ kind: "not_found", page: { link: "/m/signals" } });
+    expect(await answerQuestion(setUp({ ...none, missing: "billing" }).ctx(), "Which customers left us?")).not.toHaveProperty("page");
+    expect(await answerQuestion(setUp().ctx(), "How many followers do we have on LinkedIn?")).not.toHaveProperty("page");
+    expect(await answerQuestion(setUp(none).ctx(), "What is the zebra quota?")).not.toHaveProperty("page");
+  });
 });

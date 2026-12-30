@@ -3,7 +3,7 @@
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
 import { runAutomations } from "../automations/run.ts";
-import { morningBriefs } from "../accounts/briefs.ts";
+import { BRIEF_TABLES, morningBriefs } from "../accounts/briefs.ts";
 import { checkBrain } from "../brain/checks.ts";
 import { resumeWork } from "../cleanup/work.ts";
 import { expireCalls } from "../calls/expire.ts";
@@ -19,6 +19,7 @@ import { handleDeadRuns, syncActivity, syncAll } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
+import { asJob } from "./identity.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { tidyUp } from "./tidy.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
@@ -28,7 +29,8 @@ import { tidyVectors } from "../voices/vectors.ts";
 
 export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
 type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
-export type Job = { name: string; schedule: Schedule; run(context: Context): Promise<void> };
+/** `tables` is all that the job may read or change, in both databases. See identity.ts. */
+export type Job = { name: string; schedule: Schedule; tables: readonly string[]; run(context: Context): Promise<void> };
 
 /** Cloudflare stops a scheduled call after 15 minutes, so an older lock belongs to a run that died. */
 const LOCK_MINUTES = 20;
@@ -39,23 +41,39 @@ const MONDAY = { at: "04:00", weekday: 1 } as const;
 /** The day whose night is due counts, not the day it is: Sunday's sync may run late, on Monday. */
 const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => weekdayOf(lastDue(NIGHTLY, timeZone, now).key.slice(0, 10)) === MONDAY.weekday;
 
+const SYNC = ["sources", "jobs", "sync_runs", "sync_cursors"];
+/** What the Numbers page counts from. */
+const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "stages", "deals", "deal_events", "daily_metrics", "campaigns", "changes", "facts", "metric_snapshots"];
+
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
-  { name: "expire_transcripts", schedule: { at: "00:30" }, run: expireCalls },
-  { name: "sync_sources", schedule: NIGHTLY, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
-  { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
-  { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },
-  { name: "check_facts", schedule: { at: "05:30" }, run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
-  { name: "morning_briefs", schedule: { at: "06:15" }, run: morningBriefs },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings"], run: ({ db, now }) => tidyUp(db, now) },
+  { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "sources", "search_text", "vectors"], run: expireCalls },
+  { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
+  { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
+  { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },
+  { name: "check_facts", schedule: { at: "05:30" }, tables: ["facts", "decisions", "deals", "stages", "leads", "daily_metrics", "sources"], run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
+  { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
-  { name: "sync_calendars", schedule: { at: "17:30" }, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
+  { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
   // Every few hours while people work. The nights read it too, together with the records it belongs to.
-  ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, run: ({ env, db, now }) => syncActivity(env, db, now) })),
+  ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, tables: SYNC, run: ({ env, db, now }) => syncActivity(env, db, now) })),
   // After new calls were read. Ask searches by meaning too, so it goes on when the Voices page is off.
-  { name: "search_by_meaning", schedule: { at: "05:15" }, run: async ({ env, db, now }) => { await tidyVectors({ env, db, now }); } },
-  { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
+  { name: "search_by_meaning", schedule: { at: "05:15" }, tables: ["quotes", "utterances", "vectors", "ai_runs", "workspace"], run: async ({ env, db, now }) => { await tidyVectors({ env, db, now }); } },
+  { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, tables: ["jobs", "audit_events", "alerts"], run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
+];
+
+/** On every call: a night is too long to wait to hear about a break-in attempt. */
+export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module is on. */ module?: string })[] = [
+  { name: "old_connections", tables: ["sources"], run: retireOldConnections },
+  { name: "old_exports", tables: ["jobs"], run: ({ env, db, now }) => tidyExports(env, db, now) },
+  { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
+  { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
+  { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },
+  { name: "send_alerts", tables: ["alerts", "sources"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
+  // After the alerts, because a tool that stopped syncing can set one off.
+  { name: "automations", module: "clean-up", tables: [...NUMBERS, "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten"], run: (context) => runAutomations(context) },
 ];
 
 /** When US clocks change, the hour from 2 to 3 AM is skipped and the hour from 1 to 2 AM happens twice. */
@@ -93,14 +111,17 @@ export async function runDueJobs(env: Env, now: Date, installed: Installed = { c
 
 async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promise<void> {
   const [current] = await db.select().from(workspace).limit(1);
-  if (!current) return resumeErase(env, db, now);
+  if (!current) {
+    const job = asJob({ db, env }, "resume_erase", ["jobs"]);
+    return resumeErase(job.env, job.db, now);
+  }
   const context: Context = { db, env, now, workspace: current };
 
   const switches = new Map((await db.select().from(moduleSettings)).map((row) => [row.id, row.enabled]));
   const isOn = ({ name, enabledByDefault }: LoadedModule["manifest"]) => switches.get(name) ?? enabledByDefault;
   const moduleJobs = installed.modules
     .filter(({ manifest }) => isOn(manifest))
-    .flatMap(({ manifest, job }) => (job.schedule && job.run ? [{ name: `module:${manifest.name}`, schedule: job.schedule, run: (c: Context) => runModule(c, manifest.name, job) }] : []));
+    .flatMap(({ manifest, job }) => (job.schedule && job.run ? [{ name: `module:${manifest.name}`, schedule: job.schedule, tables: ["module_runs", ...(job.tables ?? [])], run: (c: Context) => runModule(c, manifest.name, job) }] : []));
 
   for (const job of [...installed.core, ...moduleJobs]) {
     try {
@@ -110,20 +131,11 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
       await recordError(db, codeOf(error), `job:${job.name}`);
     }
   }
-  // On every call: a night is too long to wait to hear about a break-in attempt. Each one works without the others.
-  const always: [string, () => Promise<void>][] = [
-    ["old_connections", () => retireOldConnections({ env, db })],
-    ["old_exports", () => tidyExports(env, db, now)],
-    ["dead_syncs", () => handleDeadRuns(env, db, now)],
-    ["resume_cleanup", () => resumeWork(env, db, now)],
-    ["check_alerts", () => checkAlerts(env, db, now)],
-    ["send_alerts", () => sendAlerts(env, db, now)],
-    // After the alerts, because a tool that stopped syncing can set one off.
-    ["automations", async () => { if (installed.modules.some(({ manifest }) => manifest.name === "clean-up" && isOn(manifest))) await runAutomations(context); }],
-  ];
-  for (const [name, run] of always) {
+  // Each one works without the others.
+  for (const { name, tables, module, run } of constantJobs) {
+    if (module && !installed.modules.some(({ manifest }) => manifest.name === module && isOn(manifest))) continue;
     try {
-      await run();
+      await run(asJob(context, name, tables));
     } catch (error) {
       await recordError(db, codeOf(error), `job:${name}`);
     }
@@ -144,7 +156,7 @@ async function runIfDue(context: Context, job: Job): Promise<void> {
     code = "job_crashed"; // It keeps dying partway. Leave it until the next due time.
   } else {
     try {
-      await job.run(context);
+      await job.run(asJob(context, job.name, job.tables));
     } catch (error) {
       code = codeOf(error);
     }

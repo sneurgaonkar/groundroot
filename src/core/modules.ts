@@ -5,15 +5,17 @@ import type { z } from "zod";
 import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, sources, workspace } from "../db/schema.ts";
-import { modules } from "../modules/index.gen.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, ROLES, sources, workspace } from "../db/schema.ts";
+import { manifests } from "../modules/manifests.gen.ts";
 import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
 import { AppError, defineErrors } from "./errors.ts";
-import { route, type Role, type Route } from "./http.ts";
-import { MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest } from "./module.ts";
+import { route, type Role, type Route, type SignedIn } from "./http.ts";
+import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest, type SubPage } from "./module.ts";
+import { pagesFor, type Page } from "./page-list.ts";
 
 type View = z.output<typeof moduleView>;
+type Listed = Pick<LoadedModule, "manifest">;
 
 /** Tables filled by a source, and tables people fill in here. */
 const SYNCED = { companies, leads, deals, daily_metrics: dailyMetrics, calls, meetings } satisfies Partial<Record<DataKind, unknown>>;
@@ -24,27 +26,39 @@ defineErrors({
   module_output: { status: 500, what: "This page put together something we couldn't check, so we didn't show it.", next: "Try again. If it keeps happening, give the reference code to the person who runs Groundroot for you." },
 });
 
+const kindsOf = ({ needs, showsWith = [], pages = [] }: ModuleManifest): DataKind[] => [...needs, ...showsWith, ...pages.flatMap((page) => page.needs ?? [])];
+/** ROLES starts with the one who may do the most. */
+const reaches = (role: Role, { min_role }: SubPage) => !min_role || ROLES.indexOf(role) <= ROLES.indexOf(min_role);
+/** Is a module's own page there for this role at all? Whether it is switched on doesn't matter here. */
+export const isFor = (role: Role, name: string, list: readonly Listed[] = manifests): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
 const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
 
-/** An owner gets every module, to switch them. Everyone else gets only those they can open. */
-export async function listModules(db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<View[]> {
+/** An owner gets every module, to switch them. Everyone else gets only the modules and pages they can open. */
+export async function listModules(db: Db, role: Role, list: readonly Listed[] = manifests): Promise<View[]> {
   const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
   const ready = await kindsWithRows(db, list);
   return [...list]
     .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
     .map(({ manifest }) => {
-      const { order: _order, enabledByDefault, menu, showsWith = [], ...shown } = manifest;
-      const dataReady = shown.needs.every((kind) => ready.has(kind));
+      const { order: _order, enabledByDefault, menu, showsWith = [], pages = [], reads = [], ...shown } = manifest;
+      const has = (needs: DataKind[]) => needs.every((kind) => ready.has(kind));
+      const dataReady = has(shown.needs);
       // A new install shows release 1, plus later modules once their data is there.
       const early = shown.release === 1 || (shown.needs.length > 0 && dataReady) || (dataReady && showsWith.some((kind) => ready.has(kind)));
-      return { ...shown, menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early) };
+      return {
+        ...shown, reads, pages: pages.filter((page) => reaches(role, page)).map(({ needs = shown.needs, reads = [], min_role: _min, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
+        menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early),
+      };
     })
     .filter((view) => role === "owner" || (view.enabled && view.roles.includes(role)));
 }
 
-async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set<DataKind>> {
-  const kinds = [...new Set(list.flatMap(({ manifest }) => [...manifest.needs, ...(manifest.showsWith ?? [])]))];
+/** The pages that a role can open right now. */
+export const openPages = async (db: Db, role: Role, list: readonly Listed[] = manifests): Promise<Page[]> => pagesFor(role, await listModules(db, role, list));
+
+async function kindsWithRows(db: Db, list: readonly Listed[]): Promise<Set<DataKind>> {
+  const kinds = [...new Set(list.flatMap(({ manifest }) => kindsOf(manifest)))];
   if (kinds.length === 0) return new Set();
   const row = await db.get<Record<string, number>>(sql`select ${sql.join(kinds.map((kind) => sql`exists(select 1 from ${TABLES[kind]}) as ${sql.identifier(kind)}`), sql`, `)}`);
   return new Set(kinds.filter((kind) => row[kind] === 1));
@@ -76,28 +90,37 @@ const find = (list: readonly LoadedModule[], name: string | undefined): LoadedMo
   return found;
 };
 
-export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
-  return [
-    route({
-      ...API.module,
-      handler: async ({ db, env, actor, params, query }): Promise<z.output<typeof modulePage>> => {
-        const { manifest, job, output } = find(list, params.name);
-        if (!manifest.roles.includes(actor.role)) throw new AppError("no_access");
-        const view = (await listModules(db, "owner", list)).find((module) => module.name === manifest.name);
-        const [settings] = await db.select().from(workspace).limit(1);
-        if (!view || !settings) throw new AppError("not_found");
-        if (!view.enabled) throw new AppError("module_off");
-        const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
-        const page = { module: view, sample: sample !== undefined };
-        if (!view.dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
+/** An owner's view, without the pages that this role mustn't hear of. A module that is off is only in the owner's list. */
+function viewOf({ name, pages = [] }: ModuleManifest, role: Role, views: View[]): View | undefined {
+  const view = views.find((module) => module.name === name);
+  return view && { ...view, pages: view.pages.filter((page) => pages.some((one) => one.name === page.name && reaches(role, one))) };
+}
 
-        const now = new Date();
-        const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, manifest.needs, now);
-        const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query }));
-        if (!body.success) throw new AppError("module_output");
-        return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
-      },
-    }),
+export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
+  /** The module's own page, or one of its others. Both answer in the same way. */
+  const open = async ({ db, env, actor, params, query }: SignedIn<undefined, Record<string, string>>): Promise<z.output<typeof modulePage>> => {
+    const { manifest, job, output } = find(list, params.name);
+    // The same answer as for a page that doesn't exist. "You may not" would say that it does.
+    if (!manifest.roles.includes(actor.role) || (params.page !== undefined && !manifest.pages?.some((page) => page.name === params.page && reaches(actor.role, page)))) throw new AppError("not_found");
+    const view = viewOf(manifest, actor.role, await listModules(db, "owner", list));
+    const [settings] = await db.select().from(workspace).limit(1);
+    if (!view || !settings) throw new AppError("not_found");
+    if (!view.enabled) throw new AppError("module_off");
+    const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
+    const found = params.page === undefined ? undefined : view.pages.find((page) => page.name === params.page);
+    const page = { module: view, ...(found && { page: found }), sample: sample !== undefined };
+    const { needs, reads, dataReady } = found ?? view;
+    if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
+
+    const now = new Date();
+    const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now);
+    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, ...(found && { page: found.name }) }));
+    if (!body.success) throw new AppError("module_output");
+    return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
+  };
+  return [
+    route({ ...API.module, handler: open }),
+    route({ ...API.subPage, handler: open }),
     route({
       ...API.switchModule,
       handler: async ({ db, actor, params, body: { enabled }, ipHash }): Promise<View> => {
@@ -114,5 +137,3 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
     }),
   ];
 }
-
-export const moduleRoutes: Route[] = buildModuleRoutes(modules);

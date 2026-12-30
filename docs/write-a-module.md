@@ -1,6 +1,6 @@
 # Write a module
 
-A module is one page of Groundroot: a folder with five files. The app finds the folder by itself, puts it in the menu and gives it an address. You never edit anything outside your folder.
+A module is one page of Groundroot: a folder with five files. The app finds the folder by itself, puts it in the menu, gives it an address, and tells the search box and Ask about it. You never edit anything outside your folder.
 
 You need the app running on your computer first. [CONTRIBUTING.md](../CONTRIBUTING.md) shows how, without any account or key.
 
@@ -32,14 +32,43 @@ Open `module.json` in your new folder. Change `name` so that it is exactly the f
 | Setting | What it does |
 | --- | --- |
 | `name` | The same as the folder. It becomes the address, `/m/team-news` |
-| `title`, `description` | The title is in the menu. Both are on the page and in Settings |
+| `title`, `description` | The title is in the menu. Both are on the page and in Settings. Search and Ask find the page by them, so say what it shows in the words people would use |
 | `release` | 1 shows on every new install. 2, 3 and 4 show once their data is there, or when an owner turns them on |
-| `roles` | Who may open it: `owner`, `editor`, `reader` |
+| `roles` | Who may open it: `owner`, `editor`, `reader`. For anyone else the page doesn't exist: no menu, search or answer names it |
 | `needs` | The data it can't work without: `companies`, `leads`, `deals`, `daily_metrics`, `calls`, `meetings`, `campaigns` or `facts`. Until that is there, the page says so and your code isn't called. Use `[]` if it needs nothing |
+| `reads` | You can leave this out. Other data the page shows when there is some. Together with `needs`, it decides the page's "as of" and when it counts as late |
 | `showsWith` | You can leave this out. For a page of release 2, 3 or 4 that works without any data: a new install shows it once one of these kinds of data is there. Until then an owner finds it in Settings, under Modules. Unlike `needs`, the page opens without them |
 | `enabledByDefault` | `false` keeps it off until an owner turns it on in Settings. Use that for unfinished work |
 | `order` | Its place in its part of the menu. Smaller comes first, and the first one is the page people land on |
 | `menu` | You can leave this out. `"menu": { "group": "setup" }` puts the page under "Set up", for a page people visit to change how things work, and `"work"` puts it under "Do the work", for one they make something with. Without it, the group is `main`: the pages people read. `"note"` adds a few words under the title, 30 characters at most, when the title alone doesn't say what the page is |
+| `pages` | You can leave this out. More pages in the same module: see [several pages](#several-pages) |
+
+### Several pages
+
+One module can have more than one page. The settings above are for its first page, at `/m/team-news`. List the others in `module.json`:
+
+```text
+"pages": [
+  {
+    "name": "events",
+    "title": "Events",
+    "section": "This month",
+    "description": "Which events are coming up, and who is going.",
+    "needs": ["campaigns"],
+    "reads": ["meetings"]
+  }
+]
+```
+
+| Setting | What it does |
+| --- | --- |
+| `name` | The end of its address: `/m/team-news/events` |
+| `title`, `section` | Its name in the menu, and the heading it stands under. The menu shows them while the module is open, in the order of the list |
+| `description` | One sentence on what the page shows. Search and Ask find the page by it, so use the words people would |
+| `needs`, `reads` | As above, for this page alone. Without `needs`, those of the module count |
+| `min_role` | You can leave this out. `"editor"` closes the page to readers, `"owner"` to everyone but owners. To them it doesn't exist. Someone must also be in the module's `roles` |
+
+`read` in `job.ts` gets the page's name as `page`, and so does your `Screen.tsx`. On the first page it is left out. If the pages have different shapes, make `output.ts` a `z.discriminatedUnion("page", [...])` and put the page's name in each body.
 
 ## 3. See it
 
@@ -60,7 +89,10 @@ That is a complete module. The next steps make it yours.
 - Only read. Never write in `read`.
 - Set a limit on every list. A workspace can have 50,000 contacts.
 - Don't work out a metric, such as a rate or a total for a week. Those come from `src/metrics`, so that two pages never disagree.
+- If the module has a page with a `min_role`, don't show or mention what is on it on the others. Nothing can check that for you.
 - Don't return names, emails or call text unless the page needs them. If readers shouldn't see something, check `role`.
+
+To do something by itself, such as every night, give it a time in `schedule`, a `run` function, and in `tables` every table that `run` reads or changes, by its name in the database: `tables: ["campaigns", "outputs"]`. Anything else is refused, and the job stops with the code `job_table_refused`. Tables that a shared function reads count too, so run the job in a test with some data. Making it safe to run twice is up to you.
 
 `output.ts` describes the exact shape that `read` returns. The app checks every answer against it. Anything you didn't list is dropped, and anything in the wrong shape shows an error and never raw data. Send dates as text.
 

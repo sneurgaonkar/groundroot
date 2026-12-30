@@ -11,10 +11,11 @@ import { localDay, weekdayOf, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
+import { findPages, withoutClosed } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
 import { companies, moduleSettings, people, sources } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
-import { joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
+import { asksForPage, joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
 import { gather, type Found, type Gathered } from "./packet.ts";
 import { borrowedWords, PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
 import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing } from "./refuse.ts";
@@ -43,7 +44,23 @@ const MODULE = "ask";
 /** After this long, the answer is put together by code instead of being written. */
 const NO_WRITING_AFTER_MS = 30_000;
 
+/** Tools that can be connected. For anything else, no page here could have the answer. */
+const CONNECTABLE = [null, "other", "crm", "web_analytics", "search_tool", "call_recorder"];
+
 export async function answerQuestion(ctx: AskContext, question: string): Promise<Answer> {
+  if (asksForPage(question)) {
+    const answer = await answerReady(ctx, question, [{ kind: "page", text: question }]);
+    if (answer.kind !== "not_found") return answer;
+  }
+  let missing: Missing | null = null;
+  const answer = await answerFromData(ctx, question, (gap) => { missing = gap; });
+  if (answer.kind !== "not_found" || !CONNECTABLE.includes(missing ?? notMeasured(question))) return answer;
+  // Nothing found. The page that comes closest is a better end than none.
+  const [page] = findPages(await (ctx.doors ?? realDoors).openPages(ctx.db, ctx.role), question, { most: 1, part: 0.6 });
+  return page ? { ...answer, page: { title: page.title, description: page.description, link: page.to } } : answer;
+}
+
+async function answerFromData(ctx: AskContext, question: string, lacks: (missing: Missing | null) => void): Promise<Answer> {
   const started = Date.now();
   const ask = ctx.ask ?? askModel;
   const blank = await blankAnswer(ctx, question);
@@ -64,6 +81,8 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
     material: { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
   });
 
+  lacks(plan.missing);
+
   // Asked for a cause, we still show what changed. Any other refusal ends it.
   if (plan.refuse && (plan.refuse !== "cause" || plan.lookups.length === 0)) {
     const { what, next } = REFUSAL_TEXT[plan.refuse];
@@ -83,7 +102,7 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
     // Someone who asks why gets what changed, which never is the whole answer.
     // Approved facts and quotes were found by the question's own words, so they are shown as they are.
     const found = gathered.textFacts.size > 0 || Object.keys(gathered.packet.quotes).length > 0;
-    if (!Array.isArray(lines) && !found && plan.refuse !== "cause") return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] };
+    if (!Array.isArray(lines) && !found && plan.refuse !== "cause") { lacks(plan.missing ?? lines.missing); return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] }; }
     return !Array.isArray(lines) ? answer : withLines(answer, "answer", lines, gathered);
   } catch (error) {
     // The numbers are right either way, so show them without the AI's words.
@@ -111,6 +130,8 @@ async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[
   const found: Found[] = [];
   for (const lookup of chosen) found.push(await look(inner, lookup));
   const gathered = gather(found);
+  const pages = [...gathered.sources.values()].some((source) => source.link) ? await inner.doors.openPages(ctx.db, ctx.role) : [];
+  gathered.sources = new Map([...gathered.sources].map(([id, source]) => [id, withoutClosed(pages, [source])[0]!]));
   const gaps = found.flatMap((item) => (item.missing ? [item.missing] : []));
   const { facts, quotes, changes } = gathered.packet;
   if (Object.keys(facts).length + Object.keys(quotes).length + Object.keys(changes).length === 0) {

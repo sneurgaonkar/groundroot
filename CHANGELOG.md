@@ -7,6 +7,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 The groundwork. It isn't ready for real customer data yet.
 
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
+- Pages can be kept for leaders only. To everyone else they don't exist: not in the menu, the search, Ask or an assistant. Nobody can change their own role, and work that runs by itself at night can touch only the data on its own list.
 - Two-step sign-in with an authenticator app and backup codes. Everyone can turn it on in Settings. Owners and editors need it, and set it up right after their first sign-in.
 - Settings shows where you're signed in, and you can sign out one device or all of them. An owner can sign out someone else. Passwords that are easy to guess, such as your company's name with a year, are refused.
 - Quillmere Shifts, a made-up company, to look around in.
@@ -23,6 +24,8 @@ The groundwork. It isn't ready for real customer data yet.
 - Weekly review: every Monday, or when you ask for it, one page on what moved, where the change sits, what customers said or what happened at the same time, and what to decide. You edit and approve it before others see it. Then you can send it on by private link, with customer names hidden, or as a short note in Slack.
 - With your first tool connected and the sample company still loaded, sample numbers are marked, never compared or combined with yours, and the note at the top says so. A small account sees "not enough to compare yet" until it has 20 contacts or deals.
 - The menu keeps the pages you read apart from the ones you work in and the ones you set up, with a few words on each. Long pages start short, tools you use come first under Connections, and Settings has links to its parts.
+- Find a page: a search box in the menu looks through the name and purpose of every page you can open. Ask and your AI assistant can also say which page to look at, such as "Which page shows our ad spend?"
+- One part of Groundroot can now hold several pages. The menu lists them under it, by topic, while you are there.
 - Brain: what your company says is true, as short facts and longer documents. Nothing counts until a person approves it, and every version is kept. Facts are folded by group, and a search opens the ones that match. It asks you when a review is due, when two facts disagree and when your data says something else. You can take it all with you as Markdown files, bring it back, and get suggestions from your own website.
 - Campaigns: plan each one with a goal, dates, budget and owner, see them on a calendar, make tagged links, tick off a launch list, and see the leads and spend each brought in. Starting, pausing or ending one is noted in the list of changes that the weekly review reads.
 - Signals: watch up to 20 public web pages, such as a competitor's prices, and see each morning what changed. Pages that ask programs not to visit are left alone. It also lists companies that suddenly got active, and says why.

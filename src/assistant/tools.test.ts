@@ -208,10 +208,18 @@ test("a cleared quote reaches a reader, and one that isn't cleared doesn't", asy
   expect(await read("editor", "search_quotes", { words: ["porcupine"] })).toContain("invoice");
 });
 
+test("an assistant is told which page shows something, with its address, and only pages its person can open", async () => {
+  const text = await read("reader", "find_page", { text: "pipeline and spend" });
+  expect(text).toContain("- Numbers, under Pages: Leads, pipeline, visits and spend");
+  expect(text).toContain(`${ORIGIN}/m/numbers`);
+  expect(await read("owner", "find_page", { text: "connections" })).toContain(`${ORIGIN}/m/connections`);
+  expect(await read("reader", "find_page", { text: "connections" })).not.toContain("/m/connections");
+});
+
 test("nothing here can write: every tool leaves the database as it was", async () => {
   const count = async () => JSON.stringify((await env.DB.prepare("SELECT (SELECT count(*) FROM audit_events) a, (SELECT count(*) FROM outputs) b, (SELECT count(*) FROM facts) c, (SELECT count(*) FROM deals) d, (SELECT max(updated_at) FROM deals) e, (SELECT count(*) FROM changes) f").first()));
   const before = await count();
-  const inputs: Record<string, object> = { read_metric: { metric: "leads", period: "last_week" }, search_facts: { text: "price" }, search_quotes: { words: ["price"] }, find_company: { name: "a" }, list_changes: { period: "last_month" } };
+  const inputs: Record<string, object> = { read_metric: { metric: "leads", period: "last_week" }, search_facts: { text: "price" }, search_quotes: { words: ["price"] }, find_company: { name: "a" }, list_changes: { period: "last_month" }, find_page: { text: "numbers" } };
   for (const { name } of TOOLS) await read("owner", name, inputs[name]);
   expect(await count()).toBe(before);
 });

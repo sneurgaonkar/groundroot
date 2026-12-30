@@ -11,6 +11,7 @@ import { changeIf, isOpen, isOwner, personExists } from "./guard.ts";
 import { endCodeSteps } from "./session.ts";
 
 defineErrors({
+  own_role: { status: 409, what: "You can't change your own role.", next: "Ask another owner to change it for you. If there is none, make someone an owner first." },
   last_owner: { status: 409, what: "This is the only owner, and Groundroot needs at least one.", next: "Make someone else an owner first, then try again." },
 });
 
@@ -45,6 +46,7 @@ export const peopleRoutes: Route[] = [
     ...API.changeRole,
     handler: async ({ db, actor, params, body, ipHash }) => {
       const id = params.id!;
+      if (id === actor.id) throw new AppError("own_role");
       const [person] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
       if (!person) throw new AppError("not_found");
       if (person.role === body.role) return { ok: true };

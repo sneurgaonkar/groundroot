@@ -13,9 +13,12 @@ export type ModuleManifest = {
   title: string;
   description: string;
   release: 1 | 2 | 3 | 4;
+  /** Who can open it. For anyone else it doesn't exist: no menu, search, Ask or assistant names it. */
   roles: Role[];
   /** Kinds of data it can't work without, such as "deals". Empty if none. */
   needs: DataKind[];
+  /** Other live data it shows when there is some. With `needs`, it is what the page's age is measured by. */
+  reads?: DataKind[];
   /** For a later module that works without any data: once one of these is there, a new install shows it. Until then an owner finds it in Settings. */
   showsWith?: DataKind[];
   enabledByDefault: boolean;
@@ -27,6 +30,22 @@ export type ModuleManifest = {
     /** A few words under the title, when the title alone doesn't say what the page is. */
     note?: string;
   };
+  /** Its other pages, in the order of the menu. Its own page, at /m/name, is always the first and isn't listed. */
+  pages?: SubPage[];
+};
+/** One more page of a module, at /m/module/name. The same job.ts and Screen.tsx serve it, and get its name. */
+export type SubPage = {
+  name: string;
+  title: string;
+  /** The heading it stands under, next to the module's other pages. */
+  section: string;
+  /** One sentence on what it shows. People see it, and search and Ask find the page by it. */
+  description: string;
+  /** Both work as they do for the module. Without `needs`, the module's count. */
+  needs?: DataKind[];
+  reads?: DataKind[];
+  /** The least a person must be, of those in the module's `roles`: "editor" keeps readers out, "owner" everyone but owners. To them the page doesn't exist. */
+  min_role?: Role;
 };
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
 export const MENU_GROUPS = ["main", "work", "setup"] as const;
@@ -37,8 +56,10 @@ export type ReadContext = {
   db: Db; env: Env; now: Date; workspace: Workspace; role: Role;
   /** What stood behind the "?" when the page was opened. Anyone can type there, so check it. Lets a page answer the first time with what was asked. */
   query?: Readonly<Record<string, string>>;
+  /** Which of the pages in module.json was opened. Left out for the module's own page. */
+  page?: string;
 };
-export type JobContext = Omit<ReadContext, "role" | "query">;
+export type JobContext = Omit<ReadContext, "role" | "query" | "page">;
 
 /** job.ts: `export const job = defineJob({...})` */
 export type ModuleJob<Body> = {
@@ -48,13 +69,15 @@ export type ModuleJob<Body> = {
   synced?: false;
   /** Reads the rows behind the page. It must not write. */
   read(ctx: ReadContext): Promise<Body>;
+  /** Every table that `run` reads or changes, as the database calls it, in either database. Anything else is refused. Needed with `run`. */
+  tables?: readonly string[];
   /** The scheduled work. Safe to repeat. Returns the ids it used. */
   run?(ctx: JobContext): Promise<{ status: "ok" | "partial"; inputIds: string[] }>;
 };
 export const defineJob = <Body>(job: ModuleJob<Body>): ModuleJob<Body> => job;
 
 /** Every Screen.tsx default-exports a component with these props. */
-export type ScreenProps<Body> = { body: Body; asOf: string | null; sample: boolean };
+export type ScreenProps<Body> = { body: Body; asOf: string | null; sample: boolean; /** As in ReadContext. */ page?: string };
 
 export type LoadedModule = {
   manifest: ModuleManifest;

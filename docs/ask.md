@@ -12,13 +12,14 @@ Type a question about your numbers, customers or campaigns. The answer shows whe
 | The open pipeline | "How did the pipeline change last week?" |
 | What customers said | "What do customers say about our price page?" |
 | What your company has approved | "How much is the Standard plan?" |
+| Where to look | "Which page shows our ad spend?" It uses no AI |
 | One company or campaign | "What's going on with (company name)?" |
 
 Press a number in an answer to open the rows behind it. "Save" keeps an answer for you alone. "Copy" takes its sources along. Owners and editors can also turn a saved answer into a draft: open it and press "Turn into a draft". Then pick a recipe under [Write](write.md).
 
 ## What it won't do
 
-It doesn't predict, and it doesn't say why something happened. It can show what was logged around the same time. It doesn't give out personal details, and it can't change or send anything. If the answer isn't in your workspace, it says so and names the tool that would have it.
+It doesn't predict, and it doesn't say why something happened. It can show what was logged around the same time. It doesn't give out personal details, and it can't change or send anything. If the answer isn't in your workspace, it says so and names the tool that would have it, or the page that comes closest. It names only pages you can open.
 
 ## When you see
 
@@ -39,6 +40,7 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 
 1. `src/ask/answer.ts` sends the question to the AI, which fills in a form (`lookupForm`) with up to four lookups from a fixed list.
 2. `src/ask/lookups.ts` checks the form and runs it. Numbers come from `src/metrics`. Differences are worked out in `src/ask/compare.ts`.
+   One kind of lookup isn't on the form: `page` finds pages in the list that the menu's search box uses too (`src/core/page-list.ts`). Code picks it, by the words of the question.
 3. The results become a packet with IDs. The AI writes sentences with those IDs in place of values.
 4. `src/ai/verify.ts` checks each sentence. A problem goes back to the AI once. After that, code lists the rows itself.
 5. Code puts the values and quotes in.

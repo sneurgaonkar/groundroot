@@ -11,6 +11,7 @@ const TABLES = { companies, leads, deals, daily_metrics: dailyMetrics, calls, me
 export const job = defineJob<Body>({
   // After the nightly syncs, so that a morning question finds yesterday's calls.
   schedule: { at: "5:15" },
+  tables: ["quotes", "utterances", "search_text"],
   async read({ db, env, now }) {
     const kinds = Object.keys(TABLES) as DataKind[];
     const row = await db.get<Record<string, number>>(sql`select ${sql.join(kinds.map((kind) => sql`exists(select 1 from ${TABLES[kind]}) as ${sql.identifier(kind)}`), sql`, `)}`);

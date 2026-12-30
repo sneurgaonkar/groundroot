@@ -144,7 +144,7 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
   expect([hello.status, hello.body.id, hello.body.result.protocolVersion, hello.body.result.serverInfo.name]).toEqual([200, 0, "2025-11-25", "groundroot"]);
   expect(await tell(readerKey, { method: "notifications/initialized" }, old)).toEqual({ status: 202, body: null });
   const list = await tell(readerKey, { id: 1, method: "tools/list" }, old);
-  expect(list.body.result.tools).toHaveLength(7);
+  expect(list.body.result.tools).toHaveLength(8);
   const leads = await tell(readerKey, { id: 2, method: "tools/call", params: { name: "read_metric", arguments: { metric: "leads", period: "last_week", compare: "before" } } }, old);
   expect(leads.body.result.isError).toBe(false);
   expect(leads.body.result.content[0].text).toMatch(/Sample data is loaded.*\n- New leads, last week .+: \d+ \[1\]/);

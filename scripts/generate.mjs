@@ -14,12 +14,30 @@ export const ROLES = ["owner", "editor", "reader"];
 export const MENU_GROUPS = ["main", "work", "setup"];
 const LONGEST_NOTE = 30;
 
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
+const isPart = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const PAGE_KEYS = ["name", "title", "section", "description", "needs", "reads", "min_role"];
+
+function checkPage(page, i, all) {
+  if (!isPart(page)) return [`page ${i + 1} in "pages" must have "name", "title", "section" and "description".`];
+  const at = `page ${isText(page.name) ? `"${page.name}"` : i + 1} in "pages"`;
+  const unknown = Object.keys(page).filter((key) => !PAGE_KEYS.includes(key));
+  return [
+    !(isText(page.name) && /^[a-z][a-z0-9-]*$/.test(page.name)) && `${at}: "name" becomes its address. Use small letters, digits and "-".`,
+    isText(page.name) && all.findIndex((other) => other?.name === page.name) !== i && `${at}: another page has the same "name".`,
+    ...["title", "section"].map((key) => !isText(page[key]) && `${at}: "${key}" must be a few words.`),
+    !isText(page.description) && `${at}: "description" must be one sentence.`,
+    ...["needs", "reads"].map((key) => page[key] !== undefined && !only(DATA_KINDS, page[key]) && `${at}: "${key}" may only list: ${DATA_KINDS.join(", ")}.`),
+    page.min_role !== undefined && !ROLES.includes(page.min_role) && `${at}: "min_role" must be one of: ${ROLES.join(", ")}. Leave it out if everyone who sees the module may open the page.`,
+    unknown.length > 0 && `${at}: "${unknown.join('", "')}" isn't a setting. Use only: ${PAGE_KEYS.join(", ")}.`,
+  ];
+}
+
 /** Says what is wrong with a module.json, in words that say how to fix it. */
 export function checkManifest(manifest, name) {
-  const isText = (value) => typeof value === "string" && value.trim() !== "";
-  const { menu = {} } = manifest;
-  const isMenu = typeof menu === "object" && menu !== null && !Array.isArray(menu) && Object.keys(menu).every((key) => ["group", "note"].includes(key));
-  const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
+  const { menu = {}, pages = [] } = manifest;
+  const isMenu = isPart(menu) && Object.keys(menu).every((key) => ["group", "note"].includes(key));
   return [
     manifest.name !== name && `"name" must be "${name}", the same as its folder.`,
     !isText(manifest.title) && `"title" must be the page's name.`,
@@ -27,12 +45,14 @@ export function checkManifest(manifest, name) {
     ![1, 2, 3, 4].includes(manifest.release) && `"release" must be 1, 2, 3 or 4.`,
     !(only(ROLES, manifest.roles) && manifest.roles.length > 0) && `"roles" must list at least one of: ${ROLES.join(", ")}.`,
     !only(DATA_KINDS, manifest.needs) && `"needs" may only list: ${DATA_KINDS.join(", ")}. Use [] if it needs nothing.`,
+    manifest.reads !== undefined && !only(DATA_KINDS, manifest.reads) && `"reads" may only list: ${DATA_KINDS.join(", ")}. Leave it out if "needs" says it all.`,
     manifest.showsWith !== undefined && !(only(DATA_KINDS, manifest.showsWith) && manifest.showsWith.length > 0) && `"showsWith" may only list: ${DATA_KINDS.join(", ")}. Leave it out if the page doesn't wait for data.`,
     typeof manifest.enabledByDefault !== "boolean" && `"enabledByDefault" must be true or false.`,
     typeof manifest.order !== "number" && `"order" must be a number. Smaller ones come first in the menu.`,
     !isMenu && `"menu" may only have "group" and "note". Leave it out if the page needs neither.`,
     isMenu && menu.group !== undefined && !MENU_GROUPS.includes(menu.group) && `"group" in "menu" must be one of: ${MENU_GROUPS.join(", ")}. Without it, the page is in "main".`,
     isMenu && menu.note !== undefined && !(isText(menu.note) && menu.note.length <= LONGEST_NOTE) && `"note" in "menu" must be ${LONGEST_NOTE} characters or fewer.`,
+    ...(Array.isArray(pages) ? pages.flatMap(checkPage) : [`"pages" must be a list. Leave it out if the module has one page.`]),
   ].filter(Boolean);
 }
 
@@ -77,6 +97,21 @@ export function generateModuleList(folder) {
   ].join("\n");
 }
 
+/** Only what each module.json says. Code that a module's own job.ts uses reads this list: the one above imports every job.ts, so importing it from there would go in a circle. */
+export function generateManifestList(folder) {
+  const names = readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith("_")).map((entry) => entry.name).sort();
+  return [
+    "// Made by scripts/generate.mjs. Don't edit.",
+    `import type { ModuleManifest } from "../core/module.ts";`,
+    ...names.map((name, i) => `import manifest${i} from "./${name}/module.json";`),
+    "",
+    "export const manifests: { manifest: ModuleManifest }[] = [",
+    ...names.map((_, i) => `  { manifest: manifest${i} as ModuleManifest },`),
+    "];",
+    "",
+  ].join("\n");
+}
+
 /** The words of every recipe. What is in them is checked by checkRecipes(). */
 export function generateRecipeList(folder) {
   const files = readdirSync(folder).filter((file) => file.endsWith(".md") && !file.startsWith("_")).sort();
@@ -114,6 +149,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const write = (target, text) => { if (readIfThere(target) !== text) writeFileSync(target, text); };
   try {
     write(join(source, "modules/index.gen.ts"), generateModuleList(join(source, "modules")));
+    write(join(source, "modules/manifests.gen.ts"), generateManifestList(join(source, "modules")));
     const recipes = join(source, "recipes");
     write(join(recipes, "index.gen.ts"), generateRecipeList(recipes));
     checkRecipes(recipes);

@@ -20,6 +20,7 @@ function fake(name: string, more: Partial<ModuleManifest> = {}, read: () => unkn
     job: defineJob<unknown>({ schedule: null, read: spy }), output: z.object({ n: z.number() }), recipe: "", read: spy,
   };
 }
+/** `name` can be "module/page". */
 async function ask(list: LoadedModule[], method: "GET" | "PATCH", name: string, role: Role | null, body?: unknown) {
   const ctx = createExecutionContext();
   const actor: Actor | null = role && { id: "u1", name: "Maya", email: "maya@harborlane.example", role, sessionId: "s1", twoStep: true };
@@ -43,9 +44,13 @@ test("a page answers with its checked data and what the contract promises", asyn
   expect(answer.body.body).not.toHaveProperty("secret");
 });
 
-test("only the roles in module.json get in, and a refused page reads nothing", async () => {
+test("only the roles in module.json get in, nobody else learns that the page exists, and nothing is read for them", async () => {
   const one = fake("one", { roles: ["owner"] });
-  for (const role of ["editor", "reader"] as const) expect((await ask([one], "GET", "one", role)).body.error.code).toBe("no_access");
+  for (const role of ["editor", "reader"] as const) {
+    const said = async (name: string) => { const { status, body: { error: { ref: _ref, ...error } } } = await ask([one], "GET", name, role); return { status, error }; };
+    expect(await said("one")).toEqual(await said("no-such-page"));
+    expect((await said("one")).status).toBe(404);
+  }
   expect((await ask([one], "GET", "one", null)).body.error.code).toBe("signed_out");
   expect(one.read).not.toHaveBeenCalled();
   expect((await ask([one], "GET", "one", "owner")).status).toBe(200);
@@ -152,6 +157,23 @@ test("an owner gets every module and others only what they can open", async () =
   expect(await names("owner")).toEqual(["a", "b", "c"]);
   expect(await names("editor")).toEqual(["b", "c"]);
   expect(await names("reader")).toEqual(["c"]);
+});
+
+test("a module's other pages open by their own address, with their own needs and age", async () => {
+  const page = { title: "Page", section: "Sales", description: "For tests." };
+  const one = fake("one", { needs: ["campaigns"], pages: [{ ...page, name: "deals", needs: ["deals"], reads: ["calls"] }, { ...page, name: "plans" }] });
+  await addSource("crm");
+  expect((await listModules(db, "reader", [one]))[0]!.pages.map(({ name, needs, reads, dataReady }) => [name, needs, reads, dataReady])).toEqual([["deals", ["deals"], ["calls"], true], ["plans", ["campaigns"], [], false]]);
+
+  const answer = modulePage.parse((await ask([one], "GET", "one/deals", "reader")).body);
+  expect(answer).toMatchObject({ state: "ready", module: { name: "one" }, page: { name: "deals", section: "Sales" }, body: { n: 1 } });
+  expect(one.read.mock.calls[0]).toMatchObject([{ page: "deals" }]);
+  await db.update(sources).set({ lastOkAt: new Date(Date.now() - 27 * HOUR) });
+  expect((await ask([one], "GET", "one/deals", "reader")).body.state).toBe("late");
+
+  expect((await ask([one], "GET", "one/plans", "reader")).body).toMatchObject({ state: "needs_data", page: { needs: ["campaigns"] } });
+  expect((await ask([one], "GET", "one/nothing", "reader")).body.error.code).toBe("not_found");
+  expect((await ask([one], "GET", "one", "reader")).body).not.toHaveProperty("page");
 });
 
 test("switching a module works, leaves one line in the activity log and is safe to repeat", async () => {

@@ -4,6 +4,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { fill } from "../ai/verify.ts";
 import { dates } from "../ask/periods.ts";
+import type { Role } from "../core/http.ts";
+import type { LoadedModule } from "../core/module.ts";
+import { isFor } from "../core/modules.ts";
 import type { Db } from "../db/index.ts";
 import { moduleSettings, outputs } from "../db/schema.ts";
 
@@ -23,7 +26,9 @@ const body = z.object({
 
 export type ApprovedReview = { week: string; summary: string; notes: string[]; approvedAt: Date };
 
-export async function newestApprovedReview(db: Db): Promise<ApprovedReview | null> {
+/** For a role that can't open the page, it is as if there were none. */
+export async function newestApprovedReview(db: Db, role: Role, list?: readonly LoadedModule[]): Promise<ApprovedReview | null> {
+  if (!isFor(role, REVIEW_MODULE, list)) return null;
   const [off] = await db.select({ id: moduleSettings.id }).from(moduleSettings).where(and(eq(moduleSettings.id, REVIEW_MODULE), eq(moduleSettings.enabled, false)));
   if (off) return null;
   // By its week, "week:2027-03-01": an older week that was corrected today isn't the newest.

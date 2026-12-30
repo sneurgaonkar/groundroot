@@ -179,7 +179,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 8.2.1 | 1 | Access to each action | Yes | "every address lets in the roles it names and nobody else" in `src/core/auth/access.test.ts`, `src/core/http.test.ts` |
 | 8.2.2 | 1 | Access to each item | Yes | Answers: `src/ask/ask.test.ts`. Sessions: `src/core/auth/sessions.test.ts`. The rest belongs to the whole workspace |
 | 8.2.3 | 2 | Access to each field | Yes | Readers don't get quotes, drafts or older versions: `src/ask/ask.test.ts`, `src/brain/transfer.test.ts` |
-| 8.3.1 | 1 | Decided on the server | Yes | `src/core/http.ts`. A role that changes on the way counts: `src/core/auth/access.test.ts` |
+| 8.3.1 | 1 | Decided on the server | Yes | `src/core/http.ts`. A role that changes on the way counts: `src/core/auth/access.test.ts`. A closed page answers like one that doesn't exist: `src/core/min-role.test.ts` |
 | 8.4.1 | 2 | Customers kept apart | Not needed | Because each install holds one company |
 
 ## 9. Signed values

@@ -16,9 +16,10 @@ import { cleanupRoutes } from "./cleanup/routes.ts";
 import { automationsRoutes } from "./automations/routes.ts";
 import { assistantRoutes } from "./assistant/routes.ts";
 import type { Route } from "./core/http.ts";
-import { moduleRoutes } from "./core/modules.ts";
+import { buildModuleRoutes } from "./core/modules.ts";
+import { modules } from "./modules/index.gen.ts";
 import { metricRoutes } from "./metrics/routes.ts";
 import { opsRoutes } from "./ops/index.ts";
 import { yourDataRoutes } from "./your-data/routes.ts";
 
-export const routes: Route[] = [...authRoutes, ...moduleRoutes, ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...calendarRoutes, ...metricRoutes, ...brainRoutes, ...askRoutes, ...yourDataRoutes, ...sampleRoutes, ...callsRoutes, ...voicesRoutes, ...reviewRoutes, ...accountsRoutes, ...writeRoutes, ...campaignsRoutes, ...signalsRoutes, ...cleanupRoutes, ...automationsRoutes, ...assistantRoutes];
+export const routes: Route[] = [...authRoutes, ...buildModuleRoutes(modules), ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...calendarRoutes, ...metricRoutes, ...brainRoutes, ...askRoutes, ...yourDataRoutes, ...sampleRoutes, ...callsRoutes, ...voicesRoutes, ...reviewRoutes, ...accountsRoutes, ...writeRoutes, ...campaignsRoutes, ...signalsRoutes, ...cleanupRoutes, ...automationsRoutes, ...assistantRoutes];

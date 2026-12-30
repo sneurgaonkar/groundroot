@@ -3,6 +3,7 @@ import { comingDays } from "../../accounts/briefs.ts";
 import { syncs } from "../../connectors/tools.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { defineJob } from "../../core/module.ts";
+import { isFor } from "../../core/modules.ts";
 import { METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
 import { alerts, campaigns, changes, decisions, facts, moduleRuns, outputs, sources, user, watchedPages } from "../../db/schema.ts";
 import { listReviews } from "../../review/store.ts";
@@ -56,7 +57,7 @@ export const job = defineJob<Body>({
       },
       firstSteps: role === "owner" ? { crm: crm!.rows > 0, definitions: defined!.rows > 0, people: people!.rows > 1 } : null,
       changes: changeRows,
-      runs: runRows.map((row) => ({ ...row, started: row.started.toISOString() })),
+      runs: runRows.filter((row) => isFor(role, row.module)).map((row) => ({ ...row, started: row.started.toISOString() })),
     };
   },
 });

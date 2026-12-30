@@ -1,6 +1,7 @@
 // Who is signed in, what they may open, and the short message after an action.
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Returns } from "../core/contract.ts";
+import { isOpen, pagesFor, type Page } from "../core/page-list.ts";
 import { call, listenForSignedOut, type ApiFailure } from "./api.ts";
 import { asFailure } from "./use.ts";
 
@@ -77,6 +78,17 @@ export function SessionProvider({ loading, failed, children }: { loading: ReactN
   if (failure) return failed(failure, () => void first());
   if (!shared) return loading;
   return <SessionContext value={shared}>{children}</SessionContext>;
+}
+
+/** The pages this person can open, for the menu's search and for links from an answer. */
+export function usePages(): Page[] {
+  const { modules, person } = useSignedIn();
+  return useMemo(() => pagesFor(person.role, modules), [person.role, modules]);
+}
+/** A page that is switched off, or closed to this role, gets no link. */
+export function useOpenLink() {
+  const pages = usePages();
+  return (link: string | null): string | null => (link !== null && isOpen(pages, link) ? link : null);
 }
 
 /** Modules come and go, so nothing here links to one that isn't there. */

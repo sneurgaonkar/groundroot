@@ -6,7 +6,7 @@ import type { ScreenProps } from "../../core/module.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { when } from "../../web/format.ts";
 import { Button, Confirm, Empty, ErrorNote, LateNote, Load, Section } from "../../web/parts.tsx";
-import { useSignedIn } from "../../web/session.tsx";
+import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { asFailure, useAction, useLoad } from "../../web/use.ts";
 import type { Body } from "./output.ts";
 
@@ -175,9 +175,7 @@ function Shown({ given, newest, onSaved }: { given: Given; newest: boolean; onSa
 }
 
 function AnswerBody({ answer }: { answer: Answer }) {
-  const { modules } = useSignedIn();
-  // A page that is switched off, or closed to this role, gets no link.
-  const opens = (link: string | null) => (link !== null && modules.some((module) => module.enabled && link.startsWith(`/m/${module.name}?`)) ? link : null);
+  const opens = useOpenLink();
   const sources = answer.sources.map((source) => ({ ...source, link: opens(source.link) }));
   const links = new Map(sources.map((source) => [source.id, source]));
   const order = new Map(answer.sources.map((source, i) => [source.id, i + 1]));
@@ -195,6 +193,7 @@ function AnswerBody({ answer }: { answer: Answer }) {
     <>
       {list ? <ul className="answer-lines">{answer.lines.map((line, i) => <li key={i}>{line.map(part)}</li>)}</ul> : <div className="answer-text">{answer.lines.map((line, i) => <p key={i}>{line.map(part)}</p>)}</div>}
       {stopped && answer.next && <p>{answer.next}</p>}
+      {answer.page && opens(answer.page.link) && <p>The page most likely to have something on it: <Link to={answer.page.link}>{answer.page.title}</Link>. <span className="muted">{answer.page.description}</span></p>}
       {answer.notes.length > 0 && <ul className="notes">{answer.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
       {answer.table && (
         <details>

@@ -1,13 +1,15 @@
 // The frame around every signed-in page: menu, sample label, alerts, messages.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
+import { fixedFor, GROUPS } from "../core/page-list.ts";
 import { call } from "./api.ts";
 import { roleName } from "./choices.ts";
+import { FindPage } from "./find-page.tsx";
 import { Button, ErrorNote, Mark, markArrived } from "./parts.tsx";
-import { Said, useSignedIn } from "./session.tsx";
+import { Said, useSignedIn, type Session } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
-export function Shell({ children }: { children: ReactNode }) {
+export default function Shell({ children }: { children: ReactNode }) {
   const { person, workspace, modules, sampleLoaded, sampleMixed, isOwner, say } = useSignedIn();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -26,8 +28,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const shown = modules.filter((module) => module.enabled && module.roles.includes(person.role));
   // Each module says itself where it belongs. The first one is the first page.
   const links = (group: (typeof shown)[number]["menu"]["group"]) => shown.filter((module) => module.menu.group === group).map((module) => (
-    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`}>{module.title}{module.menu.note && <span className="nav-note">{module.menu.note}</span>}</NavLink></li>
+    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`}>{module.title}{module.menu.note && <span className="nav-note">{module.menu.note}</span>}</NavLink>{within(module.name) && <Pages module={module} />}</li>
   ));
+  const within = (name: string) => pathname === `/m/${name}` || pathname.startsWith(`/m/${name}/`) || (pathname === "/" && shown[0]?.name === name);
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to the page</a>
@@ -39,23 +42,22 @@ export function Shell({ children }: { children: ReactNode }) {
         <div id="menu" className={open ? "menu open" : "menu"}>
           <div className="trunk">
             <p className="workspace">{workspace.name}</p>
-            <nav aria-label="Pages"><ul>{links("main")}</ul></nav>
-            {shown.some((module) => module.menu.group === "work") && (
-              <nav aria-label="Do the work">
-                <p className="nav-title">Do the work</p>
-                <ul>{links("work")}</ul>
+            <FindPage onGone={() => setOpen(false)}>
+              <nav aria-label={GROUPS.main}><ul>{links("main")}</ul></nav>
+              {shown.some((module) => module.menu.group === "work") && (
+                <nav aria-label={GROUPS.work}>
+                  <p className="nav-title">{GROUPS.work}</p>
+                  <ul>{links("work")}</ul>
+                </nav>
+              )}
+              <nav aria-label={GROUPS.setup}>
+                <p className="nav-title">{GROUPS.setup}</p>
+                <ul>
+                  {links("setup")}
+                  {fixedFor(person.role).filter((page) => page.menu !== false).map((page) => <li key={page.to}><NavLink to={page.to}>{page.title}</NavLink></li>)}
+                </ul>
               </nav>
-            )}
-            <nav aria-label="Set up">
-              <p className="nav-title">Set up</p>
-              <ul>
-                {links("setup")}
-                {isOwner && <li><NavLink to="/people">People</NavLink></li>}
-                <li><NavLink to="/settings">Settings</NavLink></li>
-                {isOwner && <li><NavLink to="/activity">Activity log</NavLink></li>}
-                {isOwner && <li><NavLink to="/health">Health</NavLink></li>}
-              </ul>
-            </nav>
+            </FindPage>
           </div>
           <Me name={person.name} role={roleName(person.role)} />
         </div>
@@ -73,6 +75,16 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** A module's other pages, under their sections. Only for the open module, or the menu would hold every report there is. */
+function Pages({ module }: { module: Session["modules"][number] }) {
+  return [...new Set(module.pages.map((page) => page.section))].map((section) => (
+    <div key={section} className="nav-pages" role="group" aria-label={`${module.title}: ${section}`}>
+      <span className="nav-section">{section}</span>
+      {module.pages.filter((page) => page.section === section).map((page) => <NavLink key={page.name} to={`/m/${module.name}/${page.name}`}>{page.title}</NavLink>)}
+    </div>
+  ));
 }
 
 function Me({ name, role }: { name: string; role: string }) {

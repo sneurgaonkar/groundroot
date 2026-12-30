@@ -6,7 +6,7 @@ import type { Body } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, file, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 
 const at = (day: string) => `${day}T14:05:00.000Z`;
-const about: Returns<"module">["module"] = { name: "brain", title: "Brain", description: "Your approved company facts: what you sell, what counts as a lead, what you charge.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [] };
+const about: Returns<"module">["module"] = { name: "brain", title: "Brain", description: "Your approved company facts: what you sell, what counts as a lead, what you charge.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
 const [home, review] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about, review!] }, reader = { ...READER, modules: [home!, about] };
 type Fact = Body["facts"][number];
