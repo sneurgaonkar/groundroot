@@ -4,7 +4,7 @@ import { syncs } from "../../connectors/tools.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { defineJob } from "../../core/module.ts";
 import { isFor } from "../../core/modules.ts";
-import { METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
+import { FOLLOWUP_KEY, METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
 import { alerts, campaigns, changes, decisions, facts, moduleRuns, outputs, sources, user, watchedPages } from "../../db/schema.ts";
 import { listReviews } from "../../review/store.ts";
 import { CHANGE, MODULE } from "../../signals/store.ts";
@@ -28,7 +28,7 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(decisions).where(eq(decisions.status, "open")),
       db.select({ question: decisions.question }).from(decisions).where(eq(decisions.status, "open")).orderBy(desc(decisions.createdAt)).limit(1),
       db.select({ rows: count() }).from(facts).where(eq(facts.status, "draft")),
-      db.select({ rows: count() }).from(facts).where(and(eq(facts.status, "approved"), like(facts.key, "definition.%"))),
+      db.select({ rows: count() }).from(facts).where(and(eq(facts.status, "approved"), like(facts.key, "definition.%"), ne(facts.key, FOLLOWUP_KEY))),
       db.select({ rows: count() }).from(user),
       db.select({ rows: count() }).from(alerts).where(isNull(alerts.closedAt)),
       db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "other_crm"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),

@@ -1,0 +1,191 @@
+// Follow-ups: the list, taking someone off it, what the page says when it can't know, and who is who.
+import type { Returns } from "../../src/core/contract.ts";
+import { looksRight } from "./looks.ts";
+import { EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
+
+type List = Returns<"followups">;
+const setupPage = { name: "setup", title: "Who is who", description: "Which person here is which owner in the CRM.", section: "Set up", needs: [], reads: [], dataReady: true };
+const activityPage = { name: "activity", title: "Your activity", description: "Your own emails, calls, meetings and won deals, week by week. Nobody else sees them.", section: "Look back", needs: [], reads: [], dataReady: true };
+const followUps = { ...OWNER.modules[0]!, name: "follow-ups", title: "Follow-ups", description: "Which customers wait to hear from you.", menu: { group: "work" as const, note: "Who waits to hear from you" }, release: 3, needs: ["deals"], pages: [activityPage, setupPage] };
+const withFollowUps = (session: Returns<"session">): Returns<"session"> => ({ ...session, sampleLoaded: false, modules: [...session.modules, { ...followUps, pages: session.person!.role === "owner" ? [activityPage, setupPage] : [activityPage] }] });
+
+const item = (n: number, more: Partial<List["items"][number]> = {}): List["items"][number] => ({ item: `deal:d${n}`, kind: "deal", company: { id: `c${n}`, name: `Aspenfield Clinic ${n}` }, deal: { id: `d${n}`, name: `Aspenfield ${n}: all sites`, stage: "Proposal" }, person: null, title: null, since: "2027-02-18", owners: null, ...more });
+const LIST: List = {
+  state: "ok", missing: [], through: "2027-03-01T14:10:00.000Z", late: false, sample: false, rules: { replyDays: 1, meetingDays: 3, quietDays: 7 }, rulesFrom: "standard",
+  linked: true, who: "mine", people: null, canMark: true, total: 3, today: "2027-03-01",
+  items: [item(1, { item: "email:e1", kind: "answer", title: "A question about the start", person: "Dana Reyes", since: "2027-02-25" }), item(2, { item: "meeting:m2", kind: "meeting", title: "Demo", since: "2027-02-22" }), item(3, { since: null })],
+};
+const TEAM: List = { ...LIST, who: "all", people: [{ id: "o1", name: "Ari Falk" }, { id: "o2", name: "Bea Lund" }], items: LIST.items.map((one, i) => ({ ...one, owners: i === 2 ? [] : ["Ari Falk"] })) };
+const SETUP: Returns<"followupSetup"> = {
+  rules: LIST.rules, rulesFrom: "standard", ruleFact: null, people: [{ id: "u1", name: "Maya Ortiz" }, { id: "u2", name: "Dev Kowalczyk" }],
+  owners: [{ id: "o1", name: "Ari Falk", isActive: true, personId: null, how: null }, { id: "o2", name: "Dev K.", isActive: true, personId: "u2", how: "email" }],
+};
+const starts = Array.from({ length: 13 }, (_, i) => new Date(Date.parse("2026-12-07") + i * 7 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+const seen = { sample: false, late: false, through: "2027-03-01T14:10:00.000Z", kinds: (["email", "call", "meeting"] as const).map((kind) => ({ kind, state: "ok" as const })) };
+const OWN: Returns<"ownActivity"> = { linked: "yes", ...seen, weeks: starts.map((weekStart, i) => ({ weekStart, complete: i < 12, email: 10 + i, call: i % 4, meeting: 2, won: i === 11 ? 1 : 0 })) };
+const TOTALS: Returns<"teamActivity"> = { least: 4, ...seen, weeks: starts.slice(0, 12).map((weekStart, i) => ({ weekStart, email: 90 + i, call: i === 11 ? null : 40, meeting: null })) };
+const page_ = (name?: string): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: {} });
+const answers: Answers = { session: withFollowUps(EDITOR), module: ({ params }) => (params.name === "home" ? homePage() : page_()), subPage: ({ params }) => page_(params.page), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null }, ownActivity: OWN, teamActivity: TOTALS };
+const ok = { ok: true } as const;
+
+test("three reasons, in words that blame nobody, and Done takes someone off with the keyboard", async ({ page, api }) => {
+  const server = await api({ ...answers, markFollowup: ok, unmarkFollowup: ok });
+  await page.goto("/m/follow-ups");
+  for (const name of ["Waiting for an answer", "After a meeting", "Gone quiet"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  const first = page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 1" });
+  await expect(first).toContainText("“A question about the start”, Feb 25, 2027 · Aspenfield 1: all sites, Proposal");
+  await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("No contact that we can see");
+  await expect(page.locator("main")).not.toContainText(/fail|forgot|too late|overdue|should have/i);
+  server.now({ followups: { ...LIST, total: 2, items: LIST.items.slice(1) } });
+  await page.getByRole("button", { name: "Done: Aspenfield Clinic 1" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveCount(0);
+  expect(server.sent.find((one) => one.key === "markFollowup")!.body).toEqual({ item: "email:e1", action: "done", until: null });
+  const undo = page.getByRole("group", { name: "Aspenfield Clinic 1: done." });
+  await expect(undo).toBeFocused();
+  server.now({ followups: LIST });
+  await undo.getByRole("button", { name: "Put it back" }).click();
+  await expect(first).toBeVisible();
+  await expect(undo).toHaveCount(0);
+});
+
+test("later asks for a day, and says what is wrong with one", async ({ page, api }) => {
+  const server = await api({ ...answers, markFollowup: new Refusal(400, "followup_until", "It can't wait until that day.", "Pick a day after today, at most 90 days from now.") });
+  await page.goto("/m/follow-ups");
+  await page.getByRole("button", { name: "Later: Aspenfield Clinic 2" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Back on the list on")).toHaveValue("2027-03-04");
+  await dialog.getByRole("button", { name: "Take it off until then" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("It can't wait until that day.");
+  server.now({ markFollowup: ok, followups: { ...LIST, items: [], total: 0 } });
+  await dialog.getByRole("button", { name: "Take it off until then" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Aspenfield Clinic 2: off the list until Mar 4, 2027." })).toBeVisible();
+  await expect(page.getByText("Nobody is waiting")).toBeVisible();
+});
+
+test("a failed Done keeps the line and says so", async ({ page, api }) => {
+  await api({ ...answers, markFollowup: REFUSED });
+  await page.goto("/m/follow-ups");
+  await page.getByRole("button", { name: "Done: Aspenfield Clinic 1" }).click();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  await expect(page.getByText("Aspenfield Clinic 1", { exact: true })).toBeVisible();
+});
+
+test("without the CRM's activity it says that it can't know, and lists nobody", async ({ page, api }) => {
+  const none = { ...LIST, items: [], total: 0, through: null };
+  const server = await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: { ...none, state: "off", missing: ["email", "call"] } });
+  await page.goto("/m/follow-ups");
+  await expect(page.getByText("We can't tell who is waiting")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Your CRM doesn't share emails and calls with Groundroot. Someone may well have answered");
+  await expect(page.getByRole("link", { name: "Choose what to copy" })).toHaveAttribute("href", "/m/connections");
+  await expect(page.getByText("Nobody is waiting")).toHaveCount(0);
+  server.now({ followups: { ...none, state: "none", missing: ["email"] } });
+  await page.reload();
+  await expect(page.locator("main")).toContainText("Only HubSpot, connected with a key, tells us that.");
+  server.now({ followups: { ...none, state: "reading" } });
+  await page.reload();
+  await expect(page.getByText("Your CRM's activity is still coming in")).toBeVisible();
+  server.now({ followups: { ...LIST, late: true } });
+  await page.reload();
+  await expect(page.getByText("Some of this may be out of date.")).toBeVisible();
+});
+
+test("while it loads, when it fails, for someone the CRM doesn't know, and for a reader", async ({ page, api }) => {
+  const server = await api({ ...answers, followups: NEVER });
+  await page.goto("/m/follow-ups");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ followups: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ followups: { ...LIST, linked: false, items: [], total: 0 } });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("We don't know yet who you are in the CRM")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Ask an owner of this workspace");
+  server.now({ session: withFollowUps(READER), followups: { ...LIST, canMark: false } });
+  await page.reload();
+  await expect(page.locator("main")).toContainText("To mark one as done, you need the editor role.");
+  await expect(page.getByRole("button", { name: /^(Done|Later)/ })).toHaveCount(0);
+});
+
+test("an owner sees everyone's, picks one person, and says who is who", async ({ page, api }) => {
+  const server = await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: ({ query }) => ({ ...TEAM, who: query.who ?? "all" }), linkOwner: ok, saveFact: { id: "f1" } });
+  await page.goto("/m/follow-ups");
+  await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("Nobody owns it in the CRM");
+  await page.getByLabel("Whose list").selectOption("Bea Lund");
+  await expect(page).toHaveURL(/who=o2/);
+  await expect(page.getByLabel("Whose list")).toHaveValue("o2");
+  await page.goto("/m/follow-ups/setup");
+  await page.getByRole("button", { name: "Change who Ari Falk is" }).click();
+  await page.getByRole("dialog").getByLabel("The person in Groundroot").selectOption("Maya Ortiz");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(server.sent.find((one) => one.key === "linkOwner")).toMatchObject({ params: { id: "o1" }, body: { personId: "u1" } });
+  await page.getByLabel("Days without contact").fill("1");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a whole number from 2 to 90.")).toBeVisible();
+  expect(server.sent.map((one) => one.key)).not.toContain("saveFact");
+  await page.getByLabel("Days without contact").fill("10");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. The list follows the new numbers.")).toBeAttached();
+  expect(server.sent.find((one) => one.key === "saveFact")!.body).toMatchObject({ key: "definition.follow_up", approve: true, basedOn: null, value: { reply_business_days: 1, meeting_business_days: 3, quiet_days: 10 } });
+});
+
+test("your activity: your own weeks, and the team only for an owner", async ({ page, api }) => {
+  const server = await api(answers);
+  await page.goto("/m/follow-ups/activity");
+  const emails = page.getByRole("article").filter({ hasText: "Emails sent" });
+  await expect(emails).toContainText("21");
+  await expect(emails).toContainText("20 the week before");
+  await expect(page.getByRole("region", { name: "Your weeks" }).getByRole("row")).toHaveCount(14);
+  await expect(page.getByText("The whole team")).toHaveCount(0);
+  expect(server.sent.map((one) => one.key)).not.toContain("teamActivity");
+  server.now({ session: withFollowUps(WITH_CONNECTIONS) });
+  await page.reload();
+  const team = page.getByRole("region", { name: "The team's weeks" });
+  await expect(team.getByRole("row").nth(1)).toContainText("101Too few peopleToo few people");
+  await expect(page.locator("main")).toContainText("no total where fewer than 4 people did something");
+});
+
+test("your activity while it loads, when it fails, and when something can't be known", async ({ page, api }) => {
+  const server = await api({ ...answers, ownActivity: NEVER });
+  await page.goto("/m/follow-ups/activity");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ ownActivity: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ ownActivity: { ...OWN, late: true, kinds: [{ kind: "email", state: "off" }, { kind: "call", state: "ok" }, { kind: "meeting", state: "reading" }], weeks: OWN.weeks.map((week) => ({ ...week, email: null, meeting: null })) } });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Your CRM doesn't share emails with Groundroot")).toBeVisible();
+  await expect(page.getByText("Your meetings are still coming in")).toBeVisible();
+  await expect(page.getByText("Some of this may be out of date.")).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: "Emails sent" })).toHaveCount(0);
+  for (const [linked, words] of [["no", "We don't know yet who you are in the CRM"], ["chosen", "Your email in the CRM is a different one"]] as const) {
+    server.now({ ownActivity: { ...OWN, linked } });
+    await page.reload();
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(0);
+  }
+});
+
+test("Home counts them, and says so when it couldn't", async ({ page, api }) => {
+  const server = await api(answers);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "3 customers wait to hear from you" })).toHaveAttribute("href", "/m/follow-ups");
+  server.now({ followupCount: { mine: 0, all: null } });
+  await page.reload();
+  await expect(page.getByText(HOME.waiting.questions.newest!)).toBeVisible();
+  await expect(page.getByText(/wait to hear/)).toHaveCount(0);
+  server.now({ followupCount: REFUSED });
+  await page.reload();
+  await expect(page.getByText("We couldn't count your follow-ups just now")).toBeVisible();
+});
+
+for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup", "/m/follow-ups/setup"], ["follow-ups-activity", "/m/follow-ups/activity"]] as const) {
+  test(`${name} is accessible in light and dark, and fits a phone`, async ({ page, api }) => {
+    await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: TEAM });
+    await page.goto(path);
+    await expect(page.locator(".rows > li, .card").first()).toBeVisible();
+    await looksRight(page, name, true);
+  });
+}

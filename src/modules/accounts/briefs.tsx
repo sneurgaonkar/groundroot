@@ -8,6 +8,7 @@ import { clock, plural, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Load } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
+import { FollowupsNote } from "../follow-ups/count.tsx";
 import type { Body } from "./output.ts";
 import { CalendarNote } from "./Screen.tsx";
 import { briefText, longDay, PARTS, sourceOf, type Brief, type Line } from "./words.ts";
@@ -20,6 +21,7 @@ export function Briefs({ day, calendar }: { day: string; calendar: Body["calenda
       <p className="back"><Link to="/m/accounts">All accounts</Link></p>
       {valid && <Head day={day} canPrint={(loaded.data?.briefs.length ?? 0) > 0} />}
       <CalendarNote state={calendar} />
+      <FollowupsNote />
       <Load from={loaded} name="the briefs" rows={6}>{(data) => <Day data={data} />}</Load>
     </div>
   );

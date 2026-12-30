@@ -23,6 +23,8 @@ Good to know:
 - **Up to 40 meetings a day are shown.** The evening writes 30 briefs, and the next morning goes on with the rest. For any meeting, you can press **Make a brief now**.
 - A brief is deleted 30 days after its meeting.
 
+Above the briefs is a link to the customers who [wait to hear from you](follow-ups.md), with how many there are.
+
 ## Companies
 
 Companies with a meeting coming up are first, then those with an open deal, then those you called lately. Each company's page has its deals, quotes, promises made on calls, and what happened day by day.

@@ -39,7 +39,7 @@ You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot
 
 ### Activity from HubSpot
 
-Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Choose activity** and ticks what to copy.
+Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Choose activity** and ticks what to copy. [Follow-ups](follow-ups.md) needs emails and calls, and meetings unless a calendar is connected.
 
 It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said.** The title of an email is its subject line, so it can say something too.
 

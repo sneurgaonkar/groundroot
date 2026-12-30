@@ -8,7 +8,8 @@ const words = (text: string) => text.split(" ").filter(Boolean);
 const table = (out: string, refused = "") => ({ out: words(`${ALWAYS} ${out}`), refused: words(refused) });
 
 export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
-  activities: table("source_id external_id kind direction happened_at owner_id company_id deal_id person_id outcome subject"),
+  // Without who did it: no export shows one person what a colleague did all day.
+  activities: table("source_id external_id kind direction happened_at company_id deal_id person_id outcome subject", "owner_id"),
   ai_runs: table("module model tokens_in tokens_out cost_estimate status"),
   alerts: table("kind subject opened_at closed_at sent_to"),
   app_errors: table("code route version first_seen last_seen times", "fingerprint"),

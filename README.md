@@ -67,6 +67,7 @@ week.
 - [The weekly review](docs/weekly-review.md): how it is made, approved and shared
 - [How fast it is at full size](docs/load-test.md)
 - [Accounts, and a brief before each meeting](docs/accounts.md)
+- [Follow-ups](docs/follow-ups.md): who waits to hear from you
 - [Bring in your calls](docs/calls.md): consent, matching, and how long they stay
 - [Ask a question, and what the AI may do](docs/ask.md)
 - [Connect your own AI assistant, such as Claude](docs/assistant.md)

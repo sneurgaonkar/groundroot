@@ -9,14 +9,14 @@ This is the public copy of the plan. Notes meant only for the maintainer are lef
 ## The plan in one minute
 
 - **Who it's for:** US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help.
-- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are twelve modules, shipped in four releases.
+- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are thirteen modules, shipped in four releases.
 - **Where it runs:** one Cloudflare Worker in the user's own account, set up from a Deploy button. About $5 a month, plus $0 to $20 of AI for a typical team.
 - **How tools connect:** directly, with a key the owner makes in each tool, and CSV files as the backup. No connection platform stands in between.
 - **What comes first:** connections, numbers, the brain and a question box. Then customer calls and the weekly review.
 - **Built to production standard from day one:** tested deploys, safe upgrades, encrypted keys, an audit log and rehearsed backups come before features. "Production standard" says what is needed when.
 - **Where the code lives:** [github.com/sneurgaonkar/groundroot](https://github.com/sneurgaonkar/groundroot), under the MIT license, open to contributors. `main` is production and `dev` is staging.
 
-**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in twelve of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
+**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in thirteen of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
 
 ## How to use this document
 
@@ -76,7 +76,7 @@ Two labels matter:
 
 Sending cold email, contact databases, call recording, forecasts, attribution models and rankings of individual reps are out. They are crowded, risky, or a job other tools already do well.
 
-## The twelve modules
+## The thirteen modules
 
 | Module | What a marketer gets | Release |
 | --- | --- | --- |
@@ -92,6 +92,7 @@ Sending cold email, contact databases, call recording, forecasts, attribution mo
 | 10. Campaigns | Plan, calendar, tagged links, launch list and what each one produced | 3 |
 | 11. Signals | Changes on competitor pages, and accounts that suddenly get active | 4 |
 | 12. Clean-up and automations | Suggested CRM fixes with approval, and simple "when this, then that" jobs | 4 |
+| 13. Follow-ups | Who waits to hear from you: emails without an answer, meetings with nothing after them, and open deals gone quiet | 3 |
 
 ### One shape for every module
 
@@ -438,6 +439,10 @@ The word "caused" is never allowed. If no reason passes, it says "We don't know 
 
 One page per company: deal stage, timeline, quotes, open promises, and fit with the ideal customer. Fit is a short list of yes, no or unknown against the approved facts, never a mystery score. The evening before a meeting with an outside guest, build a half-page brief: who, where things stand, what they last said, three questions to ask.
 
+### Follow-ups
+
+Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a meeting without a next step, an open deal without contact. The number of days is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.
+
 ### Write
 
 Drafts use approved facts, tone and quotes marked safe to use. Each claim links to its fact. A claim with no source is highlighted for the writer to fix or delete. The hub never publishes or sends.
@@ -492,6 +497,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Voices | Copy a quote with its source, or mark it safe to use |
 | Review | Mark reasons right or wrong, approve, share |
 | Accounts | Open tomorrow's briefs |
+| Follow-ups | Get back to someone, then press Done |
 | Write | Pick a recipe, edit, copy |
 | Campaigns | Add a campaign, make a tagged link |
 | Signals, Clean-up | Dismiss or approve |
