@@ -16,7 +16,7 @@ type Row = { id: string; startedAt: number; fileKey: string | null };
 
 /**
  * Deletes what was said on these calls: the lines, the files, their copies in
- * the word search, and the quotes. With `keepApproved`, quotes that a person
+ * the word search, the quotes, and suggestions and questions for the Brain that stand on them. With `keepApproved`, quotes that a person
  * approved stay, and keep their call and its day. The calls themselves stay.
  * Safe to repeat after a stop at any point.
  */
@@ -39,6 +39,9 @@ export async function removeTranscripts(env: Pick<Env, "DB" | "SEARCH" | "FILES"
       FROM (SELECT value ->> 0 AS call, value ->> 1 AS day FROM json_each(?1)) d
       WHERE approved_for_use = 1 AND (quotes.call_id = d.call OR quotes.utterance_id IN (SELECT id FROM utterances WHERE call_id = d.call))`).bind(days)] : []),
     DB.prepare(`DELETE FROM ${quotes}`).bind(ids),
+    // A suggestion for the Brain stands on what was said. One that was turned down stays while the call does, so that the idea doesn't come back from another call.
+    DB.prepare(`DELETE FROM proposed_changes WHERE ${keepApproved ? "status = 'open' AND " : ""}EXISTS (SELECT 1 FROM json_each(evidence_json) e WHERE CASE WHEN e.type = 'object' THEN e.value ->> 'line' END IN (SELECT id FROM utterances WHERE call_id IN ${these}))`).bind(ids),
+    DB.prepare(`DELETE FROM decisions WHERE kind = 'current' AND ${keepApproved ? "status = 'open' AND " : ""}EXISTS (SELECT 1 FROM json_each(evidence_json, '$.items') e WHERE CASE WHEN e.type = 'object' THEN e.value ->> 'line' END IN (SELECT id FROM utterances WHERE call_id IN ${these}))`).bind(ids),
     DB.prepare(`DELETE FROM utterances WHERE call_id IN ${these}`).bind(ids),
     DB.prepare(`UPDATE calls SET file_key = NULL, read_state = NULL, transcript_deleted_at = coalesce(transcript_deleted_at, ?2), updated_at = ?2 WHERE id IN ${these}`).bind(ids, now.getTime()),
   ]);

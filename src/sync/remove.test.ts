@@ -2,7 +2,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { alerts, appErrors, auditEvents, calls, companies, deals, jobs, leads, metricSnapshots, outputs, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
@@ -55,6 +55,18 @@ test("another source's rows stay and lose only their link, and a customer's quot
   expect(await db.select().from(leads)).toMatchObject([{ id: "lead", companyId: null }]);
   expect(await db.select().from(calls)).toMatchObject([{ id: "theirs", companyId: null, dealId: null }]);
   expect(await db.select().from(quotes)).toMatchObject([{ id: "q2", companyId: null }]);
+});
+
+test("suggestions for the Brain go with the call or the form they stand on", async () => {
+  await addSource("a");
+  await addSource("b");
+  await db.insert(calls).values({ id: "ours", sourceId: "a", externalId: "1", title: "Call", startedAt: TUESDAY });
+  await db.insert(utterances).values({ id: "line", callId: "ours", position: 1, speakerRef: "x", isCustomer: true, text: "Hello" });
+  await db.insert(forms).values([{ id: "form-a", sourceId: "a", externalId: "1", name: "Demo" }, { id: "form-b", sourceId: "b", externalId: "1", name: "Demo" }]);
+  const refs: Record<string, string>[] = [{ line: "line" }, { row: "form-a" }, { row: "form-b" }, { change: "note" }];
+  await db.insert(proposedChanges).values(refs.map((ref, n) => ({ id: `p${n}`, kind: "new" as const, changeJson: {}, evidenceJson: [ref], fingerprint: `p${n}`, status: "rejected" as const })));
+  await remove("a");
+  expect((await db.select().from(proposedChanges)).map(({ id }) => id)).toEqual(["p2", "p3"]);
 });
 
 test("meeting briefs go with any source, because each one mixes several", async () => {

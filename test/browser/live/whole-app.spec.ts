@@ -244,12 +244,22 @@ test("the activity log tells the story, and Health is well", async () => {
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
     expect(violations.map((violation) => `${path}: ${violation.id}`)).toEqual([]);
   }
+});
+
+test("the Playbook follows the facts, and a reader has no way to Keep current", async () => {
+  await reader.goto(`${HUB}/m/brain/product-tour`);
+  await expect(reader.locator(".fact", { hasText: "License block" }).first()).toContainText("Coming");
+  await expect(reader.getByRole("navigation").getByRole("link", { name: "Keep current" })).toHaveCount(0);
+  expect(await reader.evaluate(async () => (await fetch("/api/modules/brain/keep-current")).status)).toBe(404);
+  await owner.goto(`${HUB}/m/brain/keep-current`);
+  await expect(owner.getByRole("heading", { level: 1, name: "Keep current" })).toBeVisible();
+  await expect(owner.getByRole("alert")).toHaveCount(0);
 });
 
 test("Voices finds a quote in the sample, opens its call and marks it safe", async () => {

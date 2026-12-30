@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { decisionView, documentRow, factView } from "../../core/contract.ts";
 import { FEATURE_STATES } from "../../brain/playbook.ts";
+import { keepCurrent } from "../../current/shape.ts";
+export { keepCurrent, type KeepCurrent } from "../../current/shape.ts";
 
 export const PLAYBOOK_PAGES = ["message-guide", "product-tour", "buyer-questions", "competitors"] as const;
 /** A fact as the Playbook shows it. It is made from the Brain each time the page opens, and kept nowhere. */
@@ -29,4 +31,4 @@ export const main = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 export type Body = z.output<typeof main>;
-export const output = z.union([playbook, main]);
+export const output = z.union([playbook, keepCurrent, main]);

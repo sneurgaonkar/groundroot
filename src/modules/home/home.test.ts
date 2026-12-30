@@ -17,7 +17,7 @@ async function read(role: "owner" | "editor" | "reader" = "reader") {
 }
 
 test("an empty install gives an empty page, not an error", async () => {
-  expect(await read()).toMatchObject({ empty: true, standouts: { state: "nothing", found: [] }, numbers: { cards: [] }, waiting: { draftFacts: 0, review: null, signals: 0, campaigns: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null, changes: [], runs: [] });
+  expect(await read()).toMatchObject({ empty: true, standouts: { state: "nothing", found: [] }, numbers: { cards: [] }, waiting: { draftFacts: 0, suggestions: 0, review: null, signals: 0, campaigns: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null, changes: [], runs: [] });
 });
 
 test("it shows changes newest first, only open questions, and only runs that need a look", async () => {
@@ -51,7 +51,7 @@ test("what is waiting is counted for those who can act on it, and only an owner 
     db.insert(alerts).values([{ id: "a1", kind: "source_failed", subject: "s1", openedAt: now }, { id: "a2", kind: "source_failed", subject: "s2", openedAt: now, closedAt: now }]),
     db.insert(user).values({ id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", createdAt: now, updatedAt: now } as typeof user.$inferInsert),
   ]);
-  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, review: null, meetings: null, signals: 0, campaigns: 0, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
+  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, suggestions: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
   const today = localDay(now, "UTC");
   const campaign = (id: string, days: number, status: "planned" | "running") => ({ id, name: id, channel: "email", startsOn: addDays(today, days), linkTag: id, status });
   const change = (id: string, status: "draft" | "dismissed") => ({ id, module: "signals", kind: "page_change", subjectRef: "w1", bodyJson: {}, sourcesJson: [], status });
@@ -62,7 +62,7 @@ test("what is waiting is counted for those who can act on it, and only an owner 
   ]);
   expect((await read("editor")).waiting).toMatchObject({ signals: 1, campaigns: 2 });
   // A reader can't open drafts or Connections, so nothing waits for them.
-  expect((await read()).waiting).toEqual({ draftFacts: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: null, questions: { total: 0, newest: null } });
+  expect((await read()).waiting).toEqual({ draftFacts: 0, suggestions: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: null, questions: { total: 0, newest: null } });
   // A CRM that has to be connected again doesn't count as done, nor does a fact about something else.
   expect(await read("owner")).toMatchObject({ waiting: { problems: 1 }, firstSteps: { crm: false, definitions: false, people: false } });
   await db.batch([db.update(sources).set({ status: "connected" }), db.update(facts).set({ status: "approved" }).where(eq(facts.id, "f1"))]);

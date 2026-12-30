@@ -8,15 +8,17 @@ import { useAction } from "../../web/use.ts";
 import { Documents } from "./documents.tsx";
 import { EditFact } from "./edit.tsx";
 import { Facts } from "./facts.tsx";
-import { type Body, main, type Playbook } from "./output.ts";
+import { Keep } from "./keep.tsx";
+import { type Body, type KeepCurrent, main, type Playbook } from "./output.ts";
 import { PlaybookPage } from "./playbook.tsx";
 import { Questions } from "./questions.tsx";
 import { BrainContext } from "./shared.tsx";
 import { FromWebsite, ImportFiles } from "./transfer.tsx";
 import { TYPES } from "./words.ts";
 
-export default function Screen({ body }: ScreenProps<Body | Playbook>) {
-  return "page" in body ? <PlaybookPage body={body} /> : <Main body={body} />;
+export default function Screen({ body }: ScreenProps<Body | KeepCurrent | Playbook>) {
+  if (!("page" in body)) return <Main body={body} />;
+  return body.page === "keep-current" ? <Keep body={body} /> : <PlaybookPage body={body} />;
 }
 
 function Main({ body: first }: { body: Body }) {

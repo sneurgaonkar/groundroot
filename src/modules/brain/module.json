@@ -12,6 +12,7 @@
     { "name": "message-guide", "title": "Message guide", "section": "Playbook", "description": "Who you are, your story in order, words to use and avoid, the proof you may use and what is still undecided." },
     { "name": "product-tour", "title": "Product tour", "section": "Playbook", "description": "Every part of your product: what a customer sees, how to demo it, and which features are ready, on their way or not offered." },
     { "name": "buyer-questions", "title": "Buyer questions", "section": "Playbook", "description": "Questions buyers really ask, by topic, each with the line to say, your team's notes and what is still open." },
-    { "name": "competitors", "title": "Competitor cards", "section": "Playbook", "description": "For each competitor: what they are good at, where they stop, your edge, what isn't an edge, and questions to ask." }
+    { "name": "competitors", "title": "Competitor cards", "section": "Playbook", "description": "For each competitor: what they are good at, where they stop, your edge, what isn't an edge, and questions to ask." },
+    { "name": "keep-current", "title": "Keep current", "section": "Playbook", "min_role": "editor", "description": "What may have to change in the Brain after last night's calls and updates, with the words that say so, and facts nobody has confirmed for a while." }
   ]
 }

@@ -20,6 +20,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | The sample company, all made up | Main database | Until an owner removes it |
 | Keys of connected tools, and what you picked for them, such as a website or channel. Encrypted | Main database | Until you disconnect the tool |
 | Clean-up: suggestions, and for each change the old and new date, who approved it and when. No names, only the records' IDs | Main database | Until you delete the connection's data. A suggestion about a contact goes when you forget that person |
+| Suggested changes to the Brain: the suggested sentence, where the words behind it are, and who decided. Words from a call are not copied | Main database | Until you delete the call or the connection's data, or forget the person who said it |
 | Automations, and when each one acted | Main database | Until someone removes the automation. What it did is kept for 90 days. A question it asked can hold a deal's name, and goes with the connection's data |
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From a CRM: the names of pipelines, stages, forms and the people in your team who own deals. An owner's email only as a one-way fingerprint | Main database | Until you delete the connection's data. A name that is gone in the CRM stays, marked as no longer in use, because old deals still show it |
@@ -83,7 +84,7 @@ No other company stands in between. Groundroot only reads with a key, and an add
 
 ## What the AI sees
 
-Nine things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Five work by themselves: each night, reading new calls and comparing them with your facts; once a week, the wording of the weekly review; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch Voices off under Settings, or the AI as a whole.
+Ten things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Six work by themselves: each night, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -97,6 +98,7 @@ Nine things use AI. Four only when you start them: a question you type or pick a
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, the titles of changes you logged at that time, and the name, status and budget of an ad campaign that changed then. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 | Reading new calls | What both sides said on each new call, once, in pieces. Only calls where someone confirmed that people agreed. Lines with an email, a phone number or a link are left out. No title, company or speaker's name goes with it |
 | Comparing calls with your facts | Your approved facts, and up to 200 quotes of the last 30 days, without the company |
+| Looking for what may have to change in the Brain | What both sides said on new calls, each line with "customer", "sales", "team" or "product" in place of the speaker. Lines with an email, a phone number or a link are left out. Also the changes you logged, the names of new stages, pipelines and forms, new lines on your own web pages, and your facts and drafts, internal ones too. No company and no speaker's name goes with it |
 | Search by meaning | Each quote and customer line once, and the words you search for |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line.

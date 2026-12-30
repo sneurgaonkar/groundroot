@@ -152,7 +152,7 @@ test("Home shows five changes and more on request, and leaves out what is empty"
   await expect(page.getByRole("region", { name: "What's running" })).toContainText("Two calls couldn't be read.");
   await expect(page.getByText("7 questions to answer")).toBeVisible();
 
-  server.now({ module: homePage({ body: { ...HOME, changes: [], runs: [], firstSteps: { crm: true, definitions: true, people: true }, waiting: { draftFacts: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: 0, questions: { total: 0, newest: null } } } }) });
+  server.now({ module: homePage({ body: { ...HOME, changes: [], runs: [], firstSteps: { crm: true, definitions: true, people: true }, waiting: { draftFacts: 0, suggestions: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: 0, questions: { total: 0, newest: null } } } }) });
   await page.reload();
   await expect(page.locator("main h2")).toHaveText(["What stands out", "Last week's numbers"]);
 

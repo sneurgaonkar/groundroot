@@ -9,6 +9,7 @@ defineErrors({
   feature_live: { status: 409, what: "Only the person named as this feature's owner can say that it's Live. Nothing was approved.", next: "Save it as a draft for them, or choose another state." },
   approval_stale: { status: 409, what: "The approved version changed after you opened this page, so nothing was approved.", next: "Reload the page and compare the two again." },
   person_unknown: { status: 409, what: "The owner you chose isn't in this workspace any more.", next: "Choose someone else as the owner." },
+  change_closed: { status: 409, what: "Someone has already decided about this suggestion, or it is gone.", next: "Reload the page to see what is still open." },
   decision_closed: { status: 409, what: "This question has already been answered.", next: "Reload the page to see what is still open." },
   decision_stale: { status: 409, what: "A fact in this question has changed since it was asked, so nothing was done.", next: "Reload the page and look at the fact as it is now." },
   document_changed: { status: 409, what: "Someone else saved this document while you had it open.", next: "Your text is still here. Copy it, open the newest version, and bring over what you need." },

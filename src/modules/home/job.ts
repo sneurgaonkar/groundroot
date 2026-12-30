@@ -7,6 +7,7 @@ import { isFor } from "../../core/modules.ts";
 import { FOLLOWUP_KEY, METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
 import { alerts, campaigns, changes, decisions, facts, moduleRuns, outputs, sources, user, watchedPages } from "../../db/schema.ts";
 import { listReviews } from "../../review/store.ts";
+import { openSuggestions } from "../../current/count.ts";
 import { CHANGE, MODULE } from "../../signals/store.ts";
 import type { Body } from "./output.ts";
 
@@ -20,7 +21,7 @@ export const job = defineJob<Body>({
     // All numbers, because any of them can be the one that stands out.
     const board = readBoard({ db, now, workspace }, METRICS, presetPeriod({ now, workspace }, "last_week"));
     // One batch, so every part of the page describes the same moment.
-    const [sourceRows, changeRows, runRows, [questions], [newest], [drafts], [defined], [people], [problems], [crm], [signals], [starting]] = await db.batch([
+    const [sourceRows, changeRows, runRows, [questions], [newest], [drafts], [defined], [people], [problems], [crm], [signals], [starting], [suggested]] = await db.batch([
       db.select({ id: sources.id, kind: sources.kind, label: sources.label, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt }).from(sources).orderBy(sources.label).limit(50),
       db.select({ id: changes.id, title: changes.title, kind: changes.kind, channel: changes.channel, happenedOn: changes.happenedOn }).from(changes).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(MOST_CHANGES),
       db.select({ id: moduleRuns.id, module: moduleRuns.module, started: moduleRuns.started, status: moduleRuns.status, errorPlain: moduleRuns.errorPlain }).from(moduleRuns)
@@ -34,6 +35,7 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "other_crm"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
       db.select({ rows: count() }).from(outputs).innerJoin(watchedPages, eq(watchedPages.id, outputs.subjectRef)).where(and(eq(outputs.module, MODULE), eq(outputs.kind, CHANGE), eq(outputs.status, "draft"))),
       db.select({ rows: count() }).from(campaigns).where(and(eq(campaigns.status, "planned"), lte(campaigns.startsOn, addDays(localDay(now, workspace.timeZone), 7)))),
+      openSuggestions(db),
     ]);
     const { period, cards, standouts } = await board;
     const review = role === "reader" ? undefined : (await listReviews(db, true)).find((one) => one.status === "draft");
@@ -51,6 +53,7 @@ export const job = defineJob<Body>({
         meetings: tomorrow && tomorrow.meetings > 0 ? tomorrow : null,
         questions: canAct ? { total: questions!.rows, newest: newest?.question ?? null } : { total: 0, newest: null },
         connections: canAct ? sourceRows.filter((row) => row.status === "needs_attention").map(({ id, label }) => ({ id, label })) : [],
+        suggestions: canAct ? suggested!.rows : 0,
         signals: canAct ? signals!.rows : 0,
         campaigns: canAct ? starting!.rows : 0,
         problems: role === "owner" ? problems!.rows : null,

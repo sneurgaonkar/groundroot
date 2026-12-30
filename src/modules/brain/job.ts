@@ -3,10 +3,12 @@ import { listDocuments } from "../../brain/documents.ts";
 import { readDecisions } from "../../brain/decisions.ts";
 import { viewFacts, type FactType } from "../../brain/facts.ts";
 import { stateOf, statesOf, subjectOf } from "../../brain/playbook.ts";
+import { readKeepCurrent } from "../../current/page.ts";
+import { CURRENT_TABLES, startCurrent } from "../../current/run.ts";
 import { localDay } from "../../core/dates.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { facts, user } from "../../db/schema.ts";
-import { PLAYBOOK_PAGES, type Body, type Playbook } from "./output.ts";
+import { PLAYBOOK_PAGES, type Body, type KeepCurrent, type Playbook } from "./output.ts";
 
 const MOST = 1000;
 /** Which facts each page of the Playbook is made of. */
@@ -28,14 +30,17 @@ async function readPlaybook({ db, role }: ReadContext, page: Playbook["page"]): 
   };
 }
 
-export const job = defineJob<Body | Playbook>({
+export const job = defineJob<Body | KeepCurrent | Playbook>({
+  // After the calls were read, and before the briefs. It only starts the look, which may take longer than a scheduled job gets.
   // The nightly check for questions is a core job: it goes on when this page is off.
-  schedule: null,
+  schedule: { at: "5:45" },
+  tables: CURRENT_TABLES,
   synced: false,
   async read(ctx) {
     const { db, now, workspace, role } = ctx;
     const page = PLAYBOOK_PAGES.find((one) => one === ctx.page);
     if (page) return readPlaybook(ctx, page);
+    if (ctx.page === "keep-current") return readKeepCurrent(ctx);
     const canEdit = role !== "reader";
     const [approved, drafts, questions, documents, people] = await Promise.all([
       viewFacts(db, eq(facts.status, "approved"), sql`${facts.key}`, MOST + 1),
@@ -50,5 +55,9 @@ export const job = defineJob<Body | Playbook>({
       facts: approved.slice(0, MOST).map((fact) => (hideCalls ? { ...fact, sources: fact.sources.map((source) => (source.kind === "call" ? { ...source, quote: null } : source)) } : fact)),
       more: approved.length > MOST, drafts, questions, documents, people,
     };
+  },
+  async run({ env, db, now }) {
+    const id = await startCurrent(env, db, now);
+    return { status: "ok", inputIds: id ? [id] : [] };
   },
 });

@@ -676,4 +676,10 @@ summary { cursor: pointer; min-height: 1.75rem; }
 /* Set apart by a line and a label, so that nobody reads a note out loud by mistake. */
 .team-notes { width: 100%; display: grid; gap: 0.5rem; padding-inline-start: 0.875rem; border-inline-start: 3px solid var(--warn); }
 .card-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem 1.5rem; }
+.looked { margin-bottom: 1.5rem; }
+.suggested > li + li { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.suggested .choose { grid-template-rows: none; align-content: start; }
+.evidence { display: grid; gap: 0.625rem; }
+.evidence blockquote { margin: 0; }
+.unread { display: grid; gap: 0.25rem; }
 .playbook-find ~ .fact-list, .playbook-find ~ .more + .fact-list { margin-top: 1rem; }

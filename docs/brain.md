@@ -80,6 +80,34 @@ Every morning at 5:30, in your workspace's time zone, Groundroot checks the brai
 
 While a question is open, the fact stays in use and is marked "Being questioned". Choose a side and it's done at once, or close the question and say why. The same question isn't asked again. Changing the fact closes its questions too.
 
+The next part adds questions of its own, from what was said and written.
+
+## Keep current
+
+A page under Brain for owners and editors. Each morning at 5:45, after the calls were read, the AI looks through what is new: calls, the changes you logged, new stages, pipelines and forms in your CRM, and new text on your own web pages under [Signals](signals.md). It suggests what may have to change in the Brain. **Nothing changes until a person approves it.**
+
+- **Approve** makes it the approved fact, by the same rules as everywhere. **Edit** opens the form first, where you can also save a draft. **Reject** keeps the idea on file, so that it isn't suggested again.
+- Each suggestion stands beside the fact as it is now, with the exact words behind it. If those words are deleted, the suggestion goes too.
+- Two things that can't both be right become a question with both sides. It is never settled for you.
+- A suggestion waits until you decide. There is one list, not a new one each day. On a day with nothing new, nothing is said.
+- It names what it couldn't read, such as calls when the AI's limit was used up. It tries those again the next night.
+
+Who said something decides what may come of it:
+
+| Who | What they can bring |
+| --- | --- |
+| The person named under "Who keeps it right" for a feature or a product fact | Everything, also that a feature is live. Groundroot knows them by their name on the call, which must be the name of their account |
+| Your sales team, and others on your side | Buyer questions, competitors, ideal customers and the people who buy. About other facts they can raise a doubt, which becomes a question |
+| Customers | Buyer questions, competitors, ideal customers and the people who buy |
+| Changes you logged and your CRM | Company, positioning, price and competitors |
+| Your website | The same, and product and proof |
+
+Hearsay, such as "I heard that", is left out whoever says it. Definitions and targets are never up for a suggestion.
+
+The page also lists features whose expected day has passed, and facts that nobody has confirmed in 90 days. **Still right** keeps a fact as it is, and moves its next review by six months.
+
+The first time, it looks back a week. After that, each night goes back one day before the last one began, at most 14 days in all. It reads up to 40 calls a night, none older than 30 days. Team chat isn't read yet.
+
 One rule isn't here yet: "three or more companies said the same thing in 30 days". It needs the analysis of calls that comes with release 2.
 
 ## Documents

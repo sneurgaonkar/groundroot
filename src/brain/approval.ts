@@ -12,7 +12,7 @@ import { addDays } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import type { Db } from "../db/index.ts";
-import { auditEvents, decisions, documents, facts, factSources } from "../db/schema.ts";
+import { auditEvents, decisions, documents, facts, factSources, proposedChanges } from "../db/schema.ts";
 import { readEvidence, readOption } from "./decisions.ts";
 import { cleanDocument } from "./documents.ts";
 import { approvedId, cleanFact, listed, newestId, sameFact, sourceRows } from "./facts.ts";
@@ -68,15 +68,24 @@ function approveSteps(db: Db, by: Person, ids: readonly string[], keys: readonly
 }
 
 type Save = z.output<typeof API.saveFact.body>;
+/** Closes a suggestion in the same batch that does what it says. */
+type Settles = { guard: Record<string, SQL>; steps: BatchItem<"sqlite">[] };
+const settle = (db: Db, by: Person, id: string, status: "accepted" | "rejected", now: Date): Settles => ({
+  guard: { change_closed: exists(db.select({ id: proposedChanges.id }).from(proposedChanges).where(and(eq(proposedChanges.id, id), eq(proposedChanges.status, "open")))) },
+  steps: [db.update(proposedChanges).set({ status, decidedBy: by.id, decidedAt: now }).where(eq(proposedChanges.id, id)), audit(db, by, status === "accepted" ? "change.accept" : "change.reject", id, "suggestion")],
+});
 /** Adds a fact or a new version of one. Saving the same text twice, as after a lost answer, saves it once. */
-export async function saveFact(db: Db, by: Person, input: Save, now: Date, today: string): Promise<{ id: string }> {
+export async function saveFact(db: Db, by: Person, input: Save, now: Date, today: string, settles?: Settles): Promise<{ id: string }> {
   const [[newest], [based]] = await Promise.all([
     db.select().from(facts).where(eq(facts.id, newestId(input.key))).limit(1),
     input.basedOn ? db.select().from(facts).where(and(eq(facts.id, input.basedOn), eq(facts.key, input.key))).limit(1) : [],
   ]);
   const before = based ?? newest;
   const fact = cleanFact({ ...input, audience: input.audience ?? before?.audience, sayLine: input.sayLine === undefined ? before?.sayLine : input.sayLine });
-  if (newest && newest.id !== input.seen && sameFact(fact, newest) && newest.status === (input.approve ? "approved" : "draft")) return { id: newest.id };
+  if (newest && newest.id !== input.seen && sameFact(fact, newest) && newest.status === (input.approve ? "approved" : "draft")) {
+    if (settles) await changeIf(db, { no_access: mayEdit(db, by), ...settles.guard }, settles.steps);
+    return { id: newest.id };
+  }
   if (input.basedOn && !based) throw new AppError("not_found");
 
   const id = newId();
@@ -87,6 +96,7 @@ export async function saveFact(db: Db, by: Person, input: Save, now: Date, today
   ];
   await changeIf(db, {
     no_access: mayEdit(db, by),
+    ...settles?.guard,
     ...(input.ownerId && { person_unknown: personExists(db, input.ownerId) }),
     [based ? "fact_changed" : "fact_exists"]: sql`(${newestId(fact.key)} is ${input.seen}) and ${based ? one(db, and(eq(facts.id, based.id), ne(facts.status, "retired"))) : sql`1`}`,
     ...(input.approve && featureRules(db, by, [{ ...fact, ownerId: input.ownerId }])),
@@ -96,6 +106,7 @@ export async function saveFact(db: Db, by: Person, input: Save, now: Date, today
     ...sources.map((row) => db.insert(factSources).values(row)),
     audit(db, by, based ? "fact.edit" : "fact.add", id),
     ...(input.approve ? approveSteps(db, by, [id], [fact.key], now, today) : []),
+    ...(settles?.steps ?? []),
   ]);
   return { id };
 }
@@ -115,15 +126,46 @@ export async function approveFact(db: Db, by: Person, id: string, replaces: stri
 }
 
 /** Takes a fact out of use, or sets a draft aside. It stays in the history. */
-export async function retireFact(db: Db, by: Person, id: string): Promise<void> {
+export async function retireFact(db: Db, by: Person, id: string, settles?: Settles): Promise<void> {
   const [row] = await db.select().from(facts).where(eq(facts.id, id)).limit(1);
   if (!row) throw new AppError("not_found");
-  if (row.status === "retired") return;
-  await changeIf(db, { no_access: mayEdit(db, by), approval_stale: one(db, and(eq(facts.id, id), eq(facts.status, row.status))) }, [
+  if (row.status === "retired" && !settles) return;
+  await changeIf(db, { no_access: mayEdit(db, by), ...settles?.guard, approval_stale: one(db, and(eq(facts.id, id), eq(facts.status, row.status))) }, [
     db.update(facts).set({ status: "retired" }).where(eq(facts.id, id)),
     ...(row.status === "approved" ? [closeQuestions(db, by, [row.key])] : []),
     audit(db, by, "fact.retire", id),
+    ...(settles?.steps ?? []),
   ]);
+}
+
+/** Someone looked at an approved fact and it's still right. The words are the same, so this isn't a new version. */
+export async function confirmFact(db: Db, by: Person, id: string, now: Date, today: string): Promise<void> {
+  await changeIf(db, { no_access: mayEdit(db, by), approval_stale: one(db, and(eq(facts.id, id), eq(facts.status, "approved"))) }, [
+    db.update(facts).set({ reviewBy: addDays(today, REVIEW_DAYS), lastConfirmedAt: now }).where(eq(facts.id, id)), audit(db, by, "fact.review", id),
+  ]);
+}
+
+/** Does what a suggestion says, by the same rules as if the person had typed it. It is about the fact it was made for, and no other. */
+export async function acceptChange(db: Db, by: Person, id: string, fact: Save | null, now: Date, today: string): Promise<void> {
+  const [row] = await db.select().from(proposedChanges).where(eq(proposedChanges.id, id)).limit(1);
+  if (!row) throw new AppError("change_closed");
+  if (row.status === "accepted" && row.decidedBy === by.id) return; // Asked twice.
+  if (row.status !== "open") throw new AppError("change_closed");
+  const settles = settle(db, by, id, "accepted", now);
+  if (row.kind === "retire") {
+    if (fact || !row.factId) throw new AppError("bad_input", { form: "This suggestion takes a fact out of use. There is nothing to edit." });
+    return retireFact(db, by, row.factId, settles);
+  }
+  if (!fact || fact.basedOn !== row.factId || fact.key !== (row.changeJson as { key?: unknown }).key) throw new AppError("bad_input", { form: "This isn't the fact that the suggestion is about." });
+  await saveFact(db, by, fact, now, today, settles);
+}
+
+/** The idea stays on file, so that it isn't suggested again. */
+export async function rejectChange(db: Db, by: Person, id: string, now: Date): Promise<void> {
+  const [row] = await db.select().from(proposedChanges).where(eq(proposedChanges.id, id)).limit(1);
+  if (row?.status === "rejected") return;
+  const { guard, steps } = settle(db, by, id, "rejected", now);
+  await changeIf(db, { no_access: mayEdit(db, by), ...guard }, steps);
 }
 
 /** Records the answer and does what that side said it would, or nothing at all. */

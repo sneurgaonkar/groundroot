@@ -55,6 +55,6 @@ If a night's deletion fails, Home shows a red note.
 
 ## Delete one call
 
-Open the call and press **Delete this call**. The transcript, its file, the search copy and **all** quotes go, the approved ones too. So do saved answers and drafts that repeat them. The call doesn't come back with the next sync. It can't be undone. Your recorder keeps its own copy, so delete it there too.
+Open the call and press **Delete this call**. The transcript, its file, the search copy and **all** quotes go, the approved ones too. So do saved answers and drafts that repeat them, and suggestions for the Brain that stand on them. The call doesn't come back with the next sync. It can't be undone. Your recorder keeps its own copy, so delete it there too.
 
 To delete everything that came from one recorder, or all uploaded files, open **Connections**.

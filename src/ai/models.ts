@@ -30,6 +30,8 @@ export const JOBS: Record<AiJob, JobSettings> = {
   "ask.plan": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 20_000 },
   "ask.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_500, timeoutMs: 25_000 },
   "brain.suggest": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  // At night, with nobody waiting.
+  "brain.current": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 8_000, timeoutMs: 90_000 },
   // Someone is looking at a form meanwhile, and can type the names too.
   "connections.names": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 15_000 },
   // These run at night, or while someone watches a page that says it takes a moment.
