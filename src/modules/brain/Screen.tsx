@@ -1,0 +1,68 @@
+import { useCallback, useMemo, useState } from "react";
+import type { ScreenProps } from "../../core/module.ts";
+import { ApiFailure, call, download } from "../../web/api.ts";
+import { Button, Empty, ErrorNote, LateNote } from "../../web/parts.tsx";
+import { useSignedIn } from "../../web/session.tsx";
+import { useAction } from "../../web/use.ts";
+import { Documents } from "./documents.tsx";
+import { EditFact } from "./edit.tsx";
+import { Facts } from "./facts.tsx";
+import { type Body, output } from "./output.ts";
+import { Questions } from "./questions.tsx";
+import { BrainContext } from "./shared.tsx";
+import { FromWebsite, ImportFiles } from "./transfer.tsx";
+
+export default function Screen({ body: first }: ScreenProps<Body>) {
+  const { say } = useSignedIn();
+  const [body, setBody] = useState(first);
+  const [old, setOld] = useState(false);
+  const [open, setOpen] = useState<{ kind: "add"; key?: string } | { kind: "import" | "website" } | null>(null);
+  const saving = useAction();
+  /** The change itself is saved by now, so a failure here only means that the page is out of date. */
+  const reread = useCallback(async (): Promise<Body | null> => {
+    try {
+      const page = await call("module", { params: { name: "brain" } });
+      const next = output.parse(page.body);
+      setBody(next);
+      setOld(false);
+      return next;
+    } catch (error) {
+      if (!(error instanceof ApiFailure)) throw error;
+      setOld(true);
+      return null;
+    }
+  }, []);
+  const done = useCallback(async (message: string) => { say(message); await reread(); }, [say, reread]);
+  const brain = useMemo(() => ({ body, done, reread }), [body, done, reread]);
+  const close = () => setOpen(null);
+  const empty = body.facts.length + body.drafts.length + body.questions.length + body.documents.length === 0;
+  const add = <Button kind="main" onClick={() => setOpen({ kind: "add" })}>Add a fact</Button>;
+  return (
+    <BrainContext value={brain}>
+      {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
+      {body.canEdit && (
+        <div className="actions tools">
+          {!empty && add}
+          <Button onClick={() => setOpen({ kind: "website" })}>Suggest from your website</Button>
+          <Button onClick={() => setOpen({ kind: "import" })}>Import</Button>
+          {!empty && <Button busy={saving.busy} busyLabel="Exporting…" onClick={() => void saving.run(() => download("exportBrain", "brain.zip"))}>Export</Button>}
+        </div>
+      )}
+      {saving.failure && <ErrorNote failure={saving.failure} />}
+      {empty ? (
+        <Empty title="Nothing here yet" action={body.canEdit && add}>
+          {body.canEdit ? "The brain holds what your company says is true: what it sells, what a lead is, how it writes. Start with one fact." : "Once an owner or editor approves a fact, you'll find it here."}
+        </Empty>
+      ) : (
+        <>
+          <Questions />
+          <Facts onAdd={(key) => setOpen({ kind: "add", key })} />
+          <Documents />
+        </>
+      )}
+      {open?.kind === "add" && <EditFact from={null} suggest={open.key} onClose={close} />}
+      {open?.kind === "import" && <ImportFiles onClose={close} />}
+      {open?.kind === "website" && <FromWebsite onClose={close} />}
+    </BrainContext>
+  );
+}

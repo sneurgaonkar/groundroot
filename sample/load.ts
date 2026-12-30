@@ -72,7 +72,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, meetings, facts, sources, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, meetings, facts, documents, sources, ...rest } = generateSample(today, workspace.timeZone);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
@@ -80,6 +80,9 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   // Only one approved fact may hold a key. If someone approved their own, theirs stands and ours comes in as a draft.
   const { results } = await env.DB.prepare(`SELECT key FROM facts WHERE status = 'approved' AND id NOT ${OURS}`).all<{ key: string }>();
   const taken = new Set(results.map((row) => row.key));
+  // The same for a document that someone edited or imported: theirs stands, and ours stays out.
+  const { results: papers } = await env.DB.prepare(`SELECT DISTINCT slug FROM documents WHERE id NOT ${OURS}`).all<{ slug: string }>();
+  const kept = new Set(papers.map((row) => row.slug));
 
   const rows: Partial<Record<(typeof TABLES)[number], readonly object[]>> = {
     ...rest,
@@ -87,6 +90,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,
     meetings: meetings.map(({ guests, ...meeting }) => ({ ...meeting, guestsHashJson: guests.map((email) => hashes.get(email)!) })),
+    documents: documents.filter((document) => !kept.has(document.slug)),
     facts: facts.map((fact) => (taken.has(fact.key) ? { ...fact, status: "draft", approvedBy: null, approvedAt: null } : fact)),
   };
   await env.DB.batch([...removeRows(env.DB), ...TABLES.flatMap((name) => insertRows(env.DB, schema[name], rows[name] ?? [])), audit(env, "sample.load", by)]);

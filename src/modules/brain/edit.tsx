@@ -1,0 +1,145 @@
+// The form for one fact. Facts that numbers are counted by get their own small
+// form, and every other detail is a name and a value.
+import { useState } from "react";
+import { checkValue, type FactValue } from "../../brain/values.ts";
+import { ApiFailure, call, checkFields } from "../../web/api.ts";
+import { CheckField, Field, Form, type Option, SelectField, TextAreaField } from "../../web/form.tsx";
+import { words } from "../../web/format.ts";
+import { Button, Dialog, LateNote } from "../../web/parts.tsx";
+import { useBrain } from "./shared.tsx";
+import { DEFINITIONS, type Fact, type FactType, fromRows, keyFrom, nameOf, type Row, toRows, TYPE_ORDER, TYPES } from "./words.ts";
+
+const OTHER = "other";
+type Read = (name: string) => string;
+const lines = (text: string) => text.split(/[\n,]/).map((line) => line.trim()).filter(Boolean);
+
+function ValueForm({ of, value, rows, setRows }: { of: string; value: FactValue | null; rows: Row[]; setRows: (rows: Row[]) => void }) {
+  if (of === "definition.lead") {
+    return <SelectField name="value" label="Contacts that someone imported" value={value?.leave_out === "nothing" ? "nothing" : "imports"} options={[{ value: "imports", label: "Leave them out" }, { value: "nothing", label: "Count them as leads" }]} hint="A long list imported in one day would look like a great week." />;
+  }
+  if (of === "definition.brand_search_terms") {
+    return <TextAreaField name="value" label="Words that mean someone searched for you" rows={4} defaultValue={Array.isArray(value?.contains) ? value.contains.join("\n") : ""} hint="One on each line, such as your company's name and how people misspell it." />;
+  }
+  if (of in DEFINITIONS) {
+    const stage = { "definition.qualified_lead": "Sales qualified", "definition.won": "Closed won", "definition.lost": "Closed lost" }[of];
+    return <p className="fixed"><strong>Counted from your CRM</strong><span>Stage: {stage}. This is the only stage Groundroot can count for this.</span></p>;
+  }
+  if (of.startsWith("target.")) {
+    const money = value?.cents_per_month;
+    return (
+      <>
+        <SelectField name="unit" label="What the target counts" value={typeof money === "number" ? "dollars" : "count"} options={[{ value: "count", label: "A number, such as leads" }, { value: "dollars", label: "Dollars" }]} />
+        <Field name="value" label="Target for each month" inputMode="decimal" autoComplete="off" defaultValue={typeof money === "number" ? money / 100 : typeof value?.per_month === "number" ? value.per_month : ""} />
+      </>
+    );
+  }
+  const change = (at: number, more: Partial<Row>) => setRows(rows.map((row, i) => (i === at ? { ...row, ...more } : row)));
+  return (
+    <fieldset className="group">
+      <legend>Details <span className="muted">(optional)</span></legend>
+      {rows.map((row, i) => {
+        const name = row.name === "cents" ? "Amount" : words(row.name.replace(/^cents_/, ""));
+        const text = { value: row.text, name: `text-${i}`, onChange: (event: { target: { value: string } }) => change(i, { text: event.target.value }) };
+        const remove = <Button kind="quiet" label={`Remove ${row.was === "new" ? row.name || "this detail" : name}`} onClick={() => setRows(rows.filter((_, at) => at !== i))}>Remove</Button>;
+        // Rows have no ids of their own. Their place is enough, because each field holds what the row holds.
+        return row.was === "new" ? (
+          <div key={i} className="typed">
+            <Field name={`name-${i}`} label="Name" value={row.name} autoComplete="off" onChange={(event) => change(i, { name: event.target.value })} />
+            <Field {...text} label="What it is" autoComplete="off" hint={'Start an amount of money with "$".'} />
+            {remove}
+          </div>
+        ) : (
+          <div key={i} className="typed one">
+            {row.was === "list" ? <TextAreaField {...text} label={name} hint="One on each line." />
+              : <Field {...text} label={row.was === "cents" ? `${name} in dollars` : row.was === "yes_no" ? `${name}: yes or no` : name} autoComplete="off" inputMode={row.was === "text" || row.was === "yes_no" ? "text" : "decimal"} />}
+            {remove}
+          </div>
+        );
+      })}
+      <div><Button onClick={() => setRows([...rows, { name: "", text: "", was: "new" }])}>Add a detail</Button></div>
+    </fieldset>
+  );
+}
+
+function readValue(of: string, rows: Row[], read: Read): FactValue | null {
+  let value: FactValue | null;
+  if (of === "definition.lead") value = { crm_field: "createdate", leave_out: read("value") };
+  else if (of === "definition.qualified_lead") value = { crm_field: "lifecycle_stage", equals: "sales_qualified" };
+  else if (of === "definition.won" || of === "definition.lost") value = { crm_field: "deal_stage", equals: of.endsWith("won") ? "Closed won" : "Closed lost" };
+  else if (of === "definition.brand_search_terms") value = { contains: lines(read("value")) };
+  else if (of.startsWith("target.")) {
+    const typed = read("value").trim().replace(/^\$\s*/, "").replaceAll(",", "");
+    const amount = /^\d+(\.\d+)?$/.test(typed) ? Number(typed) : null;
+    if (amount === null) throw checkFields({ value: "Enter a number, such as 45 or 1,200." });
+    value = read("unit") === "dollars" ? { cents_per_month: Math.round(amount * 100) } : { per_month: amount };
+  } else {
+    const made = fromRows(rows);
+    if ("problem" in made) throw checkFields({ [`${made.field}-${made.row}`]: made.problem });
+    return made.value;
+  }
+  const checked = checkValue(of, value);
+  if ("problem" in checked) throw checkFields({ value: checked.problem });
+  return checked.value;
+}
+
+/** Shows the fact that was opened, or an empty form. `suggest` fills in a name that a link asked for. */
+export function EditFact({ from, suggest, onClose }: { from: Fact | null; suggest?: string; onClose: () => void }) {
+  const { body, done, reread } = useBrain();
+  const asked = suggest?.split(".")[0] as FactType | undefined;
+  const [type, setType] = useState<FactType>(from?.type ?? (asked && asked in TYPES ? asked : "company"));
+  const [definition, setDefinition] = useState(suggest && suggest in DEFINITIONS ? suggest : "definition.lead");
+  const [rows, setRows] = useState<Row[]>(from ? toRows(from.value) : type === "price" ? [{ name: "cents", text: "", was: "cents" }] : []);
+  // The version this form builds on. It moves on only after the person has been shown a newer one.
+  const [base, setBase] = useState<{ basedOn: string | null; seen: string | null }>({ basedOn: from?.id ?? null, seen: from?.newest ?? null });
+  const [newer, setNewer] = useState<Fact | "retired" | null>(null);
+
+  const known = type === "definition" && definition !== OTHER;
+  const keyOf = (name: string) => (from ? from.key : known ? definition : keyFrom(type, name));
+  // The forms that numbers rely on depend only on the type, so the name isn't needed yet.
+  const form = from ? from.key : known ? definition : `${type}.x`;
+  const people: Option[] = [{ value: "", label: from ? "Nobody yet" : "Me, once I approve it" }, ...body.people.map((person) => ({ value: person.id, label: person.name }))];
+
+  const save = async (read: Read) => {
+    const key = keyOf(read("name"));
+    if (key.endsWith(".")) throw checkFields({ name: "Give it a short name with letters or digits, such as Standard plan." });
+    const approve = read("approve") === "yes";
+    try {
+      await call("saveFact", { body: { key, type, statement: read("statement"), value: readValue(from ? from.key : key, rows, read), ownerId: read("ownerId") || null, reviewBy: read("reviewBy") || null, ...base, approve } });
+    } catch (error) {
+      if (error instanceof ApiFailure && error.code === "fact_changed") {
+        const now = await reread();
+        const found = now && ([...now.drafts, ...now.facts].find((fact) => fact.key === key && fact.id === fact.newest) ?? null);
+        if (now) {
+          setNewer(found ?? "retired");
+          setBase({ basedOn: found?.id ?? null, seen: found?.id ?? null });
+        }
+      }
+      throw error;
+    }
+    await done(approve ? `Approved: ${nameOf(key)}.` : `Saved as a draft: ${nameOf(key)}. It counts once someone approves it.`);
+    onClose();
+  };
+
+  return (
+    <Dialog title={from ? `Edit ${nameOf(from.key)}` : "Add a fact"} onClose={onClose}>
+      <Form submit="Save" busyLabel="Saving…" onSubmit={save} onCancel={onClose}>
+        {newer && (
+          <LateNote title={newer === "retired" ? "This fact isn't in use any more" : "The newest version says"}>
+            {newer === "retired" ? "Someone retired it. Saving puts your text in as a new one." : `“${newer.statement}”`}
+          </LateNote>
+        )}
+        {!from && (
+          <SelectField name="type" label="What it is about" value={type} options={TYPE_ORDER.map((one) => ({ value: one, label: `${TYPES[one].title}: ${TYPES[one].hint.toLowerCase()}` }))}
+            onChange={(next) => { setType(next as FactType); setRows(next === "price" ? [{ name: "cents", text: "", was: "cents" }] : []); }} />
+        )}
+        {!from && type === "definition" && <SelectField name="definition" label="What it defines" value={definition} options={[...Object.entries(DEFINITIONS).map(([value, label]) => ({ value, label })), { value: OTHER, label: "Something else" }]} onChange={setDefinition} />}
+        {!from && !known && <Field name="name" label="Short name" autoComplete="off" maxLength={60} defaultValue={suggest && !(suggest in DEFINITIONS) ? nameOf(suggest) : ""} hint={type === "target" ? "Such as Leads or Won revenue." : "Such as Standard plan. You'll find the fact by it."} />}
+        <TextAreaField name="statement" label="The fact, in a sentence" defaultValue={from?.statement} maxLength={2000} />
+        <div key={form} className="stack"><ValueForm of={form} value={from?.value ?? null} rows={rows} setRows={setRows} /></div>
+        <SelectField name="ownerId" label="Who keeps it right" value={from?.owner?.id ?? ""} options={people} />
+        <Field name="reviewBy" type="date" label="Check it again by" defaultValue={from?.status === "draft" || (from?.reviewBy ?? "") > body.today ? from?.reviewBy ?? "" : ""} hint="Leave it empty for six months from the day it's approved." />
+        <CheckField name="approve" label="I approve this" checked={false} hint="Without this it's saved as a draft, and the approved version stays in use." />
+      </Form>
+    </Dialog>
+  );
+}

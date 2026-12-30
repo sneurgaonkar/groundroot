@@ -206,7 +206,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
         <p>{definition.text}</p>
         <p className="muted">
           Version {definition.version}. {definition.factKey ? "These words come from an approved fact." : "This is Groundroot's own wording, until someone approves a fact about it."}{" "}
-          {brain && <Link to="/m/brain">{definition.factKey ? "See the fact in Brain" : "Write your own in Brain"}</Link>}
+          {brain && <Link to={definition.factKey ? `/m/brain?fact=${encodeURIComponent(definition.factKey)}` : "/m/brain"}>{definition.factKey ? "See the fact in Brain" : "Write your own in Brain"}</Link>}
         </p>
       </Section>
     </Detail>

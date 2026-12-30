@@ -31,7 +31,7 @@ async function ask(list: LoadedModule[], method: "GET" | "PATCH", name: string, 
   return { status: response.status, body: (await response.json()) as any };
 }
 async function addSource(id: string, more: Partial<typeof sources.$inferInsert> = {}, withDeal = true) {
-  await db.insert(sources).values({ id, kind: "crm", route: "direct", label: id, status: "connected", allowedActions: [], lastOkAt: new Date(), ...more });
+  await db.insert(sources).values({ id, kind: "hubspot", route: "direct", label: id, status: "connected", allowedActions: [], lastOkAt: new Date(), ...more });
   if (withDeal) await db.insert(deals).values({ id: `${id}-deal`, sourceId: id, externalId: "1", name: "Deal", stage: "open", createdOn: new Date(), isOpen: true, isWon: false });
 }
 beforeEach(async () => { await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" }); });
@@ -91,6 +91,25 @@ test("uploads, the sample and replaced tools never make a page late", async () =
   await addSource("smp_1", { route: "sample", lastOkAt: old });
   await addSource("old-crm", { status: "disconnected", lastOkAt: new Date(0) });
   expect((await ask([fake("one", { needs: ["deals"] })], "GET", "one", "owner")).body).toMatchObject({ state: "ready", asOf: old.toISOString(), sample: true });
+});
+
+test("a page with no tool's data on it never shows a tool's age", async () => {
+  await addSource("old", { lastOkAt: new Date(Date.now() - 27 * HOUR) });
+  const one = fake("one");
+  expect((await ask([one], "GET", "one", "reader")).body).toMatchObject({ state: "late" });
+  one.job.synced = false;
+  expect((await ask([one], "GET", "one", "reader")).body).toMatchObject({ state: "ready", asOf: null });
+});
+
+test("Slack, the platform's key and an unfinished sign-in bring no data, so they never make a page late", async () => {
+  const none = { lastOkAt: null, createdAt: new Date(0) };
+  await addSource("slack", { kind: "slack", ...none }, false);
+  await addSource("key", { kind: "platform", ...none }, false);
+  await addSource("unfinished", { status: "disconnected", ...none }, false);
+  expect((await ask([fake("one")], "GET", "one", "owner")).body).toMatchObject({ state: "ready", asOf: null });
+  const fresh = new Date();
+  await addSource("crm", { lastOkAt: fresh }, false);
+  expect((await ask([fake("one")], "GET", "one", "owner")).body).toMatchObject({ state: "ready", asOf: fresh.toISOString() });
 });
 
 test("a new source has a day to finish loading before the page is late", async () => {

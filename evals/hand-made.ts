@@ -53,3 +53,8 @@ export const HAND_MADE: Record<string, Made> = {
   orders: { refuse: "order" },
   reworded_1: { missing: "social" }, reworded_2: { missing: "ad_platform" }, reworded_3: { missing: "help_desk" }, reworded_4: { missing: "email_tool" }, reworded_5: { missing: "accounting" },
 };
+
+export const HAND_MADE_WEBSITE = { facts: [
+  { type: "company", name: "summary", statement: "Quillmere Shifts sells staff scheduling software to clinics.", quote: "Quillmere Shifts sells staff scheduling software to clinics in the United States.", page: 1 },
+  { type: "price", name: "standard plan", statement: "The Standard plan costs $9 per person per month.", quote: "The Standard plan is $9 per person per month, billed yearly.", page: 1 },
+] };

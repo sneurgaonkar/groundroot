@@ -162,7 +162,11 @@ function Shown({ given, newest, onSaved }: { given: Given; newest: boolean; onSa
 }
 
 function AnswerBody({ answer }: { answer: Answer }) {
-  const links = new Map(answer.sources.map((source) => [source.id, source]));
+  const { modules } = useSignedIn();
+  // A page that is switched off, or closed to this role, gets no link.
+  const opens = (link: string | null) => (link !== null && modules.some((module) => module.enabled && link.startsWith(`/m/${module.name}?`)) ? link : null);
+  const sources = answer.sources.map((source) => ({ ...source, link: opens(source.link) }));
+  const links = new Map(sources.map((source) => [source.id, source]));
   const order = new Map(answer.sources.map((source, i) => [source.id, i + 1]));
   const part = ({ kind, text, source }: Answer["lines"][number][number], i: number): ReactNode => {
     if (kind === "text") return <Fragment key={i}>{text}</Fragment>;
@@ -194,7 +198,7 @@ function AnswerBody({ answer }: { answer: Answer }) {
         <div className="sources">
           <h3>Where this comes from</h3>
           <ol>
-            {answer.sources.map((source) => (
+            {sources.map((source) => (
               <li key={source.id}>
                 {source.link ? <Link to={source.link}>{source.label}</Link> : <span>{source.label}</span>}
                 {source.detail && <span className="muted">{source.detail}</span>}

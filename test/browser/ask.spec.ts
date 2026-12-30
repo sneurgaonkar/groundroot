@@ -123,6 +123,20 @@ test("saving keeps the signed answer, and deleting asks first", async ({ page, a
   expect(server.last("deleteAnswer").params).toEqual({ id: "o1" });
 });
 
+test("a fact opens in the Brain, but only while that page is on", async ({ page, api }) => {
+  const fact = given({ ...ANSWER, lines: [[{ kind: "fact", text: "The Standard plan is $9.", source: "s1" }]], sources: [{ id: "s1", kind: "fact", label: "Approved fact: price standard", detail: null, link: "/m/brain?fact=price.standard" }] });
+  const server = await api({ session: withAsk(), askReady: fact });
+  await page.goto("/m/ask");
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  await expect(page.getByRole("article")).toContainText("Approved fact: price standard");
+  await expect(page.getByRole("article").getByRole("link")).toHaveCount(0);
+  const session = withAsk();
+  server.now({ session: { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "brain", title: "Brain" }] } });
+  await page.reload();
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  await expect(page.getByRole("link", { name: "The Standard plan is $9." })).toHaveAttribute("href", "/m/brain?fact=price.standard");
+});
+
 test("copying takes the sources along", async ({ page, api, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await api({ session: withAsk(), ask: given(ANSWER) });

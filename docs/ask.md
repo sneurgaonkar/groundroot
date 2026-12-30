@@ -45,7 +45,7 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 
 ### Checking the AI
 
-`npm run evals` asks 40 questions, ten tricks and five reworded tricks against the sample company. Expected values are worked out from the sample's rows, by code that isn't the app's. The answers come from a file, so it needs no account and costs nothing.
+`npm run evals` asks 40 questions, ten tricks and five reworded tricks against the sample company, and lets the Brain suggest facts from a made-up website. Expected values are worked out from the sample's rows, by code that isn't the app's. The answers come from a file, so it needs no account and costs nothing.
 
 **The AI hasn't been measured yet.** Until `evals/recorded.json` exists, the answers in `evals/hand-made.ts` are used, which a person wrote. They test our code and say nothing about the AI. The report always says which kind was used.
 

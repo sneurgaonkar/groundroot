@@ -21,6 +21,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted, and when an owner removes your account |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
+| The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -35,6 +36,8 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 | Cloudflare | Everything, because the app and its data run there |
 | GitHub | Your copy of the code and its settings. No passwords, keys or company data |
 
+When you ask for facts from your website, Groundroot opens up to five of its public pages, like any visitor. The website sees a request from "Groundroot", and nothing about you or your company. The text of those pages then goes to the AI described below. If AI is off, it goes nowhere.
+
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
 
 | If you connect | It sees |
@@ -48,12 +51,13 @@ Corsair's sign-in pages ask for more than Groundroot uses, such as editing conta
 
 ## What the AI sees
 
-Only the Ask page uses AI, and only when you type a question or pick an example. The ready-made questions don't use it.
+Two things use AI, and only when you start them: a question you type or pick as an example under Ask, and facts suggested from your website under Brain. The ready-made questions don't use it.
 
 | Step | What is sent |
 | --- | --- |
 | Understanding your question | Your question, today's date, and how your weeks and fiscal year run |
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
+| Suggesting facts from your website | The text of up to five of its public pages |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
 

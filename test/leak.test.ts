@@ -32,7 +32,7 @@ const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessio
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";
-const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, null];
+const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, "company.zebrafinch", "1", null];
 function sample(schema: any): unknown {
   if (schema.shape) return Object.fromEntries(Object.entries(schema.shape).map(([key, field]) => [key, sample(field)]));
   const leaf = [...LEAVES, ...(schema.options ?? [])].find((value) => schema.safeParse(value).success);
@@ -150,8 +150,7 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
     })).toEqual([]);
   });
 
-  // 168 runs of the schedule, with every nightly job in them, take about five seconds on a busy machine.
-  test("the schedule, hour by hour through a week", { timeout: 30_000 }, async () => {
+  test("the schedule, hour by hour through a week", async () => {
     await seed();
     expect(await leaksFrom(async () => {
       for (const where of [workingEnv(), brokenEnv()]) {

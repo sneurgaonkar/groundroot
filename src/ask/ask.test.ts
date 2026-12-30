@@ -1,7 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, test } from "vitest";
-import { readFactsPlainly } from "../../evals/facts.ts";
 import { STORIES, totalsBetween } from "../../sample/answer-key.ts";
 import { generateSample } from "../../sample/generate.ts";
 import { loadSample, removeSample } from "../../sample/index.ts";
@@ -22,7 +21,7 @@ const ZONE = "America/New_York";
 const NOW = new Date("2027-03-10T15:00:00Z"); // a Wednesday
 const rows = generateSample("2027-03-10", ZONE);
 const totals = totalsBetween(rows, ZONE);
-const doors: Doors = { ...realDoors, readFacts: readFactsPlainly };
+const doors: Doors = realDoors;
 const db = openDb(env);
 const show = doors.formatValue;
 const LAST = ["2027-03-01", "2027-03-07"] as const;

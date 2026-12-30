@@ -1,5 +1,5 @@
 // Forms: labels, hints and errors tied to their fields, one way to send.
-import { createContext, use, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, use, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Button, ErrorNote } from "./parts.tsx";
 import { useAction } from "./use.ts";
 
@@ -11,9 +11,11 @@ type FormProps = {
   /** Gets a function that reads a field as text. Throw or let a call throw to show the reason. */
   onSubmit: (read: (name: string) => string, form: HTMLFormElement) => Promise<unknown>;
   onCancel?: () => void;
+  /** Colors the button as a warning, for what can't be undone. */
+  danger?: boolean;
   children: ReactNode;
 };
-export function Form({ submit, busyLabel, onSubmit, onCancel, children }: FormProps) {
+export function Form({ submit, busyLabel, onSubmit, onCancel, danger, children }: FormProps) {
   const { busy, failure, run } = useAction();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -37,7 +39,7 @@ export function Form({ submit, busyLabel, onSubmit, onCancel, children }: FormPr
       <FieldErrors value={failure?.fields ?? {}}>{children}</FieldErrors>
       <div className="actions">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" kind="main" busy={busy} busyLabel={busyLabel}>{submit}</Button>
+        <Button type="submit" kind={danger ? "danger" : "main"} busy={busy} busyLabel={busyLabel}>{submit}</Button>
       </div>
     </form>
   );
@@ -66,6 +68,17 @@ export function Field({ label, hint, ...input }: Shared & InputHTMLAttributes<HT
     <div className="field">
       <label htmlFor={control.id}>{label}</label>
       <input type="text" {...input} {...control} />
+      {notes}
+    </div>
+  );
+}
+
+export function TextAreaField({ label, hint, ...input }: Shared & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { control, notes } = useField({ label, hint, name: input.name });
+  return (
+    <div className="field">
+      <label htmlFor={control.id}>{label}</label>
+      <textarea rows={4} {...input} {...control} />
       {notes}
     </div>
   );

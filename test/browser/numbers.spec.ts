@@ -97,4 +97,5 @@ test("Home shows what waits and links only to pages that are there", async ({ pa
   await expect(page.getByText("1 of 3 done.")).toBeVisible();
   await page.getByRole("link", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Leads", exact: true })).toBeFocused();
+  await expect(page.getByRole("link", { name: "See the fact in Brain" })).toHaveAttribute("href", "/m/brain?fact=definition.lead");
 });
