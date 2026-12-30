@@ -8,7 +8,7 @@ import type { Card } from "./board.ts";
 export const MOST_STANDOUTS = 3;
 
 /** First contact and money come before what leads up to them, so that with more than three the ones that matter most are named. */
-const ORDER: readonly MetricId[] = [
+export const STANDOUT_ORDER: readonly MetricId[] = [
   "leads", "qualified_leads", "won_revenue", "open_pipeline", "deals_created_value", "deals_created", "win_rate", "pushed_value", "pushed_deals",
   "cost_per_qualified_lead", "ad_spend", "key_events", "sessions", "brand_clicks", "non_brand_clicks",
 ];
@@ -106,7 +106,7 @@ function judge(cards: readonly (Card & { expected: number | null })[]): Standout
   const comparable = known.filter((card) => card.comparison.usual !== null);
   const held = comparable.filter((card) => !settled(card)).map((card) => card.definition.title);
   const compared = comparable.filter(settled);
-  const unusual = compared.filter((card) => card.comparison.state !== "usual").sort((a, b) => ORDER.indexOf(a.definition.id) - ORDER.indexOf(b.definition.id));
+  const unusual = compared.filter((card) => card.comparison.state !== "usual").sort((a, b) => STANDOUT_ORDER.indexOf(a.definition.id) - STANDOUT_ORDER.indexOf(b.definition.id));
   const found = unusual.slice(0, MOST_STANDOUTS).map((card) => standoutOf(card, card.expected!));
   const base = { found, held };
   if (known.length === 0) return { ...base, state: "nothing", say: "There are no numbers for these days yet." };

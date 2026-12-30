@@ -125,7 +125,7 @@ function Review({ rows, onClose, onDone }: { rows: Shown[]; onClose: () => void;
         onDone();
         onClose();
       }}>
-        <div className="wide stack review">
+        <div className="wide stack new-dates">
           <p>You pick each date. Groundroot changes the close date and nothing else, skips any deal that someone has changed meanwhile, and keeps the old dates so that you can undo it.</p>
           {list.length > 1 && (
             <Field name="every" type="date" label="One date for all of them" hint="Or enter a date for each deal below." min={today} onChange={(event) => { const to = event.target.value; if (to) setDates(Object.fromEntries(list.map(({ id }) => [id, to]))); }} />

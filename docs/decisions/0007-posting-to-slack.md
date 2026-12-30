@@ -6,6 +6,8 @@
 
 **The exception is as small as we could make it.** An owner makes a webhook address in their own Slack app. Slack ties that address to one channel, and it can do nothing but post there. Groundroot can't read messages, list channels, reply, edit, delete or post anywhere else, and no permission would let it. The text is ours and goes out as plain text, so it can't mention or alert people. A person who disconnects Slack stops the notes at once.
 
+**The weekly review may go there too, if an owner turns it on.** Approving a review then posts its summary, up to five lines and a link to the app. Only approved text goes out. Customers' names are replaced, and quotes and deals stay out altogether, because we don't know who reads that channel. The review is marked as "being sent" before the note leaves, so two approvals at once send one. If Slack doesn't answer in time, we don't try again by ourselves: a person looks in the channel and decides. The approval stands either way.
+
 **The address is a key.** It is encrypted like one and never shown again. Only an address that starts with `https://hooks.slack.com/services/` is accepted, that is checked again right before each note, and a redirect is never followed. Slack has no way to check an address without posting, so connecting posts one first note.
 
 **When the address stops working,** Slack shows as "needs attention" on the Connections page, and Groundroot stops trying.

@@ -15,7 +15,7 @@
 // - An amount changed after a deal closed changes nothing.
 import { sql, type SQL } from "drizzle-orm";
 import type { Span } from "./periods.ts";
-import type { MetricsContext } from "./types.ts";
+import type { MetricsContext, SplitKind } from "./types.ts";
 
 type Read = Pick<MetricsContext, "db" | "workspace">;
 
@@ -25,8 +25,8 @@ const raw = (value: number) => sql.raw(String(value));
 /** A value glued behind its time, so that max() finds the newest one. Times are padded to compare as text. */
 const stamp = (time: string) => `printf('%015d', ${time})`;
 
-/** Common table expressions up to `steps`: one row per deal and moment. */
-function ledger({ workspace }: Read, sourceId: string): SQL {
+/** Common table expressions up to `steps`: one row per deal and moment. `channel` holds the company's segment when asked to split by that. */
+function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
   const state = sql.raw(`case when is_open then ${OPEN} when is_won then ${WON} else ${LOST} end`);
   return sql`
   -- A tool's stages can be plain ids, so what a stage means is read from the deals that are in it now.
@@ -35,7 +35,7 @@ function ledger({ workspace }: Read, sourceId: string): SQL {
     from deals where source_id = ${sourceId} group by stage),
   -- Deals go by their row number in here, because a number sorts and joins faster than an id.
   mine as materialized (
-    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, amount, coalesce(source, '') as channel, ${state} as state,
+    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state,
       (select origin from deal_events e where e.deal_id = deals.id order by happened_at limit 1) as origin
     from deals where source_id = ${sourceId} and currency = ${workspace.currency}),
   changes as (
@@ -141,12 +141,12 @@ export type DealTotals = {
 };
 
 /** All sums about deals in one pass over the ledger. `moments` are the ends, not included. */
-export async function dealTotals(ctx: Read, sourceId: string, spans: readonly Span[], moments: readonly number[], windows: readonly Span[] = []): Promise<DealTotals> {
+export async function dealTotals(ctx: Read, sourceId: string, spans: readonly Span[], moments: readonly number[], windows: readonly Span[] = [], by?: SplitKind): Promise<DealTotals> {
   const marks = [...new Set(moments)].sort((a, b) => a - b);
   // How many of the moments a step comes after. Written out, because a question to a list for each step is slow.
   const passed = marks.length === 0 ? sql`0` : sql.raw(`case ${marks.map((mark, i) => `when x.at < ${Number(mark)} then ${i}`).join(" ")} else ${marks.length} end`);
   const rows = await ctx.db.all<{ kind: string; i: number; channel: string } & Record<`n${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`, number>>(sql`
-  with ${ledger(ctx, sourceId)}, ${spansOf("spans", spans)}, ${flows("sums")}, ${spansOf("windows", windows)}, ${closings()}
+  with ${ledger(ctx, sourceId, by)}, ${spansOf("spans", spans)}, ${flows("sums")}, ${spansOf("windows", windows)}, ${closings()}
   select 'flow' as kind, i, channel, sum(born) as n1, sum(new) as n2, sum(raised) as n3, sum(lowered) as n4,
     sum(case when f.state = ${raw(WON)} then coalesce(end_value, 0) else 0 end) as n5, sum(case when f.state = ${raw(LOST)} then coalesce(end_value, 0) else 0 end) as n6,
     sum(pushed) as n7, sum(case when pushed then pushed_value else 0 end) as n8, sum(reopened and f.state = ${raw(OPEN)}) as n9, sum(deleted and gone > 0) as n10

@@ -26,6 +26,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
+| Weekly reviews: their numbers, wording and reasons, and which quotes and deals they point to. The quotes and names are not copied into them | Main database | Until you delete the install. A quote is gone from every review once its call or person is deleted |
+| Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
@@ -52,14 +54,14 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | --- | --- |
 | HubSpot or Google, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
-| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, and those of your automations. A deal's name is in one only if you choose that. Groundroot can read nothing there |
+| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
 | A CSV file you upload | Only Cloudflare. It goes straight to your own account |
 
 No other company stands in between. A key can only read, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
-Three things use AI, and only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. The questions marked "No AI" don't use it.
+Four things use AI. Three only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. The fourth is the wording of the weekly review, each Monday. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |
@@ -67,6 +69,7 @@ Three things use AI, and only when you start them: a question you type or pick a
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
 | Suggesting facts from your website | The text of up to five of its public pages |
 | Suggesting your own names | The text of your website's home page, and its address |
+| Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
 

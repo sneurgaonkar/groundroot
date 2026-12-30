@@ -3,7 +3,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { spansOf, type Cursor } from "./deals.ts";
 import type { Span } from "./periods.ts";
-import type { MetricsContext, Period } from "./types.ts";
+import type { MetricsContext, Period, SplitKind } from "./types.ts";
 
 type Read = Pick<MetricsContext, "db" | "workspace">;
 
@@ -11,14 +11,16 @@ export type LeadDate = "created" | "qualified";
 export type LeadSum = { i: number; label: string; counted: number; imported: number };
 const dateOf = (date: LeadDate): SQL => sql.raw(date === "created" ? "created_on" : "qualified_on");
 
+const leadLabel = (by: SplitKind): SQL => (by === "channel" ? sql`l.source` : by === "campaign" ? sql`l.campaign` : sql`(select segment from companies c where c.id = l.company_id)`);
+
 /**
  * `cross join` keeps SQLite from reading every contact: it looks up each span in the index on the date.
  * The plus sign keeps it off the index on the source, which would read every contact once for each span.
  */
-export const leadSums = ({ db }: Read, sourceId: string, date: LeadDate, spans: readonly Span[]): Promise<LeadSum[]> =>
+export const leadSums = ({ db }: Read, sourceId: string, date: LeadDate, spans: readonly Span[], by: SplitKind = "channel"): Promise<LeadSum[]> =>
   db.all<LeadSum>(sql`
   with ${spansOf("spans", spans)}
-  select s.i, coalesce(l.source, '') as label, sum(not l.created_by_import) as counted, sum(l.created_by_import) as imported
+  select s.i, coalesce(${leadLabel(by)}, '') as label, sum(not l.created_by_import) as counted, sum(l.created_by_import) as imported
   from spans s cross join leads l on l.${dateOf(date)} >= s.f and l.${dateOf(date)} < s.t
   where +l.source_id = ${sourceId} group by 1, 2`);
 

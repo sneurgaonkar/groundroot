@@ -1,0 +1,10 @@
+{
+  "name": "weekly-review",
+  "title": "Weekly review",
+  "description": "What moved last week, where it sits, what goes with it and what to decide.",
+  "release": 2,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["deals", "leads"],
+  "enabledByDefault": true,
+  "order": 5
+}
