@@ -10,6 +10,7 @@ export const job = defineJob<Body>({
   schedule: null,
 
   // Only called once the data named under "needs" is there. It must not write.
+  // With several pages in module.json, `page` says which one was opened.
   async read({ db }) {
     return {
       campaigns: await db

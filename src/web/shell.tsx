@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { call } from "./api.ts";
 import { roleName } from "./choices.ts";
 import { Button, ErrorNote, Mark, markArrived } from "./parts.tsx";
-import { Said, useSignedIn } from "./session.tsx";
+import { Said, useSignedIn, type Session } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -26,8 +26,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const shown = modules.filter((module) => module.enabled && module.roles.includes(person.role));
   // Each module says itself where it belongs. The first one is the first page.
   const links = (group: (typeof shown)[number]["menu"]["group"]) => shown.filter((module) => module.menu.group === group).map((module) => (
-    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`}>{module.title}{module.menu.note && <span className="nav-note">{module.menu.note}</span>}</NavLink></li>
+    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`}>{module.title}{module.menu.note && <span className="nav-note">{module.menu.note}</span>}</NavLink>{within(module.name) && <Pages module={module} />}</li>
   ));
+  const within = (name: string) => pathname === `/m/${name}` || pathname.startsWith(`/m/${name}/`) || (pathname === "/" && shown[0]?.name === name);
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to the page</a>
@@ -73,6 +74,16 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** A module's other pages, under their sections. Only for the open module, or the menu would hold every report there is. */
+function Pages({ module }: { module: Session["modules"][number] }) {
+  return [...new Set(module.pages.map((page) => page.section))].map((section) => (
+    <div key={section} className="nav-pages" role="group" aria-label={`${module.title}: ${section}`}>
+      <span className="nav-section">{section}</span>
+      {module.pages.filter((page) => page.section === section).map((page) => <NavLink key={page.name} to={`/m/${module.name}/${page.name}`}>{page.title}</NavLink>)}
+    </div>
+  ));
 }
 
 function Me({ name, role }: { name: string; role: string }) {

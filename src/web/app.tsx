@@ -114,6 +114,7 @@ export function App() {
                 <Route element={<Shell><Wait><Outlet /></Wait></Shell>}>
                   <Route path="/" element={<modulePage.Page />} />
                   <Route path="/m/:name" element={<modulePage.Page />} />
+                  <Route path="/m/:name/:page" element={<modulePage.Page />} />
                   {draw("/people")}
                   {draw("/settings")}
                   {draw("/assistant")}

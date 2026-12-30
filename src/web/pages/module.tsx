@@ -16,7 +16,7 @@ const screens = new Map(Object.entries(found).map(([file, load]) => [file.split(
 /** The first module in the menu is the first page. */
 export default function ModulePage() {
   const { modules, person, isOwner } = useSignedIn();
-  const asked = useParams().name;
+  const { name: asked, page } = useParams();
   const name = asked ?? modules.find((module) => module.enabled && module.roles.includes(person.role))?.name;
   if (!name) {
     return (
@@ -28,16 +28,17 @@ export default function ModulePage() {
       </>
     );
   }
-  return <Module key={name} name={name} />;
+  return <Module key={`${name}/${page ?? ""}`} name={name} sub={page} />;
 }
 
-function Module({ name }: { name: string }) {
+function Module({ name, sub }: { name: string; sub: string | undefined }) {
   const { modules, workspace, isOwner, sampleLoaded } = useSignedIn();
   // As it was when the page opened. What someone picks after that, the page asks for itself.
   const { search } = useLocation();
   const [query] = useState(() => Object.fromEntries(new URLSearchParams(search)));
-  const page = useLoad("module", { params: { name }, query });
-  const about = page.data?.module ?? modules.find((module) => module.name === name);
+  const page = useLoad(sub === undefined ? "module" : "subPage", { params: { name, ...(sub !== undefined && { page: sub }) }, query });
+  const module = page.data?.module ?? modules.find((module) => module.name === name);
+  const about = sub === undefined ? module : page.data?.page ?? module?.pages.find((one) => one.name === sub);
   const screen = screens.get(name);
   // Fetched next to the data, not after it.
   useEffect(() => screen?.start(), [screen]);
@@ -52,7 +53,7 @@ function Module({ name }: { name: string }) {
           if (data.state === "needs_data") {
             return (
               <Empty
-                title={`This page needs ${kindsInWords(data.module.needs)}`}
+                title={`This page needs ${kindsInWords((data.page ?? data.module).needs)}`}
                 action={isOwner && !sampleLoaded && <Link className="button main" to="/settings#sample">Look at it with sample data</Link>}
               >
                 {sampleLoaded || !isOwner ? "It fills in by itself once a connected tool shares them." : "It fills in by itself once a connected tool shares them. Until then, you can see how it looks with a made-up company."}
@@ -67,7 +68,7 @@ function Module({ name }: { name: string }) {
                   {isOwner ? <Link to="/health">See which tool in Health</Link> : "An owner can see which tool in Health."}
                 </LateNote>
               )}
-              {screen && <Suspense fallback={<Skeleton name={data.module.title} />}><screen.Page body={data.body} asOf={data.asOf} sample={data.sample} /></Suspense>}
+              {screen && <Suspense fallback={<Skeleton name={(data.page ?? data.module).title} />}><screen.Page page={data.page?.name} body={data.body} asOf={data.asOf} sample={data.sample} /></Suspense>}
             </>
           );
         }}

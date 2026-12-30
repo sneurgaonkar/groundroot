@@ -27,7 +27,10 @@ const timeZone = z.string().max(64).refine((v) => { try { new Intl.DateTimeForma
 export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.string(), next: z.string(), ref: z.string(), fields: z.record(z.string(), z.string()).optional() }) });
 
 export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
-export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: z.array(z.string()) });
+const dataKinds = z.array(z.string());
+export const pageView = z.object({ name: z.string(), title: z.string(), section: z.string(), description: z.string(), needs: dataKinds, reads: dataKinds, dataReady: z.boolean() });
+/** `pages` has only those that the person may open. */
+export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: dataKinds, reads: dataKinds, pages: z.array(pageView) });
 export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable(), twoStep: z.boolean() });
 export const inviteView = z.object({ id, purpose: z.enum(["invite", "reset"]), email: z.string(), role, expiresAt: instant });
 export const linkView = z.object({ url: z.string(), expiresAt: instant });
@@ -44,8 +47,8 @@ export const healthView = z.object({
   aiSpendUsd: z.number(),
 });
 export const sampleView = z.object({ loaded: z.boolean(), counts: z.record(z.string(), z.number()) });
-/** What a module's page gets. `body` has the shape the module's output.ts allows. */
-export const modulePage = z.object({ module: moduleView, state: z.enum(["ready", "needs_data", "late"]), asOf: instant.nullable(), sample: z.boolean(), body: z.unknown() });
+/** What a module's page gets. `page` is there when it isn't the module's own page. `body` has the shape the module's output.ts allows. */
+export const modulePage = z.object({ module: moduleView, page: pageView.optional(), state: z.enum(["ready", "needs_data", "late"]), asOf: instant.nullable(), sample: z.boolean(), body: z.unknown() });
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -274,6 +277,7 @@ export const API = {
   resetTwoStep: { method: "DELETE", path: "/api/people/:id/two-step", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean() }).partial(), returns: workspaceView },
   module: { method: "GET", path: "/api/modules/:name", access: ["owner", "editor", "reader"], query: z.record(z.string(), z.string()), returns: modulePage },
+  subPage: { method: "GET", path: "/api/modules/:name/:page", access: ["owner", "editor", "reader"], query: z.record(z.string(), z.string()), returns: modulePage },
   switchModule: { method: "PATCH", path: "/api/modules/:name", access: ["owner"], body: z.object({ enabled: z.boolean() }), returns: moduleView },
   audit: { method: "GET", path: "/api/audit", access: ["owner"], query: z.object({ before: z.string().max(200).optional() }), returns: z.object({ events: z.array(auditView), before: z.string().nullable() }) },
   exportAudit: { method: "GET", path: "/api/audit/export", access: ["owner"], returns: "file" },
