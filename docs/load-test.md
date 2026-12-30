@@ -26,7 +26,7 @@ The first time, get the browser with `npx playwright install chromium`.
 ## What it measures
 
 - **Pages.** An owner opens every page in the menu, the settings pages, connections, your data and the activity log in a real browser. The clock runs until the main content is drawn.
-- **Reads.** Filters, the rows behind a number, the bridge, the activity log, looking up a person, the ready-made questions, and the word search in 600,000 lines of calls.
+- **Reads.** Filters, the rows behind a number, the bridge, the activity log, looking up a person, the ready-made questions, the filters and searches in Voices, and the word search in 600,000 lines of calls.
 - **25 people at once.** Three owners, eight editors and fourteen readers, each with their own account and address, pause for 2 to 10 seconds between steps. They mostly read, and sometimes save something. Any answer that isn't a good one counts as an error, and so does "too many tries".
 
 "First day" is a new install before its first night. The finished weeks aren't saved yet, so the Numbers page counts them all.
@@ -60,8 +60,13 @@ Measured on December 30, 2026, on a shared computer with 4 processors and a load
 | Ready-made questions in Ask | 1 | 1.47 | 0.55 | Pass |
 | Word search in calls | 1 | 0.15 | 0.15 | Pass |
 | 25 people at once for 15 minutes | 1 error in 1,000 | | 0 in 4,183 | Pass |
+| Voices, 4 weeks † | 1.5 | | 0.47 | Pass |
+| Voices, half a year † | 1.5 | | 0.80 | Pass |
+| Filters and word search in Voices † | 1 | | 0.78 | Pass |
 
 \* With an earlier version of the made-up calls, in which people repeated each other more than in real life.
+
+† Measured later that day, 40 times each, with 10,000 calls and 30,000 quotes. Search by meaning isn't in it, because its index exists only on Cloudflare. The other lines, and the 25 people, weren't measured again with the 30,000 quotes.
 
 **What still misses.** The two-year filter on the first day sits at its limit. A small change after this run brought it to 1.00 in one run of 100 and to 1.09 in another, while other programs kept the computer busy. From the second day on it passes.
 

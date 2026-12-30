@@ -32,6 +32,9 @@
   // Cloudflare's clock is UTC. The scheduler ticks often and checks local time itself.
   // Used by Ask. It runs only on Cloudflare's own models, and local runs leave it out.
   "ai": { "binding": "AI" },
+  // Search by meaning in calls. It holds numbers and IDs, no text. The deploy
+  // makes the index, or leaves this part out if it isn't allowed to.
+  "vectorize": [{ "binding": "VECTORS", "index_name": "groundroot-voices" }],
   "triggers": { "crons": ["*/15 * * * *"] },
   // Invocation logs hold full addresses, so only our own log lines are kept.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
@@ -51,7 +54,8 @@
         { "binding": "BACKUP", "name": "groundroot-staging-backup", "class_name": "BackupWorkflow" },
         { "binding": "SYNC", "name": "groundroot-staging-sync", "class_name": "SyncWorkflow" }
       ],
-      "ai": { "binding": "AI" }
+      "ai": { "binding": "AI" },
+      "vectorize": [{ "binding": "VECTORS", "index_name": "groundroot-staging-voices" }]
     }
   }
 }

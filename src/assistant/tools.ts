@@ -1,7 +1,8 @@
 // What an assistant can do here: seven questions, and nothing that changes
 // anything. They go through the lookups that Ask uses, with the role of the
 // person who owns the key, so nothing comes out that this person can't see in
-// Groundroot. No AI is used, and no text ever becomes a query.
+// Groundroot. No AI writes any of it, and no text ever becomes a query. Only the search by
+// meaning uses a model, to turn the words searched for into numbers.
 import { z } from "zod";
 import { answerReady, sampleLoaded, type Answer, type AskContext } from "../ask/answer.ts";
 import { realDoors, toLookup, toWhen, type Lookup, type LookupForm } from "../ask/lookups.ts";

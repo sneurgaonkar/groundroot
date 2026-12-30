@@ -19,6 +19,8 @@ export const PAGES: { name: string; path: string; shows: string }[] = [
   { name: "Numbers, win rate and its rows", path: "/m/numbers?metric=win_rate", shows: '[aria-label="Rows"] tbody tr' },
   { name: "Numbers, deals behind the bridge", path: "/m/numbers?bridge=new", shows: '[aria-label="Rows"] tbody tr' },
   { name: "Accounts", path: "/m/accounts", shows: '#main a[href*="company="]' },
+  { name: "Voices", path: "/m/voices", shows: ".voice-list blockquote" },
+  { name: "Voices, half a year", path: "/m/voices?when=26w", shows: ".voice-list blockquote" },
   { name: "Connections", path: "/m/connections", shows: "#hubspot" },
   { name: "Brain", path: "/m/brain", shows: ".section-body li" },
   { name: "People", path: "/people", shows: ".rows li" },

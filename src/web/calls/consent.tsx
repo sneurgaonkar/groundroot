@@ -9,7 +9,7 @@ export function ConsentForm({ onDone }: { onDone: () => Promise<unknown> }) {
   return (
     <div className="stack">
       <p>Some US states only allow a recording when everyone on the call agrees. California, Florida, Illinois, Pennsylvania and Washington are among them, and a call can cross state lines. Ask your own lawyer what applies to you.</p>
-      <p>Groundroot never records or joins a call. It reads transcripts that your recorder made, or files that you upload.</p>
+      <p>Groundroot never records or joins a call. It reads transcripts that your recorder made, or files that you upload. If the Voices page is on, Cloudflare's AI reads each new one once, in your own Cloudflare account.</p>
       <Form submit="Confirm" busyLabel="Saving…" onSubmit={async (read) => {
         const missing = Object.fromEntries(["everyoneAgrees", "noPatients"].filter((name) => read(name) !== "yes").map((name) => [name, "Tick this to go on."]));
         if (Object.keys(missing).length > 0) throw checkFields(missing);

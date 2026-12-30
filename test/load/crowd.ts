@@ -61,6 +61,7 @@ export async function measureCrowd(people: readonly Person[], ms: number): Promi
     } },
     { weight: 3, roles: ALL, run: async (one) => { const id = one.saved.shift(); if (id) await write(one, "DELETE", `/api/answers/${id}`); } },
     { weight: 8, roles: ALL, run: async (one) => { await open(one, "/api/modules/brain"); if (one.roll() < 0.5) await read(one, `/api/brain/documents/document-${Math.floor(one.roll() * 30)}`); } },
+    { weight: 8, roles: ALL, run: async (one) => { await open(one, "/api/modules/voices"); await read(one, `/api/voices?when=${chosen(["4w", "13w", "26w"], one.roll)}${chosen(["", "&topic=price", "&words=payroll"], one.roll)}`); } },
     { weight: 5, roles: EDITORS, run: (one) => write(one, "POST", "/api/brain/facts", { key: `proof.load_${Math.floor(one.roll() * 1e9)}`, type: "proof", statement: `A made-up fact number ${Math.floor(one.roll() * 1e9)}.`, value: null, ownerId: null, reviewBy: null, basedOn: null, seen: null, approve: false }) },
     { weight: 4, roles: EDITORS, run: (one) => open(one, "/api/modules/connections") },
     { weight: 5, roles: OWNERS, run: (one) => open(one, chosen(["/api/people", "/api/audit", "/api/health", "/api/your-data", "/api/backups"], one.roll)) },

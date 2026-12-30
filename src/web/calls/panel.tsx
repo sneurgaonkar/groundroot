@@ -12,13 +12,14 @@ import { CallDialog } from "./detail.tsx";
 import { MatchDialog, type CallItem } from "./match.tsx";
 import { UploadDialog } from "./upload.tsx";
 
-export function CallsPanel() {
+/** `onChanged`: for the page around it, which may show what the calls hold. */
+export function CallsPanel({ onChanged }: { onChanged?: () => void }) {
   const { isOwner, person } = useSignedIn();
   const [changes, setChanges] = useState(0);
   const state = useLoad("callsState", undefined, String(changes));
   const [uploading, setUploading] = useState(false);
   const canEdit = person.role !== "reader";
-  const changed = async () => setChanges((n) => n + 1);
+  const changed = async () => { setChanges((n) => n + 1); onChanged?.(); };
   return (
     <Load from={state} name="your calls">
       {({ consent, keepDays, stored, questions }) => (
@@ -29,7 +30,7 @@ export function CallsPanel() {
             </Section>
           )}
           {canEdit && questions > 0 && <Questions count={questions} again={changes} onChanged={changed} />}
-          <Section title="Calls" id="calls" note={`Transcripts are deleted ${plural(keepDays, "day")} after the call. Quotes that someone approved stay.`}>
+          <Section title="Calls" id="calls" note={`Transcripts are deleted ${plural(keepDays, "day")} after the call. Quotes marked safe to use stay.`}>
             {consent && canEdit && (
               <div className="actions">
                 <Button kind="main" onClick={() => setUploading(true)}>Upload transcripts</Button>
