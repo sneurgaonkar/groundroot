@@ -1,6 +1,6 @@
 import { createContext, use, useState, type ReactNode } from "react";
 import type { FactValue } from "../../brain/values.ts";
-import { Button, ErrorNote } from "../../web/parts.tsx";
+import { Button, ErrorNote, Tag } from "../../web/parts.tsx";
 import { useAction } from "../../web/use.ts";
 import type { Body } from "./output.ts";
 import { detailsOf } from "./words.ts";
@@ -17,6 +17,28 @@ export function useBrain(): Brain {
 export function Details({ of, value }: { of: string; value: FactValue | null }) {
   const list = detailsOf(of, value);
   return list.length > 0 && <dl className="details">{list.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}</dd></div>)}</dl>;
+}
+
+export const Internal = () => <Tag tone="warn">Internal: for your team only</Tag>;
+
+/** The words someone can say or paste to a buyer. Only this ever gets a copy button, never a note. */
+export function SayLine({ line, about }: { line: string; about: string }) {
+  const [said, setSaid] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(line);
+      setSaid("Copied");
+    } catch {
+      setSaid("Your browser didn't allow copying. Select the line and copy it."); // Some browsers ask first, and people may say no.
+    }
+  };
+  return (
+    <div className="say-line">
+      <p className="muted">Say</p>
+      <blockquote>{line}</blockquote>
+      <div className="actions"><Button kind="quiet" label={`Copy the line to say: ${about}`} onClick={() => void copy()}>Copy</Button><span role="status">{said}</span></div>
+    </div>
+  );
 }
 
 /** Buttons that act at once. A refusal shows below them. */

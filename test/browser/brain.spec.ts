@@ -12,7 +12,7 @@ const owner = { ...OWNER, modules: [home!, about, review!] }, reader = { ...READ
 type Fact = Body["facts"][number];
 const fact = (key: string, statement: string, more: Partial<Fact> = {}): Fact => ({
   id: `f-${key}`, key, type: key.split(".")[0] as Fact["type"], statement, value: null, status: "approved", owner: { id: "u1", name: "Maya Ortiz" }, reviewBy: "2027-07-01",
-  approvedAt: at("2027-01-05"), approvedByName: "Maya Ortiz", createdAt: at("2027-01-04"), questioned: false, newest: `f-${key}`,
+  approvedAt: at("2027-01-05"), approvedByName: "Maya Ortiz", createdAt: at("2027-01-04"), questioned: false, audience: "public", sayLine: null, confirmedAt: at("2027-01-05"), newest: `f-${key}`,
   sources: [{ kind: "person", label: "Maya Ortiz", link: null, quote: null, seenAt: at("2027-01-04") }], ...more,
 });
 const LONG = "Quillmere Shifts fills open shifts at outpatient clinics, tells the right people first, and keeps every change where the front desk, the nurses and the payroll team can see it without calling each other.";
@@ -181,7 +181,7 @@ test("adding a price: details in dollars, saved in cents, approved only when tic
   await form.getByLabel("What it is", { exact: true }).fill("$1,200");
   await press(form, "Save");
   await expect(said(page)).toContainText("Saved as a draft: Group plan.");
-  expect(server.last("saveFact").body).toEqual({ key: "price.group_plan", type: "price", statement: "The Group plan is $49.", value: { cents: 4900, cents_setup_fee: 120000 }, ownerId: null, reviewBy: null, basedOn: null, seen: null, approve: false });
+  expect(server.last("saveFact").body).toEqual({ key: "price.group_plan", type: "price", statement: "The Group plan is $49.", value: { cents: 4900, cents_setup_fee: 120000 }, ownerId: null, reviewBy: null, audience: "public", sayLine: null, basedOn: null, seen: null, approve: false });
 });
 
 test("facts that numbers count by have their own forms", async ({ page, api }) => {

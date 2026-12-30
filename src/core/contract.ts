@@ -148,7 +148,7 @@ export const rowsView = z.object({
 const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
 
 // --- Brain ---
-export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone", "feature", "buyer_question", "message_rule"] as const;
 export const factType = z.enum(FACT_TYPE_NAMES);
 /** The type, a dot and a short name, such as "price.standard". */
 export const factKey = z.string().max(100).regex(new RegExp(`^(${FACT_TYPE_NAMES.join("|")})\\.[a-z0-9]+(_[a-z0-9]+)*$`), "Use the type, a dot and a short name in small letters, such as price.standard.");
@@ -157,8 +157,12 @@ const plainValue = z.union([z.string().max(2000), z.number(), z.boolean()]);
 export const factValue = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,59}$/, "Use small letters, digits and _."), z.union([plainValue, z.array(plainValue).max(100)])).refine((value) => Object.keys(value).length <= 20, "Use 20 details or fewer.");
 const statement = z.string().trim().min(1, "Write the fact in a sentence.").max(2000, "Use 2,000 characters or fewer.");
 const factId = z.string().min(1).max(64);
+/** "internal" stays with the team: no draft, shared link or assistant gets it. */
+export const audience = z.enum(["public", "internal"], "Choose who may hear it.");
+const sayLine = z.string().trim().max(600, "Use 600 characters or fewer.").nullable();
 export const factView = z.object({
   id: factId, key: z.string(), type: factType, statement: z.string(), value: factValue.nullable(), status: z.enum(["draft", "approved", "retired"]),
+  audience, sayLine: z.string().nullable(), confirmedAt: instant.nullable(),
   owner: z.object({ id, name: z.string() }).nullable(), reviewBy: z.iso.date().nullable(),
   approvedAt: instant.nullable(), approvedByName: z.string().nullable(), createdAt: instant, questioned: z.boolean(),
   /** The newest draft or approved version of this key. Sent back with an edit, so that nobody overwrites what they haven't seen. */
@@ -171,7 +175,9 @@ const slug = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use small le
 const docTitle = z.string().trim().min(1, "Give it a title.").max(200, "Use 200 characters or fewer.");
 const markdown = z.string().max(200_000, "Use 200,000 characters or fewer.");
 export const documentRow = z.object({ slug: z.string(), title: z.string(), version: z.number(), savedAt: instant, savedByName: z.string().nullable() });
-export const factFile = z.object({ key: factKey, type: factType, statement, value: factValue.nullable(), ownerId: id.nullable(), reviewBy: z.iso.date("Choose a date.").nullable() });
+export const factFile = z.object({ key: factKey, type: factType, statement, value: factValue.nullable(), ownerId: id.nullable(), reviewBy: z.iso.date("Choose a date.").nullable(),
+  /** Left out, both stay as they are in the version before, so that an old page or file can't open up an internal fact. */
+  audience: audience.optional(), sayLine: sayLine.optional() });
 export const documentFile = z.object({ slug, title: docTitle, markdown });
 /** One file of an import. "same" needs nothing, and "refused" says why. `seen` goes back with the import. */
 const looked = { path: z.string(), state: z.enum(["new", "changed", "same", "refused"]), note: z.string().nullable() };

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { ApiFailure, call, download } from "../../web/api.ts";
 import { Button, Empty, ErrorNote, LateNote } from "../../web/parts.tsx";
@@ -7,22 +8,30 @@ import { useAction } from "../../web/use.ts";
 import { Documents } from "./documents.tsx";
 import { EditFact } from "./edit.tsx";
 import { Facts } from "./facts.tsx";
-import { type Body, output } from "./output.ts";
+import { type Body, main, type Playbook } from "./output.ts";
+import { PlaybookPage } from "./playbook.tsx";
 import { Questions } from "./questions.tsx";
 import { BrainContext } from "./shared.tsx";
 import { FromWebsite, ImportFiles } from "./transfer.tsx";
+import { TYPES } from "./words.ts";
 
-export default function Screen({ body: first }: ScreenProps<Body>) {
+export default function Screen({ body }: ScreenProps<Body | Playbook>) {
+  return "page" in body ? <PlaybookPage body={body} /> : <Main body={body} />;
+}
+
+function Main({ body: first }: { body: Body }) {
   const { say } = useSignedIn();
+  // The Playbook links here to add a fact of one kind.
+  const asked = useSearchParams()[0].get("add");
   const [body, setBody] = useState(first);
   const [old, setOld] = useState(false);
-  const [open, setOpen] = useState<{ kind: "add"; key?: string } | { kind: "import" | "website" } | null>(null);
+  const [open, setOpen] = useState<{ kind: "add"; key?: string } | { kind: "import" | "website" } | null>(() => (first.canEdit && asked && asked in TYPES ? { kind: "add", key: `${asked}.` } : null));
   const saving = useAction();
   /** The change itself is saved by now, so a failure here only means that the page is out of date. */
   const reread = useCallback(async (): Promise<Body | null> => {
     try {
       const page = await call("module", { params: { name: "brain" } });
-      const next = output.parse(page.body);
+      const next = main.parse(page.body);
       setBody(next);
       setOld(false);
       return next;
@@ -45,7 +54,10 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
           {!empty && add}
           <Button onClick={() => setOpen({ kind: "website" })}>Suggest from your website</Button>
           <Button onClick={() => setOpen({ kind: "import" })}>Import</Button>
-          {!empty && <Button busy={saving.busy} busyLabel="Exporting…" onClick={() => void saving.run(() => download("exportBrain", "brain.zip"))}>Export</Button>}
+          {!empty && <Button busy={saving.busy} busyLabel="Exporting…" onClick={() => void saving.run(async () => {
+            await download("exportBrain", "brain.zip");
+            if ([...body.facts, ...body.drafts].some((fact) => fact.audience === "internal")) say("Exported, with your internal facts. Take those out before you share it: each says \"audience: internal\".");
+          })}>Export</Button>}
         </div>
       )}
       {saving.failure && <ErrorNote failure={saving.failure} />}

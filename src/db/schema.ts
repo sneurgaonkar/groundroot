@@ -395,7 +395,7 @@ export const metricSnapshots = sqliteTable("metric_snapshots", {
 
 // --- Layer 2: brain ---
 
-export const FACT_TYPES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+export const FACT_TYPES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone", "feature", "buyer_question", "message_rule"] as const;
 
 /** A finished report, kept so that the page opens at once. Made again after each sync, and safe to delete at any time. */
 export const reportCache = sqliteTable("report_cache", {

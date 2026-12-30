@@ -9,6 +9,7 @@ import type { Db } from "../db/index.ts";
 import { facts, type Json } from "../db/schema.ts";
 import { openDecision, type DecisionOption } from "./decisions.ts";
 import type { Fact } from "./facts.ts";
+import { CARD_LISTS, subjectOf, textOf } from "./playbook.ts";
 
 type Question = { kind: string; about: string; question: string; a: DecisionOption; b: DecisionOption; evidence: { label: string; text: string }[] };
 /** More than this in one night means something is wrong with the data, and nobody would read them. */
@@ -61,11 +62,11 @@ export function contradictions(approved: readonly Fact[]): Question[] {
   };
   // Two facts about the same name, such as a competitor, with another value for the same detail.
   compare(
-    (fact) => (isObject(fact.valueJson) && typeof fact.valueJson.name === "string" ? `${fact.type}|${fact.valueJson.name.trim().toLowerCase()}` : null),
+    (fact) => (isObject(fact.valueJson) && (fact.type === "feature" || typeof fact.valueJson.name === "string") ? `${fact.type}|${subjectOf(fact)}` : null),
     (a, b) => {
       const [x, y] = [a.valueJson as Record<string, Json>, b.valueJson as Record<string, Json>];
-      const detail = Object.keys(x).find((name) => name !== "name" && Object.hasOwn(y, name) && JSON.stringify(x[name]) !== JSON.stringify(y[name]));
-      return detail ? `They give a different "${detail.replaceAll("_", " ")}" for ${String(x.name)}.` : null;
+      const detail = Object.keys(x).find((name) => name !== "name" && !(CARD_LISTS as readonly string[]).includes(name) && (a.type !== "feature" || name === "state") && Object.hasOwn(y, name) && JSON.stringify(x[name]) !== JSON.stringify(y[name]));
+      return detail ? `They give a different "${detail.replaceAll("_", " ")}" for ${textOf(x, "name") ?? subjectOf(a)}.` : null;
     },
   );
   // The same sentence with other numbers in it.

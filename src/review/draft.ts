@@ -72,7 +72,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
   const [logged, rivals] = await db.batch([
     db.select({ id: changes.id, day: changes.happenedOn, kind: changes.kind, title: changes.title, channel: changes.channel }).from(changes)
       .where(and(between(changes.happenedOn, addDays(week.from, -DAYS_BEFORE), week.to), sql`(${changes.id} glob ${`${SAMPLE_PREFIX}*`}) = ${sample ? 1 : 0}`)).orderBy(changes.happenedOn, changes.id).limit(50),
-    db.select({ id: facts.id, value: facts.valueJson }).from(facts).where(and(eq(facts.type, "competitor"), eq(facts.status, "approved"))).limit(200),
+    db.select({ id: facts.id, value: facts.valueJson }).from(facts).where(and(eq(facts.type, "competitor"), eq(facts.status, "approved"), eq(facts.audience, "public"))).limit(200),
   ]);
   const settings = moves.spendFrom === null ? [] : await settingChanges(ctx, moves.spendFrom, { from: addDays(week.from, -DAYS_BEFORE), to: week.to });
   const names = rivals.filter((row) => row.id.startsWith(SAMPLE_PREFIX) === sample).flatMap(({ value }) => (value && typeof value === "object" && "name" in value && typeof value.name === "string" ? [value.name] : []));

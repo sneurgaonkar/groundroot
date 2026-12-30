@@ -6,7 +6,7 @@ import { Button, Confirm, Dialog, LateNote, Load, Section, Tag } from "../../web
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { EditFact } from "./edit.tsx";
-import { Acts, Details, useBrain } from "./shared.tsx";
+import { Acts, Details, Internal, SayLine, useBrain } from "./shared.tsx";
 import { DEFINITIONS, type Fact, detailsOf, nameOf, TYPE_ORDER, TYPES } from "./words.ts";
 
 function Sources({ fact }: { fact: Fact }) {
@@ -35,7 +35,9 @@ function History({ fact, onClose }: { fact: Fact; onClose: () => void }) {
               {versions.map((version) => (
                 <li key={version.id}>
                   <Tag tone={version.status === "approved" ? "good" : version.status === "draft" ? "warn" : "plain"}>{version.status === "approved" ? "In use" : version.status === "draft" ? "Draft" : version.approvedAt ? "Replaced or retired" : "Never approved"}</Tag>
+                  {version.audience === "internal" && <Internal />}
                   <p>{version.statement}</p>
+                  {version.sayLine && <p>Line to say: {version.sayLine}</p>}
                   <Details of={version.key} value={version.value} />
                   <p className="muted">{version.approvedAt ? `Approved by ${version.approvedByName ?? "someone who has left"} on ${dayOf(version.approvedAt, timeZone)}` : `Written on ${dayOf(version.createdAt, timeZone)}`}</p>
                 </li>
@@ -60,7 +62,9 @@ function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; ch
   return (
     <li id={fact.status === "approved" ? `fact-${fact.key}` : undefined} tabIndex={-1} className={`fact${marked ? " marked" : ""}`}>
       <h3>{fact.status === "draft" && <span className="muted">{TYPES[fact.type].title}: </span>}{nameOf(fact.key)}</h3>
+      {fact.audience === "internal" && <Internal />}
       <p className="says">{fact.statement}</p>
+      {fact.sayLine && <SayLine line={fact.sayLine} about={nameOf(fact.key)} />}
       <Details of={fact.key} value={fact.value} />
       {(fact.questioned || due) && <div className="tags">{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}</div>}
       <details>
@@ -83,7 +87,7 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
   const search = useDeferredValue(typed).trim();
   const searchId = useId();
   const found = body.facts.filter((fact) => {
-    const text = [nameOf(fact.key), TYPES[fact.type].title, fact.statement, ...detailsOf(fact.key, fact.value).map((item) => `${item.label} ${item.text}`)].join(" ").toLowerCase();
+    const text = [nameOf(fact.key), TYPES[fact.type].title, fact.statement, fact.sayLine ?? "", ...detailsOf(fact.key, fact.value).map((item) => `${item.label} ${item.text}`)].join(" ").toLowerCase();
     return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
   });
   const target = body.facts.find((fact) => fact.key === wanted);
@@ -172,7 +176,7 @@ function Drafts({ onEdit }: { onEdit: (fact: Fact) => void }) {
           const name = nameOf(draft.key);
           return (
             <FactCard key={draft.id} fact={draft}>
-              {now && <div className="now"><p className="muted">It would replace</p><p>{now.statement}</p><Details of={now.key} value={now.value} /></div>}
+              {now && <div className="now"><p className="muted">It would replace</p>{now.audience !== draft.audience && <p>{now.audience === "internal" ? "It is internal now. This draft would let drafts and answers use it." : "Drafts and answers can use it now. This draft makes it internal."}</p>}<p>{now.statement}</p>{now.sayLine && now.sayLine !== draft.sayLine && <p>Line to say: {now.sayLine}</p>}<Details of={now.key} value={now.value} /></div>}
               <Acts acts={[
                 { name: "Approve", about: name, busy: "Approving…", main: true, run: async () => { await call("approveFact", { params: { id: draft.id }, body: { replaces: now?.id ?? null } }); await done(`Approved: ${name}.`); } },
                 { name: "Set aside", about: name, busy: "Setting aside…", run: async () => { await call("retireFact", { params: { id: draft.id } }); await done(`Set aside: ${name}.`); } },

@@ -252,8 +252,8 @@ export function findClaims(text: string, sources: ClaimSources): Claim[] {
 
     if (open.length > 0) add(...open[0]!, backing);
     else if (backing.length > 0) add(said.length > 0 ? "quote" : counted ? "number" : subject.length > 0 ? "competitor" : "proof", null, backing);
-    else {
-      // Not a claim we look for, but it says what a fact says, so it gets the link.
+    else if (!sentence.heading) {
+      // Not a claim we look for, but it says what a fact says, so it gets the link. A heading says nothing yet.
       const from = facts.filter((item) => fits(item) && stems.size >= 2 && [...stems].filter((word) => item.stems.has(word)).length >= Math.max(2, stems.size * 0.6));
       if (from.length > 0) add("proof", null, [closest(from, stems).id]);
     }

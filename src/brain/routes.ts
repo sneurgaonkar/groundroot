@@ -41,7 +41,7 @@ export function buildBrainRoutes({ ask, fetcher }: { ask: AskModel; fetcher: Fet
         return { versions: await viewFacts(db, eq(facts.key, fact.key), sql`${facts.createdAt} desc`, 100) };
       },
     }),
-    route({ ...API.answerDecision, handler: async (ctx) => { await answerDecision(ctx.db, personOf(ctx), ctx.params.id!, ctx.body, await today(ctx.db, new Date())); } }),
+    route({ ...API.answerDecision, handler: async (ctx) => { const now = new Date(); await answerDecision(ctx.db, personOf(ctx), ctx.params.id!, ctx.body, now, await today(ctx.db, now)); } }),
     route({ ...API.document, handler: ({ db, params, query, actor }) => readDocument(db, params.slug!, query.version ? Number(query.version) : null, actor.role !== "reader") }),
     route({ ...API.saveDocument, handler: (ctx) => saveDocument(ctx.db, personOf(ctx), ctx.body) }),
     route({

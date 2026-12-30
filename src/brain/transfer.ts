@@ -10,6 +10,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { cleanDocument } from "./documents.ts";
 import { listed, sameFact } from "./facts.ts";
 import { readFile, writeDocument, writeFact, type ReadFile } from "./files.ts";
+import { stateOf } from "./playbook.ts";
 import { checkValue, cleanText } from "./values.ts";
 import { ZipWriter } from "./zip-writer.ts";
 import { isZip, LIMITS, readZip } from "./zip.ts";
@@ -20,6 +21,7 @@ const README = `# A Groundroot brain
 
 Each file in "facts" is one fact, and each file in "documents" is one text. "facts/drafts" holds the ones nobody has approved yet.
 You can read and change them in any text editor, zip the folder again and import it into Groundroot. Nothing is saved before you have looked at it there.
+A fact with "audience: internal" is for your team only. Take its file out before you give this folder to anyone else.
 Older versions, sources and questions are not included.
 `;
 
@@ -31,12 +33,12 @@ export async function* exportFiles(db: Db): AsyncGenerator<{ path: string; text:
     const rows = await db.select({ fact: facts, owner: user.name }).from(facts).leftJoin(user, eq(user.id, facts.ownerId))
       .where(and(ne(facts.status, "retired"), gt(facts.id, after))).orderBy(facts.id).limit(PAGE);
     for (const { fact, owner } of rows) {
-      const { key, type, reviewBy, statement } = fact;
+      const { key, type, reviewBy, statement, audience, sayLine } = fact;
       const value = checkValue("", fact.valueJson);
       const status = fact.status === "approved" ? "approved" : "draft";
       const nth = status === "draft" ? (drafts.get(key) ?? 0) + 1 : 1;
       if (status === "draft") drafts.set(key, nth);
-      yield { path: `facts/${status === "draft" ? "drafts/" : ""}${key}${nth > 1 ? `-${nth}` : ""}.md`, text: writeFact({ key, type, status, owner, reviewBy, value: "value" in value ? value.value : null, statement }) };
+      yield { path: `facts/${status === "draft" ? "drafts/" : ""}${key}${nth > 1 ? `-${nth}` : ""}.md`, text: writeFact({ key, type, status, owner, reviewBy, value: "value" in value ? value.value : null, statement, audience, sayLine, confirmedOn: fact.lastConfirmedAt?.toISOString().slice(0, 10) ?? null }) };
     }
     if (rows.length < PAGE) break;
     after = rows.at(-1)!.fact.id;
@@ -129,9 +131,11 @@ export async function previewImport(db: Db, file: Uint8Array<ArrayBuffer>): Prom
       out.documents.push({ path, state: twice ? "refused" : same ? "same" : now ? "changed" : "new", note: twice ? "Another file here is the same document." : null, file: twice ? null : read.document, seen: now?.version ?? null });
       continue;
     }
-    const { fact } = read;
-    const rows = live.filter((row) => row.key === fact.key);
+    const rows = live.filter((row) => row.key === read.fact.key);
     const approved = rows.find((row) => row.status === "approved");
+    // A file that doesn't say who may hear it, such as an old one, can't open up what is internal here.
+    const from = approved ?? rows[0];
+    const fact = { ...read.fact, audience: read.fact.audience ?? from?.audience ?? "public" as const, sayLine: read.fact.sayLine ?? from?.sayLine ?? null };
     const owners = people.filter((person) => person.name === fact.owner);
     const ownerId = owners.length === 1 ? owners[0]!.id : null;
     const alike = rows.filter((row) => sameFact(fact, row) && row.reviewBy === fact.reviewBy && (ownerId === null || row.ownerId === ownerId));
@@ -143,9 +147,9 @@ export async function previewImport(db: Db, file: Uint8Array<ArrayBuffer>): Prom
     seen.add(name);
     out.facts.push({
       path, state: twice ? "refused" : alike.length > 0 ? "same" : rows.length > 0 ? "changed" : "new",
-      note: twice ? "Another file here is the same fact." : waits ? "It is already waiting here as a draft." : fact.owner !== null && ownerId === null && alike.length === 0 ? "Nobody here has the name of its owner, or two people do, so it comes in without one." : null,
+      note: twice ? "Another file here is the same fact." : waits ? "It is already waiting here as a draft." : fact.owner !== null && ownerId === null && alike.length === 0 ? "Nobody here has the name of its owner, or two people do, so it comes in without one." : wantsApproval && alike.length === 0 && fact.type === "feature" && stateOf(fact.value) === "live" ? "It says Live, so only the person who keeps it right can approve it." : null,
       asksApproval: wantsApproval, now: (approved ?? rows[0])?.statement ?? null, seen: rows[0]?.id ?? null,
-      file: twice ? null : { key: fact.key, type: fact.type, statement: fact.statement, value: fact.value, ownerId, reviewBy: fact.reviewBy },
+      file: twice ? null : { key: fact.key, type: fact.type, statement: fact.statement, value: fact.value, ownerId, reviewBy: fact.reviewBy, audience: fact.audience, sayLine: fact.sayLine },
     });
   }
   return out;

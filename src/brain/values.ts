@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { factValue } from "../core/contract.ts";
 import { RULES } from "../metrics/rules.ts";
+import { isPlaybookType, PLAYBOOK } from "./playbook.ts";
 
 export type FactValue = z.output<typeof factValue>;
 
@@ -31,6 +32,8 @@ export type Checked = { value: FactValue | null } | { problem: string };
 export function checkValue(key: string, value: unknown): Checked {
   const strict = Object.hasOwn(RULES, key) ? (key as keyof typeof RULES) : null;
   const rule = strict || key.startsWith("target.");
+  const type = key.split(".")[0]!;
+  if (isPlaybookType(type)) return checkPlaybook(PLAYBOOK[type], value);
   if (value === null || value === undefined) return rule ? { problem: "This fact needs its details, because numbers are counted by them." } : { value: null };
   const plain = factValue.safeParse(value);
   if (!plain.success) return { problem: firstWords(plain.error) };
@@ -45,6 +48,17 @@ export function checkValue(key: string, value: unknown): Checked {
   }
   const checked = TARGET.safeParse(cleaned);
   return checked.success ? { value: checked.data } : { problem: firstWords(checked.error) };
+}
+function checkPlaybook(schema: z.ZodType<FactValue>, value: unknown): Checked {
+  const plain = factValue.safeParse(value ?? {});
+  if (!plain.success) return { problem: firstWords(plain.error) };
+  const clean = Object.fromEntries(Object.entries(plain.data).map(([name, item]) => [name, Array.isArray(item) ? item : cleanItem(item)]));
+  const checked = schema.safeParse(clean);
+  // In the order it came in, so that a file reads the same after a round trip.
+  if (checked.success) return { value: clean };
+  const issue = checked.error.issues[0]!;
+  if (issue.code === "unrecognized_keys") return { problem: `We don't know the detail "${issue.keys[0]!.slice(0, 40)}" for this kind of fact.` };
+  return { problem: /^Invalid/.test(issue.message) ? `The detail "${issue.path.join(" ")}" is missing or can't be used.` : issue.message };
 }
 // JSON has no -0, so it would come back from the database as 0.
 const cleanItem = <T extends string | number | boolean>(item: T): T => (typeof item === "string" ? cleanText(item) as T : item === 0 ? 0 as T : item);

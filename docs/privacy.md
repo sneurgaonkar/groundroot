@@ -42,7 +42,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | The last copy of each report: totals, and the names of stages, channels and pages. No person, company or deal | Main database | Until the next sync or refresh. It goes at once when you remove a tool's data or forget a person |
 | Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
-| The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
+| The brain: facts, with who may hear them and the line to say, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Ad campaigns from your ad spend file: the name, status and budget of each, for the day of each upload | Main database | Until you delete the connection's data |
 | Campaigns: plans, budgets, tagged links and launch lists that you type in | Main database | Until you delete them |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |

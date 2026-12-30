@@ -1,11 +1,17 @@
 import { expect, test } from "vitest";
 import { FACTS } from "../../sample/text.ts";
+import { mayBeWritten, outside, stateOf } from "../brain/playbook.ts";
 import { findClaims, type ClaimSources, type Evidence } from "./claims.ts";
 
 const evidence = (fact: (typeof FACTS)[number]): Evidence => ({ id: fact.key, text: fact.statement, also: fact.key, ...(fact.type === "competitor" && { about: (fact.value as { name: string }).name }) });
+/** Only what a draft really gets: nothing internal, no notes, and no feature that isn't live. */
+const told = FACTS.flatMap((fact) => {
+  const one = outside({ ...fact, valueJson: fact.value ?? null, audience: fact.internal ? "internal" : "public", sayLine: fact.say ?? null });
+  return one && mayBeWritten({ ...one, ...(fact.type === "feature" && { state: stateOf(fact.value) }) }) ? [one] : [];
+});
 const sources: ClaimSources = {
   us: "Quillmere Shifts",
-  facts: FACTS.filter((fact) => !fact.draft).map(evidence), waiting: FACTS.filter((fact) => fact.draft).map(evidence),
+  facts: told.filter((fact) => !fact.draft).map(evidence), waiting: told.filter((fact) => fact.draft).map(evidence),
   quotes: [{ id: "q-sunday", company: "Alder Point Clinic", text: "My Sunday nights are mine again." }, { id: "q-desk", company: "Tamsin Bay Health", text: "Setup was easy. The front desk learned it in one morning." }],
   typed: "", knownNames: [],
 };
