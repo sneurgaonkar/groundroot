@@ -11,9 +11,11 @@ type FormProps = {
   /** Gets a function that reads a field as text. Throw or let a call throw to show the reason. */
   onSubmit: (read: (name: string) => string, form: HTMLFormElement) => Promise<unknown>;
   onCancel?: () => void;
+  /** Colors the button as a warning, for what can't be undone. */
+  danger?: boolean;
   children: ReactNode;
 };
-export function Form({ submit, busyLabel, onSubmit, onCancel, children }: FormProps) {
+export function Form({ submit, busyLabel, onSubmit, onCancel, danger, children }: FormProps) {
   const { busy, failure, run } = useAction();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -37,7 +39,7 @@ export function Form({ submit, busyLabel, onSubmit, onCancel, children }: FormPr
       <FieldErrors value={failure?.fields ?? {}}>{children}</FieldErrors>
       <div className="actions">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" kind="main" busy={busy} busyLabel={busyLabel}>{submit}</Button>
+        <Button type="submit" kind={danger ? "danger" : "main"} busy={busy} busyLabel={busyLabel}>{submit}</Button>
       </div>
     </form>
   );

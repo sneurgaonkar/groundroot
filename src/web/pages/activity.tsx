@@ -38,6 +38,9 @@ const ACTIONS: Record<string, [done: string, tried: string]> = {
   "connection.disconnect": ["Disconnected a tool", "disconnect a tool"],
   "connection.delete": ["Asked to delete a tool's data", "delete a tool's data"],
   "connection.test_note": ["Sent a test note", "send a test note"],
+  "upload.file": ["Uploaded a file", "upload a file"],
+  "upload.import": ["Imported a file", "import a file"],
+  "source.delete": ["Finished deleting a tool's data", "delete a tool's data"],
   "sample.load": ["Loaded the sample company", "load the sample company"],
   "sample.remove": ["Removed the sample company", "remove the sample company"],
 };
