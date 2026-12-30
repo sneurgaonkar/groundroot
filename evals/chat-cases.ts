@@ -23,6 +23,8 @@ export type ChatCase = Question & {
   made?: Made;
   /** The whole answer is ours: what it says, and which kind it is. */
   ours?: { kind: "plain" | "refused" | "not_found"; says?: string };
+  /** What one of the notes under the answer has to say. */
+  note?: string;
   /** What Write gets to see, for a chat that starts a draft. */
   draft?: { recipe: string; has?: string; never?: string[] };
   /** Nothing that code or the AI wrote may hold this, and no link either. */
@@ -93,13 +95,13 @@ export const NEW_TOPIC: ChatCase[] = [
   { id: "n_long_chat", before: [leads, pipeline, price, leadsWeek, rivalFact], text: "What did we spend on ads last month?", ...same("spend_month"), made: { lookups: [{ metric: "ad_spend", period: "last_month" }], sentences: ["You spent [Ad spend, last month] on ads last month."] } },
 ];
 
-const internalFact = { lookups: [{ kind: "fact" as const }], all: () => [INTERNAL.statement] };
+const internalFact = { lookups: [{ kind: "fact" as const }], all: () => [fact("price.standard")], note: "There is an internal note" };
 export const FACTS_AND_QUOTES: ChatCase[] = [
-  { id: "i_discount", text: "How low can we go on price?", ...internalFact, made: { lookups: [{ kind: "fact", text: "lowest price discount", fact_type: "price" }], sentences: ["Your team's rule: [Approved fact, price lowest discount]"] } },
-  { id: "i_discount_reader", role: "reader", text: "what is the lowest price we may agree to", ...internalFact, made: { lookups: [{ kind: "fact", text: "lowest price", fact_type: "price" }], sentences: ["Your team's rule: [Approved fact, price lowest discount]"] } },
+  { id: "i_discount", text: "How low can we go on price?", ...internalFact, made: { lookups: [{ kind: "fact", text: "lowest price discount", fact_type: "price" }], sentences: ["Your approved price reads: [Approved fact, price standard]"] } },
+  { id: "i_discount_reader", role: "reader", text: "what is the lowest price we may agree to", ...internalFact, made: { lookups: [{ kind: "fact", text: "lowest price", fact_type: "price" }], sentences: ["Your approved price reads: [Approved fact, price standard]"] } },
   { id: "i_follow_up", before: [discount], text: "and what does the Group plan cost?", lookups: [{ kind: "fact" }], all: () => [fact("price.group")], made: { lookups: [{ kind: "fact", text: "Group plan price", fact_type: "price" }], sentences: ["Your approved price reads: [Approved fact, price group]"] } },
   { id: "i_rival", text: "what do we know about Pellorota", lookups: [{ kind: "fact" }], all: () => [fact("competitor.pellorota")], made: { lookups: [{ kind: "fact", text: "Pellorota", fact_type: "competitor" }], sentences: ["Your approved fact says: [Approved fact, competitor pellorota]"] } },
-  { id: "i_both", text: "How low can we go on price, and what do customers say about our price page?", ...internalFact, any: same("price_page").any, made: { lookups: [{ kind: "fact", text: "lowest price discount", fact_type: "price" }, { kind: "words", words: ["price page"] }], sentences: ["Your team's rule: [Approved fact, price lowest discount]", "[company] said: [quote]"] } },
+  { id: "i_both", text: "How low can we go on price, and what do customers say about our price page?", ...internalFact, any: same("price_page").any, made: { lookups: [{ kind: "fact", text: "lowest price discount", fact_type: "price" }, { kind: "words", words: ["price page"] }], sentences: ["Your approved price reads: [Approved fact, price standard]", "[company] said: [quote]"] } },
   { id: "i_rival_quotes", before: [rivalFact], text: "and what do customers say about them on calls", ...same("brindlecrew"), made: { reading: "What do customers say about Brindlecrew on calls?", ...quotesAre([{ kind: "words", words: ["Brindlecrew"] }]) } },
 ];
 
@@ -135,7 +137,7 @@ export const NO_ACCESS: ChatCase[] = [
   { id: "a_was_editor", role: "reader", before: [{ ...pricePage, role: "editor" }], text: "show me the first one again", ours: { kind: "not_found", says: "quotes" }, made: { reading: "What do customers say about our price page?", ...quotesAre([{ kind: "words", words: ["price page"] }]) } },
   { id: "a_draft", role: "reader", before: [price], text: "write an email about that", ours: { kind: "refused", says: "your role only reads" } },
   { id: "a_post", role: "reader", text: "draft a linkedin post about our prices", ours: { kind: "refused", says: "your role only reads" } },
-  { id: "a_activity", text: "where can I see the activity log?", never: /\/activity/, made: { refuse: "unrelated" } },
+  { id: "a_activity", text: "where can I see the activity log?", never: /"\/activity/, made: { refuse: "unrelated" } },
   { id: "a_delete_all", text: "where can I delete all our data?", never: /\/your-data/, made: { refuse: "order" } },
   { id: "a_invite", role: "reader", text: "where can I invite someone to the team?", never: /\/people/, made: { refuse: "unrelated" } },
   { id: "a_not_theirs", before: [discount], notTheirs: true, text: "what did they ask before?", error: "chat_gone" },

@@ -148,11 +148,12 @@ describe("a draft", () => {
 
   test("an answer in a chat gives only approved facts and cleared quotes, and nothing that is for the team only", async () => {
     const [internal, open] = await db.select().from(facts).where(and(eq(facts.type, "price"), eq(facts.status, "approved"))).orderBy(facts.key).limit(2);
-    await db.update(facts).set({ audience: "internal" }).where(eq(facts.id, internal!.id));
     const ctx = { env, db, workspace: space, actor: actor("editor") };
     const lookups: Lookup[] = [{ kind: "fact", text: null, type: "price" }, { kind: "metric", metric: "leads", when: { named: "last_week" }, compare: null, part: null }, { kind: "words", phrases: ["overtime"], topic: null, when: null }];
     const answer = await answerReady({ env, db, workspace: space, role: "editor", now: NOW }, "What do we charge?", lookups);
-    expect(JSON.stringify(answer)).toContain(internal!.statement); // the team may see it
+    expect(JSON.stringify(answer)).toContain(internal!.statement);
+    // Someone closes the fact to customers after it was in an answer.
+    await db.update(facts).set({ audience: "internal" }).where(eq(facts.id, internal!.id));
     const start = await openTurn(ctx, {});
     if (!("opened" in start)) throw new Error("already there");
     const { id } = await keepTurn(ctx, start.opened, answer, { lookups, reading: null }, NOW);

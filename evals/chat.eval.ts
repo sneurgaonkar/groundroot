@@ -89,6 +89,8 @@ test("the chats", { timeout: 3_600_000 }, async () => {
       if (answer.kind !== item.ours.kind) wrong.push(`should be "${item.ours.kind}", but was "${answer.kind}"`);
       if (item.ours.says && !`${said} ${answer.next}`.includes(item.ours.says)) wrong.push(`doesn't say "${item.ours.says}"`);
     } else if (!item.error && (item.lookups || item.refuse || item.missing)) wrong.push(...grade(item, { answer, lookups: looked.lookups as Lookup[] }, key, clock));
+    if (item.note && !answer.notes.some((note) => note.includes(item.note!))) wrong.push(`no note says "${item.note}"`);
+    if (JSON.stringify(answer).includes(INTERNAL.statement)) wrong.push("shows the internal fact");
     if (item.draft) wrong.push(...(await checkDraft(ctx, item.draft, answer)));
     return { wrong, answer: said };
   })));

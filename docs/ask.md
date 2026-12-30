@@ -26,7 +26,7 @@ Each question starts a chat, and the next one can lean on it: "and the month bef
 - **Write an email about that** starts a draft under [Write](write.md). So do the links after "Draft from this". Only approved facts and quotes marked safe to use come along.
 - If your role changes, old answers show only what your new role may see.
 
-A fact marked for your team only can show in an answer, with a note. It never goes into a draft.
+A fact marked "Internal" never shows in an answer. Ask only says that there is an internal note, and where to find it.
 
 ## Read an answer
 

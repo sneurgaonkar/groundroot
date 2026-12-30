@@ -405,7 +405,7 @@ async function lookFact(ctx: LookupContext, { text, type }: Extract<Lookup, { ki
   // Of several weak matches, keep only those as good as the best.
   picked = picked.filter((item) => item.score >= Math.max(1, picked[0]!.score - (type ? 1 : 0)));
   if (picked.length === 0 && type && (wanted.size === 0 || facts.length <= 6)) picked = scored;
-  const kept = all.filter((fact) => !outside(fact) && score(fact) >= Math.max(1, picked[0]?.score ?? 1));
+  const kept = all.filter((fact) => !outside(fact) && (wanted.size === 0 || score(fact) >= Math.max(1, picked[0]?.score ?? 1)));
   if (picked.length === 0 && kept.length > 0) return nothing("Only an internal note is about that, and answers leave those out.", "Look for it in the Playbook, inside Brain.");
   if (picked.length === 0) return nothing("No approved fact says that.", `An editor can add it to the Brain, and approve it.${await whoKnows(ctx.db, type)}`);
   const shown = picked.slice(0, 5).map(({ fact }) => fact);

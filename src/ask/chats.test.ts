@@ -276,11 +276,11 @@ describe("asking for a draft", () => {
   });
 });
 
-test("a fact for the team only says so, and a kind without a fitting fact names who looks after it", async () => {
+test("a fact for the team only stays out, with a word on where it is, and a kind without a fitting fact names who looks after it", async () => {
   await db.update(facts).set({ audience: "internal", ownerId: "u-owner" }).where(eq(facts.type, "price"));
   const { answer } = (await as("reader").request("POST", "/api/ask/ready", { id: "facts_price" })).body;
-  expect(answer.sources[0].detail).toMatch(/^For your team only/);
-  expect(answer.notes.join()).toContain("isn't meant for customers");
+  expect(answer).toMatchObject({ kind: "not_found", next: expect.stringContaining("in the Playbook") });
+  for (const { statement } of await db.select().from(facts).where(eq(facts.type, "price"))) expect(JSON.stringify(answer)).not.toContain(statement);
   await db.insert(facts).values(Array.from({ length: 7 }, (_, n) => ({ id: `extra-${n}`, key: `price.extra_${n}`, type: "price" as const, statement: `Plan ${n} is made up.`, status: "approved" as const, version: 1, ownerId: "u-owner" })) as never);
   const none = (await as("editor", { replies: [plan({ kind: "fact", text: "zebra", fact_type: "price" })] }).ask("What does the zebra plan cost?")).body.answer;
   expect(none).toMatchObject({ kind: "not_found", next: expect.stringContaining("Test owner looks after your facts of this kind") });
