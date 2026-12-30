@@ -11,7 +11,7 @@ Groundroot looks every morning, after the night's sync. **Look again now** does 
 | Quiet deals | An open deal with no change for 60 days |
 | Close dates that have passed | An open deal that should have closed by now |
 | Deals without a close date | An open deal where it is empty |
-| Deals that went back a stage | It went from one stage to another, and nearly every other deal goes the other way |
+| Deals that went back a stage | It went from one stage to another, and nearly every other deal goes the other way. A move to another pipeline doesn't count |
 | Contacts that may be the same person | The same email, or the same full name at the same company |
 | Companies that may be the same | The same website |
 | Companies without a website | All their contacts use one address, and no other company has it |

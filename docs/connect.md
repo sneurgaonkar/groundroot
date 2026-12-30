@@ -19,19 +19,35 @@ You can change the way later. Your history, the website you picked and your own 
 
 ## HubSpot
 
-**Brings:** leads, qualified leads, pipeline, won revenue and the history of every deal.
-**Shares:** companies, contacts and deals. Contacts' emails are encrypted in your database.
+**Brings:** leads, qualified leads, pipeline, won revenue, the history of every deal and who owns it.
+**Shares:** companies, contacts, deals, and the names of your pipelines, stages, owners and forms. Contacts' emails are encrypted in your database.
 
 In HubSpot:
 
 1. Open **Development**. You need to be a super admin, or have the "Developer tools access" permission.
 2. Open **Keys**, then **Service keys**, and press **Create service key**. Name it Groundroot.
-3. Press **Add new scope** and tick exactly these three: `crm.objects.companies.read`, `crm.objects.contacts.read` and `crm.objects.deals.read`. Press **Update**.
+3. Press **Add new scope** and tick these four: `crm.objects.companies.read`, `crm.objects.contacts.read`, `crm.objects.deals.read` and `crm.objects.owners.read`. Press **Update**.
+   - Also tick `forms` if you want the names of your forms. HubSpot has only this one box for them, which would allow changes too. Groundroot only reads them.
+   - Also tick `sales-email-read` if you want to [copy when emails were sent](#activity-from-hubspot).
 4. Press **Create** and confirm. Open the key, press **Show**, then **Copy**.
 
 In Groundroot, press **Connect** beside HubSpot, paste the key and press **Connect**.
 
-This key can only read. If you want Groundroot to change close dates for you, [Clean-up](clean-up.md#let-groundroot-change-close-dates) needs a second one.
+**Did you make your key before owners were read?** It keeps working. Under HubSpot, **Your key can't read everything** says what is missing and which boxes to tick. In HubSpot, open **Development**, **Keys**, **Service keys**, click the key's name, press **Edit**, add the boxes and press **Update**. The key stays the same, so you paste nothing. Then press **Sync now** in Groundroot.
+
+You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot knows each stage by HubSpot's own ID, so a new name isn't a change, and a deal keeps its whole history.
+
+### Activity from HubSpot
+
+Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Choose activity** and ticks what to copy.
+
+It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said.** The title of an email is its subject line, so it can say something too.
+
+- The last 26 weeks come in first. After that, new ones come in every few hours during the day, and each night. One that was deleted in HubSpot goes on the next Monday night.
+- If you untick a kind, what was copied of it is deleted here. HubSpot keeps its own.
+- The box `sales-email-read` would also let someone who has your key read the text of emails. Tick it only if you want emails.
+
+Apart from `forms`, these boxes can only read. If you want Groundroot to change close dates for you, [Clean-up](clean-up.md#let-groundroot-change-close-dates) needs a second one.
 
 To move to a different HubSpot account, disconnect first and choose **Delete it**. Otherwise records of both accounts end up side by side.
 
@@ -244,6 +260,7 @@ Make a new key as above. Then press **Replace the key** at the tool, or **Replac
 | --- | --- |
 | A HubSpot key doesn't work | Copy it again, whole. If it was deleted or replaced in HubSpot, make a new one |
 | A HubSpot key can't read something | In HubSpot, open the key and add the permission that the message names. Then paste the key again |
+| **Your key can't read everything** at HubSpot | Everything else comes in as usual. Open it to see what is missing and which boxes to tick |
 | "That isn't the key of a Google service account" | Choose the file that Google downloaded under **Keys**. Other files from Google Cloud look alike, such as the one for an OAuth client |
 | A Google API is turned off | Turn on the ones listed [above](#1-make-the-service-account-and-its-key), in the project of the key. Wait a few minutes, then try again |
 | Google no longer accepts the key | It was deleted or turned off, or its account was. Make a new key |

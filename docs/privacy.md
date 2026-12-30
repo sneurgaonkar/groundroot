@@ -22,6 +22,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Clean-up: suggestions, and for each change the old and new date, who approved it and when. No names, only the records' IDs | Main database | Until you delete the connection's data. A suggestion about a contact goes when you forget that person |
 | Automations, and when each one acted | Main database | Until someone removes the automation. What it did is kept for 90 days. A question it asked can hold a deal's name, and goes with the connection's data |
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
+| From a CRM: the names of pipelines, stages, forms and the people in your team who own deals. An owner's email only as a one-way fingerprint | Main database | Until you delete the connection's data. A name that is gone in the CRM stays, marked as no longer in use, because old deals still show it |
+| From a CRM, only the kinds that an owner picked: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended. Never what was written or said | Main database | Until an owner unticks that kind, or you delete the connection's data. One that is deleted in the CRM goes within a week |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | From a calendar: the title, start time and guests of meetings with someone from outside your company. Guests only as one-way fingerprints of their emails. Never descriptions, places or links. A calendar file isn't kept | Main database | Until you delete the connection's data. A coming meeting goes when it's canceled or its calendar isn't shared any more |
 | The addresses of the calendars you picked, encrypted with the key | Main database | Until you disconnect the tool |
@@ -73,7 +75,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
-No other company stands in between. A key can only read, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
+No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
@@ -141,6 +143,8 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their rows in uploaded files | Deleted. | |
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |
+| Emails, calls, meetings, notes and tasks from a CRM that are linked to them | Deleted | |
+| Someone in your team who owns deals in the CRM | Their name and the fingerprint of their email are removed for good. Their deals and activity stay, with "Name removed" as the owner | They are your business with a company |
 | Meetings | Kept, without them as a guest | The time and company are your own calendar |
 | Meeting briefs that used their contact record or a quote of theirs | Deleted | A new one can be made without them |
 | Their leads | Kept as a number: no record ID, no company, and the day in place of the exact time | Past totals don't change, and nothing leads to the person |
@@ -156,6 +160,7 @@ What it can't do:
 - **Everyone with the same full name** loses it in texts. Their own contact records stay.
 - **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
+- **Activity from a CRM** is recognized by the contacts it is linked to. If the title of a new one names them and isn't linked to them, the name comes in.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
 - An **uploaded transcript** often holds only names, so a new one that they speak in can come in later. Calls from a recorder are recognized by the email.
 - **Quotes whose transcript was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.

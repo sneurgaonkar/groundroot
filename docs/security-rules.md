@@ -151,7 +151,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 
 | To | When | Who picks the address |
 | --- | --- | --- |
-| HubSpot: `api.hubapi.com` | Connecting and syncing | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
+| HubSpot: `api.hubapi.com` | Connecting, syncing, and reading activity every few hours if an owner picked it | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
 | HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
 | Fireflies: `api.fireflies.ai` | Connecting and syncing | The same. Only questions that read transcripts |

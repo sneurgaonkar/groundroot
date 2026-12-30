@@ -603,6 +603,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
+  ["what a key can't read", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email"), missing: missingHelp("hubspot", ["owners", "forms", "activity_email"]) }) }) }, async (page) => { await tool(page, "HubSpot").getByText("Your key can't read everything").click(); }],
+  ["picking activity", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("call") }) }) }, click("Choose activity: HubSpot")],
   ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],
 ];
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
