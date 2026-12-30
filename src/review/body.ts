@@ -10,6 +10,8 @@ import { SAMPLE_PREFIX } from "../db/schema.ts";
 
 export const MODULE = "weekly-review";
 export const KIND = "review";
+/** How long a private link works. */
+export const LINK_DAYS = 14;
 export const subjectOf = (weekStart: string): string => `week:${weekStart}`;
 
 const when = z.object({ from: z.string(), to: z.string(), names: z.array(z.string()), against: z.array(z.string()).optional(), event: z.literal(true).optional() });

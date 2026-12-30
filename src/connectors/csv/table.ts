@@ -16,6 +16,8 @@ export type Row = { n: number; cells: string[]; fault?: "quotes" | "extra" | "se
 export type TablePart = { columns: string[] } | { rows: Row[] };
 
 export const normal = (text: string): string => text.replaceAll(/[\s\u00a0]+/g, " ").trim().toLowerCase();
+/** Meta writes the currency behind the name of an amount, as in "Amount spent (USD)". import.ts reads it from there. */
+const withoutCurrency = (text: string): string => normal(text.trim().replace(/ \([A-Z]{3}\)$/, ""));
 const isBlank = (cells: string[]) => cells.every((cell) => cell.trim() === "");
 const isTotal = (cells: string[]) => /^(grand )?totals?\b/i.test(cells.find((cell) => cell.trim())!.trim()) || cells.some((cell) => /^\s*grand total\s*$/i.test(cell));
 const isNote = (cells: string[]) => cells[0]!.trimStart().startsWith("#");
@@ -36,7 +38,7 @@ function parse(text: string, delimiter: string, isLast: boolean): { rows: string
 /** The row with the column names, and how sure we are. */
 function findHeadings(rows: string[][], known: Set<string>): { index: number; matches: number; width: number } | null {
   const candidates = rows.flatMap((cells, index) => (isBlank(cells) || isNote(cells) ? [] : [{ cells, index }])).slice(0, HEADING_ROWS)
-    .map(({ cells, index }) => ({ index, width: cells.filter((cell) => cell.trim()).length, matches: cells.filter((cell) => known.has(normal(cell))).length }));
+    .map(({ cells, index }) => ({ index, width: cells.filter((cell) => cell.trim()).length, matches: cells.filter((cell) => known.has(normal(cell)) || known.has(withoutCurrency(cell))).length }));
   const best = candidates.reduce((a, b) => (b.matches > a.matches ? b : a), { index: -1, matches: 0, width: 0 });
   if (best.matches >= 2) return best;
   return candidates.find(({ width }) => width >= 2) ?? null;
@@ -132,10 +134,11 @@ export async function* readTable(text: AsyncIterable<string>, known: Set<string>
 export function guessMatch(upload: Upload, columns: readonly string[], remembered: Record<string, string> = {}): Record<string, string> {
   const free = new Map<string, string>();
   for (const column of columns) if (!free.has(normal(column))) free.set(normal(column), column);
+  for (const column of columns) if (!free.has(withoutCurrency(column))) free.set(withoutCurrency(column), column);
   const match: Record<string, string> = {};
   const take = (name: string, heading: string | undefined) => {
     const column = heading === undefined ? undefined : free.get(normal(heading));
-    if (!column || match[name]) return;
+    if (!column || match[name] || Object.values(match).includes(column)) return;
     match[name] = column;
     free.delete(normal(column));
   };

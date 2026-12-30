@@ -4,7 +4,8 @@ import { expect, test } from "vitest";
 import { loadSample } from "../../sample/load.ts";
 import { workspace } from "../db/schema.ts";
 import { finishedWeeks } from "../metrics/index.ts";
-import { readMaking, startReview } from "./run.ts";
+import { readMaking } from "./making.ts";
+import { startReview } from "./run.ts";
 import { listReviews, loadReview } from "./store.ts";
 import { db, settings } from "./test-kit.ts";
 

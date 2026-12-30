@@ -6,6 +6,7 @@ import type { activities, calls, campaigns, changes, companies, dailyMetrics, de
 import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
+import { addAds, platformLeads, type AdDay } from "./ads.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
@@ -182,12 +183,12 @@ function placeLeads(leads: { companyId?: string | null; createdOn: Date; qualifi
 // --- Everything else ---
 
 export const CAMPAIGNS = [
-  { id: "smp_campaign_1", name: "LinkedIn: clinic managers", goal: "Demo requests from clinic managers", channel: "LinkedIn", linkTag: "linkedin-clinic-managers", budget: 9_600_000, starts: 0, ends: null, status: "running", audience: "Clinic managers with 20 to 200 people", steps: null, page: { place: "linkedin_ad", path: "clinics" } },
-  { id: "smp_campaign_2", name: "Google: our own name", goal: "Catch people who already search for us", channel: "Google Ads", linkTag: "google-brand", budget: 1_400_000, starts: 0, ends: null, status: "running", audience: null, steps: null, page: null },
-  { id: "smp_campaign_3", name: "Google: staff scheduling", goal: "Demo requests from people comparing tools", channel: "Google Ads", linkTag: "google-scheduling", budget: 4_600_000, starts: 0, ends: null, status: "running", audience: "People who compare scheduling tools", steps: null, page: { place: "google_ad", path: "scheduling" } },
-  { id: "smp_campaign_4", name: "Monthly newsletter", goal: "Bring back clinics that went quiet", channel: "Email", linkTag: "newsletter", budget: 0, starts: 0, ends: null, status: "running", audience: "Clinics that asked once and went quiet", steps: null, page: { place: "email", path: "whats-new" } },
-  { id: "smp_campaign_5", name: "Webinar: covering sick days", goal: "80 sign-ups from office managers", channel: "Events", linkTag: "webinar-sick-days", budget: 350_000, starts: 56, ends: 97, status: "ended", audience: null, steps: null, page: null },
-  { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned", audience: "Clinic managers near Columbus",
+  { id: "smp_campaign_1", name: "LinkedIn: clinic managers", goal: "Demo requests from clinic managers", channel: "LinkedIn", linkTag: "linkedin-clinic-managers", plannedLeads: 400, formIds: ["smp_form_1"] as string[] | null, budget: 9_600_000, starts: 0, ends: null, status: "running", audience: "Clinic managers with 20 to 200 people", steps: null, page: { place: "linkedin_ad", path: "clinics" } },
+  { id: "smp_campaign_2", name: "Google: our own name", goal: "Catch people who already search for us", channel: "Google Ads", linkTag: "google-brand", plannedLeads: 110, formIds: null as string[] | null, budget: 1_400_000, starts: 0, ends: null, status: "running", audience: null, steps: null, page: null },
+  { id: "smp_campaign_3", name: "Google: staff scheduling", goal: "Demo requests from people comparing tools", channel: "Google Ads", linkTag: "google-scheduling", plannedLeads: 90, formIds: ["smp_form_1"] as string[] | null, budget: 4_600_000, starts: 0, ends: null, status: "running", audience: "People who compare scheduling tools", steps: null, page: { place: "google_ad", path: "scheduling" } },
+  { id: "smp_campaign_4", name: "Monthly newsletter", goal: "Bring back clinics that went quiet", channel: "Email", linkTag: "newsletter", plannedLeads: null, formIds: null as string[] | null, budget: 0, starts: 0, ends: null, status: "running", audience: "Clinics that asked once and went quiet", steps: null, page: { place: "email", path: "whats-new" } },
+  { id: "smp_campaign_5", name: "Webinar: covering sick days", goal: "80 sign-ups from office managers", channel: "Events", linkTag: "webinar-sick-days", plannedLeads: 80, formIds: ["smp_form_2"] as string[] | null, budget: 350_000, starts: 56, ends: 97, status: "ended", audience: null, steps: null, page: null },
+  { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", plannedLeads: 25, formIds: null as string[] | null, budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned", audience: "Clinic managers near Columbus",
     steps: [["Book the room", true], ["Invite the clinics on our list", true], ["The sign-up form works, and a test lead shows up in the CRM", false], ["Sales knows it's coming and what to say", false]] as [string, boolean][],
     page: { place: "partner", path: "open-house" } },
 ] as const;
@@ -333,6 +334,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const metrics: SampleRows["dailyMetrics"] = [];
   const settings: SampleRows["settingsSnapshots"] = [];
   const web: WebDay[] = [];
+  const ads: AdDay[] = [];
   const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number) => {
     const date = dayText(day);
     if (value > 0) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
@@ -359,8 +361,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
         settings.push({ ...synced(`smp_set_${day}_${campaign}`), day, campaignRef: `${source}|${campaign}`, name: CAMPAIGNS.find((one) => one.linkTag === campaign)!.name, status: off ? "paused" : "running", budget, currency: "USD" });
       }
       const days = off ? [1, 0, 0, 0, 0, 0, 0] : AD_DAYS;
-      eachDay(off ? 18_400 : steady(spend, week, 0), days, (day, value) => measure(day, source, "ad_spend", { campaign, currency: "USD" }, value));
-      eachDay(off ? 22 : steady(clicks, week, 3), days, (day, value) => measure(day, source, "ad_clicks", { campaign }, value));
+      eachDay(off ? 18_400 : steady(spend, week, 0), days, (day, value) => { measure(day, source, "ad_spend", { campaign, currency: "USD" }, value); ads.push({ day, source, campaign, what: "spend", value }); });
+      eachDay(off ? 22 : steady(clicks, week, 3), days, (day, value) => { measure(day, source, "ad_clicks", { campaign }, value); ads.push({ day, source, campaign, what: "clicks", value }); });
     });
   }
   // Every lead from a web channel filled in the demo form, so both tools agree. Events happen offline.
@@ -368,6 +370,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   for (const lead of leadRows) if (lead.source !== "Events") forms.set(`${lead.day}|${lead.source}`, (forms.get(`${lead.day}|${lead.source}`) ?? 0) + 1);
   for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
   addWeb(web, LAST_DAY, measure, split);
+  addAds([...ads, ...platformLeads(leadRows, ADS)], LAST_DAY, measure, split);
 
   // Calls
   const callRows: SampleRows["calls"] = [];

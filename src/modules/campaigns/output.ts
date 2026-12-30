@@ -10,7 +10,7 @@ export const output = z.object({
   canEdit: z.boolean(),
   campaigns: z.array(z.object({
     id: z.string(), name: z.string(), goal: z.string().nullable(), audience: z.string().nullable(), channel: z.string(),
-    startsOn: day.nullable(), endsOn: day.nullable(), budget: z.number().nullable(), currency: z.string(), linkTag: z.string().nullable(),
+    startsOn: day.nullable(), endsOn: day.nullable(), budget: z.number().nullable(), currency: z.string(), linkTag: z.string().nullable(), plannedLeads: z.number().nullable(), matchRules: z.array(z.string()), formIds: z.array(z.string()),
     status: z.enum(campaigns.status.enumValues), ownerId: z.string().nullable(), owner: z.string().nullable(),
     /** null for a campaign that never had a launch list. */
     steps: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })).nullable(),
@@ -25,5 +25,7 @@ export const output = z.object({
   changes: z.array(z.object({ id: z.string(), kind: z.string(), title: z.string(), channel: z.string().nullable(), happenedOn: day, byHand: z.boolean() })),
   /** Who can own a campaign. Empty for readers, who can't pick one. */
   people: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** The CRM's forms, for whoever may edit. */
+  forms: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 export type Body = z.output<typeof output>;

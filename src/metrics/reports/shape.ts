@@ -7,7 +7,7 @@ import { presetPeriod } from "../periods.ts";
 import type { Judged, Standouts } from "../standouts.ts";
 import type { MetricsContext, MetricValue, Period, Unit, WeekPoint } from "../types.ts";
 
-export const REPORTS = ["website", "pipeline", "funnel"] as const;
+export const REPORTS = ["website", "paid", "pipeline", "funnel"] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Which rows a number opens. */
@@ -60,6 +60,7 @@ export function mainOf(first: ReportCard, standouts: Standouts<string>, { to }: 
 
 export const trendOf = (card: ReportCard, note: string): Trend => ({ title: card.definition.title, note, unit: card.definition.unit, currency: card.currency, usual: card.comparison.usual, points: card.trend.map(({ weekStart, value, complete }) => ({ weekStart, value, complete })) });
 
+export const HALF = "Part of this would be yours and part of it the sample company's, so it isn't worked out. Remove the sample, or connect the missing tool.";
 /** What several numbers say is said once, under the report. */
 export const notesOf = (cards: readonly ReportCard[]): string[] => [...new Set(cards.flatMap((card) => (card.value === null && cards.some((one) => one.value !== null) ? card.notes.map((note) => `${card.definition.title}: ${note}`) : card.notes)))];
 export const oldest = (cards: readonly { asOf: string | null }[]): string | null => (cards.some((card) => card.asOf === null) ? null : cards.map((card) => card.asOf!).sort()[0] ?? null);

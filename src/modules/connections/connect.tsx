@@ -9,7 +9,7 @@ import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
-import { bringsData, isUploadedCalls } from "./words.ts";
+import { bringsData, isUploadedCalls, picksWhat } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "file" };
 export type Next = Returns<"connect">;
@@ -110,7 +110,7 @@ function Choose({ tool, id, go, onClose }: { tool: ToolShown; id: string; go: (n
   if (data?.choices.length === 0) {
     return (
       <Step title={`Let Groundroot into ${tool.title}`}>
-        <p>The key works, but it can't see a website yet. Add this address, then look again. It can take a few minutes to show up.</p>
+        <p>The key works, but it can't see {picksWhat(tool) === "website" ? "a website" : "an ad account"} yet. Add this address, then look again. It can take a few minutes to show up.</p>
         {data.email && <LetIn email={data.email} help={help} />}
         {list.failure && <ErrorNote failure={list.failure} />}
         <div className="actions"><Button onClick={onClose}>Close for now</Button>{again("main")}</div>
@@ -124,7 +124,7 @@ function Choose({ tool, id, go, onClose }: { tool: ToolShown; id: string; go: (n
         {({ choices, email }) => (
           <>
             <ChooseForm tool={tool} id={id} choices={choices} go={go} onClose={onClose} />
-            {email && <details className="more"><summary>The right website isn't here</summary><div className="stack"><p>Let this address into {tool.title} for that website, then look again.</p><LetIn email={email} help={help} /><div className="actions">{again("quiet")}</div></div></details>}
+            {email && <details className="more"><summary>The right {picksWhat(tool)} isn't here</summary><div className="stack"><p>Let this address into {tool.title} for that {picksWhat(tool)}, then look again.</p><LetIn email={email} help={help} /><div className="actions">{again("quiet")}</div></div></details>}
           </>
         )}
       </Load>
@@ -170,21 +170,21 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
   const replaces = now !== null && picked !== "" && choices.find((choice) => choice.id === picked)?.label !== now;
   return (
     <Form submit={replaces ? "Switch and replace the numbers" : "Save"} busyLabel="Saving…" onCancel={onClose} onSubmit={async (read) => {
-      if (!picked) throw new ApiFailure("nothing_picked", "No website is picked yet.", "Pick one from the list, then save.");
+      if (!picked) throw new ApiFailure("nothing_picked", `No ${picksWhat(tool)} is picked yet.`, "Pick one from the list, then save.");
       const brandWords = read("brandWords").split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
       if (tool.choice!.asksBrandWords && brandWords.length === 0) throw checkFields({ brandWords: "Enter at least one, such as your company's name." });
       await go(await call("choose", { params: { id }, body: { choiceId: picked, ...(tool.choice!.asksBrandWords && { brandWords }) } }));
     }}>
-      {choices.length > MANY && <Field name="search" label="Find a website" value={search} onChange={(event) => setSearch(event.target.value)} autoComplete="off" hint={`${found.length} of ${choices.length} shown.`} />}
+      {choices.length > MANY && <Field name="search" label={`Find ${picksWhat(tool) === "website" ? "a website" : "an ad account"}`} value={search} onChange={(event) => setSearch(event.target.value)} autoComplete="off" hint={`${found.length} of ${choices.length} shown.`} />}
       <fieldset className="field">
-        <legend>Websites</legend>
+        <legend>{picksWhat(tool) === "website" ? "Websites" : "Ad accounts"}</legend>
         <div className="choices">
           {found.map((choice) => <label key={choice.id} className="check"><input type="radio" name={name} value={choice.id} checked={choice.id === picked} onChange={() => setPicked(choice.id)} />{choice.label}</label>)}
         </div>
       </fieldset>
       {tool.choice!.asksBrandWords && <Field name="brandWords" label="Your own names" value={names.value} onChange={(event) => names.type(event.target.value)} autoComplete="off" hint="Separate them with commas, such as harbor lane, harborlane. Searches with one of them count as people who already know you." />}
       {tool.choice!.asksBrandWords && <p role="status" className="muted">{names.say}</p>}
-      {replaces && <LateNote title={`This replaces the numbers of ${now}.`}>All daily numbers from {tool.title} so far are deleted, so that two websites never mix. Then the numbers of the new one load.</LateNote>}
+      {replaces && <LateNote title={`This replaces the numbers of ${now}.`}>All daily numbers from {tool.title} so far are deleted, so that two {picksWhat(tool)}s never mix. Then the numbers of the new one load.</LateNote>}
     </Form>
   );
 }

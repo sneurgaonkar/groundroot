@@ -111,7 +111,7 @@ const SYMBOLS: Record<string, string> = { "€": "EUR", "£": "GBP", "₹": "INR
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 const digitsOf = new Map<string, number>();
 /** How many digits the smallest unit has: 2 for dollars, 0 for yen. */
-function minorDigits(currency: string): number {
+export function minorDigits(currency: string): number {
   let digits = digitsOf.get(currency);
   if (digits === undefined) digitsOf.set(currency, (digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2));
   return digits;

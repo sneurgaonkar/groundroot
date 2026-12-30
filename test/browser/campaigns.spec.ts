@@ -10,7 +10,7 @@ const owner = { ...OWNER, modules: [OWNER.modules[0]!, about] }, reader = { ...R
 type Campaign = Body["campaigns"][number];
 const none: Campaign["result"] = { leads: null, qualified: null, spend: null, costPerQualified: null, notes: [] };
 const campaign = (id: string, name: string, more: Partial<Campaign> = {}): Campaign => ({
-  id, name, goal: null, audience: null, channel: "LinkedIn", startsOn: "2027-01-04", endsOn: null, budget: null, currency: "USD", linkTag: id, status: "running", ownerId: null, owner: null, steps: null, links: [], version: 1, result: none, ...more,
+  id, name, goal: null, audience: null, channel: "LinkedIn", startsOn: "2027-01-04", endsOn: null, budget: null, currency: "USD", linkTag: id, plannedLeads: null, matchRules: [], formIds: [], status: "running", ownerId: null, owner: null, steps: null, links: [], version: 1, result: none, ...more,
 });
 const CLINICS = campaign("clinics", "LinkedIn: clinic managers", {
   goal: "40 demo requests", audience: "Clinic managers with 20 to 200 people", budget: 960_000, ownerId: "u2", owner: "Dev Kowalczyk",
@@ -36,11 +36,27 @@ const FULL: Body = {
     { id: "c2", kind: "import", title: "300 old contacts were imported from a file", channel: null, happenedOn: "2027-02-10", byHand: false },
   ],
   people: [{ id: "u2", name: "Dev Kowalczyk" }, { id: "u1", name: "Maya Ortiz" }],
+  forms: [{ id: "f1", name: "Demo request" }, { id: "f2", name: "Newsletter" }],
+};
+const REPORT: Returns<"campaignReport"> = {
+  id: "clinics", name: "LinkedIn: clinic managers", currency: "USD", asOf: "2027-03-01T08:10:00.000Z", late: false,
+  plan: [
+    { id: "time", title: "Days", unit: "days", planned: null, value: 57, share: null, say: "Since Jan 4, 2027. The plan has no last day." }, { id: "spend", title: "Spend", unit: "money", planned: 960_000, value: 412_000, share: 0.43, say: "$5,480 of the budget is left." },
+    { id: "leads", title: "Leads", unit: "count", planned: 40, value: 58, share: 1.45, say: "The plan is reached." }, { id: "cost", title: "Cost per lead", unit: "money", planned: 24_000, value: 7_103, share: 0.3, say: "$168.97 less than planned." },
+  ],
+  steps: [
+    { id: "clicks", title: "Clicked an ad", value: 1_320, share: null, say: "Clicks as the ad platforms count them, not people." }, { id: "form", title: "Sent a form", value: null, share: null, say: "Demo request. The CRM doesn't say which form a contact sent, so it isn't counted here." },
+    { id: "people", title: "Left their details", value: 58, share: 1, say: "New people in the CRM with this campaign's name. Each counts once, however many forms they sent." }, { id: "deal", title: "Their company got a deal", value: 9, share: 0.16, say: "Only companies that were new to the CRM with this campaign." },
+  ],
+  waiting: { total: 41, rows: [{ id: "l1", company: "Larkhollow Family Clinic", employees: 42, segment: "Clinics", person: "Priya Nair", since: "2027-01-06", days: 54 }, { id: "l2", company: null, employees: null, segment: null, person: "Tom Reyes", since: "2027-01-08", days: 52 }] },
+  waitingSay: "", sizes: [{ label: "11 to 50 people", people: 40 }, { label: "Size not known", people: 18 }],
+  deals: { total: 1, open: 1_200_000, won: 0, rows: [{ id: "d1", name: "Larkhollow rollout", company: "Larkhollow Family Clinic", stage: "Demo", state: "open", amount: 1_200_000, currency: "USD", on: "2027-01-20" }] },
+  notes: ["3 companies got a deal, but were in the CRM before this campaign. So they aren't counted as coming from it."],
 };
 const EMPTY: Body = { ...FULL, campaigns: [], unplanned: [], changes: [] };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
 const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
-  session: owner, module: pageOf(body), addCampaign: { id: "clinics" }, editCampaign: { ok: true }, moveCampaign: { ok: true }, deleteCampaign: { ok: true }, addStep: { ok: true }, tickStep: { ok: true }, removeStep: { ok: true },
+  session: owner, module: pageOf(body), campaignReport: REPORT, addCampaign: { id: "clinics" }, editCampaign: { ok: true }, moveCampaign: { ok: true }, deleteCampaign: { ok: true }, addStep: { ok: true }, tickStep: { ok: true }, removeStep: { ok: true },
   addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, ...more,
 });
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -86,12 +102,19 @@ test("adding one checks the amount, saves the plan and opens it", async ({ page,
   await press(dialog(page), "Add the campaign");
   await expect(dialog(page).getByText("Enter an amount, such as 5000.")).toBeVisible();
   await dialog(page).getByLabel("Budget in USD").fill("$12,000");
+  await dialog(page).getByLabel("Leads you plan").fill("forty");
+  await press(dialog(page), "Add the campaign");
+  await expect(dialog(page).getByText("Enter a whole number, such as 40.")).toBeVisible();
+  await dialog(page).getByLabel("Leads you plan").fill("40");
+  await dialog(page).getByText("Its names and forms in your tools").click();
+  await dialog(page).getByLabel("What else your tools call it").fill("Q1 clinics push\n\nclinics_2027");
+  await dialog(page).getByLabel("Demo request").check();
   await dialog(page).getByLabel("Channel").selectOption("Email");
   await dialog(page).getByLabel("First day").fill("2027-03-08");
   await dialog(page).getByLabel("Owner").selectOption({ label: "Maya Ortiz" });
   await press(dialog(page), "Add the campaign");
   await expect(page).toHaveURL(/campaign=clinics/);
-  expect(server.last("addCampaign").body).toEqual({ name: "Spring: clinics", goal: null, audience: null, channel: "Email", startsOn: "2027-03-08", endsOn: null, budget: 1_200_000, linkTag: "", ownerId: "u1" });
+  expect(server.last("addCampaign").body).toEqual({ name: "Spring: clinics", goal: null, audience: null, channel: "Email", startsOn: "2027-03-08", endsOn: null, budget: 1_200_000, linkTag: "", ownerId: "u1", plannedLeads: 40, matchRules: ["Q1 clinics push", "clinics_2027"], formIds: ["f1"] });
   await expect(page.getByText("The campaign is planned.")).toBeVisible();
 });
 
@@ -109,6 +132,32 @@ test("an edit that meets someone else's keeps the text and can be saved again", 
   await press(dialog(page), "Save");
   await expect(dialog(page)).toBeHidden();
   expect(server.last("editCampaign").body).toMatchObject({ seen: 2, goal: "50 demo requests", linkTag: "clinics", budget: 960_000 });
+});
+
+test("the full report opens from the campaign, says what isn't counted, and shows who waits", async ({ page, api }) => {
+  const server = await api(answers(FULL, { campaignReport: NEVER }));
+  await page.goto("/m/campaigns?campaign=clinics");
+  await page.getByRole("link", { name: "Open the full report" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "LinkedIn: clinic managers: the full report" })).toBeFocused();
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ campaignReport: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ campaignReport: REPORT });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("row", { name: /^Leads/ })).toContainText("40");
+  await expect(page.getByRole("row", { name: /^Sent a form/ })).toContainText("–");
+  const waiting = page.getByRole("region", { name: "No meeting yet" });
+  await expect(waiting).toContainText("41 people without a meeting");
+  await expect(waiting.getByRole("listitem").first()).toContainText("Priya Nair · 42 employees · Clinics");
+  await expect(waiting).toContainText("These are the first 2.");
+  await expect(page.getByText("were in the CRM before this campaign")).toBeVisible();
+  server.now({ campaignReport: { ...REPORT, late: true, waiting: null, waitingSay: "Connect a calendar to see who had a meeting.", deals: null, sizes: [], notes: [] } });
+  await page.reload();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
+  await expect(page.getByText("Connect a calendar to see who had a meeting.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the campaign" }).click();
+  await expect(page.getByRole("heading", { name: "Launch list" })).toBeVisible();
 });
 
 test("pausing asks for the day, and says what it does and doesn't do", async ({ page, api }) => {
@@ -240,13 +289,14 @@ test("a reader reads everything and is offered nothing that changes it", async (
 const looks: [name: string, path: string, body: Body, open?: (page: Page) => Promise<unknown>][] = [
   ["campaigns", "/m/campaigns", FULL], ["campaigns-empty", "/m/campaigns", EMPTY], ["campaign", "/m/campaigns?campaign=clinics", FULL], ["campaign-planned", "/m/campaigns?campaign=late", FULL],
   ["campaign-add", "/m/campaigns", FULL, async (page) => { await press(page, "Add a campaign"); await press(dialog(page), "Add the campaign"); await dialog(page).getByText("Enter a name.").waitFor(); }],
-  ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
+  ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
 ];
 for (const [name, path, body, open] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {
     await api(answers(body));
     await page.goto(path);
     await expect(page.locator("main h2").first()).toBeVisible();
+    if (path.includes("view=report")) await expect(page.getByRole("heading", { name: "Good to know" })).toBeVisible();
     await open?.(page);
     await looksRight(page, name, open === undefined);
   });

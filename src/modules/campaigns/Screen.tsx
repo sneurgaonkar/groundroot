@@ -10,6 +10,7 @@ import { Calendar } from "./calendar.tsx";
 import { Detail } from "./detail.tsx";
 import { ChangeForm, kindName, PlanForm } from "./forms.tsx";
 import { type Body, output } from "./output.ts";
+import { Report } from "./report.tsx";
 import { PageContext, usePage } from "./shared.tsx";
 import { type Campaign, isDue, money, type Status, when } from "./words.ts";
 
@@ -39,7 +40,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
   return (
     <PageContext value={page}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
-      {picked ? <Detail key={picked.id} campaign={picked} /> : asked !== null ? (
+      {picked && query.get("view") === "report" ? <Report key={picked.id} campaign={picked} /> : picked ? <Detail key={picked.id} campaign={picked} /> : asked !== null ? (
         <Empty title="That campaign isn't here any more" action={<Link className="button main" to="/m/campaigns">See all campaigns</Link>}>Someone may have deleted it, or the address is wrong.</Empty>
       ) : (
         <>

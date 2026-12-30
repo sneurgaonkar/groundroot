@@ -32,6 +32,11 @@ const ALLOWED = {
   ],
   /** Only the list of events of one calendar. */
   google_calendar: [["GET", /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/[^/]{1,300}\/events$/]],
+  /** Only questions about one account, and the list of accounts. Changes go to other addresses there, which all end in ":mutate" or the like. */
+  google_ads: [
+    ["GET", /^https:\/\/googleads\.googleapis\.com\/v26\/customers:listAccessibleCustomers$/],
+    ["POST", /^https:\/\/googleads\.googleapis\.com\/v26\/customers\/\d{1,20}\/googleAds:search$/],
+  ],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],

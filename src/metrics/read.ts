@@ -8,7 +8,7 @@ import { dealTotals, type DealFlow, type DealTotals } from "./deals.ts";
 import { CATALOG, loadDefinitions, type Definitions, type Family } from "./definitions.ts";
 import { formatValue } from "./format.ts";
 import { ninetyDays, spanOf, type Span } from "./periods.ts";
-import { coverage, DAY_METRICS, deletedBefore, halfSample, isLate, pickSources, type Coverage, type Picked, type Sources, type Without } from "./sources.ts";
+import { allOf, coverage, DAY_METRICS, deletedBefore, halfSample, isLate, lastOkOf, pickSources, type Coverage, type Picked, type Sources, type Without } from "./sources.ts";
 import { defineErrors } from "../core/errors.ts";
 import type { Bridge, MetricId, MetricsContext, MetricValue, Part, Period, SplitKind } from "./types.ts";
 
@@ -40,7 +40,7 @@ async function readSums(ctx: MetricsContext, { definitions, sources, by }: Setup
   const wanted = (["visits", "search", "spend"] as const).flatMap((family) => {
     const source = sources[family];
     const used = ids.some((id) => CATALOG[id].families.includes(family));
-    return source && used ? DAY_METRICS[family].map((metric) => ({ metric, sourceId: source.id })) : [];
+    return used ? allOf(source).flatMap(({ id, skips }) => DAY_METRICS[family].map((metric) => ({ metric, sourceId: id, skips }))) : [];
   });
   const [dealSums, created, qualified, days, first] = await Promise.all([
     deals ? dealTotals(ctx, deals.id, spans, spans.flatMap(({ from, to }) => [from, to]), ids.includes("win_rate") ? periods.map((period) => spanOf(ninetyDays(period), zone)) : [], by) : null,
@@ -168,10 +168,10 @@ export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: rea
     const { families, unit } = CATALOG[id];
     const used = families.map((family) => setup.sources[family]);
     const known = used.filter((source) => source !== undefined);
-    const times = known.map((source) => source.lastOkAt);
+    const lastOkAt = lastOkOf(known.flatMap(allOf));
     const shared = {
       definition, currency: unit === "money" ? ctx.workspace.currency : null,
-      asOf: times.length === 0 || times.includes(null) ? null : new Date(Math.min(...(times as number[]))).toISOString(),
+      asOf: lastOkAt === null ? null : new Date(lastOkAt).toISOString(),
       late: known.some((source) => isLate(source, ctx.now)),
     };
     // Next to a real tool, a number from the sample has to say so itself.

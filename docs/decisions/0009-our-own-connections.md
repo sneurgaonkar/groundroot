@@ -10,7 +10,8 @@ No connection platform and no package stands between Groundroot and a tool. HubS
 
 - No "Sign in with" button. A button needs an app that is registered with Google and HubSpot, and Google reviews it. A program that each company installs for itself can't share one.
 - More steps for Google: about 15 minutes, once. Newer organizations block such keys until an admin allows it, and Google sometimes refuses to let a new service account in. [Connect your tools](../connect.md) says what to do. The file is the way out.
-- Google Ads needs a developer token that Google approves, and calendars belong to people. Both have to be solved when their release comes.
+- Calendars belong to people, so each person shares their own. Google Ads needed a developer token when this was decided. Google has dropped that, so it takes the same service account now, after an owner has asked Google for access for their own project.
+- Meta Ads has no key that a normal owner can use. [Why](../connect-files.md#why-meta-ads-has-no-key).
 
 **How it works.**
 

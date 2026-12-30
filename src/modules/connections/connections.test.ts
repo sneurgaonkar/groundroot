@@ -66,10 +66,10 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai)$/);
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
-    if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
+    if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
   }
 });
 

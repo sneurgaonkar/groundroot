@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { API } from "../core/contract.ts";
 import { addDays, localDay } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
-import { campaigns, changes, dailyMetrics, leads, sources, user } from "../db/schema.ts";
+import { campaigns, changes, dailyMetrics, leads, meetings, people, sources, user } from "../db/schema.ts";
 import { job } from "../modules/campaigns/job.ts";
 import { output } from "../modules/campaigns/output.ts";
 import { addWorkspace, db, freshInstall, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
@@ -83,6 +83,43 @@ describe("plans", () => {
     expect((await send("DELETE", `/api/campaigns/${id}`)).body.error.code).toBe("not_found");
     expect(await db.select().from(campaigns)).toEqual([]);
     expect(await db.select().from(changes)).toHaveLength(1);
+  });
+});
+
+describe("the plan behind the report", () => {
+  test("leads, other names and forms are saved, and an older page that doesn't know them changes nothing", async () => {
+    const more = { plannedLeads: 40, matchRules: ["Q1 push", "q1-push", "Clinics West"], formIds: ["f1"] };
+    const id = (await send("POST", "/api/campaigns", { ...PLAN, ...more })).body.id as string;
+    expect(await row(id)).toMatchObject({ plannedLeads: 40, matchRules: ["q1-push", "Clinics West"], formIds: ["f1"] }); // One name, however it's written.
+    const edit = async (change: object) => send("PATCH", `/api/campaigns/${id}`, { ...PLAN, linkTag: "clinics-spring", seen: (await row(id)).updatedAt.getTime(), ...change });
+    expect((await edit({ goal: "Other" })).status).toBe(200);
+    expect(await row(id)).toMatchObject({ goal: "Other", plannedLeads: 40, matchRules: ["q1-push", "Clinics West"], formIds: ["f1"] });
+    expect((await edit({ goal: "Other", plannedLeads: null, matchRules: [], formIds: [] })).status).toBe(200);
+    expect(await row(id)).toMatchObject({ plannedLeads: null, matchRules: [], formIds: [] });
+    expect(await audit()).toEqual(["campaign.add", "campaign.edit", "campaign.edit"]);
+  });
+
+  test("one name can't stand for two campaigns", async () => {
+    await add();
+    const second = (names: string[]) => send("POST", "/api/campaigns", { ...PLAN, name: "Autumn", matchRules: names });
+    expect((await second(["Clinics – SPRING"])).body.error.fields.matchRules).toBe('"Clinics – SPRING" already belongs to the campaign "Clinics: Spring".');
+    expect((await second(["!!"])).body.error.fields).toHaveProperty("matchRules");
+    expect((await second(["Autumn ads"])).status).toBe(200);
+  });
+
+  test("everyone signed in can open the report, and only owners and editors see who the contacts are", async () => {
+    await db.insert(sources).values([{ id: "crm", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: new Date() }, { id: "cal", kind: "google_calendar", route: "direct", label: "Calendar", status: "connected", allowedActions: [], lastOkAt: new Date() }]);
+    const id = await add(), key = { sourceId: "crm", externalId: "a" };
+    await db.insert(people).values({ id: "a", ...key, name: "Sam Whitlow", emailHash: "h" });
+    await db.insert(leads).values({ id: "a", ...key, campaign: "Clinics Spring", createdOn: new Date(Date.now() - 86_400_000) });
+    await db.insert(meetings).values({ id: "m", sourceId: "cal", externalId: "m", startsAt: new Date(Date.now() - 9 * 86_400_000), title: "Someone else", guestsHashJson: [] });
+    for (const role of ROLES_AND_NOBODY) {
+      const { status, body } = await send("GET", `/api/campaigns/${id}/report`, undefined, role);
+      expect(status, String(role)).toBe(role ? 200 : 401);
+      if (role) expect(body.waiting.rows, role).toEqual([expect.objectContaining({ person: role === "reader" ? null : "Sam Whitlow" })]);
+      if (role !== "owner" && role !== "editor") expect(JSON.stringify(body)).not.toContain("Whitlow");
+    }
+    expect((await send("GET", "/api/campaigns/gone/report")).status).toBe(404);
   });
 });
 

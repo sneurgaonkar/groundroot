@@ -11,7 +11,7 @@ import { coverage, halfSample, isLate, pickSources, tooFew, type Coverage, type 
 import { standoutsOf } from "../standouts.ts";
 import { USUAL_WEEKS } from "../usual.ts";
 import type { MetricsContext, Period } from "../types.ts";
-import { mainOf, notesOf, numberOf, oldest, trendOf, windows, type Opens, type Report, type ReportCard, type ReportTable } from "./shape.ts";
+import { HALF, mainOf, notesOf, numberOf, oldest, trendOf, windows, type Opens, type Report, type ReportCard, type ReportTable } from "./shape.ts";
 import { OWN, wordsOf } from "./words.ts";
 
 export const STEPS = ["funnel_lead", "funnel_qualified", "funnel_deal", "funnel_won"] as const;
@@ -125,7 +125,6 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
     standouts, tables: cards.every((card) => card.value === null) ? [] : tables, notes: [...new Set([...notesOf(cards), ...leftOut, ...begin])], asOf: oldest(cards),
   };
 }
-const HALF = "Part of this would be yours and part of it the sample company's, so it isn't worked out. Remove the sample, or connect the missing tool.";
 
 /**
  * Of the companies that became a lead in the span, how many reached each step on that day or later. One that already

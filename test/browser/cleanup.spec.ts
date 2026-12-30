@@ -122,7 +122,7 @@ test("stops, undoes one or all after a question, and puts back what wasn't chang
   await expect(said(page)).toContainText("putting the old dates back");
   expect(server.last("undoChanges").body).toEqual({ ids: ["p1"] });
   await made.getByRole("button", { name: /^Put 1 back on the list/ }).click();
-  expect(server.last("sortProposals").body).toEqual({ ids: ["p3"], as: "open" });
+  await expect.poll(() => server.lastBody("sortProposals")).toEqual({ ids: ["p3"], as: "open" });
   await made.getByRole("button", { name: /^Undo all 3/ }).click();
   server.now({ module: cleanUpPage({ ...WRITES, batches: [UNDONE] }) });
   await button(page, "Put the old dates back").click();

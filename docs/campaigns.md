@@ -23,7 +23,28 @@ Groundroot doesn't start or stop anything in your ad accounts. **Start**, **Paus
 
 If something is missing, the page says what and why. Keep the link tag once the links are out, because it is what ties a lead to its campaign.
 
+A campaign may have another name in your ad tool or CRM. Edit it and add that name under **Other names it goes by**. Spaces, dashes and capitals make no difference, and one name can't belong to two campaigns.
+
 **Spending, not planned here** lists ad campaigns that spent money lately and have no plan. **Add** makes one, so you can give it a goal.
+
+## The report, from ad to deal
+
+Open a campaign and press **Open the full report**. Every campaign has one. Nobody has to set it up.
+
+1. **Plan and result**: days, spend, leads and the cost of each lead. For a target, give the campaign a budget and a number under **Leads you plan**.
+2. **From ad to deal**: how many people clicked, came to the page, left their details, had a meeting or a call, had a demo, got a deal and became a customer.
+3. **No meeting yet**: people who came from the campaign and still wait, longest first, with the size of their company.
+4. **Deals**: the ones that came from it, open and won.
+
+How it counts:
+
+- A person came from the campaign only if your CRM says so: their first contact carries one of the campaign's names. Someone who sends a form three times counts once.
+- A deal came from it only if the company was new to your CRM with this campaign. If it was there before, the report says how many such deals it left out.
+- A meeting or a call counts from the day the person came, if your calendar, your call tool or HubSpot's activity has it. Without any of these, the report says that it can't know.
+- A demo is a meeting, a call or a stage of a deal with "demo" in its name.
+- Visits are all visits that started on the page your tagged link leads to, from anywhere.
+- Your CRM doesn't tell us which form a contact sent, or what their job is. So the report names the campaign's forms without counting them, and shows no job titles.
+- Money in another currency is left out of the sums, and the report says so.
 
 ## Note a change
 
@@ -31,4 +52,4 @@ Use **Note a change** for anything that could move your numbers, such as a new p
 
 ## Who may do what
 
-Owners and editors plan and change campaigns. Readers see them.
+Owners and editors plan and change campaigns. Readers see them and their reports, without the names of contacts.

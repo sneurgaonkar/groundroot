@@ -53,8 +53,10 @@ export function Detail({ campaign }: { campaign: Campaign }) {
           <div><dt>Audience</dt><dd>{campaign.audience ?? "Not set"}</dd></div>
           <div><dt>Channel</dt><dd>{campaign.channel}</dd></div>
           <div><dt>Budget</dt><dd>{campaign.budget === null ? "Not set" : money(campaign.budget, campaign.currency)}</dd></div>
+          <div><dt>Leads planned</dt><dd>{campaign.plannedLeads === null ? "Not set" : number(campaign.plannedLeads)}</dd></div>
           <div><dt>Owner</dt><dd>{campaign.owner ?? "Nobody yet"}</dd></div>
           <div><dt>Link tag</dt><dd>{campaign.linkTag ? <code>{campaign.linkTag}</code> : "Not set"}</dd></div>
+          {campaign.matchRules.length > 0 && <div><dt>Other names</dt><dd>{campaign.matchRules.join(", ")}</dd></div>}
         </dl>
       </Section>
       {open === "edit" && <PlanForm campaign={campaign} onClose={close} />}
@@ -72,7 +74,7 @@ export function Detail({ campaign }: { campaign: Campaign }) {
   );
 }
 
-function Results({ campaign: { status, budget, currency: own, result: { leads, qualified, spend, costPerQualified, notes } } }: { campaign: Campaign }) {
+function Results({ campaign: { id, status, budget, currency: own, result: { leads, qualified, spend, costPerQualified, notes } } }: { campaign: Campaign }) {
   const { body: { currency } } = usePage();
   const nothing = leads === null && spend === null;
   const early = status === "planned" && !leads && !spend;
@@ -92,6 +94,7 @@ function Results({ campaign: { status, budget, currency: own, result: { leads, q
           <Notes notes={notes} />
         </>
       )}
+      <p><Link to={`/m/campaigns?campaign=${id}&view=report`}>Open the full report</Link>, from the ad to the deal.</p>
     </Section>
   );
 }

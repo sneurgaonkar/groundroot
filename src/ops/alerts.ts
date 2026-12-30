@@ -44,7 +44,7 @@ export type AlertKind = keyof typeof KINDS;
 /** After a rollback, the database can hold an alert that this version has no words for. */
 const FROM_A_NEWER_VERSION = { what: (_: string) => "A newer version of Groundroot found a problem that this version can't describe.", next: "Open Health in Settings, and update Groundroot again when you can." };
 
-const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", expire_transcripts: "Deleting old transcripts", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync", weekly_review: "Weekly review", save_weeks: "Saving the finished weeks", check_facts: "Nightly check of the facts", search_by_meaning: "Search by meaning", sync_calendars: "Afternoon calendar sync", morning_briefs: "Morning meeting briefs" };
+const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", expire_transcripts: "Deleting old transcripts", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync", weekly_review: "Weekly review", leadership_summary: "Leadership summary", save_weeks: "Saving the finished weeks", check_facts: "Nightly check of the facts", search_by_meaning: "Search by meaning", sync_calendars: "Afternoon calendar sync", morning_briefs: "Morning meeting briefs" };
 
 /** Both return a statement that hasn't run, so it can go in the same batch() as the change. `subject` is an id, never a name. */
 export const openAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>

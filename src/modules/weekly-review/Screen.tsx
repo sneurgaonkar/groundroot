@@ -76,7 +76,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
           <p><Link to="/m/brain">{work.moreQuestions ? "Answer these and more in Brain" : "Answer them in Brain"}</Link></p>
         </Section>
       )}
-      {shown?.status === "approved" && shown.work && <LinksPart review={shown} links={shown.work.links} isOwner={body.isOwner} done={done} />}
+      {shown?.status === "approved" && shown.work && <LinksPart thing="review" links={shown.work.links} isOwner={body.isOwner} done={done} make={(showNames) => call("shareReview", { params: { id: shown.id }, body: { showNames } })} end={(id) => call("endReviewLink", { params: { id } })} />}
       {work && <SlackPart slack={work.slack} isOwner={body.isOwner} review={shown} done={done} />}
       {work && shown && <MakePart work={work} make={make} ask={(chosen) => setOpen({ kind: "make", week: chosen })} />}
       {body.others.length > 0 && (

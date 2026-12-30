@@ -12,17 +12,25 @@ export * from "./types.ts";
 export { formatValue } from "./format.ts";
 export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
 export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
+export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
 export { settingChanges, type SettingChange } from "./settings.ts";
 export { buildReport, feeding, REPORT_VERSION, reportRows, REPORTS, reportsWith, type Report, type ReportId } from "./reports/index.ts";
+export { NO_CHANNEL } from "./read.ts";
 export { USUAL_WEEKS } from "./usual.ts";
 export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
 export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";
 export { LEAST_PEOPLE, readOwnActivity, readTeamActivity, type OwnActivity, type TeamActivity } from "./team-activity.ts";
 export { readHeard, type Heard } from "./heard.ts";
 export { type PartMove, type Standout, type Standouts } from "./standouts.ts";
+
+/** Do leads and deals come from the sample company alone? With one real tool, only what isn't marked as sample counts. */
+export async function isSampleOnly(ctx: MetricsContext): Promise<boolean> {
+  const used = Object.values((await prepare(ctx, ["leads", "open_pipeline"])).sources);
+  return used.length > 0 && used.every((source) => source.route === "sample");
+}
 
 /** Any days up to today, two years at most. */
 export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {

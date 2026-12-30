@@ -12,6 +12,7 @@ import type { LoadedModule, Workspace } from "../core/module.ts";
 import { isFor } from "../core/modules.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, sharedLinks } from "../db/schema.ts";
+import { LINK_DAYS } from "./body.ts";
 import { isReview, loadReview } from "./store.ts";
 import { viewShared } from "./view.ts";
 
@@ -25,7 +26,6 @@ defineErrors({
 /** Someone with a link has no role, so a page that isn't for every role has no links. Older ones stop working too. */
 const hasLinks = (list?: readonly LoadedModule[]) => isFor("reader", "weekly-review", list);
 
-export const LINK_DAYS = 14;
 const hashOf = (env: Env, token: string) => fingerprint(env.ENCRYPTION_SECRET, "review_link", token);
 
 export async function shareReview(env: Env, db: Db, by: Person, reviewId: string, showNames: boolean, origin: string, now: Date, list?: readonly LoadedModule[]): Promise<{ url: string; expiresAt: string }> {
@@ -45,7 +45,8 @@ export async function shareReview(env: Env, db: Db, by: Person, reviewId: string
 }
 
 export async function endLink(db: Db, by: Person, id: string, now: Date): Promise<void> {
-  const open = and(eq(sharedLinks.id, id), isNull(sharedLinks.revokedAt));
+  // A leadership summary has links too, and only an owner may end those.
+  const open = and(eq(sharedLinks.id, id), isNull(sharedLinks.revokedAt), exists(db.select({ id: outputs.id }).from(outputs).where(and(eq(outputs.id, sharedLinks.outputId), isReview))));
   await changeIf(db, { no_access: mayEdit(db, by), not_found: exists(db.select({ id: sharedLinks.id }).from(sharedLinks).where(open)) }, [
     db.update(sharedLinks).set({ revokedAt: now }).where(open),
     auditInsert(db, { actorId: by.id, action: "review.unshare", targetKind: "review_link", targetId: id, result: "ok", ipHash: by.ipHash }),

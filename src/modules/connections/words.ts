@@ -5,7 +5,11 @@ export const isRunning = (connection: Connection | null): boolean => connection?
 /** What someone picks once a key works, in this tool's words. */
 export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "calendars"
   ? { label: "Calendars", pick: "Add the calendars", change: "Change calendars", left: "The key works. Add the calendars, and loading starts." }
+  : choice?.what === "account" ? { label: "Ad account", pick: "Pick the ad account", change: "Change ad account", left: "The key works. Pick the ad account, and loading starts." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
+
+/** What is picked from a list, in the middle of a sentence. */
+export const picksWhat = ({ choice }: ToolShown): string => (choice?.what === "account" ? "ad account" : "website");
 
 /** Slack only gets notes. Everything else leaves data here. */
 export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => tool.kind !== "slack";
@@ -18,6 +22,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",
+  google_ads: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also remove its address in Google Ads, under Access and security.",
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
   fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",

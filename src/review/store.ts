@@ -123,7 +123,7 @@ export async function editReview(db: Db, by: Person, id: string, input: { rev: n
   ]);
 }
 /** The verifier's own words are meant for an AI. These are for people. */
-const PLAIN: Record<string, string> = {
+export const PLAIN: Record<string, string> = {
   empty: "Write something here.",
   hidden_text: "There is an invisible character in this text. Type it again instead of pasting it.",
   number: "Numbers can't be typed, not even as words such as \"two\" or \"half\". Use one of the numbers below the text.",

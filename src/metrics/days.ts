@@ -3,6 +3,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { spansOf, type Cursor } from "./deals.ts";
 import type { Span } from "./periods.ts";
+import { comesFrom, type Picked } from "./sources.ts";
 import type { MetricsContext, Period, SplitKind } from "./types.ts";
 
 type Read = Pick<MetricsContext, "db" | "workspace">;
@@ -51,30 +52,30 @@ const brandOf = (terms: readonly string[] | null): SQL => sql`case when d.metric
     when d.dimensions_json ->> 'query' is null or ${terms === null ? 1 : 0} then 'unknown'
     when exists (select 1 from json_each(${JSON.stringify(terms ?? [])}) t where instr(lower(d.dimensions_json ->> 'query'), lower(t.value)) > 0) then 'yes' else 'no' end`;
 /** A campaign shows by its name. The ad platform may only know the tag in its links. */
-const labelOf = sql`coalesce(case d.metric when 'ad_spend' then coalesce((select name from campaigns where link_tag = d.dimensions_json ->> 'campaign' order by id limit 1), d.dimensions_json ->> 'campaign')
-    when 'search_clicks' then d.dimensions_json ->> 'query'
-    when 'page_sessions' then d.dimensions_json ->> 'page' when 'page_key_events' then d.dimensions_json ->> 'page' when 'device_sessions' then d.dimensions_json ->> 'device' else d.dimensions_json ->> 'channel' end, '')`;
+const labelOf = sql`coalesce(case when d.metric in ('ad_spend', 'ad_clicks', 'ad_leads') then coalesce((select name from campaigns where link_tag = d.dimensions_json ->> 'campaign' order by id limit 1), d.dimensions_json ->> 'campaign')
+    when d.metric = 'search_clicks' then d.dimensions_json ->> 'query' when d.metric in ('page_sessions', 'page_key_events') then d.dimensions_json ->> 'page' when d.metric = 'device_sessions' then d.dimensions_json ->> 'device'
+    when d.metric glob 'ad_*' then coalesce(d.dimensions_json ->> 'keyword', d.dimensions_json ->> 'search', d.dimensions_json ->> 'page') else d.dimensions_json ->> 'channel' end, '')`;
 
-/** `wanted` says for each metric which source it is read from. */
-export const daySums = ({ db }: Read, wanted: readonly { metric: string; sourceId: string }[], periods: readonly Period[], terms: readonly string[] | null): Promise<DaySum[]> =>
+/** `wanted` says for each metric which source it is read from, and which platform of it to skip. */
+export const daySums = ({ db }: Read, wanted: readonly { metric: string; sourceId: string; skips?: string }[], periods: readonly Period[], terms: readonly string[] | null): Promise<DaySum[]> =>
   db.all<DaySum>(sql`
   with ${spansOf("periods", periods)},
-  wanted as materialized (select value ->> 0 as metric, value ->> 1 as source_id from json_each(${JSON.stringify(wanted.map(({ metric, sourceId }) => [metric, sourceId]))}))
+  wanted as materialized (select value ->> 0 as metric, value ->> 1 as source_id, value ->> 2 as skips from json_each(${JSON.stringify(wanted.map(({ metric, sourceId, skips }) => [metric, sourceId, skips ?? ""]))}))
   select i, metric, platform, ${labelOf} as label, brand, currency, sum(value) as value, sum(unsettled) as unsettled from (
     select s.i, d.metric, d.source as platform, d.dimensions_json, ${brandOf(terms)} as brand, d.dimensions_json ->> 'currency' as currency, sum(d.value) as value, sum(not d.is_final) as unsettled
     from periods s cross join wanted w
     cross join daily_metrics d on d.metric = w.metric and d.day >= s.f and d.day <= s.t
-    where d.source_id = w.source_id group by 1, 2, 3, 4) d
+    where d.source_id = w.source_id and d.source <> w.skips group by 1, 2, 3, 4) d
   group by i, metric, platform, label, brand, currency`);
 
-export const dayRows = ({ db }: Read, metric: string, sourceId: string, period: Period, page: { label?: string; brand?: "yes" | "no"; terms: readonly string[] | null; currency?: string; after: { value: string; id: string } | null; size: number }): Promise<Row[]> => {
-  const { label, brand, terms, currency, after, size } = page;
+export const dayRows = ({ db }: Read, metric: string, from: Picked, period: Period, page: { label?: string; /** Any of these, by the same name as `label`. */ labels?: readonly string[]; platforms?: readonly string[]; brand?: "yes" | "no"; terms: readonly string[] | null; currency?: string; after: { value: string; id: string } | null; size: number }): Promise<Row[]> => {
+  const { label, labels, platforms, brand, terms, currency, after, size } = page;
   return db.all<Row>(sql`
   with found as materialized (
     select d.id, ${labelOf} as title, d.source as detail, d.day as at, d.value, ${brandOf(terms)} as brand
-    from daily_metrics d where d.metric = ${metric} and d.day >= ${period.from} and d.day <= ${period.to} and d.source_id = ${sourceId} and d.value <> 0
+    from daily_metrics d where d.metric = ${metric} and d.day >= ${period.from} and d.day <= ${period.to} and ${comesFrom(from, "d")} and d.value <> 0
     ${currency === undefined ? sql`` : sql`and coalesce(d.dimensions_json ->> 'currency', ${currency}) = ${currency}`}),
-  chosen as (select * from found where ${brand === undefined ? sql`1` : sql`brand = ${brand}`} ${label === undefined ? sql`` : sql`and title = ${label}`})
+  chosen as (select * from found where ${brand === undefined ? sql`1` : sql`brand = ${brand}`} ${label === undefined ? sql`` : sql`and title = ${label}`} ${labels === undefined ? sql`` : sql`and title in (select value from json_each(${JSON.stringify(labels)}))`} ${platforms === undefined ? sql`` : sql`and detail in (select value from json_each(${JSON.stringify(platforms)}))`})
   select id, title, detail, at, value, (select count(*) from chosen) as total from chosen
   ${after ? sql`where at < ${after.value} or (at = ${after.value} and id > ${after.id})` : sql``}
   order by at desc, id limit ${size}`);

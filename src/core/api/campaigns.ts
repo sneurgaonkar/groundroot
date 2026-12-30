@@ -25,9 +25,28 @@ export const campaignPlan = z.object({
   /** Empty means: make one from the name. */
   linkTag: z.string().trim().max(LONGEST_TAG, `Use ${LONGEST_TAG} characters or fewer.`),
   ownerId: id.nullable(),
+  /** The rest may be left out, by a page from before they were here. Then what is saved stays. */
+  plannedLeads: z.number("Enter a whole number, such as 40.").int("Enter a whole number, such as 40.").min(0, "Enter zero or more.").max(1_000_000, "That is more than we can save.").nullable().optional(),
+  /** Other names that the same campaign goes by in the tools. */
+  matchRules: z.array(z.string().trim().min(1).max(200, "Use 200 characters or fewer for each name.")).max(20, "Use 20 names or fewer.").optional(),
+  formIds: z.array(id).max(50, "Pick 50 forms or fewer.").optional(),
+});
+
+const known = { value: z.number().nullable(), say: z.string() }, share = z.number().nullable();
+/** One campaign from the ad to the deal. `person` is null for readers, who see no contacts' names. */
+const campaignReport = z.object({
+  id, name: z.string(), currency: z.string(),
+  plan: z.array(z.object({ id: z.enum(["spend", "leads", "cost", "time"]), title: z.string(), unit: z.enum(["money", "count", "rate", "days"]), planned: z.number().nullable(), share, ...known })),
+  steps: z.array(z.object({ id: z.enum(["clicks", "visits", "form", "people", "talked", "demo", "deal", "won"]), title: z.string(), share, ...known })),
+  waiting: z.object({ total: z.number(), rows: z.array(z.object({ id, company: z.string().nullable(), employees: z.number().nullable(), segment: z.string().nullable(), person: z.string().nullable(), since: z.iso.date(), days: z.number() })) }).nullable(),
+  waitingSay: z.string(), sizes: z.array(z.object({ label: z.string(), people: z.number() })),
+  deals: z.object({ total: z.number(), open: z.number(), won: z.number(), rows: z.array(z.object({ id, name: z.string(), company: z.string().nullable(), stage: z.string(), state: z.enum(["open", "won", "lost"]), amount: z.number().nullable(), currency: z.string(), on: z.iso.date() })) }).nullable(),
+  notes: z.array(z.string()), asOf: z.iso.datetime().nullable(), late: z.boolean(),
 });
 
 export const campaignsApi = {
+  /** Counted fresh each time. */
+  campaignReport: { method: "GET", path: "/api/campaigns/:id/report", access: ["owner", "editor", "reader"], returns: campaignReport },
   addCampaign: { method: "POST", path: "/api/campaigns", access: EDIT, body: campaignPlan, returns: z.object({ id }) },
   /** `seen` is the version that was open. */
   editCampaign: { method: "PATCH", path: "/api/campaigns/:id", access: EDIT, body: campaignPlan.extend({ seen: z.number() }), returns: ok },

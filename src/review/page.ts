@@ -6,7 +6,7 @@ import type { ReadContext } from "../core/module.ts";
 import { sources } from "../db/schema.ts";
 import { finishedWeeks } from "../metrics/index.ts";
 import { weekLabel } from "./body.ts";
-import { readMaking } from "./run.ts";
+import { readMaking } from "./making.ts";
 import { listReviews, loadReview } from "./store.ts";
 import { viewReview } from "./view.ts";
 

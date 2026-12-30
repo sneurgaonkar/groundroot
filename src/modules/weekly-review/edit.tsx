@@ -12,7 +12,7 @@ type Editable = Work["summary"];
 type Done = (message: string) => Promise<void>;
 
 /** Longest first, or "{2}" could be taken for a part of a longer one. */
-const toStored = (text: string, { tokens }: Editable): string =>
+export const toStored = (text: string, { tokens }: Pick<Editable, "tokens">): string =>
   [...tokens].sort((a, b) => b.token.length - a.token.length).reduce((result, { token, id }) => result.replaceAll(token, `{{${id}}}`), text);
 
 /** `finding` is null for the summary. */

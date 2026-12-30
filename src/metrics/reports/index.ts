@@ -7,9 +7,10 @@ import { CATALOG, loadDefinitions, type Family } from "../definitions.ts";
 import { checkPeriod, spanOf } from "../periods.ts";
 import { prepare, NO_CHANNEL } from "../read.ts";
 import { deals, numbered, page, readCursor, ROWS_AT_ONCE, rowsBehind } from "../rows.ts";
-import { pickSources } from "../sources.ts";
+import { allOf, pickSources } from "../sources.ts";
 import { METRICS, type BridgePart, type MetricId, type MetricsContext, type Period, type RowPage, type Unit } from "../types.ts";
 import { companyRows, funnel, funnelSources, STEPS, type Step } from "./funnel.ts";
+import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
 import type { Report, ReportId } from "./shape.ts";
 import { website } from "./website.ts";
@@ -18,17 +19,17 @@ import { isOwn, wordsOf, type OwnId } from "./words.ts";
 export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
-export const REPORT_VERSION = 1;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, pipeline, funnel };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"] };
+export const REPORT_VERSION = 2;
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, pipeline, funnel };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], pipeline: ["deals"], funnel: ["leads", "deals"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
 /** Which sources fill it now, and when each last brought something. A copy made from others is no good any more. */
 export async function feeding(ctx: MetricsContext, id: ReportId): Promise<{ ids: string[]; lastOkAt: number | null }> {
   const { sources } = await pickSources(ctx, FAMILIES[id]);
-  const found = Object.values(sources);
-  return { ids: [...new Set(found.flatMap((one) => (one ? [`${one.id}:${one.status === "disconnected"}`] : [])))].sort(), lastOkAt: found.length === 0 ? null : Math.max(...found.map((one) => one?.lastOkAt ?? 0)) };
+  const found = Object.values(sources).flatMap(allOf);
+  return { ids: [...new Set(found.map((one) => `${one.id}:${one.status === "disconnected"}`))].sort(), lastOkAt: found.length === 0 ? null : Math.max(...found.map((one) => one.lastOkAt ?? 0)) };
 }
 
 export type Shown = { id: string; title: string; unit: Unit; text: string; version: number; factKey: string | null };
@@ -38,8 +39,9 @@ const isStep = (id: string): id is Step => (STEPS as readonly string[]).includes
 /** The reports that a number is in. Empty for one that is in none. */
 export function reportsWith(show: string): ReportId[] {
   if (isStep(show)) return ["funnel"];
+  if (isPaid(show) || show.startsWith("ad_keyword_") || show.startsWith("ad_term_") || show.startsWith("ad_page_")) return ["paid"];
   if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : ["website"];
-  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
+  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
 }
 
 /** What a number in a report means, and the rows behind it. */
@@ -57,6 +59,7 @@ export async function reportRows(ctx: MetricsContext, show: string, period: Peri
 }
 
 async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part, after }: { part?: string; after?: string }): Promise<RowPage> {
+  if (reportsWith(show).includes("paid")) return paidRows(ctx, show, period, { part, after });
   const zone = ctx.workspace.timeZone;
   const nothing: RowPage = { rows: [], total: 0, next: null };
   const size = ROWS_AT_ONCE + 1;
@@ -77,5 +80,5 @@ async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part,
   if (cursor && !/^\d{4}-\d{2}-\d{2}$/.test(cursor.value)) throw new AppError("bad_input");
   // Google gives one count for the 28 days that end on the last one, and nothing smaller that adds up to it.
   const [metric, days] = show === "visitors" ? ["visitors_28_days", { from: period.to, to: period.to }] : [show, period];
-  return page(await dayRows(ctx, metric, visits.id, days, { label: part, terms: null, after: cursor, size }), (row) => row.at, (row) => ({ id: row.id, kind: "day", title: row.title || "Google's count for the 28 days that end on this day", detail: null, on: String(row.at), value: row.value }));
+  return page(await dayRows(ctx, metric, visits, days, { label: part, terms: null, after: cursor, size }), (row) => row.at, (row) => ({ id: row.id, kind: "day", title: row.title || "Google's count for the 28 days that end on this day", detail: null, on: String(row.at), value: row.value }));
 }

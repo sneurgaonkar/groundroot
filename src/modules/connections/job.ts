@@ -1,6 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
 import { ACTIVITY_KINDS, ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
-import { isLate, newestDays, RELOAD_DAYS, reloads, type NewestDays } from "../../connectors/late.ts";
+import { isLate, newestDays, reloads, standardReload, type NewestDays } from "../../connectors/late.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
@@ -77,7 +77,7 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
     activity: TOOLS[kind].activity && route === "direct" && (state === "connected" || state === "needs_attention") ? ACTIVITY_KINDS.map((one) => ({ kind: one, label: ACTIVITY_WORDS[one], chosen: source.activityKinds?.includes(one) ?? false })) : null,
     sync: deleting ? { id: "delete", status: "running", started: source.updatedAt.toISOString(), finished: null, rowsIn: 0, rowsSkipped: 0, missing: null, progress: [] }
       : off && run?.status === "running" ? null : run,
-    newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? RELOAD_DAYS.standard : null,
+    newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? standardReload(source.kind) : null,
   };
 }
 const words = ({ what, next }: AppError) => ({ what, next });

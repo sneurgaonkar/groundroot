@@ -9,14 +9,14 @@ This is the public copy of the plan. Notes meant only for the maintainer are lef
 ## The plan in one minute
 
 - **Who it's for:** US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help.
-- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are thirteen modules, shipped in four releases.
+- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are fourteen modules, shipped in four releases.
 - **Where it runs:** one Cloudflare Worker in the user's own account, set up from a Deploy button. About $5 a month, plus $0 to $20 of AI for a typical team.
 - **How tools connect:** directly, with a key the owner makes in each tool, and CSV files as the backup. No connection platform stands in between.
 - **What comes first:** connections, numbers, the brain and a question box. Then customer calls and the weekly review.
 - **Built to production standard from day one:** tested deploys, safe upgrades, encrypted keys, an audit log and rehearsed backups come before features. "Production standard" says what is needed when.
 - **Where the code lives:** [github.com/sneurgaonkar/groundroot](https://github.com/sneurgaonkar/groundroot), under the MIT license, open to contributors. `main` is production and `dev` is staging.
 
-**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in thirteen of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
+**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in fourteen of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
 
 ## How to use this document
 
@@ -76,7 +76,7 @@ Two labels matter:
 
 Sending cold email, contact databases, call recording, forecasts, attribution models and rankings of individual reps are out. They are crowded, risky, or a job other tools already do well.
 
-## The thirteen modules
+## The fourteen modules
 
 | Module | What a marketer gets | Release |
 | --- | --- | --- |
@@ -93,6 +93,7 @@ Sending cold email, contact databases, call recording, forecasts, attribution mo
 | 11. Signals | Changes on competitor pages, and accounts that suddenly get active | 4 |
 | 12. Clean-up and automations | Suggested CRM fixes with approval, and simple "when this, then that" jobs | 4 |
 | 13. Follow-ups | Who waits to hear from you: emails without an answer, meetings with nothing after them, and open deals gone quiet | 3 |
+| 14. Leadership summary | One page a month for leaders and the board, from the reports and approved reviews. For owners until one shares it | 2 |
 
 ### One shape for every module
 
@@ -261,9 +262,10 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
-| Google Ads | CSV first. Our own connector needs a developer token | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
+| Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
+| Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
 | Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
-| Salesforce, Meta Ads | CSV first, then our own connector | Add when a pilot team asks |
+| Salesforce | CSV first, then our own connector | Add when a pilot team asks |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 
@@ -527,6 +529,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Check for conflicts | Nightly | No effect elsewhere |
 | Meeting briefs | 6 PM, for tomorrow | Show the plain facts without a summary |
 | Weekly review | Monday, 6 AM | Fall back to the template |
+| Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |
 | Delete expired transcripts | Nightly | Red banner |
@@ -1090,11 +1093,10 @@ It MUST work with no Cloudflare account, no keys of any tool and no AI key. Part
 3. Recipe: competitor comparison (`no code`).
 4. CSV match for LinkedIn Ads exports.
 5. CSV match for Salesforce opportunity exports.
-6. CSV match for Meta Ads exports.
-7. Read `.srt` transcripts, with ten made-up test files.
-8. Plain wording for the 20 most common error messages (`no code`).
-9. A table view behind one chart, for screen readers.
-10. Install guide: try it, time it and fix every step that confused you (`no code`).
+6. Read `.srt` transcripts, with ten made-up test files.
+7. Plain wording for the 20 most common error messages (`no code`).
+8. A table view behind one chart, for screen readers.
+9. Install guide: try it, time it and fix every step that confused you (`no code`).
 
 Keep at least five open. When someone comments that they'd like one, assign it to them for two weeks, then free it.
 

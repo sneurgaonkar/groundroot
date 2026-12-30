@@ -5,6 +5,7 @@ import { channelOf } from "../connectors/channels.ts";
 import { addDays, daysBetween } from "../core/dates.ts";
 import type { settingsSnapshots } from "../db/schema.ts";
 import { formatValue } from "./format.ts";
+import type { Picked } from "./sources.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
 type Row = Pick<typeof settingsSnapshots.$inferSelect, "campaignRef" | "day" | "name" | "status" | "budget" | "currency">;
@@ -17,9 +18,9 @@ const STATUS = { running: "was turned on", paused: "was paused", ended: "ended" 
 const isStatus = (text: string | null): text is keyof typeof STATUS => text !== null && Object.hasOwn(STATUS, text);
 
 /** Changes that may have happened in these days, the oldest first. */
-export async function settingChanges({ db }: Pick<MetricsContext, "db">, sourceId: string, days: Period): Promise<SettingChange[]> {
+export async function settingChanges({ db }: Pick<MetricsContext, "db">, from: Pick<Picked, "id" | "skips">, days: Period): Promise<SettingChange[]> {
   const rows = await db.all<Row>(sql`select campaign_ref as campaignRef, day, name, status, budget, currency from settings_snapshots
-    where source_id = ${sourceId} and day between ${addDays(days.from, -MOST_DAYS_APART)} and ${addDays(days.to, MOST_DAYS_APART)} order by campaign_ref, day`);
+    where source_id = ${from.id} ${from.skips ? sql`and campaign_ref not glob ${`${from.skips}|*`}` : sql``} and day between ${addDays(days.from, -MOST_DAYS_APART)} and ${addDays(days.to, MOST_DAYS_APART)} order by campaign_ref, day`);
   const found: SettingChange[] = [];
   let status: Row | null = null, budget: Row | null = null;
   for (const row of rows) {

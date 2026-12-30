@@ -9,6 +9,7 @@ import { csvFixture, streamOf } from "./fixture.ts";
 import { importUpload } from "./import.ts";
 import { openCsv } from "./index.ts";
 import { load } from "./store.ts";
+import { guessMatch } from "./table.ts";
 import { takeUpload } from "./upload.ts";
 
 const NOW = new Date("2027-03-05T18:00:00Z");
@@ -182,6 +183,26 @@ test.each<[string, ToolKind, TableObject, string, string, RegExp]>([
 test("three decimals are fine once another row shows what the point means", async () => {
   const { records } = await imported("ad_spend", "days", "Day,Platform,Campaign,Spend\n2027-03-01,Meta,A,12.400\n2027-03-01,Meta,B,7.25\n");
   expect(records.map(({ value }) => value)).toEqual([1240, 725]);
+});
+
+test("Meta Ads Manager's own headings, with the currency in them and the platform told by hand", async () => {
+  // As Meta writes them: https://www.facebook.com/business/help/393890194130036
+  const file = (last: string) => lines(
+    "Campaign name,Campaign delivery,Reporting starts,Reporting ends,Results,Leads,Link clicks,Clicks (all),Amount spent (EUR),Campaign budget",
+    "Clinics: Spring,active,2027-03-01,2027-03-01,40,3,40,55,120.50,Using ad set budget", `Clinics: Spring,active,2027-03-02,${last},10,,10,12,30.25,Using ad set budget`,
+  );
+  const match = { day: "Reporting starts", lastDay: "Reporting ends", campaign: "Campaign name", spend: "Amount spent (EUR)", clicks: "Link clicks", leads: "Leads", status: "Campaign delivery", budget: "Campaign budget" };
+  expect(guessMatch(TOOLS.ad_spend.uploads[0]!, file("2027-03-02").split("\n")[0]!.split(","))).toEqual(match);
+  const read = async (content: string) => { const { connector } = await csvFixture("ad_spend", "days", content, NOW, { platform: "Meta Ads" }); return readAll(connector, "days"); };
+  const { records, skipped } = await read(file("2027-03-02"));
+  expect(records.map(({ day, source, metric, dimensions, value }: DayRecord) => [day, source, metric, dimensions.currency ?? "", value])).toEqual([
+    ["2027-03-01", "meta_ads", "ad_spend", "EUR", 12050], ["2027-03-01", "meta_ads", "ad_clicks", "", 40], ["2027-03-01", "meta_ads", "ad_leads", "", 3], ["2027-03-02", "meta_ads", "ad_spend", "EUR", 3025], ["2027-03-02", "meta_ads", "ad_clicks", "", 10],
+  ]);
+  expect(skipped).toEqual([]);
+  // Exported without "By day": all of a month's spend would land on its first day.
+  const whole = await read(file("2027-03-31"));
+  expect(whole.records).toHaveLength(3);
+  expect(whole.skipped).toEqual([{ ref: "Row 3", why: expect.stringContaining("covers more than one day. In Meta Ads Manager, open Breakdown, By time, pick Day") }]);
 });
 
 test("a file where no row can be used is refused with the first reason", async () => {

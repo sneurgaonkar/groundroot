@@ -15,6 +15,7 @@ There are eight, and no others. None has a default account or a default password
 | Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
 | Personal key, for an AI assistant | A key that a person made for themselves, in a header. It opens only `/mcp`, which only reads, and only after an owner turned assistants on. Off by default |
 | Private link to a review | A random link from an owner or editor. It shows one approved review, for 14 days, and nothing else. It signs nobody in |
+| Private link to a leadership summary | The same, from an owner only, for one approved summary. A link to a review can't open a summary, or the other way round |
 
 **Owners and editors must have two-step sign-in.** Until it's set up, the server refuses them everything else. Readers choose for themselves, because they can't change anything. ASVS level 2 asks for it from everyone, so that point stays open in [the security check](security-check.md#still-open).
 
@@ -39,7 +40,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Typing your password again | 10 in 15 minutes | A person |
 | Setup code | 10 in 15 minutes, 100 in total | An address, and everyone |
 | Opening private links | 30 in 15 minutes | An address |
-| Opening a review through a private link | 60 in 15 minutes, and 300 | An address, and a link |
+| Opening a review or a leadership summary through a private link | 60 in 15 minutes, and 300, for each of the two | An address, and a link |
 | Ask | 20 in 15 minutes and 100 a day, and 100 in 15 minutes | A person, and an address |
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
@@ -97,8 +98,9 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
+| Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
-| Campaigns | Yes, and change them | Yes, and change them | Read |
+| Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |
@@ -114,7 +116,7 @@ Whose follow-ups someone sees is decided by the CRM owner they are linked to: th
 
 An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 
-A module can be closed to a role, and so can one page inside it, with `min_role` in its settings file. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. No page is closed in this way yet, apart from Connections and Clean-up, which readers don't have. A private link works only while every role may open the page it comes from. The whole export and the activity log are for owners only.
+A module can be closed to a role, and so can one page inside it, with `min_role` in its settings file. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. Closed today are Connections and Clean-up, which readers don't have, and the leadership summary, which only owners have. A private link to a review works only while every role may open the weekly review. The leadership summary is the one exception: it is closed to everyone but owners, and a private link from an owner is how it is shared. The whole export and the activity log are for owners only.
 
 Nobody can change their own role. Another owner has to do it, and the last owner can't be removed. A new role counts from the person's next request, and for their assistants too.
 
@@ -170,7 +172,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | --- | --- | --- |
 | HubSpot: `api.hubapi.com` | Connecting, syncing, and reading activity every few hours if an owner picked it | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
 | HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
-| Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
+| Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `googleads.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
 | Fireflies: `api.fireflies.ai` | Connecting and syncing | The same. Only questions that read transcripts |
 | Fathom: `api.fathom.ai` | Connecting and syncing | The same |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |

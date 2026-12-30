@@ -51,13 +51,14 @@ Apart from `forms`, these boxes can only read. If you want Groundroot to change 
 
 To move to a different HubSpot account, disconnect first and choose **Delete it**. Otherwise records of both accounts end up side by side.
 
-## Google Analytics, Search Console and Calendar
+## Google Analytics, Search Console, Ads and Calendar
 
+**Ads brings:** what each campaign cost on each day, its clicks and the leads Google counts, the same by keyword, search term and landing page for the 25 with the most spend, and whether a campaign is running and its budget. No people.
 **Analytics brings:** visits and key actions by channel, visits by device, visits and key actions for the 25 pages where most visits start, and how many people visited in the last 7 and 28 days. All of these are totals for each day. Nothing about single visitors. A page with an email in its address is counted with the other pages, without its address.
 **Search Console brings:** clicks and views in Google search, one total a day. Not the searches themselves.
 **Calendar brings:** meetings with someone from outside your company. [More below](#google-calendar).
 
-All three use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website or a calendar. One key works for all of them. It is free, and Google asks for no card.
+All four use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website, an ad account or a calendar. One key works for all of them. It is free, and Google asks for no card.
 
 ### 1. Make the service account and its key
 
@@ -65,6 +66,7 @@ All three use a **service account**: a Google account for a program instead of a
 2. Turn on what you need. Check each time that your project is picked at the top, then press **Enable**:
    - For Analytics: the [Google Analytics Admin API](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com) and the [Google Analytics Data API](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com).
    - For Search Console: the [Google Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com).
+   - For Ads: the [Google Ads API](https://console.cloud.google.com/apis/library/googleads.googleapis.com). Then ask for access, once: open [Google Ads API access](https://console.cloud.google.com/google/ads-apis/overview), press **Upgrade access level**, then **Apply for access**. Google gives the first level, called Explorer, by itself [in most cases](https://developers.google.com/google-ads/api/docs/api-policy/access-levels). It allows 2,880 requests a day, and Groundroot needs a few.
    - For Calendar: the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
 3. Back under **Service accounts**, press **Create service account**. Name it Groundroot, press **Create and continue**, leave the optional parts empty, and press **Done**.
 4. Click the email address of the new account and open **Keys**. Press **Add key**, then **Create new key**. Keep **JSON** and press **Create**. Google downloads a file, and only this once.
@@ -89,7 +91,15 @@ If another Google tool is connected already, press **Use this key** instead. You
 2. Press **Add user** and paste the address.
 3. Choose the permission **Restricted**, and press **Add**.
 
-### 4. Pick the website
+**In Google Ads,** as an Admin of the account that runs the ads. An account that only manages others has no spend of its own:
+
+1. Open **Admin**, then **Access and security**, then **Users**.
+2. Press **+** and paste the address.
+3. Choose **Read only**, and press **Add account**. If your account asks for a second admin's approval, that person has to confirm it. [Google's own steps](https://developers.google.com/google-ads/api/docs/oauth/service-accounts).
+
+Google has no permission for programs that only reads ads. That is why the role **Read only** matters: with it, Google refuses every change. Groundroot asks only for reports either way.
+
+### 4. Pick the website or the ad account
 
 Press **Look again** in Groundroot. It can take a few minutes until the website shows up. If you closed the window, press **Pick the website**.
 
@@ -134,6 +144,14 @@ Search Console may say **"Failed to add user: email not found"**, and Analytics 
 - Keep the same account. Try again after a few hours, then once a day.
 - If your company has an older service account, make a key for that one. It usually works at once.
 - Until then, [use a file](#upload-a-file). You can change to the key later and keep your history.
+
+## Google Ads
+
+Pick the one ad account that your ads run in. The first sync reads the last 26 weeks. After that, new days come in every night, and the last 30 are read again, because Google goes on adding leads to the day of the click. If your conversion window in Google Ads is longer, choose up to 90 days under **Data that arrives late**. [Paid media](reports.md#paid-media) shows all of it.
+
+Searches with an email address or a phone number in them are never copied. They are counted with "All others".
+
+**Not yet tried with a real account.** We built this from Google's documentation and tested it against made-up answers. If something doesn't work, [tell us](https://github.com/sneurgaonkar/groundroot/issues) and use [a file](connect-files.md) until then.
 
 ## Google Calendar
 

@@ -54,7 +54,7 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
   throw new AppError("not_found");
 }
 
-const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar"] satisfies GoogleKind[];
+const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar", "google_ads"] satisfies GoogleKind[];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string): string =>
   GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : pasted.trim();

@@ -18,7 +18,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { startDelete, startSync } from "../sync/index.ts";
 import { calendarChoice, calendarsOf } from "./google/calendar.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
-import { RELOAD_DAYS, reloads } from "./late.ts";
+import { reloads, standardReload } from "./late.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
@@ -39,7 +39,7 @@ export type ConnectionHelpers = {
 defineErrors({
   tool_no_answer: { status: 503, what: "The tool didn't answer just now.", next: "Nothing was changed. Wait a minute, then try again." },
   key_not_shared: { status: 409, what: "There is no key from another Google tool to use here.", next: "Reload the page, then paste the key." },
-  choice_gone: { status: 409, what: "That website isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
+  choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
@@ -307,7 +307,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (source.status === "disconnected") throw new AppError("not_connected");
         const { days } = ctx.body;
         // The standard is kept as nothing, so that it can change with a later version.
-        const reloadDays = days === RELOAD_DAYS.standard ? null : days;
+        const reloadDays = days === standardReload(source.kind) ? null : days;
         if (reloadDays !== source.reloadDays) await changeIf(ctx.db, byOwner(ctx), [ctx.db.update(sources).set({ reloadDays }).where(eq(sources.id, source.id)), audit(ctx, "connection.reload_days", source.id)]);
         return { ok: true };
       },
