@@ -247,6 +247,7 @@ dialog:has(.wide) { width: min(46rem, calc(100vw - 2rem)); }
 .jumps { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-bottom: 1.5rem; }
 .jumps a { padding-block: 0.25rem; }
 .page-note { max-width: 42rem; margin-bottom: 1.5rem; }
+.finder.page-note { max-width: 26rem; }
 .tool-state, .loading ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; align-items: baseline; }
 .loading { display: grid; gap: 0.5rem; padding-inline-start: 1rem; border-inline-start: 2px solid var(--accent); }
 .actions .quiet { min-height: 2.5rem; }

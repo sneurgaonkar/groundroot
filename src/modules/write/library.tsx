@@ -69,7 +69,7 @@ function List({ body: { canEdit, files, ours }, reread }: { body: Library; rerea
   const add = canEdit && <Button kind="main" onClick={() => setAdding(true)}>Add a file</Button>;
   return (
     <>
-      <div className="field finder">
+      <div className="field finder page-note">
         <label htmlFor="library-search">Find a file</label>
         <input id="library-search" type="search" value={search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
       </div>
@@ -154,7 +154,7 @@ function FileView({ file, canEdit, onChange, reread }: { file: File; canEdit: bo
       </dl>
       {status === "waiting" && isOwner && <LateNote title="Read all of it before you approve.">It is for an AI tool, so it can hold orders to one. We looked for keys and personal data, and can't find every kind.</LateNote>}
       {failure && <ErrorNote failure={failure} />}
-      <div className="page-actions">
+      <div className="actions">
         <Copy id={id} title={title} body={body} main />
         {isOwner && !isOurs && status !== "approved" && <Button busy={busy} onClick={() => decide("approved", `Approved: ${title}.`)}>{status === "waiting" ? "Approve" : "Approve after all"}</Button>}
         {isOwner && status === "waiting" && <Button busy={busy} onClick={() => decide("refused", `Refused: ${title}.`)}>Refuse</Button>}
