@@ -237,7 +237,7 @@ test.describe("a chat", () => {
     await last.getByText("What I looked at").click();
     await expect(last.getByRole("link", { name: "Numbers: New leads" })).toHaveAttribute("href", /^\/m\/numbers/);
     // The browser sends no earlier answer along.
-    expect(JSON.stringify(server.last("ask").body)).not.toContain("31");
+    expect(server.last("ask").body).toEqual({ question: "and the month before?", chat: "chat-1", turn: expect.any(String) });
     expect(server.sent.filter(({ key }) => key === "chat")).toEqual([]);
     await page.getByRole("link", { name: "New chat" }).click();
     await expect(answers).toHaveCount(0);
