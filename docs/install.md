@@ -41,12 +41,19 @@ Install only one Groundroot per Cloudflare account. Two in one account can end u
 - In Cloudflare, open the Worker, then **Settings, Build, Branch control**, and make sure **Enable Preview Builds** is off. Otherwise every update offered to you also starts a test build, which will fail.
 - Point a free uptime checker at your address followed by `/healthz`. An app can't tell you that it's down.
 
+## Search by meaning
+
+Voices and Ask can find other ways to say the same thing. For that, the build makes a search index in Cloudflare, called Vectorize. If the build isn't allowed to, everything else still works and the search goes by words.
+
+To turn it on later, open **My Profile, API Tokens** in Cloudflare, edit the token that this Worker's builds use, and add **Vectorize: Edit** under Account. Then run the build again. The index fills by itself over the next nights.
+
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | The build says that file storage (R2) isn't turned on | Turn on R2 in Cloudflare, then run the build again |
 | "Cloudflare refused, because the key used for this deploy isn't allowed to do that" | In Cloudflare, open **My Profile, API Tokens** and edit the token that this Worker's builds use. Under Account, add **D1: Edit**, **Queues: Edit**, **Workers Scripts: Edit** and **Workers R2 Storage: Edit**. Then run the build again |
+| "The search by meaning isn't set up" in the build | Nothing is broken. See [Search by meaning](#search-by-meaning) |
 | The name is already taken when you try again | A failed try leaves an empty Worker with that name. Choose another name, or delete the empty Worker first. Delete it only if you're sure it's the failed one |
 | "Groundroot is missing its encryption password" | Open the Worker's **Settings, Variables and Secrets** and add a secret named `ENCRYPTION_SECRET` with at least 32 characters |
 | Anything else | See [the runbook](runbook.md), or ask in [Discussions](https://github.com/sneurgaonkar/groundroot/discussions) |

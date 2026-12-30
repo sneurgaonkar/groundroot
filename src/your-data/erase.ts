@@ -17,6 +17,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { takeLock } from "../ops/locks.ts";
 import { guarded, type Run } from "../ops/restore.ts";
 import { asStatement, quote, readTables } from "../ops/tables.ts";
+import { forgetAllVectors } from "../voices/vectors.ts";
 
 const LOCK_MINUTES = 20;
 const ERASE = { lock: LOCK, minutes: LOCK_MINUTES, taken: "erase_running" };
@@ -69,6 +70,7 @@ export async function runErase(env: Env, id: string, step: RunStep, sleep: (name
       const names = await step(`tables ${round}`, () => tableNames(env));
       for (const name of names) await repeat(step, `${name} ${round}`, () => clearTable(env, run, name));
       await repeat(step, `search ${round}`, () => clearSearch(env, run));
+      await repeat(step, `meaning ${round}`, async () => { await run([]); return forgetAllVectors(env); });
       await repeat(step, `files ${round}`, () => clearFiles(env, run));
     }
     await step("finish", async () => {
@@ -108,7 +110,7 @@ async function clearTable(env: Env, run: Run, name: string): Promise<boolean> {
   return true;
 }
 
-/** The other two places can't join a batch, so each round first makes sure that this install is still being deleted. */
+/** The other places can't join a batch, so each round first makes sure that this install is still being deleted. */
 async function clearSearch(env: Env, run: Run): Promise<boolean> {
   for (let round = 0; round < ROUNDS_PER_STEP; round++) {
     await run([]);

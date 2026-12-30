@@ -49,7 +49,7 @@ Transcripts are deleted 180 days after the call. An owner can change that to any
 | Deleted | Stays |
 | --- | --- |
 | The words, the uploaded file and the copy for search | That the call took place, with its day, company and deal |
-| Quotes that nobody approved | Quotes that someone approved |
+| Quotes that nobody marked safe to use | Quotes marked safe to use |
 
 If a night's deletion fails, Home shows a red note.
 

@@ -29,7 +29,9 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Calls from Fireflies, Fathom or your own files: title, day, company, who spoke and what they said. Emails of guests are only used to find the company, and not saved with the call | Main database | The words: 180 days after the call, or the number of days you set. That the call took place stays, until you delete it |
 | Uploaded transcripts, as they came. Encrypted | Your file storage (R2) | As long as the words of that call |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
-| Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
+| Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
+| Quotes from calls, with a one-line summary that the AI wrote | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
+| For the search by meaning, if your install has it: a list of numbers for each quote and customer line, and its ID. No text, name or company | Search index (Vectorize), and the IDs in the search database | Until the line or quote is deleted. If the index doesn't answer at that moment, that night |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
 | Weekly reviews: their numbers, wording and reasons, and which quotes and deals they point to. The quotes and names are not copied into them | Main database | Until you delete the install. A quote is gone from every review once its call or person is deleted |
 | Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
@@ -74,7 +76,7 @@ No other company stands in between. A key can only read, and an address from Sla
 
 ## What the AI sees
 
-Seven things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Three work by themselves: the wording of the weekly review, once a week, the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on, and one line about what changed on a page you watch. The questions marked "No AI" don't use it.
+Nine things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Five work by themselves: each night, reading new calls and comparing them with your facts; once a week, the wording of the weekly review; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch Voices off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -86,10 +88,13 @@ Seven things use AI. Four only when you start them: a question you type or pick 
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
+| Reading new calls | What both sides said on each new call, once, in pieces. Only calls where someone confirmed that people agreed. Lines with an email, a phone number or a link are left out. No title, company or speaker's name goes with it |
+| Comparing calls with your facts | Your approved facts, and up to 200 quotes of the last 30 days, without the company |
+| Search by meaning | Each quote and customer line once, and the words you search for |
 
-Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
+Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line.
 
-The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek and OpenAI, but Cloudflare runs them, and your text doesn't go to either company. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
+The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek, OpenAI and Google, but Cloudflare runs them, and your text doesn't go to any of them. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
 
 Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save". A draft under Write is kept from the start, until someone deletes it.
 
@@ -127,7 +132,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | What | What happens | Why |
 | --- | --- | --- |
 | Their contact records, from every tool | Deleted | |
-| What they said on calls, and quotes from it | Deleted, also from the word search, at once | |
+| What they said on calls, and quotes from it | Deleted, also from both kinds of search, at once | |
 | Stored transcript files of those calls | Deleted | They hold their words |
 | Saved answers in Ask, suggested facts, sources of facts and reasons that quote them | Deleted as a whole | They make no sense without the quote, or say it again in other words |
 | Their full name, email and copied words in any other text: facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |

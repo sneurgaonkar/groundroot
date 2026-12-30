@@ -9,10 +9,11 @@ import type { sampleView } from "../src/core/contract.ts";
 import { emailFingerprint, encryptText } from "../src/core/crypto.ts";
 import { openDb } from "../src/db/index.ts";
 import * as schema from "../src/db/schema.ts";
+import { forgetOrphans } from "../src/voices/vectors.ts";
 import { localDay } from "./dates.ts";
 import { generateSample, SOURCE_ID } from "./generate.ts";
 
-type SampleEnv = Pick<Env, "DB" | "ENCRYPTION_SECRET">;
+type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 /** Who asked, for the audit log. Left out, the log shows that no person did. */
 export type By = { actorId: string; ipHash?: string };
 
@@ -102,5 +103,6 @@ export async function removeSample(env: SampleEnv, by?: By) {
   const before = await readSample(env);
   if (!before.loaded) return before;
   await env.DB.batch([...removeRows(env.DB), audit(env, "sample.remove", by)]);
+  await forgetOrphans(env);
   return readSample(env);
 }

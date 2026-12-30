@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { DeployError, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED } from "./deploy.mjs";
+import { DeployError, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED, VECTORS } from "./deploy.mjs";
 
 const URL_LIVE = "https://groundroot.team.workers.dev";
 const PLACEHOLDER = "00000000-0000-0000-0000-00000000000";
@@ -16,7 +16,7 @@ const groundroot = (secrets = ["SETUP_CODE", "ENCRYPTION_SECRET"]) => ({ resourc
  * A pretend Cloudflare. `versions` lists what has run, oldest first. `fail`
  * maps the start of a command to the answer it should give instead.
  */
-function world(t, { installed = true, placeholders = false, versions = installed ? { old: groundroot() } : {}, fail = {}, healthy = { old: "0.0.1", new: "0.0.2" }, databases = [] } = {}) {
+function world(t, { installed = true, placeholders = false, versions = installed ? { old: groundroot() } : {}, fail = {}, healthy = { old: "0.0.1", new: "0.0.2" }, databases = [], indexes = {}, vectorize } = {}) {
   const root = mkdtempSync(join(tmpdir(), "groundroot-deploy-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const id = (n) => (placeholders ? `${PLACEHOLDER}${n}` : `1234567${n}-1111-4111-8111-111111111111`);
@@ -25,9 +25,10 @@ function world(t, { installed = true, placeholders = false, versions = installed
     name: "groundroot",
     d1_databases: [database("DB", "groundroot-db", id(1)), database("SEARCH", "groundroot-search", id(2))],
     queues: { consumers: [{ queue: "groundroot-jobs", dead_letter_queue: "groundroot-jobs-failed" }] },
+    ...(vectorize && { vectorize }),
     env: { staging: { name: "groundroot-staging", d1_databases: [database("DB", "groundroot-staging-db", id(3)), database("SEARCH", "groundroot-staging-search", id(4))] } },
   }));
-  const state = { live: Object.keys(versions).at(-1), versions: { ...versions }, databases: [...databases], commands: [], said: [], configs: [], secretFile: null };
+  const state = { live: Object.keys(versions).at(-1), versions: { ...versions }, databases: [...databases], indexes: { ...indexes }, commands: [], said: [], configs: [], secretFile: null };
   const json = (value) => ({ code: 0, stdout: `a notice first\n${JSON.stringify(value)}`, output: "" });
   const run = async (command, args, { env } = {}) => {
     const line = [command, ...args].join(" ");
@@ -49,6 +50,8 @@ function world(t, { installed = true, placeholders = false, versions = installed
     if (line.startsWith("wrangler versions view")) return json(state.versions[args[2]] ?? groundroot());
     if (line.startsWith("wrangler d1 list")) return json(state.databases.map((name) => ({ name, uuid: `uuid-of-${name}` })));
     if (line.startsWith("wrangler d1 create")) state.databases.push(args[2]);
+    if (line.startsWith("wrangler vectorize get")) return state.indexes[args[2]] ? json({ name: args[2], config: state.indexes[args[2]] }) : { code: 1, stdout: "", output: "index not found [code: 3000]" };
+    if (line.startsWith("wrangler vectorize create")) state.indexes[args[2]] = { ...VECTORS };
     if (line.startsWith("wrangler d1 time-travel")) return json({ bookmark: "bookmark-1" });
     if (line.startsWith("wrangler rollback")) state.live = args[1];
     if (line.startsWith("wrangler deploy ")) {
@@ -268,4 +271,47 @@ test("known problems get plain advice", () => {
   assert.match(explain("Please enable R2 through the Cloudflare Dashboard. [code: 10042]"), /turn it on/);
   assert.match(explain("You need a workers.dev subdomain [code: 10063]"), /workers\.dev address/);
   assert.equal(explain("lots of output\n\x1b[31m✘ [ERROR]\x1b[0m something new\n\n🪵  Logs were written to x"), "Cloudflare's tool said:\n[ERROR] something new");
+});
+
+const MEANING = [{ binding: "VECTORS", index_name: "groundroot-voices" }];
+/** The settings that the version went live with. */
+const liveWith = ({ state }) => state.configs[state.commands.filter((line) => line.startsWith("wrangler")).findLastIndex((line) => line.startsWith("wrangler deploy "))].vectorize;
+
+test("the index for the search by meaning is made once and then found", async (t) => {
+  const first = world(t, { vectorize: MEANING });
+  await first.start();
+  assert.ok(first.ran("vectorize create groundroot-voices --dimensions=256 --metric=cosine"));
+  assert.deepEqual(liveWith(first), MEANING);
+  await first.start();
+  assert.equal(first.state.commands.filter((line) => line.includes("vectorize create")).length, 1);
+  assert.ok(!world(t).ran("vectorize"));
+});
+
+test("without a right to make the index the deploy goes on without it, and says so", async (t) => {
+  for (const fail of [{ "wrangler vectorize": DENIED }, { "wrangler vectorize create": DENIED }, { "wrangler vectorize": { code: 0, stdout: "not what we expect" } }]) {
+    const refused = world(t, { vectorize: MEANING, fail });
+    assert.equal((await refused.start()).checked, true);
+    assert.deepEqual(liveWith(refused), []);
+    assert.ok(refused.state.said.some((line) => /by word only.*Vectorize \(Edit\)/.test(line)));
+    assert.deepEqual(readdirSync(refused.root).sort(), ["package.json", "wrangler.jsonc"]);
+  }
+});
+
+test("an index of another shape stays, and ours goes beside it", async (t) => {
+  const other = world(t, { vectorize: MEANING, indexes: { "groundroot-voices": { dimensions: 768, metric: "cosine" } } });
+  await other.start();
+  assert.deepEqual(liveWith(other), [{ binding: "VECTORS", index_name: "groundroot-voices-256" }]);
+  assert.deepEqual(other.state.indexes["groundroot-voices"], { dimensions: 768, metric: "cosine" });
+});
+
+test("if Cloudflare refuses the index at the last step, the version goes live without it", async (t) => {
+  const { state, start } = world(t, { vectorize: MEANING, fail: { "wrangler deploy ": { code: 1, output: "Vectorize binding 'VECTORS' references an index that doesn't exist" } } });
+  await assert.rejects(start(), /The deploy failed/);
+  const tries = state.commands.filter((line) => line.startsWith("wrangler")).flatMap((line, i) => (line.startsWith("wrangler deploy ") ? [state.configs[i].vectorize] : []));
+  assert.deepEqual(tries, [MEANING, []]);
+});
+
+test("the index fits what the app's model gives", () => {
+  const text = readFileSync(new URL("../src/ai/models.ts", import.meta.url), "utf8");
+  assert.equal(Number(/dimensions: (\d+)/.exec(text)[1]), VECTORS.dimensions);
 });

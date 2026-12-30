@@ -1,10 +1,6 @@
-// Made-up calls for the browser tests, and a page of its own for the calls panel.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
-import type { Page } from "@playwright/test";
-import { build } from "vite";
+// Made-up calls for the browser tests.
 import type { Returns } from "../../src/core/contract.ts";
+import type { Body } from "../../src/modules/voices/output.ts";
 import { type Answers, askModule, CALLS_STATE, OWNER } from "./mock.ts";
 
 const at = (day: string) => `${day}T17:00:00.000Z`;
@@ -32,8 +28,16 @@ export const PREVIEW: Returns<"previewCall"> = {
   speakers: [{ name: "Maya Ortiz", lines: 2, example: "How do you plan shifts today?", customer: false }, { name: "Bram Tallowell", lines: 2, example: "We use a spreadsheet.", customer: true }],
   companies: [{ ...LARK, why: "Its name is in the file" }],
 };
+const voices = { ...askModule, name: "voices", title: "Voices", description: "What customers say on calls, in their own words." };
+export const withVoices = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [...session.modules, voices] });
+/** The Voices page before anything was read, so that the part about calls stands alone. */
+const NOTHING_READ: Body = {
+  canEdit: true, canOpen: true, when: "4w", period: { from: "2027-02-02", to: "2027-03-01" }, main: null, topics: [], unmatched: 0, companies: [],
+  quotes: [], more: false, hidden: false, leftOut: 0, finished: true, meaning: "none", reading: { ai: "on", waiting: 0, failed: 0, calls: [] },
+};
+export const VOICES_PAGE: Returns<"module"> = { module: voices, state: "ready", asOf: null, sample: false, body: NOTHING_READ };
 export const CALLS: Answers = {
-  callsState: CALLS_STATE,
+  callsState: CALLS_STATE, voices: NOTHING_READ,
   calls: ({ query }) => (query.only ? { calls: [ITEMS[0]!], before: null } : query.before ? { calls: [item("k9", "An older call")], before: null } : { calls: ITEMS, before: "1|k3" }),
   callDetail: ({ query }) => (query.after ? { call: ITEMS[0]!, transcript: { ...DETAIL.transcript!, lines: [{ position: 3, speaker: "Maya Ortiz", isCustomer: false, startSecond: null, text: "What would change?" }], after: null } } : DETAIL),
   callChoices: ({ query }) => ({ companies: [LARK], deals: query.company === "c2" ? [] : [{ id: "d1", name: "Larkhollow, 40 seats", stage: "Demo", fits: true }, { id: "d2", name: "Larkhollow, second site", stage: "Proposal", fits: true }, { id: "d0", name: "Larkhollow, 2025", stage: "Closed lost", fits: false }] }),
@@ -41,34 +45,3 @@ export const CALLS: Answers = {
   matchCall: { ok: true }, setCustomers: { ok: true }, deleteCall: { ok: true }, confirmConsent: { ok: true }, withdrawConsent: { ok: true }, keepCalls: { ok: true }, olderCalls: { calls: 0 },
   previewCall: PREVIEW, saveCall: { id: "k5", added: true, asks: false },
 };
-
-const voices = { ...askModule, name: "voices", title: "Voices", description: "What customers say on calls, in their own words." };
-export const withVoices = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [...session.modules, voices] });
-export const VOICES_PAGE: Returns<"module"> = { module: voices, state: "ready", asOf: null, sample: false, body: {} };
-
-/**
- * The panel is a part of the Voices page. Here it stands alone on that page: the
- * screens are built once more, in a folder of their own, with a Voices page that
- * holds nothing else.
- */
-export async function buildPanel(): Promise<{ folder: string; remove: () => void }> {
-  const repo = resolve(import.meta.dirname, "../..");
-  const folder = mkdtempSync(join(tmpdir(), "groundroot-calls-"));
-  for (const path of ["src", "tsconfig.json", "vite.config.ts", "package.json"]) cpSync(join(repo, path), join(folder, path), { recursive: true });
-  symlinkSync(join(repo, "node_modules"), join(folder, "node_modules"), "junction");
-  mkdirSync(join(folder, "src/modules/voices"), { recursive: true });
-  writeFileSync(join(folder, "src/modules/voices/Screen.tsx"), `import { CallsPanel } from "../../web/calls/panel.tsx";\nexport default function Screen() { return <CallsPanel />; }\n`);
-  await build({ root: join(folder, "src/web"), configFile: join(folder, "vite.config.ts"), logLevel: "warn" });
-  return { folder: join(folder, "dist/web"), remove: () => rmSync(folder, { recursive: true, force: true }) };
-}
-const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".html": "text/html" };
-/** Call this before `api()`, whose answers come first then. */
-export async function serve(page: Page, folder: string): Promise<void> {
-  const policy = /content-security-policy:\s*(.+)/i.exec(readFileSync(join(folder, "_headers"), "utf8"))![1]!;
-  await page.route("**/*", (route) => {
-    const { pathname } = new URL(route.request().url());
-    const file = join(folder, pathname);
-    const path = extname(pathname) && file.startsWith(folder) && existsSync(file) ? file : join(folder, "index.html");
-    return route.fulfill({ body: readFileSync(path), headers: { "content-type": TYPES[extname(path)] ?? "application/octet-stream", "content-security-policy": policy } });
-  });
-}

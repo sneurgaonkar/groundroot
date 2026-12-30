@@ -16,6 +16,8 @@ import { smoke } from "./smoke.mjs";
 const TEMPORARY_CONFIG = "wrangler.deploy.jsonc";
 /** The shortest value the app accepts for each. With a shorter one it runs, but nobody can set it up. */
 const SECRETS = { SETUP_CODE: 12, ENCRYPTION_SECRET: 32 };
+/** The shape of the index for the search by meaning. It has to fit MEANING in src/ai/models.ts, and a test compares the two. */
+export const VECTORS = { dimensions: 256, metric: "cosine" };
 export const UPDATE_BRANCH = "groundroot-update/";
 
 /** The alert that the owner sees on Home, and in Slack if that is connected. Both are safe to repeat. */
@@ -31,7 +33,7 @@ export function explain(output) {
     return "File storage (R2) isn't turned on in your Cloudflare account. In Cloudflare, open R2, turn it on, then run this again. It's free up to 10 GB, but Cloudflare asks for a payment method.";
   }
   if (/code: (10000|7403|9109)\b|authentication error|not authorized|not have permission|\b403 Forbidden/i.test(output)) {
-    return "Cloudflare refused, because the key used for this deploy isn't allowed to do that. In Cloudflare, open My Profile, then API Tokens, and edit the token this Worker's builds use. Add these under Account: Workers Scripts (Edit), D1 (Edit), Queues (Edit) and Workers R2 Storage (Edit). Save it, then run the deploy again.";
+    return "Cloudflare refused, because the key used for this deploy isn't allowed to do that. In Cloudflare, open My Profile, then API Tokens, and edit the token this Worker's builds use. Add these under Account: Workers Scripts (Edit), D1 (Edit), Queues (Edit), Workers R2 Storage (Edit) and, for the search by meaning, Vectorize (Edit). Save it, then run the deploy again.";
   }
   if (/CLOUDFLARE_API_TOKEN|not logged in|code: 10001\b/i.test(output)) {
     return "There's no Cloudflare key for this deploy. Run it from Cloudflare's builds, or sign in first with: npx wrangler login";
@@ -149,8 +151,57 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
       database.database_id = existing.find(({ name }) => name === database.database_name)?.uuid;
       if (isPlaceholder(database.database_id)) throw new DeployError(`We couldn't find the ID of the database ${database.database_name}, so we stopped. Run the deploy again.`);
     }
+    useChangedConfig();
+  }
+
+  function useChangedConfig() {
     configFile = join(root, TEMPORARY_CONFIG);
     writeFileSync(configFile, JSON.stringify(config, null, 2));
+  }
+
+  /**
+   * Cloudflare doesn't make this index during a deploy, and refuses a deploy
+   * that names a missing one. So it is made here. The app also works without
+   * it, by word search, so no trouble with it ever stops a deploy.
+   */
+  async function prepareVectors() {
+    if (!settings.vectorize) return;
+    const usable = [];
+    for (const binding of settings.vectorize) {
+      // Someone, or the Deploy button, may have made one with that name in another shape. It can't be changed, so ours goes beside it.
+      for (const name of [binding.index_name, `${binding.index_name}-${VECTORS.dimensions}`]) {
+        const state = await vectorIndex(name);
+        if (state === "ready") usable.push({ ...binding, index_name: name });
+        if (state !== "other") break;
+      }
+    }
+    if (usable.length < settings.vectorize.length) {
+      say("The search by meaning isn't set up, so this version searches calls by word only. Everything else works. To add it, allow Vectorize (Edit) on the token this deploy uses, then run the deploy again.");
+    }
+    if (JSON.stringify(usable) === JSON.stringify(settings.vectorize)) return;
+    settings.vectorize = usable;
+    useChangedConfig();
+  }
+
+  /** "ready", "other" when its shape doesn't fit, or "missing" when it can't be made. */
+  async function vectorIndex(name) {
+    const look = async () => {
+      const seen = await wrangler(["vectorize", "get", name, "--json"], quiet);
+      if (seen.code !== 0) return null;
+      try {
+        return parseJson(seen.stdout).config ?? null;
+      } catch {
+        return null; // not an answer we can read, which is the same as none
+      }
+    };
+    let shape = await look();
+    if (!shape) {
+      say(`Making the search index ${name}.`);
+      await wrangler(["vectorize", "create", name, `--dimensions=${VECTORS.dimensions}`, `--metric=${VECTORS.metric}`, "--update-config=false"], quiet);
+      shape = await look();
+    }
+    if (!shape) return "missing";
+    return shape.dimensions === VECTORS.dimensions && shape.metric === VECTORS.metric ? "ready" : "other";
   }
 
   /** Only for secrets the Worker doesn't have yet, so a deploy can never swap the encryption password. */
@@ -217,8 +268,17 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
       if (made && made.code !== 0 && !/already (exists|taken)|code: 11009\b/i.test(made.output)) say(`We couldn't make sure that the queue ${queue} exists. Cloudflare normally makes it during the deploy.`);
     }
 
+    await prepareVectors();
+
     say("Putting the new version live.");
-    const deployed = await wrangler(["deploy", ...secretsArguments(previous)], { env: { WRANGLER_OUTPUT_FILE_PATH: outputFile } });
+    const putLive = () => wrangler(["deploy", ...secretsArguments(previous)], { env: { WRANGLER_OUTPUT_FILE_PATH: outputFile } });
+    let deployed = await putLive();
+    if (deployed.code !== 0 && settings.vectorize?.length > 0 && /vectorize/i.test(deployed.output)) {
+      say("Cloudflare didn't accept the search index, so this version goes live without the search by meaning.");
+      settings.vectorize = [];
+      useChangedConfig();
+      deployed = await putLive();
+    }
     const entries = existsSync(outputFile) ? readFileSync(outputFile, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
     const url = liveAddress(entries.findLast((entry) => entry.type === "deploy")?.targets ?? []);
     if (deployed.code !== 0) {

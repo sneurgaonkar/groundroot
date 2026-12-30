@@ -3,7 +3,8 @@ import { average, change, share } from "./compare.ts";
 import { before, nameDays, namedPeriod, span, weekOfMonth, whenOf, type NamedPeriod } from "./periods.ts";
 import { hasMoreParts, notMeasured } from "./refuse.ts";
 import { STORIES } from "../../sample/answer-key.ts";
-import { matchText, pickQuotes, unsafe } from "./words.ts";
+import { matchText } from "./match.ts";
+import { pickQuotes, unsafe } from "./words.ts";
 
 const settings = { timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1 };
 // A Wednesday. In New York it is still Tuesday the 9th.

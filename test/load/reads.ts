@@ -2,7 +2,7 @@
 // a number, filters, the activity log, looking someone up, and the ready-made
 // questions, which run the same searches as Ask but need no AI.
 import { DatabaseSync } from "node:sqlite";
-import { BEST_MATCHES, matchText } from "../../src/ask/words.ts";
+import { BEST_MATCHES, matchText } from "../../src/ask/match.ts";
 import type { Person } from "./app.ts";
 import { idOf, personEmail, personName } from "./company.ts";
 import { timed, within, type Line } from "./report.ts";
@@ -44,6 +44,7 @@ async function listReads(owner: Person, calls: number): Promise<Read[]> {
     { name: "Accounts: search", path: "/api/accounts?search=clinics" },
     { name: "Accounts: search without a match", path: "/api/accounts?search=zzzz" },
     { name: "Accounts: one company", path: `/api/accounts/${idOf("company", 1)}` },
+    ...[["4 weeks", ""], ["half a year", "?when=26w"], ["one topic", "?when=26w&topic=price"], ["a common word", "?when=26w&words=price"], ["three words", "?when=26w&words=evening%20shift%20schedule"], ["a rare word in 4 weeks", "?words=payroll"]].map(([name, query]): Read => ({ name: `Voices: ${name}`, path: `/api/voices${query}`, who: "owners" })),
     { name: "Activity log, newest", path: "/api/audit" },
     { name: "Activity log, a year back", path: `/api/audit?before=${middle}` },
     { name: "Look up: an email with calls", method: "POST", path: "/api/your-data/look-up", who: "owners", body: (turn) => ({ email: personEmail(turn * 37 % calls), name: "", picked: [] }) },

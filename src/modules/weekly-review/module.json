@@ -6,5 +6,6 @@
   "roles": ["owner", "editor", "reader"],
   "needs": ["deals", "leads"],
   "enabledByDefault": true,
-  "order": 5
+  "order": 5,
+  "menu": { "group": "main", "note": "What moved, and why" }
 }

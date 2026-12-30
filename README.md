@@ -72,6 +72,7 @@ week.
 - [Connect your own AI assistant, such as Claude](docs/assistant.md)
 - [Clean up your CRM, and automations](docs/clean-up.md)
 - [Write first drafts from your facts](docs/write.md)
+- [What customers say on calls](docs/voices.md)
 - [What the brain is, and who can approve](docs/brain.md)
 - [Plan campaigns](docs/campaigns.md), and [watch pages and active companies](docs/signals.md)
 - [Your data on one page](docs/privacy-one-page.md), [all the details](docs/privacy.md), and [what could go wrong](docs/threat-model.md)

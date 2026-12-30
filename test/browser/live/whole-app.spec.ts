@@ -227,12 +227,26 @@ test("the activity log tells the story, and Health is well", async () => {
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/people", "/settings", "/assistant", "/activity", "/health"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/ask", "/m/brain", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
     expect(violations.map((violation) => `${path}: ${violation.id}`)).toEqual([]);
   }
+});
+
+test("Voices finds a quote in the sample, opens its call and marks it safe", async () => {
+  await owner.goto(`${HUB}/m/voices?when=26w`);
+  await expect(owner.locator("main h2").first()).toContainText(/ compan(y|ies) in the last 26 weeks\.$/);
+  await owner.getByRole("searchbox", { name: "Words" }).fill("price page");
+  await owner.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(owner.locator("blockquote").first()).toContainText("price page");
+  // On your own computer there is no index for meaning, and the page says so.
+  await expect(owner.getByText("This search finds words, not other ways to say the same.")).toBeVisible();
+  await owner.getByRole("button", { name: /^Show the lines around it/ }).first().click();
+  await expect(owner.locator(".around .it")).toContainText("price page");
+  await owner.getByRole("button", { name: /^Mark safe to use/ }).first().click();
+  await expect(owner.locator(".said")).toContainText("Marked safe to use.");
 });
 
 test("the backup opens in a second, empty install, with the old passwords and codes", async ({ browser }) => {

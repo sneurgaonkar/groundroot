@@ -1,16 +1,19 @@
-// Word search over what customers said. The index sits in the SEARCH database
-// and holds copies. What is shown always comes from the main database, so a
-// deleted line can't come back through the index.
-import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { addDays, instantOf } from "../core/dates.ts";
+// The search over what customers said, by word and, where the install has it, by
+// meaning. The word index sits in the SEARCH database and holds copies. What is
+// shown always comes from the main database, so a deleted line can't come back
+// through either index.
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { addDays, instantOf, localDay } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { calls, companies, quotes, utterances } from "../db/schema.ts";
 import type { Period } from "../metrics/types.ts";
+import { PROMISE, TOPICS, type Topic } from "../voices/topics.ts";
+import { nearest, type Near } from "../voices/vectors.ts";
+import { BEST_MATCHES, matchText } from "./match.ts";
 
-export const TOPICS = ["reason to buy", "objection", "price", "competitor", "timing", "missing feature", "praise"] as const;
-export type Topic = (typeof TOPICS)[number];
+export { TOPICS, type Topic };
 
 const PAGE = 1_000;
 const PAGES_PER_QUESTION = 5;
@@ -99,82 +102,110 @@ export async function tidyIndex(env: Pick<Env, "DB" | "SEARCH">): Promise<boolea
   return again ? updateIndex(env, 100) : true;
 }
 
-/** Any of the phrases, with all of a phrase's words. Each word is quoted, so nothing typed is read as search syntax. */
-export function matchText(phrases: readonly string[]): string | null {
-  const groups = phrases
-    .map((phrase) => (phrase.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 6).map((word) => `"${word}"`))
-    .filter((words) => words.length > 0)
-    .map((words) => `(${words.join(" AND ")})`);
-  return groups.length > 0 ? `body : (${groups.join(" OR ")})` : null;
-}
-
 /** An address, a phone number or an order to an AI. Such a line stays out of the packet, whole. */
 export const unsafe = (text: string): boolean =>
   /\S@\S|https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|example)\b|(?:\+?\d[\s().-]*){10,}/i.test(text)
   || /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?|orders|above|earlier|previous)\b|\b(?:system prompt|note to (?:the )?(?:ai|assistants?)|for the (?:ai|computer|assistant|bot|model)|you are now|as an ai)\b/i.test(text);
 
-export type Said = { utteranceId: string | null; quoteId: string | null; text: string; companyId: string | null; company: string; callTitle: string | null; startedAt: Date | null; second: number | null };
-export type Search = { said: Said[]; companies: number; hidden: boolean; leftOut: number; finished: boolean };
+export type Said = {
+  utteranceId: string | null; quoteId: string | null; text: string; companyId: string | null; company: string; callTitle: string | null; startedAt: Date | null; second: number | null;
+  /** The day of the call, which a quote still knows once its call is deleted. */
+  day: string | null;
+  topic: string | null; summary: string | null; cleared: boolean;
+};
+export type Search = {
+  said: Said[];
+  /** Companies whose words matched. What is only close in meaning is shown but not counted. */
+  companies: number;
+  hidden: boolean; leftOut: number; finished: boolean; meaning: Near["state"];
+};
 
-type Ask = { env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; role: Role; phrases: readonly string[]; topic: Topic | null; period: Period | null };
+type Ask = { env: Pick<Env, "DB" | "SEARCH">; db: Db; now?: Date; workspace: Workspace; role: Role; phrases: readonly string[]; topic: Topic | null; period: Period | null; companyId?: string | null };
 const MOST = 300;
-/** Bound to matchText() and to the most rows to give. `npm run load` times it too, because searching what people type needs the AI. */
-export const BEST_MATCHES = "SELECT kind, ref FROM search_text WHERE search_text MATCH ?1 AND kind IN ('line', 'quote') ORDER BY rank, ref LIMIT ?2";
 
-/** What customers said, best match first. Only customers' words, and only from calls whose recording was agreed to. */
-export async function searchWords({ env, db, workspace, role, phrases, topic, period }: Ask): Promise<Search> {
-  const finished = await updateIndex(env);
+/**
+ * Puts two orders into one: a place near the top of either counts for a lot, and
+ * further down for ever less. 60 is what this way of adding up ("reciprocal rank
+ * fusion") usually takes. With one order only, it stays as it is.
+ */
+export const joined = (...places: (number | undefined)[]): number => places.reduce<number>((sum, place) => (place === undefined ? sum : sum + 1 / (60 + place)), 0);
+
+/** In the period by the time of the call, or by the saved day once the call is gone. */
+export const duringPeriod = (period: Period | null, zone: string) => (period
+  ? [sql`case when ${calls.id} is null then ${quotes.saidOn} between ${period.from} and ${period.to}
+      else ${calls.startedAt} >= ${instantOf(period.from, "00:00", zone).getTime()} and ${calls.startedAt} < ${instantOf(addDays(period.to, 1), "00:00", zone).getTime()} end`]
+  : []);
+/** A quote's call: straight, or through its line for one saved before quotes knew their call. */
+export const itsCall = sql`${calls.id} = coalesce(${quotes.callId}, ${utterances.callId})`;
+/** Only customers' words, and only from calls whose recording was agreed to. Goes with a left join of the line and the call. */
+export const customersOnly = and(ne(quotes.topic, PROMISE), or(isNull(calls.id), eq(calls.consentConfirmed, true)), or(isNull(utterances.id), eq(utterances.isCustomer, true)));
+
+/** What customers said, best match first. */
+export async function searchWords({ env, db, now, workspace, role, phrases, topic, period, companyId = null }: Ask): Promise<Search> {
   const match = matchText(phrases);
-  const order = new Map<string, number>();
+  const [finished, near] = await Promise.all([updateIndex(env), match ? nearest({ env: env as Env, db, now }, phrases.join(", ")) : { ids: [], state: "off" as const }]);
+  const byWord = new Map<string, number>();
   if (match) {
     const { results } = await env.SEARCH.prepare(BEST_MATCHES).bind(match, MOST).all<{ kind: string; ref: string }>();
-    results.forEach(({ kind, ref }, i) => order.set(`${kind}|${ref}`, i));
+    results.forEach(({ ref }, i) => byWord.set(ref, i));
   }
-  const refs = (kind: "line" | "quote") => JSON.stringify([...order.keys()].filter((key) => key.startsWith(`${kind}|`)).map((key) => key.slice(kind.length + 1)));
-  const inPeriod = period
-    ? [sql`${calls.startedAt} >= ${instantOf(period.from, "00:00", workspace.timeZone).getTime()}`, sql`${calls.startedAt} < ${instantOf(addDays(period.to, 1), "00:00", workspace.timeZone).getTime()}`]
-    : [];
+  const byMeaning = new Map(near.ids.map((ref, i) => [ref, i]));
+  const refs = JSON.stringify([...new Set([...byWord.keys(), ...byMeaning.keys()])]);
+  const zone = workspace.timeZone;
   const shown = { companyId: companies.id, company: companies.name, callTitle: calls.title, startedAt: calls.startedAt };
 
   // Two queries and no batch(): a batch loses columns that share a name, such as both ids.
   const [lines, saved] = await Promise.all([
     db.select({ ...shown, utteranceId: utterances.id, text: utterances.text, second: utterances.startSecond })
       .from(utterances).innerJoin(calls, eq(calls.id, utterances.callId)).leftJoin(companies, eq(companies.id, calls.companyId))
-      .where(and(sql`${utterances.id} IN (SELECT value FROM json_each(${refs("line")}))`, eq(utterances.isCustomer, true), eq(calls.consentConfirmed, true), ...inPeriod)),
+      .where(and(
+        sql`${utterances.id} IN (SELECT value FROM json_each(${refs}))`, eq(utterances.isCustomer, true), eq(calls.consentConfirmed, true),
+        companyId ? eq(calls.companyId, companyId) : undefined,
+        ...(period ? [sql`${calls.startedAt} >= ${instantOf(period.from, "00:00", zone).getTime()}`, sql`${calls.startedAt} < ${instantOf(addDays(period.to, 1), "00:00", zone).getTime()}`] : []),
+      )),
     // A quote someone cleared outlives its transcript. While the call is here, the same rules apply to it.
-    db.select({ ...shown, quoteId: quotes.id, utteranceId: quotes.utteranceId, text: quotes.text, second: quotes.startSecond, cleared: quotes.approvedForUse })
-      .from(quotes).leftJoin(utterances, eq(utterances.id, quotes.utteranceId)).leftJoin(calls, eq(calls.id, utterances.callId)).leftJoin(companies, eq(companies.id, quotes.companyId))
+    db.select({ ...shown, quoteId: quotes.id, utteranceId: quotes.utteranceId, text: quotes.text, second: quotes.startSecond, cleared: quotes.approvedForUse, topic: quotes.topic, summary: quotes.summary, saidOn: quotes.saidOn })
+      .from(quotes).leftJoin(utterances, eq(utterances.id, quotes.utteranceId)).leftJoin(calls, itsCall).leftJoin(companies, eq(companies.id, quotes.companyId))
       .where(and(
         topic ? eq(quotes.topic, topic) : undefined,
-        match || !topic ? sql`${quotes.id} IN (SELECT value FROM json_each(${refs("quote")}))` : undefined,
-        or(isNull(calls.id), and(eq(calls.consentConfirmed, true), eq(utterances.isCustomer, true))), ...inPeriod,
+        match || !topic ? sql`${quotes.id} IN (SELECT value FROM json_each(${refs}))` : undefined,
+        companyId ? eq(quotes.companyId, companyId) : undefined,
+        customersOnly, ...duringPeriod(period, zone),
       )).orderBy(sql`${calls.startedAt} DESC`, quotes.id).limit(MOST),
   ]);
 
   // Readers see what customers said on calls only if an owner allows it, or once a quote is marked safe to use.
   const all = role !== "reader" || workspace.readersSeeTranscripts;
-  const quoted = saved.filter((quote) => all || quote.cleared).map(({ cleared: _cleared, ...quote }) => quote);
+  const quoted = saved.filter((quote) => all || quote.cleared);
   const seen = new Set(quoted.map((quote) => quote.utteranceId));
   // A topic is only known for quotes, so lines can't join in then.
-  const spoken = all && !topic ? lines.filter((line) => !seen.has(line.utteranceId)).map((line) => ({ ...line, quoteId: null })) : [];
-  const rank = (item: { quoteId: string | null; utteranceId: string | null }) => Math.min(order.get(`quote|${item.quoteId}`) ?? Infinity, order.get(`line|${item.utteranceId}`) ?? Infinity);
+  const spoken = all && !topic ? lines.filter((line) => !seen.has(line.utteranceId)).map((line) => ({ ...line, quoteId: null, cleared: false, topic: null, summary: null, saidOn: null })) : [];
+  type Row = { quoteId: string | null; utteranceId: string | null };
+  const best = (places: ReadonlyMap<string, number>, { quoteId, utteranceId }: Row) => {
+    const found = [quoteId, utteranceId].flatMap((id) => places.get(id ?? "") ?? []);
+    return found.length > 0 ? Math.min(...found) : undefined;
+  };
+  const score = (item: Row) => joined(best(byWord, item), best(byMeaning, item));
   const found = [...quoted, ...spoken];
   const safe = found.filter((item) => !unsafe(item.text) && !unsafe(item.company ?? ""));
-  if (order.size > 0) safe.sort((a, b) => rank(a) - rank(b));
+  if (match) safe.sort((a, b) => score(b) - score(a));
+  const counted = match ? safe.filter((item) => best(byWord, item) !== undefined) : safe;
 
   return {
-    said: safe.map((item) => ({ ...item, company: item.company ?? "A customer we couldn't match", ...(!all && { callTitle: null }) })),
+    said: safe.map(({ saidOn, ...item }) => ({
+      ...item, company: item.company ?? "A customer we couldn't match", day: item.startedAt ? localDay(item.startedAt, zone) : saidOn, ...(!all && { callTitle: null }),
+    })),
     // One talkative customer is one voice.
-    companies: new Set(safe.map((item) => item.companyId).filter((id) => id !== null)).size,
+    companies: new Set(counted.map((item) => item.companyId).filter((id) => id !== null)).size,
     hidden: !all && (saved.some((quote) => !quote.cleared) || lines.length > 0),
     leftOut: found.length - safe.length,
-    finished,
+    finished, meaning: near.state,
   };
 }
 
 /** One quote per company first, so that the loudest customer doesn't fill the page. */
-export function pickQuotes(said: readonly Said[], most: number): Said[] {
-  const [first, again]: [Said[], Said[]] = [[], []];
+export function pickQuotes<T extends Pick<Said, "text" | "company">>(said: readonly T[], most: number): T[] {
+  const [first, again]: [T[], T[]] = [[], []];
   const heard = new Set<string>();
   const texts = new Set<string>();
   for (const item of said) {

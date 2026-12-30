@@ -1,3 +1,4 @@
+import { MEANING } from "../ai/models.ts";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -66,7 +67,9 @@ test("each role gets exactly what Ask gives that role, from every tool", async (
   // The comparison would prove little if everyone saw the same.
   expect(quoted["owner false"]).toBeGreaterThan(quoted["reader false"]!);
   expect(quoted["reader true"]).toBe(quoted["owner true"]);
-  expect(await db.select().from(aiRuns)).toEqual([]);
+  // No model writes anything. Only the search by meaning tried its own, for the words searched for.
+  const runs = await db.select().from(aiRuns);
+  expect(new Set(runs.map((run) => run.model))).toEqual(new Set([MEANING.model.id]));
 });
 
 test("a number comes as the Numbers page counts it, with its source, its date and the sample note", async () => {

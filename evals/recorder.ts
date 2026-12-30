@@ -71,8 +71,9 @@ export async function openRecorder(area: string | null, byHand: (id: string, bod
       if (answer.error) throw new Error("the AI answered with an error");
       return answer.result;
     } };
+    // Without the index for meaning: turning words into numbers is a call to the AI too, and would take the place of an answer.
     try {
-      return { question, used, ...(await Promise.race([waiting, work({ env: { ...env, AI } as unknown as Env, timeoutMs: 3_600_000 })])) };
+      return { question, used, ...(await Promise.race([waiting, work({ env: { ...env, AI, VECTORS: undefined } as unknown as Env, timeoutMs: 3_600_000 })])) };
     } catch (error) {
       if (error instanceof Waiting) return { question, used, wrong: null, answer: null };
       if (error instanceof AppError) return { question, used, wrong: [`ended with the error "${error.code}"`], answer: null };

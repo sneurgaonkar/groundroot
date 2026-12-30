@@ -7,5 +7,5 @@
   "needs": ["deals"],
   "enabledByDefault": true,
   "order": 900,
-  "menu": { "group": "work" }
+  "menu": { "group": "work", "note": "CRM fixes and automations" }
 }

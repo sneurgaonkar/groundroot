@@ -122,16 +122,20 @@ export async function fillCompany(files: { main: string; search: string }, secre
   const addMeeting = insert("meetings", ["id", "source_id", "external_id", "company_id", "starts_at", "title", "guests_hash_json"]);
   for (let n = 0; n < size.calls; n++) addMeeting(idOf("meeting", n), "calls", `m${n}`, company(n), Math.round(start + spread(n, size.days) * DAY), `Meeting ${n}`, JSON.stringify([idOf("guest", n), idOf("guest", n + 1)]));
 
-  const addCall = insert("calls", ["id", "source_id", "external_id", "company_id", "deal_id", "title", "started_at", "minutes", "consent_confirmed"]);
+  const addCall = insert("calls", ["id", "source_id", "external_id", "company_id", "deal_id", "title", "started_at", "minutes", "consent_confirmed", "read_state", "read_at"]);
   const addLine = insert("utterances", ["id", "call_id", "position", "speaker_ref", "is_customer", "start_second", "text", "created_at"]);
   for (let n = 0; n < size.calls; n++) {
     const call = idOf("call", n);
-    addCall(call, "calls", `${n}`, company(n), idOf("deal", n % size.deals), `Call ${n} with ${word(n)}`, Math.round(start + spread(n, size.days) * DAY), 30, 1);
+    addCall(call, "calls", `${n}`, company(n), idOf("deal", n % size.deals), `Call ${n} with ${word(n)}`, Math.round(start + spread(n, size.days) * DAY), 30, 1, "read", now - DAY);
     // The customer is one of the company's own contacts, so that looking one up finds what they said.
     for (let i = 0; i < size.lines; i++) addLine(idOf("line", n * size.lines + i), call, i, i % 2 === 0 ? idOf("person", n) : "rep", i % 2 === 0 ? 1 : 0, i * 30, say(n * size.lines + i), now - DAY);
   }
-  const addQuote = insert("quotes", ["id", "utterance_id", "company_id", "topic", "text", "approved_for_use", "created_at"]);
-  for (let n = 0; n < size.calls / 2; n++) addQuote(idOf("quote", n), idOf("line", n * size.lines), company(n), pick(TOPICS, n), say(n * size.lines), n % 3 === 0 ? 1 : 0, now - DAY);
+  const addQuote = insert("quotes", ["id", "utterance_id", "call_id", "company_id", "topic", "text", "summary", "said_on", "start_second", "approved_for_use", "created_at"]);
+  // Three quotes a call, in the way the nightly reading leaves them.
+  for (let n = 0; n < size.calls; n++) {
+    const day = dayOf(start + spread(n, size.days) * DAY);
+    for (let i = 0; i < 3; i++) addQuote(idOf("quote", n * 3 + i), idOf("line", n * size.lines + i * 2), idOf("call", n), company(n), pick(TOPICS, n * 3 + i), say(n * size.lines + i * 2), "They said something about it.", day, i * 60, (n + i) % 9 === 0 ? 1 : 0, now - DAY);
+  }
 
   const addFact = insert("facts", ["id", "key", "type", "statement", "status", "review_by", "approved_at"]);
   const addFactSource = insert("fact_sources", ["id", "fact_id", "kind", "ref", "quote", "seen_at"]);
@@ -191,7 +195,7 @@ export function makeOnlyWeeksDue(main: string, now = Date.now()): void {
   const db = new DatabaseSync(main);
   db.prepare("UPDATE workspace SET created_at = ?").run(now - 30 * DAY);
   const done = db.prepare("INSERT INTO jobs (id, name, last_due_key, last_ok_at) VALUES (?, ?, '9999-12-31T00:00', ?) ON CONFLICT (name) DO UPDATE SET last_due_key = excluded.last_due_key");
-  ["tidy_up", "sync_sources", "sync_sources_monday", "check_facts", "start_backup", "module:ask"].forEach((name, n) => done.run(idOf("job", n), name, now));
+  ["tidy_up", "sync_sources", "sync_sources_monday", "check_facts", "start_backup", "module:ask", "module:voices", "search_by_meaning"].forEach((name, n) => done.run(idOf("job", n), name, now));
   db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   db.close();
 }

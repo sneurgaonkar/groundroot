@@ -8,5 +8,5 @@
   "showsWith": ["campaigns"],
   "enabledByDefault": true,
   "order": 40,
-  "menu": { "group": "work" }
+  "menu": { "group": "work", "note": "Plans, links and results" }
 }

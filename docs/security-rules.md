@@ -44,6 +44,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Drafts by the AI, and outlines without it | 15, and 60, in 15 minutes | A person |
+| Searching in Voices, and reading new calls | 200 in 15 minutes each | A person |
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
 | Times that an automation acts | 10 a day | An automation |
@@ -91,6 +92,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Accounts: companies, deals, what happened | Yes | Yes | Yes, without contacts' names or the titles of meetings and calls |
 | Meeting briefs | Yes | Yes | No |
+| Reading new calls, marking a quote safe to use | Yes | Yes | No |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
