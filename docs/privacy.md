@@ -14,6 +14,9 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Activity log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
 | Errors: a code, a page and a count. Never the text of a message | Main database | 90 days after it last happened |
 | The sample company, all made up | Main database | Until an owner removes it |
+| Keys of connected tools, and what you picked for them, such as a website or channel. Encrypted | Main database | Until you disconnect the tool |
+| From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
+| From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -28,11 +31,22 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 | Cloudflare | Everything, because the app and its data run there |
 | GitHub | Your copy of the code and its settings. No passwords, keys or company data |
 
-Nobody else, in this version. Connecting tools and AI come later. Each of them will be added here first, with what it sees.
+Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
+
+| If you connect | It sees |
+| --- | --- |
+| HubSpot, Google or Slack | It has the data already. It sees that Groundroot asks for it. Slack also gets the notes that Groundroot posts |
+| Corsair, the connection platform that handles sign-ins | Your sign-ins to HubSpot, Google and Slack, and everything Groundroot reads from them on its way through. It may keep a copy of it. Its own [privacy policy](https://corsair.dev/privacy-policy) applies |
+| A HubSpot key or a file instead | Corsair is not involved |
+
+Corsair's sign-in pages ask for more than Groundroot uses, such as editing contacts in HubSpot or reading messages in Slack. Groundroot refuses all of that. It only reads, except for its own notes in the one Slack channel you pick.
+
+There is no AI in this version. It will be added here first, with what it sees.
 
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
+- **A connected tool:** disconnect it under Connections. That deletes its key here and its sign-in on the platform. Also remove Corsair from the connected apps in HubSpot, Google or Slack, or delete the service key in HubSpot. Copies that Corsair kept are deleted on its side: ask them, or delete your account there.
 - **The sample company:** an owner removes it in Settings.
 - **Everything:** in Cloudflare, delete the Worker, both databases, the storage bucket and the queues. Then delete your copy on GitHub. Cloudflare can bring back a deleted database for 7 days.
 
