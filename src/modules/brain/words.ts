@@ -1,6 +1,8 @@
 // How facts read on the page: type names, short names and details in words.
 import type { FactValue } from "../../brain/values.ts";
 import { checkValue } from "../../brain/values.ts";
+import { formatExact } from "../../metrics/format.ts";
+import { type Plan, planShape } from "../../metrics/price.ts";
 import type { Body } from "./output.ts";
 import { STATE_NAMES } from "../../brain/playbook.ts";
 import { day, dollars, number, words } from "../../web/format.ts";
@@ -30,9 +32,21 @@ export const LABELS: Record<string, string> = {
   good_at: "What they're good at", stops: "Where they stop", our_edge: "Our edge", not_an_edge: "What isn't an edge", ask_them: "Questions to ask",
 };
 export const RULES: Record<string, string> = { story: "Part of our story", use: "Words to use", avoid: "Words to avoid", undecided: "Still undecided" };
+function planDetails(plan: Plan, currency: string): { label: string; text: string }[] {
+  const each = plan.cents_per_year === undefined ? "month" : "year";
+  return [
+    { label: "Plan", text: plan.plan }, { label: `Price for each ${each}`, text: formatExact(plan.cents_per_year ?? plan.cents_per_month!, currency) },
+    { label: "Included each month", text: `${number(plan.units_included)} (${plan.unit})` },
+    { label: "Extra use", text: plan.cents_extra === undefined ? "Not sold" : `${formatExact(plan.cents_extra, currency)} for ${number(plan.units_per_extra!)}` },
+    ...(plan.work ? [{ label: "One piece of work takes", text: plan.work.map((one, i) => `${one}: ${number(plan.weights![i]!)}`).join(", ") }] : []),
+  ];
+}
+
 /** "cents_per_month: 900" reads "Per month: $9.00". Details that only code needs stay out. */
-export function detailsOf(key: string, value: FactValue | null): { label: string; text: string }[] {
+export function detailsOf(key: string, value: FactValue | null, currency = "USD"): { label: string; text: string }[] {
   if (value === null) return [];
+  const plan = key.startsWith("price.") ? planShape.safeParse(value).data : undefined;
+  if (plan) return planDetails(plan, currency);
   if (key === "definition.lead") return [{ label: "Imported contacts", text: value.leave_out === "imports" ? "Left out" : "Counted" }];
   return Object.entries(value).filter(([name]) => name !== "crm_field").map(([name, item]) => {
     const cents = /^cents(_|$)/.test(name) && typeof item === "number";

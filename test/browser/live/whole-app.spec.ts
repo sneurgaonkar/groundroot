@@ -311,8 +311,30 @@ test("the activity log tells the story, and Health is well", async () => {
   await expect(owner.getByRole("alert")).toContainText("Slack isn't connected");
 });
 
+test("the price calculator is there once an owner says that they sell by use, and follows an approved price", async () => {
+  expect(await reader.evaluate(async () => (await fetch("/api/modules/brain/price-calculator")).status)).toBe(404);
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByLabel("We sell by use").check();
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(owner.getByText("Workspace settings saved.")).toBeVisible();
+  await owner.goto(`${HUB}/m/brain?add=price`);
+  const dialog = owner.getByRole("dialog");
+  await dialog.getByLabel("Short name").fill("Credits");
+  await dialog.getByLabel("The fact, in a sentence").fill("The Credits plan is $99 a month with 1,000 credits.");
+  await dialog.getByLabel("How it is priced").selectOption("use");
+  for (const [label, text] of [["Name of the plan", "Credits"], ["Price, in USD", "99"], ["Use is counted in", "Credit"], ["How many are included each month", "1,000"], ["Price of extra use", "5"], ["How many that buys", "100"]] as const) await dialog.getByLabel(label).fill(text);
+  await dialog.getByLabel("I approve this").check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await reader.goto(`${HUB}/m/brain/price-calculator`);
+  await reader.getByLabel("Credit, each month").fill("1,001");
+  await reader.getByRole("button", { name: "Show the cost" }).click();
+  await expect(reader.getByRole("status").filter({ hasText: "Credits costs the least" })).toContainText("$1,248");
+  await expect(reader.getByText("Internal: for your team only")).toBeVisible();
+});
+
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

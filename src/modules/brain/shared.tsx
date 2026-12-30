@@ -1,6 +1,7 @@
 import { createContext, use, useState, type ReactNode } from "react";
 import type { FactValue } from "../../brain/values.ts";
 import { Button, ErrorNote, Tag } from "../../web/parts.tsx";
+import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
 import type { Body } from "./output.ts";
 import { detailsOf } from "./words.ts";
@@ -15,7 +16,8 @@ export function useBrain(): Brain {
 }
 
 export function Details({ of, value }: { of: string; value: FactValue | null }) {
-  const list = detailsOf(of, value);
+  const { currency } = useSignedIn().workspace;
+  const list = detailsOf(of, value, currency);
   return list.length > 0 && <dl className="details">{list.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}</dd></div>)}</dl>;
 }
 

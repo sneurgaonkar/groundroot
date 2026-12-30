@@ -96,6 +96,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Follow-ups | Everyone's, and can mark them, set the rules and say who is who in the CRM | Their own, and can mark them | Their own, without titles and contacts' names. They can't mark them |
 | Activity by week: emails, calls, meetings, deals won | Their own, and the team's totals without names where at least four people had some | Their own | Their own |
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |
+| The price calculator, if the workspace sells by use | Yes, and say whether customers may see it | Yes | Yes |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |

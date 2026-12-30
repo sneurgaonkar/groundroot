@@ -45,6 +45,7 @@ function Workspace() {
           body: {
             name: read("name"), currency: read("currency"), timeZone: read("timeZone"), weekStartsOn: Number(read("weekStartsOn")),
             fiscalYearStartMonth: Number(read("fiscalYearStartMonth")), readersSeeTranscripts: read("readersSeeTranscripts") === "yes",
+            sellsByUsage: read("sellsByUsage") === "yes",
           },
         });
         await refresh();
@@ -56,6 +57,7 @@ function Workspace() {
         <SelectField name="weekStartsOn" label="Weeks start on" options={WEEKDAYS} value={String(workspace.weekStartsOn)} />
         <SelectField name="fiscalYearStartMonth" label="Fiscal year starts in" options={MONTHS} value={String(workspace.fiscalYearStartMonth)} />
         <CheckField name="readersSeeTranscripts" label="Readers may open full call transcripts" checked={workspace.readersSeeTranscripts} hint="Off means that only owners and editors can." />
+        <CheckField name="sellsByUsage" label="We sell by use" checked={workspace.sellsByUsage} hint="Adds a price calculator to the Playbook in the Brain, for plans with an allowance and a price for extra use." />
       </Form>
     </Section>
   );

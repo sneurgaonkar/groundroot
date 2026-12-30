@@ -5,19 +5,21 @@ import { ApiFailure, call, download } from "../../web/api.ts";
 import { Button, Empty, ErrorNote, LateNote } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
+import { PriceCalculator } from "./calculator.tsx";
 import { Documents } from "./documents.tsx";
 import { EditFact } from "./edit.tsx";
 import { Facts } from "./facts.tsx";
 import { Keep } from "./keep.tsx";
-import { type Body, type KeepCurrent, main, type Playbook } from "./output.ts";
+import { type Body, type Calculator, type KeepCurrent, main, type Playbook } from "./output.ts";
 import { PlaybookPage } from "./playbook.tsx";
 import { Questions } from "./questions.tsx";
 import { BrainContext } from "./shared.tsx";
 import { FromWebsite, ImportFiles } from "./transfer.tsx";
 import { TYPES } from "./words.ts";
 
-export default function Screen({ body }: ScreenProps<Body | KeepCurrent | Playbook>) {
+export default function Screen({ body }: ScreenProps<Body | Calculator | KeepCurrent | Playbook>) {
   if (!("page" in body)) return <Main body={body} />;
+  if (body.page === "price-calculator") return <PriceCalculator body={body} />;
   return body.page === "keep-current" ? <Keep body={body} /> : <PlaybookPage body={body} />;
 }
 

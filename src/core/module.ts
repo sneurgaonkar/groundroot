@@ -46,7 +46,12 @@ export type SubPage = {
   reads?: DataKind[];
   /** The least a person must be, of those in the module's `roles`: "editor" keeps readers out, "owner" everyone but owners. To them the page doesn't exist. */
   min_role?: Role;
+  /** The page is there only while this switch in Settings is on. */
+  only_if?: OnlyIf;
 };
+/** Switches of the workspace that a page can hang on. */
+export const ONLY_IF = ["sells_by_usage"] as const;
+export type OnlyIf = (typeof ONLY_IF)[number];
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
 export const MENU_GROUPS = ["main", "work", "setup"] as const;
 export type MenuGroup = (typeof MENU_GROUPS)[number];

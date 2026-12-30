@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { decisionView, documentRow, factView } from "../../core/contract.ts";
+import { planShape } from "../../metrics/price.ts";
 import { FEATURE_STATES } from "../../brain/playbook.ts";
 import { keepCurrent } from "../../current/shape.ts";
 export { keepCurrent, type KeepCurrent } from "../../current/shape.ts";
@@ -16,6 +17,15 @@ const told = factView.pick({ id: true, key: true, type: true, statement: true, v
 export const playbook = z.object({ page: z.enum(PLAYBOOK_PAGES), canEdit: z.boolean(), facts: z.array(told), more: z.boolean() });
 export type Playbook = z.output<typeof playbook>;
 
+/** Made from approved prices each time the page opens. */
+export const calculator = z.object({
+  page: z.literal("price-calculator"), canEdit: z.boolean(), /** An owner said that it may be shown to customers. */ shared: z.boolean(), more: z.boolean(),
+  plans: z.array(z.object({ id: z.string(), key: z.string(), internal: z.boolean(), questioned: z.boolean(), plan: planShape })),
+  /** Approved prices that the calculator can't follow. */
+  leftOut: z.array(z.object({ id: z.string(), key: z.string(), statement: z.string() })),
+});
+export type Calculator = z.output<typeof calculator>;
+
 /** The first page of the Brain. */
 export const main = z.object({
   /** Today in the workspace's time zone, to tell which reviews are due. */
@@ -31,4 +41,4 @@ export const main = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 export type Body = z.output<typeof main>;
-export const output = z.union([playbook, keepCurrent, main]);
+export const output = z.union([playbook, keepCurrent, calculator, main]);

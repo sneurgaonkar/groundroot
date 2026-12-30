@@ -3,7 +3,7 @@
 import type { Unit } from "./types.ts";
 
 const US = "en-US";
-const digitsOf = (currency: string): number => new Intl.NumberFormat(US, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+export const digitsOf = (currency: string): number => new Intl.NumberFormat(US, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
 /** Whole dollars, as people type them, in the cents we save. */
 export const minorUnits = (whole: number, currency: string): number => whole * 10 ** digitsOf(currency);
@@ -17,4 +17,21 @@ export function formatValue(value: number, unit: Unit, currency: string | null):
   const whole = value / 10 ** digits;
   const cents = Math.abs(whole) < 100 && !Number.isInteger(whole) ? digits : 0;
   return new Intl.NumberFormat(US, { style: "currency", currency: code, minimumFractionDigits: cents, maximumFractionDigits: cents }).format(whole);
+}
+
+/** Every cent, for a price that someone may quote: "$1,188.50". */
+export function formatExact(value: number, currency: string): string {
+  const digits = digitsOf(currency);
+  const whole = value / 10 ** digits;
+  const cents = Number.isInteger(whole) ? 0 : digits;
+  return new Intl.NumberFormat(US, { style: "currency", currency, minimumFractionDigits: cents, maximumFractionDigits: cents }).format(whole);
+}
+
+/** "$1,200.50" in cents, digit by digit, so that nothing is rounded. null if it can't be read, or has parts of a cent. */
+export function readMoney(typed: string, currency: string): number | null {
+  const match = /^\p{Sc}?\s*(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/u.exec(typed.trim());
+  const digits = digitsOf(currency);
+  if (!match || (match[2] ?? "").replace(/0+$/, "").length > digits) return null;
+  const minor = Number(match[1]!.replaceAll(",", "") + (match[2] ?? "").slice(0, digits).padEnd(digits, "0"));
+  return Number.isSafeInteger(minor) ? minor : null;
 }

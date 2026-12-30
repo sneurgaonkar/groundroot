@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { DATA_KINDS, MENU_GROUPS, ROLES, checkManifest, checkRecipes, generateModuleList, generateRecipeList } from "./generate.mjs";
+import { DATA_KINDS, MENU_GROUPS, ONLY_IF, ROLES, checkManifest, checkRecipes, generateModuleList, generateRecipeList } from "./generate.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = { name: "team-news", title: "Team news", description: "What the team is running.", release: 1, roles: ["owner"], needs: [], enabledByDefault: true, order: 900 };
@@ -66,8 +66,8 @@ test("each mistake in module.json is explained", () => {
   for (const menu of [{}, { group: "setup" }, { note: "Who does what" }, { group: "main", note: "x".repeat(30) }]) assert.deepEqual(checkManifest({ ...manifest, menu }, "team-news"), []);
   const wrong = [{ menu: "setup" }, { menu: null }, { menu: ["setup"] }, { menu: { place: 1 } }, { menu: { group: "bottom" } }, { menu: { note: " " } }, { menu: { note: "x".repeat(31) } }, { name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { showsWith: [] }, { showsWith: ["contacts"] }, { showsWith: "deals" }, { enabledByDefault: "yes" }, { order: "1" }];
   const page = { name: "events", title: "Events", section: "This month", description: "What is coming up." };
-  for (const pages of [[], [page], [page, { ...page, name: "people", needs: [], reads: ["meetings"], min_role: "owner" }]]) assert.deepEqual(checkManifest({ ...manifest, reads: ["deals"], pages }, "team-news"), []);
-  wrong.push({ reads: ["contacts"] }, { pages: "events" }, { pages: [null] }, { pages: [page, page] }, ...[{ name: "My events" }, { name: undefined }, { title: "" }, { section: undefined }, { description: " " }, { needs: ["contacts"] }, { reads: "deals" }, { min_role: "boss" }, { order: 1 }].map((change) => ({ pages: [{ ...page, ...change }] })));
+  for (const pages of [[], [page], [page, { ...page, name: "people", needs: [], reads: ["meetings"], min_role: "owner", only_if: "sells_by_usage" }]]) assert.deepEqual(checkManifest({ ...manifest, reads: ["deals"], pages }, "team-news"), []);
+  wrong.push({ reads: ["contacts"] }, { pages: "events" }, { pages: [null] }, { pages: [page, page] }, ...[{ name: "My events" }, { name: undefined }, { title: "" }, { section: undefined }, { description: " " }, { needs: ["contacts"] }, { reads: "deals" }, { min_role: "boss" }, { only_if: "full_moon" }, { order: 1 }].map((change) => ({ pages: [{ ...page, ...change }] })));
   for (const change of wrong) assert.equal(checkManifest({ ...manifest, ...change }, "team-news").length, 1, JSON.stringify(change));
 });
 
@@ -103,6 +103,7 @@ test("a recipe is found by itself, and a wrong one stops the build and names the
 test("the lists here match the ones the app uses", () => {
   const listed = (file, name) => JSON.parse(readFileSync(join(repo, file), "utf8").match(new RegExp(`${name} = (\\[[^\\]]*\\])`))[1]);
   assert.deepEqual(DATA_KINDS, listed("src/core/module.ts", "DATA_KINDS"));
+  assert.deepEqual(ONLY_IF, listed("src/core/module.ts", "ONLY_IF"));
   assert.deepEqual(MENU_GROUPS, listed("src/core/module.ts", "MENU_GROUPS"));
   assert.deepEqual(ROLES, listed("src/db/schema.ts", "ROLES"));
 });

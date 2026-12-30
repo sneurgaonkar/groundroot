@@ -148,7 +148,7 @@ test("workspace settings save, and what follows the time zone follows it", async
   await page.getByLabel("Readers may open full call transcripts").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Workspace settings saved.")).toBeVisible();
-  expect(server.last("settings").body).toEqual({ name: "Harbor Lane", currency: "USD", timeZone: "America/Phoenix", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: true });
+  expect(server.last("settings").body).toEqual({ name: "Harbor Lane", currency: "USD", timeZone: "America/Phoenix", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: true, sellsByUsage: false });
   await expect(page.getByText("Feb 28, 2027, 2:00 AM MST")).toBeVisible();
 });
 

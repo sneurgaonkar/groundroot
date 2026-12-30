@@ -62,6 +62,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "workspace.delete": ["Deleted everything", "delete everything"],
   "workspace.delete_finish": ["Finished deleting everything", "finish deleting everything"],
   "audit.export": ["Exported the activity log", "export the activity log"],
+  "price_calculator.share": ["Changed whether the price calculator may be shown to customers", "change whether the price calculator may be shown to customers"],
   "fact.add": ["Added a draft fact", "add a fact"],
   "fact.edit": ["Edited a fact", "edit a fact"],
   "fact.approve": ["Approved a fact", "approve a fact"],
