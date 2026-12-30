@@ -7,6 +7,7 @@ import { bytes, clock, when } from "../format.ts";
 import { Button, Confirm, ErrorNote, Load, PageHead, Section } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
+import { TwoStepSettings } from "./two-step-settings.tsx";
 
 export default function Settings() {
   const { isOwner } = useSignedIn();
@@ -15,6 +16,7 @@ export default function Settings() {
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
       {isOwner && <><Workspace /><Modules /><Sample /><Backups /></>}
       <Password />
+      <TwoStepSettings />
       <Devices />
     </>
   );

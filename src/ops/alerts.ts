@@ -26,6 +26,7 @@ const KINDS = {
   repeated_errors: { what: () => "The same error has happened ten or more times, and again in the last day.", next: "Open Health in Settings to see which one. Update Groundroot if there is a new version, or report the error code." },
   database_size: { what: () => "The database is more than 70% full.", next: "Remove tools or calls you no longer need. At 100%, nothing new can be saved." },
   new_owner: { what: (s) => `${s} is now an owner.`, next: "If you didn't expect this, open People and change their role. This note goes away after a week." },
+  two_step_reset: { what: (s) => `${s}'s two-step sign-in was reset by an owner.`, next: "If you didn't expect this, open the Activity log to see who did it. This note goes away after a week." },
   failed_sign_ins: { what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
   sync_failed: { what: (s) => `The last sync of ${s} failed.`, next: "Open Connections, check that it is still connected, and try the sync again." },
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
@@ -50,6 +51,9 @@ export const isLate = (source: Pick<typeof sources.$inferSelect, "kind" | "route
 
 /** Alerts that are true or false at any moment. The check below opens and closes them. */
 const CHECKED: AlertKind[] = ["backup_failed", "repeated_errors", "database_size", "failed_sign_ins", "sync_failed", "sync_late", "sync_stopped"];
+
+/** News about a person, not a problem that ends. It goes away by itself after a week. */
+const NEWS: AlertKind[] = ["new_owner", "two_step_reset"];
 
 export async function checkAlerts(db: Db, now: Date): Promise<void> {
   const dayAgo = new Date(now.getTime() - DAY);
@@ -81,8 +85,8 @@ export async function checkAlerts(db: Db, now: Date): Promise<void> {
   if (burst) wanted.push({ kind: "failed_sign_ins", subject: "" });
   if (size >= 0.7 * DATABASE_LIMIT_BYTES) wanted.push({ kind: "database_size", subject: "" });
 
-  const open = await db.select().from(alerts).where(and(isNull(alerts.closedAt), inArray(alerts.kind, [...CHECKED, "new_owner"])));
-  const over = open.filter((alert) => alert.kind === "new_owner"
+  const open = await db.select().from(alerts).where(and(isNull(alerts.closedAt), inArray(alerts.kind, [...CHECKED, ...NEWS])));
+  const over = open.filter((alert) => NEWS.includes(alert.kind as AlertKind)
     ? now.getTime() - alert.openedAt.getTime() > 7 * DAY
     : !wanted.some((want) => want.kind === alert.kind && want.subject === alert.subject));
   for (const { kind, subject } of wanted) await openAlert(db, kind, subject, now);
@@ -105,8 +109,8 @@ const NOTES_AT_ONCE = 20;
 /** Tells the owner's Slack channel about each problem once, and once when it is over. */
 export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postNote = postNote): Promise<void> {
   const waiting = await db.select().from(alerts)
-    // A new owner's note goes away by itself, which is no news.
-    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), ne(alerts.kind, "new_owner"))))
+    // News about a person goes away by itself, which is no news.
+    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, NEWS))))
     .orderBy(asc(alerts.openedAt)).limit(NOTES_AT_ONCE);
   if (waiting.length === 0) return;
   // The tool's own name, not the label someone typed, and no person's name: this text leaves Groundroot.
@@ -133,7 +137,7 @@ const jobNames = () => new Map<string, string>([...Object.entries(CORE_JOBS), ..
 
 function wordsFor(alert: { kind: string; subject: string }, names: Map<string, string>): { subject: string; what: string; next: string } {
   const words = KINDS[alert.kind as AlertKind];
-  const subject = names.get(alert.subject) ?? (alert.kind === "new_owner" ? "Someone" : alert.subject);
+  const subject = names.get(alert.subject) ?? (NEWS.includes(alert.kind as AlertKind) ? "Someone" : alert.subject);
   return { subject, what: words.what(subject), next: words.next };
 }
 

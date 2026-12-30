@@ -22,7 +22,7 @@ function fake(name: string, more: Partial<ModuleManifest> = {}, read: () => unkn
 }
 async function ask(list: LoadedModule[], method: "GET" | "PATCH", name: string, role: Role | null, body?: unknown) {
   const ctx = createExecutionContext();
-  const actor: Actor | null = role && { id: "u1", name: "Maya", email: "maya@harborlane.example", role, sessionId: "s1" };
+  const actor: Actor | null = role && { id: "u1", name: "Maya", email: "maya@harborlane.example", role, sessionId: "s1", twoStep: true };
   const app = buildApp(buildModuleRoutes(list), { getActor: async () => actor });
   const response = await app.fetch(new Request(`${ORIGIN}/api/modules/${name}`, {
     method, headers: { origin: ORIGIN, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }),

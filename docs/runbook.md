@@ -30,7 +30,36 @@ Someone changed `ENCRYPTION_SECRET`. Put the old value back.
 
 - After ten wrong passwords, the account is locked for up to 15 minutes. Wait, then try again. This also happens when someone else is guessing.
 - Forgot your password: ask an owner for a reset link. The app doesn't send email yet.
-- You're the only owner and forgot it: there's no way back in yet. A restored backup has the same password, so it doesn't help. Avoid this: **make a second owner early**, and keep your password in a password manager.
+- "This sign-in took too long": you have 10 minutes for the code after your password. Sign in again.
+- The code is refused: each one works once, so wait for the next. If they all fail, turn on automatic time on your phone. After ten wrong codes, wait 15 minutes. After thirty in one day, wait until tomorrow or ask an owner for a reset link.
+- You're the only owner and forgot your password: there's no way back in yet. A restored backup has the same password, so it doesn't help. Avoid this: **make a second owner early**, and keep your password in a password manager.
+
+## I lost my phone
+
+Try these in order:
+
+1. **Use a backup code.** On the code page, choose **Use a backup code**. Then open **Settings, Two-step sign-in** and choose **Use a new phone**.
+2. **Ask another owner.** They open **People** and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner, you set it up again right away.
+3. **You're the only owner, and the codes are gone too.** Groundroot itself has no way back, on purpose: a way around the second step would also be open to a thief. But whoever can sign in to your Cloudflare account can turn it off for one person. You still need your password.
+
+For the third way, open **Storage & databases, D1** in Cloudflare, choose the database named after your Worker, and open its **Console**. Don't choose the one whose name ends in `-search`. Replace the address in all four lines with your own, in small letters, and run them:
+
+```sql
+DELETE FROM two_factor WHERE user_id IN (SELECT id FROM user WHERE email = 'you@company.example');
+UPDATE user SET two_factor_enabled = 0 WHERE email = 'you@company.example';
+DELETE FROM session WHERE user_id IN (SELECT id FROM user WHERE email = 'you@company.example');
+INSERT INTO audit_events (id, happened_at, action, target_kind, target_id, result) SELECT lower(hex(randomblob(16))), CAST(unixepoch('subsec') * 1000 AS INTEGER), 'two_step.reset', 'person', id, 'ok' FROM user WHERE email = 'you@company.example';
+```
+
+The last line writes it in the activity log. Sign in with your password, set up two-step sign-in on your new phone, and save the new backup codes.
+
+A restored backup doesn't help here: it holds the same two-step sign-in.
+
+## "Your two-step sign-in can't be read"
+
+Someone changed `ENCRYPTION_SECRET`, which also locks the keys behind the codes. Nobody with two-step sign-in can get in, and that is safer than letting them in without it. Put the old value back, and everyone's codes work again.
+
+If the old value is gone, one owner uses the four lines [above](#i-lost-my-phone) for themselves, then resets the others under **People**. Tools have to be connected again too.
 
 ## An update failed
 
@@ -61,7 +90,7 @@ Everything you see in this version is the sample company, and it's made up.
 ## Someone got in who shouldn't have
 
 1. Remove them under **People**. That ends their sessions.
-2. Change your own password and choose **Sign out everywhere**.
+2. Change your own password and choose **Sign out everywhere**. If they may have your phone or your backup codes, also choose **Use a new phone** under **Two-step sign-in**: the old codes then stop working.
 3. Read the activity log and download it.
 4. If they had your Cloudflare or GitHub account, change those passwords first.
 5. If you think the app itself let them in, [report it privately](../SECURITY.md).

@@ -33,7 +33,7 @@ export const peopleRoutes: Route[] = [
       const lastSeen = new Map<string | null, Date>();
       for (const { userId, at } of [...sessions, ...events]) if (at && at > (lastSeen.get(userId) ?? 0)) lastSeen.set(userId, at);
       return {
-        people: people.map(({ id, name, email, role }) => ({ id, name, email, role, lastSeenAt: lastSeen.get(id)?.toISOString() ?? null })),
+        people: people.map(({ id, name, email, role, twoFactorEnabled }) => ({ id, name, email, role, twoStep: twoFactorEnabled, lastSeenAt: lastSeen.get(id)?.toISOString() ?? null })),
         invites: open.map(({ id, purpose, email, role, expiresAt }) => ({ id, purpose, email, role, expiresAt: expiresAt.toISOString() })),
       };
     },
@@ -66,6 +66,7 @@ export const peopleRoutes: Route[] = [
         // The invite they once used still holds their email.
         db.delete(invites).where(inArray(invites.email, theirEmail)),
         closeAlert(db, "new_owner", id),
+        closeAlert(db, "two_step_reset", id),
         // Only they could see or delete their saved answers, so nobody could afterwards.
         db.delete(outputs).where(eq(outputs.subjectRef, `user:${id}`)),
         // Their sessions and password go with them. Audit rows keep the id, which now leads to no name.

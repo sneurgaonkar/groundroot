@@ -30,10 +30,10 @@ export type Input<K extends Key> = BodyOf<K> & QueryOf<K> & {
   signal?: AbortSignal;
 };
 
-type SignedOutListener = () => void;
-let onSignedOut: SignedOutListener = () => {};
-/** Called whenever any answer says that the person is signed out. */
-export const listenForSignedOut = (listener: SignedOutListener): void => { onSignedOut = listener; };
+type Listener = () => void;
+let onSignedOut: Listener = () => {};
+/** Called whenever any answer says that the person is signed out, or just became an owner and must set up two-step sign-in. */
+export const listenForSignedOut = (listener: Listener): void => { onSignedOut = listener; };
 
 export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { body: z.ZodType } ? [Input<K>] : [Input<K>?]): Promise<Returns<K>> {
   const { method, path, returns } = API[key];
@@ -74,7 +74,7 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
     const parsed = errorBody.safeParse(answer);
     if (!parsed.success) throw unreadable(response.status);
     const { code, what, next, ref, fields } = parsed.data.error;
-    if (code === "signed_out") onSignedOut();
+    if (code === "signed_out" || code === "two_step_needed") onSignedOut();
     throw new ApiFailure(code, what, next, ref, fields);
   }
   if (returns === "file") return response as Returns<K>;

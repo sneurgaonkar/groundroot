@@ -16,6 +16,8 @@ Plan 30 minutes. You don't need a terminal. **Use a computer, not a phone:** par
 | `SETUP_CODE` | At least 12 characters. You type it once, to create the first account. It stops strangers from doing that before you |
 | `ENCRYPTION_SECRET` | At least 32 characters. It protects saved keys and backups. **Keep it safe.** Nobody can recover it, and without it saved keys and backups can't be opened |
 
+5. **An authenticator app on your phone.** It shows the six-digit codes for two-step sign-in, which every owner needs. Many password managers have one built in.
+
 Install only one Groundroot per Cloudflare account. Two in one account can end up using the same storage or backup job.
 
 ## Install
@@ -26,11 +28,14 @@ Install only one Groundroot per Cloudflare account. Two in one account can end u
 4. Keep the suggested names, or choose your own. Type your two passwords.
 5. Press the button to create and deploy. The first build takes a few minutes.
 6. Open the address that Cloudflare shows, such as `https://groundroot.your-name.workers.dev`. A brand new address can take a few minutes to start working.
-7. Enter the setup code, create your account, and look around the sample company.
+7. Enter the setup code and create your account.
+8. Set up two-step sign-in: type your password again, scan the picture with your authenticator app, and type the code it shows. Nothing else opens before that.
+9. **Save the ten backup codes** in your password manager or on paper. Each one gets you in once without your phone. Groundroot shows them only now.
+10. Look around the sample company.
 
 ## After the install
 
-- Invite a second owner. If the only owner forgets their password, there's no way back in yet.
+- Invite a second owner. If the only owner forgets their password, there's no way back in yet. If they lose their phone and their backup codes, [the way back](runbook.md#i-lost-my-phone) goes through your Cloudflare account.
 - Turn on two-step sign-in for GitHub and Cloudflare. Whoever controls those accounts controls the app.
 - In your GitHub copy, open **Settings, Actions, General** and tick **Allow GitHub Actions to create and approve pull requests**. New versions then arrive ready to merge. Without it, you get an issue with a link instead.
 - In Cloudflare, open the Worker, then **Settings, Build, Branch control**, and make sure **Enable Preview Builds** is off. Otherwise every update offered to you also starts a test build, which will fail.

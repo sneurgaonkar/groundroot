@@ -8,6 +8,7 @@ import { roleName } from "../choices.ts";
 import { Field, Form, PasswordField } from "../form.tsx";
 import { ErrorNote, Load, PageHead } from "../parts.tsx";
 import { useSession } from "../session.tsx";
+import { CODE_NEXT } from "./sign-in.tsx";
 import { useLoad } from "../use.ts";
 
 export default function PrivateLink() {
@@ -53,10 +54,11 @@ function Accept({ token, link }: { token: string; link: Returns<"lookUpLink"> })
         submit={isInvite ? "Join" : "Save the new password"}
         busyLabel="Saving…"
         onSubmit={async (read) => {
-          await call("acceptLink", { body: { token, password: read("password"), ...(isInvite && { name: read("name") }) } });
+          const { codeNeeded } = await call("acceptLink", { body: { token, password: read("password"), ...(isInvite && { name: read("name") }) } });
           await refresh();
           say(isInvite ? "Your account is ready." : "Your new password is saved.");
-          await go("/", { replace: true });
+          if (codeNeeded) await go("/sign-in", CODE_NEXT);
+          else await go("/", { replace: true });
         }}
       >
         {isInvite && <Field name="name" label="Your name" autoComplete="name" />}

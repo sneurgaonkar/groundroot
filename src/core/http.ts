@@ -12,7 +12,7 @@ import { newId } from "./ids.ts";
 import { log } from "./log.ts";
 
 export type Role = (typeof ROLES)[number];
-export type Actor = { id: string; name: string; email: string; role: Role; sessionId: string };
+export type Actor = { id: string; name: string; email: string; role: Role; sessionId: string; /** Two-step sign-in is on. */ twoStep: boolean };
 
 export const OWNER = ["owner"] as const;
 export const EDITORS = ["owner", "editor"] as const;
@@ -58,7 +58,17 @@ export function route<B extends z.ZodType | undefined = undefined, Q extends z.Z
 ): Route {
   return definition as unknown as Route;
 }
+/** An owner's account opens everything, so a password alone isn't enough for it. */
+export const needsTwoStep = (actor: Pick<Actor, "role" | "twoStep">): boolean => actor.role === "owner" && !actor.twoStep;
+
 type Out<T> = T extends z.ZodType ? z.output<T> : undefined;
+
+/**
+ * All that an owner without two-step sign-in may use, besides public routes:
+ * setting it up, leaving, and changing their password. Anything not named here
+ * is refused, so a new route is closed to them without anyone thinking of it.
+ */
+export const BEFORE_TWO_STEP: ReadonlySet<string> = new Set(["POST /api/two-step/start", "POST /api/two-step/confirm", "POST /api/sign-out", "POST /api/sign-out-everywhere", "POST /api/password"]);
 
 const DEFAULT_MAX_BYTES = 256 * 1024;
 const API_HEADERS = {
@@ -93,6 +103,7 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
         if (definition.access !== "public") {
           if (!actor) throw new AppError("signed_out");
           if (!definition.access.includes(actor.role)) throw new AppError("no_access");
+          if (needsTwoStep(actor) && !BEFORE_TWO_STEP.has(name)) throw new AppError("two_step_needed");
         }
         const ctx: RouteContext<unknown, unknown> = {
           env: c.env,

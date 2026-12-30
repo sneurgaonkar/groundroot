@@ -39,14 +39,19 @@ export const askModule = { ...homeModule, name: "ask", title: "Ask", description
 const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false };
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
-  person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner" },
+  person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", twoStep: true },
   workspace, modules: [homeModule, reviewModule], sampleLoaded: true,
 };
-export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader" }, modules: [homeModule] };
+export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader", twoStep: false }, modules: [homeModule] };
 /** Everyone who can open the Numbers page, too. */
 export const withNumbers = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, numbersModule] });
 export const withAsk = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, askModule, numbersModule] });
 export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false };
+/** An owner who still has to set up two-step sign-in: the server sends nothing but who they are. */
+export const NEW_OWNER: Returns<"session"> = { ...OWNER, person: { ...OWNER.person!, twoStep: false }, modules: [], sampleLoaded: false };
+const TEST_KEY = "TEST".repeat(8);
+export const STARTED: Returns<"startTwoStep"> = { key: TEST_KEY, link: `otpauth://totp/Groundroot:maya%40harborlane.example?secret=${TEST_KEY}&issuer=Groundroot`, sealed: "made-up-sealed-key" };
+export const CODES: Returns<"confirmTwoStep"> = { backupCodes: ["aaaaa-bbbbb", "ccccc-ddddd", "eeeee-fffff", "ggggg-hhhhh", "iiiii-jjjjj", "kkkkk-lllll", "mmmmm-nnnnn", "ooooo-ppppp", "qqqqq-rrrrr", "wwwww-wwwww"] };
 export const NEW_INSTALL: Returns<"session"> = { ...VISITOR, setupNeeded: true };
 
 export const HOME: HomeBody = {
@@ -82,7 +87,7 @@ export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"m
 
 const connectionsModule = { ...homeModule, name: "connections", title: "Connections", description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
 export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, modules: [homeModule, connectionsModule, reviewModule] };
-export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor" }, modules: [homeModule, connectionsModule] };
+export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: false }, modules: [homeModule, connectionsModule] };
 const PLATFORM = { name: "Linkwell", saved: true, why: "Linkwell handles the sign-in to HubSpot, Google and Slack, so you don't have to set up an app with each of them.", steps: ["Open Linkwell and make a free account.", "Open Keys and press New key.", "Copy the key and paste it below."], link: "https://linkwell.example/keys" };
 type Kind = ToolShown["kind"];
 const access = (kind: Kind, route: string): Connection["access"] => ({
@@ -114,9 +119,9 @@ export function connectionsPage(connected: Partial<Record<Kind, Connection>> = {
 
 export const PEOPLE: Returns<"people"> = {
   people: [
-    { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", lastSeenAt: at("2027-03-01") },
-    { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", lastSeenAt: at("2027-02-26") },
-    { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader", lastSeenAt: null },
+    { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", twoStep: true, lastSeenAt: at("2027-03-01") },
+    { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true, lastSeenAt: at("2027-02-26") },
+    { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader", twoStep: false, lastSeenAt: null },
   ],
   invites: [{ id: "i1", purpose: "invite", email: "sam.whitlock@harborlane.example", role: "editor", expiresAt: at("2027-03-06") }],
 };

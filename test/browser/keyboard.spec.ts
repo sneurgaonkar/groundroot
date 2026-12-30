@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, NEW_INSTALL, OWNER, test, TOKEN, VISITOR } from "./mock.ts";
 
 const DONE = { ok: true } as const;
+const IN = { ok: true, codeNeeded: false } as const;
 /** Presses Tab until the named control has focus, as a person would. */
 async function tabTo(page: Page, name: string | RegExp, role: "button" | "textbox" | "combobox" | "link" | "radio" = "textbox") {
   const target = page.getByRole(role, { name, exact: typeof name === "string" });
@@ -46,7 +47,7 @@ test.describe("in Denver", () => {
 });
 
 test("sign in with Enter", async ({ page, api }) => {
-  const server = await api({ session: VISITOR, signIn: () => { server.now({ session: OWNER }); return DONE; } });
+  const server = await api({ session: VISITOR, signIn: () => { server.now({ session: OWNER }); return IN; } });
   await page.goto("/");
   await tabTo(page, "Email"); await page.keyboard.type("maya@harborlane.example");
   await page.keyboard.press("Tab"); await page.keyboard.type("tangerine bicycle parade");
@@ -55,7 +56,7 @@ test("sign in with Enter", async ({ page, api }) => {
 });
 
 test("accept an invite", async ({ page, api }) => {
-  const server = await api({ session: VISITOR, acceptLink: () => { server.now({ session: OWNER }); return DONE; } });
+  const server = await api({ session: VISITOR, acceptLink: () => { server.now({ session: OWNER }); return IN; } });
   await page.goto(`/invite#${TOKEN}`);
   await expect(page.getByRole("heading", { name: "Join Harbor Lane Software" })).toBeVisible();
   await expect(page).toHaveURL("/invite");

@@ -28,7 +28,7 @@ const MARKS = ["odalys", "vantrell", "leakprobe", "zebrafinch"];
 
 const ORIGIN = "https://hub.example";
 const CODES_ONLY = ["app_errors", "audit_events", "jobs", "module_runs", "sync_runs", "alerts", "attempts"];
-const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessionId: "s1" };
+const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessionId: "s1", twoStep: true };
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";

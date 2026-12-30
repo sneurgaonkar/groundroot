@@ -417,7 +417,7 @@ test("an answer after a slow plan is put together by code", async () => {
 });
 
 describe("saving", () => {
-  const actor = (role: Role) => ({ id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s" });
+  const actor = (role: Role) => ({ id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s", twoStep: true });
   const answered = () => looked(READY.leads_week.lookups[0]!);
   test("keeps exactly what was answered, once, for that person only", async () => {
     const answer = await answered();
@@ -447,7 +447,7 @@ describe("saving", () => {
 
 describe("over HTTP", () => {
   const request = async (role: Role | null, method: string, path: string, body?: object, more: object = {}) => {
-    const app = buildApp(askRoutes, { getActor: async () => role && { id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s" } });
+    const app = buildApp(askRoutes, { getActor: async () => role && { id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s", twoStep: true } });
     const ctx = createExecutionContext();
     const response = await app.fetch(new Request(`https://hub.example${path}`, { method, headers: { origin: "https://hub.example", "content-type": "application/json" }, body: body && JSON.stringify(body) }), { ...env, ...more } as Env, ctx);
     await waitOnExecutionContext(ctx);

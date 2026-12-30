@@ -98,6 +98,7 @@ test("repeated errors, a missing backup and a week-old new owner open and close 
   await db.insert(appErrors).values({ id: "e", ...seen, times: 9 });
   await openAlert(db, "new_owner", "old", ago(8 * 24 * HOUR));
   await openAlert(db, "new_owner", "recent", ago(6 * 24 * HOUR));
+  await openAlert(db, "two_step_reset", "old", ago(8 * 24 * HOUR));
   await checkAlerts(db, NOW);
   expect(await open()).toEqual(["backup_failed", "new_owner:recent"]);
   await db.update(appErrors).set({ times: 10 });

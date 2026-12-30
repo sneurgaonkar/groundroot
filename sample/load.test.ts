@@ -128,7 +128,7 @@ test("loading stays far below D1's limits", async () => {
 const ORIGIN = "https://hub.example";
 async function call(method: "POST" | "DELETE", role: Role | null) {
   const ctx = createExecutionContext();
-  const app = buildApp(sampleRoutes, { getActor: async () => role && { id: "u1", name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1" } });
+  const app = buildApp(sampleRoutes, { getActor: async () => role && { id: "u1", name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1", twoStep: true } });
   const response = await app.fetch(new Request(`${ORIGIN}/api/sample`, { method, headers: { origin: ORIGIN } }), env, ctx);
   await waitOnExecutionContext(ctx);
   return { status: response.status, body: (await response.json()) as any };

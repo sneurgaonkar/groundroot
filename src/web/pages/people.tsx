@@ -11,7 +11,7 @@ import { useLoad } from "../use.ts";
 type People = Returns<"people">;
 type Person = People["people"][number];
 type Invite = People["invites"][number];
-type Open = { kind: "invite" } | { kind: "role" | "reset" | "remove"; person: Person } | { kind: "cancel"; invite: Invite } | null;
+type Open = { kind: "invite" } | { kind: "role" | "reset" | "twoStep" | "remove"; person: Person } | { kind: "cancel"; invite: Invite } | null;
 
 export default function PeoplePage() {
   const { person: me, workspace, say } = useSignedIn();
@@ -37,11 +37,13 @@ export default function PeoplePage() {
                     <span className="row-title">{person.name}{person.id === me.id && " (you)"}</span>
                     <span className="muted">{person.email}</span>
                     <span className="muted">{roleName(person.role)}. {person.lastSeenAt ? `Last here ${when(person.lastSeenAt, workspace.timeZone)}` : "Hasn't signed in yet"}</span>
+                    <span className="muted">Two-step sign-in is {person.twoStep ? "on" : person.role === "owner" ? "off, so they can't use owner pages yet" : "off"}</span>
                   </div>
                   {person.id !== me.id && (
                     <div className="row-aside">
                       <Button kind="quiet" label={`Change role of ${person.name}`} onClick={() => setOpen({ kind: "role", person })}>Change role</Button>
                       <Button kind="quiet" label={`Reset password of ${person.name}`} onClick={() => setOpen({ kind: "reset", person })}>Reset password</Button>
+                      {person.twoStep && <Button kind="quiet" label={`Reset two-step sign-in of ${person.name}`} onClick={() => setOpen({ kind: "twoStep", person })}>Reset two-step sign-in</Button>}
                       <Button kind="quiet" label={`Remove ${person.name}`} onClick={() => setOpen({ kind: "remove", person })}>Remove</Button>
                     </div>
                   )}
@@ -79,6 +81,15 @@ export default function PeoplePage() {
             <RadioField name="role" label="Role" options={ROLE_CHOICES} value={open.person.role} />
           </Form>
         </Dialog>
+      )}
+      {open?.kind === "twoStep" && (
+        <Confirm title={`Reset two-step sign-in of ${open.person.name}?`} yes="Reset it" busyLabel="Resetting…" danger onClose={close} onYes={async () => {
+          await call("resetTwoStep", { params: { id: open.person.id } });
+          await doneAndGone(`Two-step sign-in of ${open.person.name} is off, and they're signed out everywhere.`);
+        }}>
+          <p>For someone who lost their phone and their backup codes. <strong>Make sure it's really them asking,</strong> in person or by a call: afterwards their password alone lets them in.</p>
+          <p>They're signed out everywhere{open.person.role === "owner" && ", and they set it up again before they can use owner pages"}. Every owner sees a note about it.</p>
+        </Confirm>
       )}
       {open?.kind === "remove" && (
         <Confirm title={`Remove ${open.person.name}?`} yes="Remove" busyLabel="Removing…" danger onClose={close} onYes={async () => {

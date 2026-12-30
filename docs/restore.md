@@ -20,7 +20,7 @@ This works only on a new install, before its first account exists. It never over
 2. Open the new address. Before creating an account, choose to restore a backup.
 3. Type the setup code and choose the backup file.
 4. Compare the row counts it shows with what you expect.
-5. Sign in with your old account.
+5. Sign in with your old account and your old two-step sign-in. The same phone and backup codes work, because their keys are in the backup. That too needs the same `ENCRYPTION_SECRET`. An owner in a backup from before two-step sign-in existed sets it up now.
 
 What was added after the backup was made is not in it. Data from connected tools can be synced again. Notes and edits made in Groundroot since then are gone.
 

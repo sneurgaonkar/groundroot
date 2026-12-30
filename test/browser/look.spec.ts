@@ -5,13 +5,29 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, PLAIN } from "./answers.ts";
 import { LATE, NO_NUMBERS } from "./board.ts";
-import { ALERT, type Answers, askPage, EMPTY_HOME, expect, homePage, NEW_INSTALL, numbersPage, OWNER, REFUSED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
+import { ALERT, type Answers, askPage, CODES, EDITOR, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
 const click = (...names: string[]) => async (page: Page) => { for (const name of names) await page.getByRole("button", { name, exact: true }).last().click(); };
+const password = async (page: Page) => page.getByRole("textbox", { name: "Your password" }).fill("tangerine bicycle parade");
+const scan = async (page: Page) => { await password(page); await click("Continue")(page); await page.getByRole("img", { name: /QR code/ }).waitFor(); };
+const codes = async (page: Page) => { await scan(page); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await click("Turn it on")(page); await page.getByRole("list", { name: "Backup codes" }).waitFor(); };
+const toCode = async (page: Page) => { await page.getByLabel("Email").fill("maya@harborlane.example"); await page.getByLabel("Password", { exact: true }).fill("tangerine bicycle parade"); await click("Sign in")(page); await page.getByRole("heading", { name: "Enter your code" }).waitFor(); };
+const setUp = { session: NEW_OWNER, startTwoStep: STARTED, confirmTwoStep: CODES };
+const withTwoSteps = { session: { ...EDITOR, person: { ...EDITOR.person!, twoStep: true } }, newBackupCodes: CODES };
 const pages: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
   ["sign in", "/sign-in", { session: VISITOR }],
+  ["the code at sign-in", "/sign-in", { session: VISITOR, signIn: { ok: true, codeNeeded: true } }, toCode],
+  ["a backup code at sign-in", "/sign-in", { session: VISITOR, signIn: { ok: true, codeNeeded: true } }, async (page) => { await toCode(page); await click("Use a backup code", "Sign in")(page); }],
+  ["two-step sign-in, for a new owner", "/two-step", { session: NEW_OWNER }, click("Continue")],
+  ["the QR code", "/two-step", setUp, scan],
+  ["backup codes", "/two-step", setUp, codes],
+  ["a new phone", "/two-step", withTwoSteps],
+  ["settings without two-step sign-in", "/settings", { session: READER }],
+  ["new backup codes dialog", "/settings", withTwoSteps, async (page) => { await click("Make new backup codes")(page); await password(page); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await click("Make new codes")(page); await page.getByRole("list", { name: "Backup codes" }).waitFor(); }],
+  ["turn off dialog", "/settings", withTwoSteps, click("Turn it off")],
+  ["reset two-step dialog", "/people", {}, click("Reset two-step sign-in of Dev Kowalczyk")],
   ["setup with mistakes", "/setup", { session: NEW_INSTALL }, click("Create the workspace")],
   ["restore", "/restore", { session: NEW_INSTALL }],
   ["welcome", "/welcome", { session: { ...OWNER, sampleLoaded: false } }],

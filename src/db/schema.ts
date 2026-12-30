@@ -29,6 +29,19 @@ export const user = sqliteTable("user", {
   emailVerified: flag("email_verified").notNull().default(false),
   image: text("image"),
   role: text("role", { enum: ROLES }).notNull().default("reader"),
+  twoFactorEnabled: flag("two_factor_enabled").notNull().default(false),
+});
+
+/** The second step of signing in. `secret` and `backup_codes` are always encrypted. */
+export const twoFactor = sqliteTable("two_factor", {
+  ...base(),
+  userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  /** False until the first right code, so that nobody is locked out by a setup they didn't finish. */
+  verified: flag("verified").notNull().default(false),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: time("locked_until"),
 });
 
 export const session = sqliteTable("session", {
@@ -153,6 +166,12 @@ export const people = sqliteTable("people", {
   emailEncrypted: text("email_encrypted"),
   isInternal: flag("is_internal").notNull().default(false),
 }, (t) => [uniqueIndex("people_external").on(t.sourceId, t.externalId), index("people_email").on(t.emailHash), index("people_company").on(t.companyId)]);
+
+/** People who asked to be forgotten, as one-way fingerprints of an email or of a tool's own ID, so that no sync or upload brings them back. */
+export const forgotten = sqliteTable("forgotten", {
+  ...base(),
+  fingerprint: text("fingerprint").notNull().unique(),
+});
 
 export const leads = sqliteTable("leads", {
   ...synced(),
