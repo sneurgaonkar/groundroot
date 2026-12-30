@@ -45,7 +45,7 @@ test("a draft with every recipe", { timeout: 3_600_000 }, async () => {
   const results = await Promise.all(Object.entries(CASES).map(([id, { recipe: name, answers, campaign, company }]) => run<Draft>({ id, text: answers.join(" / ").slice(0, 100) }, async (ai) => {
     const recipe = RECIPES.get(name)!;
     const ctx: DraftContext = { ...ai, db, workspace: space, now: NOW, ipHash: "eval", actor: { id: "u-editor", name: "x", email: "x@quillmere.example", role: "editor", sessionId: "s", twoStep: true } };
-    const draft = await createDraft(ctx, { id, recipe: name, how: "ai", answers, campaign: campaign ?? null, company: company ?? null, answer: null });
+    const draft = await createDraft(ctx, { id, recipe: name, how: "ai", answers, campaign: campaign ?? null, company: company ?? null, answer: null, voice: null, topic: null });
     const { text } = draft;
     const marked = draft.claims.filter((claim) => claim.why !== null);
 

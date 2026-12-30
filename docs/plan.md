@@ -465,7 +465,7 @@ Each person's own list of customers to get back to, by fixed rules in code: an e
 
 ### Write
 
-Drafts use approved facts, tone and quotes marked safe to use. Each claim links to its fact. A claim with no source is highlighted for the writer to fix or delete. The hub never publishes or sends.
+Drafts use approved facts, tone and quotes marked safe to use. Each claim links to its fact. A claim with no source is highlighted for the writer to fix or delete, and keeps the draft from being marked ready. A legal, tax, medical or money topic needs a person's sign-off for each version of the text. The hub never publishes or sends.
 
 ### Campaigns
 
