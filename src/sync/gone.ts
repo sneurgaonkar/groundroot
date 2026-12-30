@@ -1,0 +1,73 @@
+// What to do with records that a complete read no longer found in the tool.
+import type { ObjectName } from "../connectors/types.ts";
+import { ROWS_AT_ONCE } from "../db/bulk.ts";
+
+type Read = { started: string; from: string; to: string; rowsIn: number };
+
+/** A company that something still points to stays. */
+const UNUSED_COMPANY = ["people", "leads", "deals", "calls", "meetings", "quotes"].map((table) => `NOT EXISTS (SELECT 1 FROM ${table} r WHERE r.company_id = t.id)`).join(" AND ");
+/** Which table shows that a record is there. A lead stays when its contact goes, so `people` stands for contacts. */
+const TABLES = {
+  companies: { table: "companies", present: "1", removable: UNUSED_COMPANY },
+  contacts: { table: "people", present: "1", removable: "1" },
+  deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
+  days: { table: "daily_metrics", present: "1", removable: "1" },
+} as const satisfies Record<ObjectName, { table: string; present: string; removable: string }>;
+
+/** ?1 is the source and ?2 the start of the read. */
+const goneRows = (object: ObjectName): string => {
+  const { table, present, removable } = TABLES[object];
+  return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${object === "days" ? " AND t.day BETWEEN ?3 AND ?4" : ""}`;
+};
+const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : [])];
+
+export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, read: Read): Promise<{ missing: number; total: number; tooMany: boolean }> {
+  const { table, present } = TABLES[object];
+  const [gone, all] = await DB.batch<{ n: number }>([
+    DB.prepare(`SELECT count(*) AS n ${goneRows(object)}`).bind(...values(sourceId, object, read)),
+    DB.prepare(`SELECT count(*) AS n FROM ${table} t WHERE t.source_id = ?1 AND ${present}`).bind(sourceId),
+  ]);
+  const missing = gone!.results[0]!.n;
+  const total = all!.results[0]!.n;
+  // Daily numbers can be read again at any time, so revised days only need one sign that the tool answers at all.
+  if (object === "days") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
+  return { missing, total, tooMany: missing > 10 && missing > 0.2 * total };
+}
+
+/** Removes some of them and returns how many are left. */
+export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, read: Read, now: Date): Promise<number> {
+  const bound = values(sourceId, object, read);
+  const some = `SELECT t.id ${goneRows(object)} ORDER BY t.id LIMIT ${ROWS_AT_ONCE}`;
+  const count = DB.prepare(`SELECT count(*) AS n ${goneRows(object)}`).bind(...bound);
+  const change = object === "deals"
+    ? [
+        DB.prepare(`INSERT INTO deal_events (id, source_id, external_id, deal_id, field, happened_at, origin)
+          SELECT lower(hex(randomblob(16))), ?1, d.external_id || '|deleted|' || ?3, d.id, 'deleted', ?3, 'crm' FROM deals d WHERE d.id IN (${some})
+          ON CONFLICT (source_id, external_id) DO NOTHING`).bind(...bound, now.getTime()),
+        DB.prepare(`UPDATE deals SET deleted_at = ?3 WHERE id IN (${some})`).bind(...bound, now.getTime()),
+      ]
+    : [DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound)];
+  const results = await DB.batch<{ n: number }>([...change, count]);
+  return results.at(-1)!.results[0]!.n;
+}
+
+/**
+ * Which route last read this kind of record, kept as a row of its own beside
+ * the cursor. Routes word the same deal differently, so a sync has to know when
+ * it is the first one after a change of route.
+ */
+export const routeRow = (object: ObjectName): string => `${object}:route`;
+
+export async function closeCursor({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName, read: { started: string; route: string }, now: Date): Promise<void> {
+  await DB.batch([
+    DB.prepare("UPDATE sync_cursors SET position = NULL, updated_through = ?3, updated_at = ?4 WHERE source_id = ?1 AND object = ?2").bind(sourceId, object, Date.parse(read.started), now.getTime()),
+    DB.prepare("UPDATE sync_cursors SET position = ?3 WHERE source_id = ?1 AND object = ?2").bind(sourceId, routeRow(object), read.route),
+  ]);
+}
+
+/** Records the last complete read found. Kept companies and deleted deals are left out, as they are at the tool. */
+export async function countSaved({ DB }: Pick<Env, "DB">, sourceId: string, object: ObjectName): Promise<number> {
+  const { table, present } = TABLES[object];
+  return (await DB.prepare(`SELECT count(*) AS n FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at >= coalesce((SELECT updated_through FROM sync_cursors WHERE source_id = ?1 AND object = ?2), 0)`)
+    .bind(sourceId, object).first<number>("n"))!;
+}

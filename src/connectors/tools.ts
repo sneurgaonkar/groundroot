@@ -113,6 +113,9 @@ export const TOOLS: Record<ToolKind, Tool> = {
   },
 };
 
+/** False for Slack and for the row that holds the platform's key: nothing is read from them. */
+export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
+
 /**
  * The daily numbers, with the same names from every route. `sessions` and
  * `key_events` have the dimension `channel`. `search_clicks` and
