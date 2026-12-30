@@ -1,7 +1,7 @@
 // What a sync says about itself. Only counts, ids and our own wording: never a
 // value from a record, because these texts are stored and shown.
-import { TOOLS } from "../connectors/tools.ts";
-import type { ObjectName, Skipped, ToolKind } from "../connectors/types.ts";
+import { ACTIVITY_WORDS, TOOLS } from "../connectors/tools.ts";
+import { ACTIVITY_KINDS, type ActivityObject, type ObjectName, type Skipped, type ToolKind } from "../connectors/types.ts";
 import { AppError, defineErrors, ERRORS } from "../core/errors.ts";
 
 defineErrors({
@@ -13,8 +13,11 @@ defineErrors({
 });
 
 export const EXAMPLES = 20;
-export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls" };
-const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"] };
+const activity = <T>(make: (name: string) => T) => Object.fromEntries(ACTIVITY_KINDS.map((kind) => [`activity_${kind}`, make(ACTIVITY_WORDS[kind])])) as Record<ActivityObject, T>;
+export const LABELS: Record<ObjectName, string> = { pipelines: "Pipelines", owners: "Owners", forms: "Forms", ...activity((name) => `${name} in your CRM`), companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls" };
+const NOUNS: Record<ObjectName, [one: string, many: string]> = {
+  pipelines: ["pipeline", "pipelines"], owners: ["owner", "owners"], forms: ["form", "forms"], ...activity((name): [string, string] => [name.toLowerCase().slice(0, -1), name.toLowerCase()]),
+  companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"] };
 /** What a calendar leaves out can be a whole calendar. */
 const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"] };
 const amount = (n: number, object: ObjectName, nouns = NOUNS) => `${n.toLocaleString("en-US")} ${nouns[object][n === 1 ? 0 : 1]}`;
@@ -36,6 +39,8 @@ export type Outcome = {
   code: string | null;
   /** The tool lost so many records at once that we didn't believe it. */
   kept: { missing: number; total: number } | null;
+  /** The key may not read it. That is no failure: the page says what is missing because of it. */
+  noRight: boolean;
 };
 
 function reason(code: string, tool: string): string {

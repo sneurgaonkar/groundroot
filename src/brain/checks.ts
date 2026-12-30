@@ -85,7 +85,10 @@ export function contradictions(approved: readonly Fact[]): Question[] {
   }));
 }
 
-/** The definition names one closing stage, and the CRM closes deals in another. */
+/**
+ * The definition names one closing stage, and the CRM closes deals in another. If a pipeline has only one stage
+ * for it, that is the one that is meant: someone may just have given it another name.
+ */
 async function stagesInData(db: Db, approved: readonly Fact[]): Promise<Question[]> {
   const out: Question[] = [];
   for (const [key, isWon, word] of [["definition.won", 1, "won"], ["definition.lost", 0, "lost"]] as const) {
@@ -94,7 +97,9 @@ async function stagesInData(db: Db, approved: readonly Fact[]): Promise<Question
     const named = fact.valueJson.equals;
     const rows = await db.all<{ stage: string; deals: number }>(sql`
       select d.stage as stage, count(*) as deals from deals d join sources s on s.id = d.source_id and s.status <> 'disconnected'
-      where d.is_open = 0 and d.is_won = ${isWon} and d.deleted_at is null and lower(d.stage) <> lower(${named}) group by d.stage order by deals desc, d.stage limit 5`);
+      where d.is_open = 0 and d.is_won = ${isWon} and d.deleted_at is null and lower(d.stage) <> lower(${named})
+        and (select count(*) from stages x where x.pipeline_id = d.pipeline_id and x.is_active and not x.is_open and x.is_won = ${isWon}) <> 1
+      group by d.stage order by deals desc, d.stage limit 5`);
     if (rows.length === 0) continue;
     out.push({
       kind: "data", about: `${key}:other-stages:${fact.id}`,

@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { type Answers, connection, connectionsPage, EDITOR, expect, NEVER, REFUSED, Refusal, syncRun, test, WITH_CONNECTIONS } from "./mock.ts";
+import { missingHelp } from "../../src/modules/connections/ways.ts";
 
 const session = WITH_CONNECTIONS;
 const PATH = "/m/connections";
@@ -216,12 +217,56 @@ test("another website warns that the old numbers go", async ({ page, api }) => {
   expect(server.last("choose").body).toEqual({ choiceId: "p2" });
 });
 
+const KINDS = [["email", "Emails"], ["call", "Calls"], ["meeting", "Meetings"], ["note", "Notes"], ["task", "Tasks"]] as const;
+const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, label, chosen: chosen.includes(kind) }));
+
+test("an owner picks the activity to copy, by keyboard, and an editor only sees it", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
+  await page.goto(PATH);
+  await expect(tool(page, "HubSpot").getByText("None", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Choose activity: HubSpot" }).press("Enter");
+  await expect(dialog(page)).toContainText("never what was written or said");
+  await dialog(page).getByLabel("Emails").press("Space");
+  await dialog(page).getByLabel("Calls").press("Space");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await button(page, "Save").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  await expect(dialog(page).getByLabel("Emails")).toBeChecked();
+  const after = connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email", "call") }) });
+  server.now({ saveActivityKinds: { ok: true }, module: after });
+  await button(page, "Save").press("Enter");
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveActivityKinds").body).toEqual({ kinds: ["email", "call"] });
+  await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
+  server.now({ session: EDITOR });
+  await page.reload();
+  await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose activity: HubSpot" })).toHaveCount(0);
+});
+
+test("a key with the old rights says what is missing because of it, and which boxes to tick", async ({ page, api }) => {
+  const missing = missingHelp("hubspot", ["owners", "forms", "activity_email"]);
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email"), missing }) }) });
+  await page.goto(PATH);
+  // Nothing is wrong, so nothing looks like a warning.
+  await expect(tool(page, "HubSpot").getByText("Connected", { exact: true })).toBeVisible();
+  await tool(page, "HubSpot").getByText("Your key can't read everything").click();
+  await expect(tool(page, "HubSpot").getByText("Owners. Your deals show no owner.")).toBeVisible();
+  await expect(tool(page, "HubSpot").getByText("tick crm.objects.owners.read, forms and sales-email-read")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  server.now({ session: EDITOR });
+  await page.reload();
+  await tool(page, "HubSpot").getByText("Your key can't read everything").click();
+  await expect(tool(page, "HubSpot").getByText("An owner can change that.")).toBeVisible();
+});
+
 test("a pasted key: steps, a wrong one, one without permission, and one that works", async ({ page, api }) => {
   const refuse = (code: string, key: string) => new Refusal(400, code, "HubSpot refused that key.", "Check the steps above.", { key });
   const server = await api({ session, module: connectionsPage(), connect: refuse("key_wrong", "That key doesn't work. Copy it again.") });
   await page.goto(PATH);
   await page.getByRole("button", { name: "Connect: HubSpot" }).click();
-  await expect(dialog(page)).toContainText("crm.objects.companies.read, crm.objects.contacts.read and crm.objects.deals.read");
+  await expect(dialog(page)).toContainText("crm.objects.companies.read, crm.objects.contacts.read, crm.objects.deals.read and crm.objects.owners.read");
   await dialog(page).getByLabel("HubSpot service key", { exact: true }).fill("made-up-key");
   await button(page, "Connect").click();
   await expect(dialog(page).getByLabel("HubSpot service key", { exact: true })).toHaveAccessibleDescription(/That key doesn't work/);
@@ -558,6 +603,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
+  ["what a key can't read", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email"), missing: missingHelp("hubspot", ["owners", "forms", "activity_email"]) }) }) }, async (page) => { await tool(page, "HubSpot").getByText("Your key can't read everything").click(); }],
+  ["picking activity", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("call") }) }) }, click("Choose activity: HubSpot")],
   ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],
 ];
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];

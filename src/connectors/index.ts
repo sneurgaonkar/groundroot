@@ -25,7 +25,8 @@ export { sameStage } from "./hubspot/map.ts";
 export { retireOldConnections } from "./retired.ts";
 export { recordLink } from "./hubspot/links.ts";
 export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
-export { TOOLS } from "./tools.ts";
+export { ACTIVITY_WORDS, TOOLS } from "./tools.ts";
+export { ACTIVITY_KINDS } from "./types.ts";
 export type { Connector, SourceRow, ToolKind } from "./types.ts";
 
 export type ConnectorContext = { env: Env; db: Db };

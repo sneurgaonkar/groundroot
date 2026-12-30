@@ -72,7 +72,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -470,4 +470,33 @@ test("a new key for the same calendars keeps the list, and no other tool can use
   expect(await codeOf(choose("s1", MAYA))).toBe("not_found");
   await db.update(sources).set({ kind: "search_console" });
   expect(await codeOf(saveCalendars(MAYA))).toBe("not_found");
+});
+
+test("an owner picks the kinds of activity: saved, noted in the log, and copying starts at once", async () => {
+  await existing("hubspot", "direct", { key: "k" });
+  const pick = (kinds: string[]) => send("POST", "/api/connections/s1/activity", { kinds });
+  expect((await pick(["note", "email", "email"])).status).toBe(200);
+  expect((await only()).row).toMatchObject({ activityKinds: ["email", "note"], status: "connected" });
+  expect((await only()).settings).toEqual({ key: "k" });
+  expect(startSync).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "s1", expect.any(Date), "activity");
+  expect((await pick([])).status).toBe(200);
+  expect((await only()).row.activityKinds).toBeNull();
+  // What was copied has to go, so this starts one too.
+  expect(startSync).toHaveBeenCalledTimes(2);
+  expect(await actions()).toEqual(["connection.activity", "connection.activity"]);
+  expect((await pick(["secrets"])).status).toBe(400);
+  startSync.mockRejectedValue(new Error("down"));
+  expect(await codeOf(pick(["call"]))).toBe("activity_not_started");
+  expect((await only()).row.activityKinds).toEqual(["call"]);
+});
+
+test("only a CRM with a key has activity to pick", async () => {
+  await existing("hubspot", "csv", {});
+  const pick = () => codeOf(send("POST", "/api/connections/s1/activity", { kinds: ["email"] }));
+  expect(await pick()).toBe("not_connected");
+  await db.update(sources).set({ route: "direct", status: "disconnected" });
+  expect(await pick()).toBe("not_connected");
+  await db.update(sources).set({ kind: "fathom", status: "connected" });
+  expect(await pick()).toBe("not_found");
+  expect(startSync).not.toHaveBeenCalled();
 });

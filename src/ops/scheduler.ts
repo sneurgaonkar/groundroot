@@ -15,7 +15,7 @@ import { openDb, type Db } from "../db/index.ts";
 import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { retireOldConnections } from "../connectors/index.ts";
 import { modules } from "../modules/index.gen.ts";
-import { handleDeadRuns, syncAll } from "../sync/index.ts";
+import { handleDeadRuns, syncActivity, syncAll } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
@@ -51,6 +51,8 @@ export const coreJobs: Job[] = [
   { name: "morning_briefs", schedule: { at: "06:15" }, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
+  // Every few hours while people work. The nights read it too, together with the records it belongs to.
+  ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, run: ({ env, db, now }) => syncActivity(env, db, now) })),
   // After new calls were read. Ask searches by meaning too, so it goes on when the Voices page is off.
   { name: "search_by_meaning", schedule: { at: "05:15" }, run: async ({ env, db, now }) => { await tidyVectors({ env, db, now }); } },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },

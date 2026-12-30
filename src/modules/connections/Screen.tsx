@@ -6,6 +6,7 @@ import { day, plural, when } from "../../web/format.ts";
 import { Button, Confirm, ErrorNote, LateNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
+import { Missing, PickActivity } from "./activity.tsx";
 import { Access, Connect, type Start } from "./connect.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
@@ -13,7 +14,7 @@ import { Rejected } from "./rejected.tsx";
 import { asRunning, choiceWords, bringsData, isRunning, isUploadedCalls } from "./words.ts";
 
 const POLL_MS = 3000;
-type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | Start };
+type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | Start };
 
 /** Asks again every few seconds while something is loading, and not while nobody is looking. */
 function useFresh(first: Body, waiting: boolean) {
@@ -80,6 +81,7 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
       {open && opened && (
         open.what === "disconnect" || open.what === "delete" ? <Disconnect tool={opened} startWith={open.what === "delete" ? "delete" : "keep"} onClose={close} refresh={refresh} />
         : open.what === "rejected" ? <Rejected id={opened.connection!.id} onClose={close} />
+        : open.what === "activity" ? <PickActivity tool={opened} activity={opened.connection!.activity!} onClose={close} refresh={refresh} />
         : <Connect tool={opened} start={open.what} onClose={close} refresh={refresh} wait={setWaiting} />
       )}
     </>
@@ -159,14 +161,16 @@ function Updated({ tool }: { tool: ToolShown }) {
 /** What it shares now, what is loading, and anything that went wrong. */
 function State({ tool, connection, deleting, act }: { tool: ToolShown; connection: Connection; deleting: boolean; act: ToolProps["act"] }) {
   const { isOwner } = useSignedIn();
-  const { sync, problem, state } = connection;
+  const { sync, problem, state, missing, activity } = connection;
+  const copied = activity?.filter((one) => one.chosen).map((one) => one.label);
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
-      {(connection.choice || connection.email || connection.newestDay) && (
+      {(connection.choice || connection.email || connection.newestDay || copied) && (
         <dl className="facts">
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
+          {copied && <div><dt>Activity it copies</dt><dd>{copied.length > 0 ? copied.join(", ") : "None"}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
           {connection.newestDay && <div><dt>Newest day</dt><dd>{day(connection.newestDay.day)}</dd></div>}
         </dl>
@@ -182,6 +186,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
       {!problem && state === "connected" && sync?.status === "failed" && <LateNote title="The last update didn't finish.">{sync.missing ?? "Nothing that was here before is lost."}</LateNote>}
+      {missing && !problem && <Missing tool={tool} missing={missing} />}
       {sync?.status === "partial" && state !== "disconnected" && (
         <LateNote title="Some of the last update is missing.">
           {sync.missing} {sync.rowsSkipped > 0 && `${plural(sync.rowsSkipped, "record was", "records were")} left out.`}{" "}
@@ -258,6 +263,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
       <div className="actions">
         {main}
         {(state === "connected" || state === "needs_attention") && connection!.choice && connection!.email && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+        {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
         {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
         {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
         {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}

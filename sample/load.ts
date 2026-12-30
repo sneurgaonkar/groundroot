@@ -23,7 +23,7 @@ const ROWS_AT_ONCE = 500;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
 /** Every table that can hold sample rows. A table comes after the ones it points to. */
-const TABLES = ["sources", "syncCursors", "syncRuns", "companies", "people", "campaigns", "leads", "deals", "dealEvents", "dailyMetrics", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
+const TABLES = ["sources", "syncCursors", "syncRuns", "companies", "people", "campaigns", "leads", "owners", "pipelines", "stages", "forms", "deals", "dealEvents", "activities", "dailyMetrics", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
 const COUNTED = ["companies", "people", "leads", "deals", "calls", "meetings", "campaigns", "facts", "documents", "quotes"] as const;
 
 /** One bound value, however many rows: D1 allows about 100 values and a string of 2 MB in one statement. */
@@ -73,7 +73,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, meetings, facts, documents, sources, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
@@ -90,6 +90,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
     sources: sources.map((source) => ({ ...source, lastOkAt: now })),
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,
+    owners: owners.map(({ email, ...owner }) => ({ ...owner, emailHash: hashes.get(email)! })),
     meetings: meetings.map(({ guests, ...meeting }) => ({ ...meeting, guestsHashJson: guests.map((email) => hashes.get(email)!) })),
     documents: documents.filter((document) => !kept.has(document.slug)),
     facts: facts.map((fact) => (taken.has(fact.key) ? { ...fact, status: "draft", approvedBy: null, approvedAt: null } : fact)),

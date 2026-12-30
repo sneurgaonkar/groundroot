@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, test } from "vitest";
 import { loadSample } from "../../sample/load.ts";
-import { dailyMetrics, deals, leads, sources, type Json } from "../db/schema.ts";
+import { dailyMetrics, deals, leads, pipelines, sources, stages, type Json } from "../db/schema.ts";
 import { runDueJobs } from "../ops/scheduler.ts";
 import { checkBrain } from "./checks.ts";
 import { readDecisions } from "./decisions.ts";
@@ -58,6 +58,19 @@ test("a CRM that closes deals in another stage questions the definition", async 
   await deal("4", "crm", "Signed", true);
   const [found] = await run();
   expect(found).toMatchObject({ kind: "data", facts: ["definition.won"], evidence: [{ label: "The fact" }, { label: "Signed", text: "1 won deal" }] });
+});
+
+test("a closing stage with a new name asks nothing, unless its pipeline has another one", async () => {
+  await approved("definition.won", "Won is won.", { valueJson: { crm_field: "deal_stage", equals: "Closed won" } });
+  await source("crm");
+  await db.insert(pipelines).values({ id: "pl", sourceId: "crm", externalId: "1", name: "Sales", position: 0 });
+  const stage = (id: string, name: string) => db.insert(stages).values({ id, sourceId: "crm", externalId: id, pipelineId: "pl", name, position: 0, isOpen: false, isWon: true });
+  await stage("st1", "Signed");
+  await deal("1", "crm", "Signed", true);
+  await db.update(deals).set({ pipelineId: "pl", stageId: "st1" });
+  expect(await run()).toEqual([]);
+  await stage("st2", "Closed won");
+  expect(await run()).toMatchObject([{ kind: "data", facts: ["definition.won"] }]);
 });
 
 test("two connected tools more than 10% apart are asked about, on days both have", async () => {

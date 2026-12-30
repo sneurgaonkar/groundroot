@@ -35,7 +35,7 @@ const DIRECT: Record<Fault, () => Response> = {
 };
 const direct = (all: object[], fault?: Fault) => answerWith((sent) => {
   if (fault) return DIRECT[fault]();
-  if (sent.path === "/crm/pipelines/2026-09/deals") return json({ results: [{ stages: [{ id: "contractsent", label: "Paperwork" }, { id: "88123", label: "Pilot running" }] }] });
+  if (sent.path === "/crm/pipelines/2026-09/deals") return json({ results: [{ id: "default", label: "Sales", stages: [{ id: "contractsent", label: "Paperwork" }, { id: "88123", label: "Pilot running" }] }] });
   if (sent.method === "POST" && sent.path.endsWith("/search")) return json({ total: all.length, results: [] });
   const query = sent.url.searchParams;
   return listed(all, { limit: Number(query.get("limit")), after: query.get("after") ?? undefined, propertiesWithHistory: query.get("propertiesWithHistory") });
@@ -58,11 +58,12 @@ const deal = (properties: object, extra: object = {}) => read<DealRecord>("deals
 
 const FULL_DEAL = {
   id: "8", createdAt: CREATED,
-  properties: { ...PROPERTIES.deals, dealstage: "closedwon", hs_is_closed: "true", hs_is_closed_won: "true", closedate: "2026-06-02T02:15:00Z", hubspot_owner_id: "55", hs_analytics_source: "PAID_SEARCH" },
+  properties: { ...PROPERTIES.deals, dealstage: "closedwon", hs_is_closed: "true", hs_is_closed_won: "true", closedate: "2026-06-02T02:15:00Z", hubspot_owner_id: "55", pipeline: "default", hs_analytics_source: "PAID_SEARCH" },
   propertiesWithHistory: {
     dealstage: [{ value: "closedwon", timestamp: "2026-06-01T10:00:00Z" }, { value: "contractsent", timestamp: "2026-05-10T10:00:00Z" }],
     amount: [{ value: "1500", timestamp: "2026-05-20T10:00:00Z" }, { value: "", timestamp: "2026-05-04T15:30:00Z" }],
     closedate: [{ value: "1780366500000", timestamp: "2026-05-11T10:00:00Z" }],
+    hubspot_owner_id: [{ value: "55", timestamp: "2026-05-25T10:00:00Z" }, { value: "", timestamp: "2026-05-24T10:00:00Z" }],
   },
   associations: { companies: { results: [{ id: "31", type: "deal_to_company_unlabeled" }, { id: "30", type: "deal_to_company" }] } },
 };
@@ -71,13 +72,15 @@ describe("a HubSpot deal", () => {
   test("keeps every value", async () => {
     await addWorkspace();
     const expected: DealRecord = {
-      externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, stage: "Closed won", amount: 150_000, currency: "USD", createdAt: CREATED,
+      externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, ownerExternalId: "55", stage: "Closed won", stageExternalId: "closedwon", pipelineExternalId: "default", amount: 150_000, currency: "USD", createdAt: CREATED,
       // Late evening on June 1 in New York is already June 2 in London.
       closedAt: "2026-06-02T02:15:00.000Z", closeDate: "2026-06-01", source: "Google Ads", isOpen: false, isWon: true,
       history: [
-        { field: "amount", value: null, happenedAt: "2026-05-04T15:30:00.000Z" }, { field: "stage", value: "Paperwork", happenedAt: "2026-05-10T10:00:00.000Z" },
+        { field: "amount", value: null, happenedAt: "2026-05-04T15:30:00.000Z" }, { field: "stage", value: "Paperwork", ref: "contractsent", happenedAt: "2026-05-10T10:00:00.000Z" },
         { field: "close_date", value: "2026-06-01", happenedAt: "2026-05-11T10:00:00.000Z" }, { field: "amount", value: "150000", happenedAt: "2026-05-20T10:00:00.000Z" },
-        { field: "stage", value: "Closed won", happenedAt: "2026-06-01T10:00:00.000Z" },
+        // Only the owner's ID comes with a deal. The name is looked up when it is saved.
+        { field: "owner", value: null, ref: null, happenedAt: "2026-05-24T10:00:00.000Z" }, { field: "owner", value: null, ref: "55", happenedAt: "2026-05-25T10:00:00.000Z" },
+        { field: "stage", value: "Closed won", ref: "closedwon", happenedAt: "2026-06-01T10:00:00.000Z" },
       ],
     };
     // The account's own name for a stage wins, and one that it no longer has gets HubSpot's usual name.

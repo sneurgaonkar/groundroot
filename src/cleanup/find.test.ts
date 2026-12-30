@@ -7,7 +7,7 @@ import { sealSettings } from "../connectors/index.ts";
 import { answerWith, json } from "../connectors/test-helpers.ts";
 import { emailFingerprint, encryptText } from "../core/crypto.ts";
 import type { Workspace } from "../core/module.ts";
-import { companies, dealEvents, deals, people, proposals, sources, user, workspace } from "../db/schema.ts";
+import { companies, dealEvents, deals, people, pipelines, proposals, sources, stages, user, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request } from "../ops/test-helpers.ts";
 import { findProposals } from "./find.ts";
 import { readCleanup } from "./read.ts";
@@ -93,6 +93,41 @@ describe("the rules", () => {
     await find();
     expect(await db.select({ kind: proposals.kind, ref: proposals.recordRef, why: proposals.why }).from(proposals)).toEqual([{ kind: "stage_back", ref: "deal-0001", why: 'On Feb 26, 2027 it went from "Proposal" back to "Demo". Nearly every other deal goes the other way.' }]);
     expect((await read()).open[0]).toMatchObject({ canChange: false, old: null });
+  });
+
+  test("a new name for a stage asks nothing again, and neither does knowing it by its ID from now on", async () => {
+    await crm();
+    await deal(1, {}, 90);
+    await find();
+    const [first] = await db.select().from(proposals);
+    expect(await sort([first!.id], "left_out")).toBe(200);
+    // The version that knows stages by ID reads the same deal.
+    await db.insert(pipelines).values({ id: "pl1", sourceId: "s1", externalId: "1", name: "Sales", position: 0 });
+    await db.insert(stages).values({ id: "st1", sourceId: "s1", externalId: "11", pipelineId: "pl1", name: "Contract sent", position: 0, isOpen: true, isWon: false });
+    await db.update(deals).set({ pipelineId: "pl1", stageId: "st1" });
+    expect(await find()).toBe(0);
+    await deal(2, { pipelineId: "pl1", stageId: "st1" }, 90);
+    expect(await find()).toBe(1);
+    const second = (await db.select().from(proposals)).find((one) => one.recordRef === "deal-0002")!;
+    expect(await sort([second.id], "left_out")).toBe(200);
+    await db.update(deals).set({ stage: "Paperwork" }).where(eq(deals.id, "deal-0002"));
+    expect(await find()).toBe(0);
+    expect((await db.select().from(proposals)).map(({ status }) => status)).toEqual(["dismissed", "dismissed"]);
+  });
+
+  test("a move to another pipeline is no way back", async () => {
+    await crm();
+    await db.insert(pipelines).values([1, 2].map((n) => ({ id: `pl${n}`, sourceId: "s1", externalId: `${n}`, name: `Pipeline ${n}`, position: n })));
+    await db.insert(stages).values([["st1", "pl1", "Demo"], ["st2", "pl1", "Proposal"], ["st3", "pl2", "Demo"]].map(([id, pipelineId, name], i) => ({ id: id!, sourceId: "s1", externalId: id!, pipelineId: pipelineId!, name: name!, position: i, isOpen: true, isWon: false })));
+    const move = (id: string, dealId: string, oldValue: string, newValue: string, days: number) => db.insert(dealEvents).values({ id, sourceId: "s1", externalId: id, dealId, field: "stage", oldValue, newValue, happenedAt: daysAgo(days), origin: "crm" });
+    for (let n = 1; n <= 9; n++) { await deal(n, { stage: "Proposal", pipelineId: "pl1", stageId: "st2" }); await move(`up-${n}`, `deal-000${n}`, "Demo", "Proposal", 40); }
+    for (const [id, pipelineId, stageId] of [["deal-0010", "pl1", "st2"], ["deal-0011", "pl1", "st1"], ["deal-0012", "pl2", "st3"]] as const) {
+      await db.insert(deals).values({ id, sourceId: "s1", externalId: id, name: id, stage: stageId === "st2" ? "Proposal" : "Demo", pipelineId, stageId, currency: "USD", createdOn: daysAgo(50), closeDate: "2027-05-01", isOpen: true, isWon: false });
+      if (stageId === "st2") await move("up-10", id, "Demo", "Proposal", 40);
+      else await move(`back-${id}`, id, "Proposal", "Demo", 3);
+    }
+    await find();
+    expect(await found()).toEqual(["stage_back deal-0011"]);
   });
 
   test("contacts with the same email, or the same full name at the same company", async () => {

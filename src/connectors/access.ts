@@ -9,9 +9,11 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: [
       "Companies: name, website domain, number of employees and industry",
       "Contacts: name, email, company, created date, qualified date, source and campaign",
-      "Deals: name, company, stage, amount, dates, source, and earlier values of stage, amount and close date",
+      "Deals: name, company, owner, pipeline, stage, amount, dates, source, and earlier values of stage, owner, amount and close date",
+      "Names of your pipelines, stages, forms and deal owners. An owner's email is kept only as a one-way fingerprint",
+      "Only if an owner of Groundroot picks it: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended. Never read: what was written or said",
     ],
-    wider: "Only what you tick when you make the key. To end the access for good, also delete the key in HubSpot.",
+    wider: "Only what you tick when you make the key. The box for emails would also show their text, and the box for forms would also allow changes to them. Groundroot asks for neither. To end the access for good, also delete the key in HubSpot.",
   },
   google_analytics: {
     company: "Google",

@@ -1,12 +1,12 @@
 import { inArray, sql } from "drizzle-orm";
-import { accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
+import { ACTIVITY_KINDS, ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
 import { isLate, newestDays, RELOAD_DAYS, reloads, type NewestDays } from "../../connectors/late.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";
 import type { Body, Connection, ToolShown } from "./output.ts";
-import { fileWay, keyWay } from "./ways.ts";
+import { fileWay, keyWay, missingHelp } from "./ways.ts";
 
 export const job = defineJob<Body>({
   schedule: null,
@@ -73,6 +73,8 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
     choice: TOOLS[kind].choice ? settings.choice?.label ?? null : null, email: role === "owner" ? keyEmail(kind, settings) : null, brandWords: settings.brandWords ?? null,
     lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
+    missing: route === "direct" && !off ? missingHelp(kind, source.missingRights ?? []) : null,
+    activity: TOOLS[kind].activity && route === "direct" && (state === "connected" || state === "needs_attention") ? ACTIVITY_KINDS.map((one) => ({ kind: one, label: ACTIVITY_WORDS[one], chosen: source.activityKinds?.includes(one) ?? false })) : null,
     sync: deleting ? { id: "delete", status: "running", started: source.updatedAt.toISOString(), finished: null, rowsIn: 0, rowsSkipped: 0, missing: null, progress: [] }
       : off && run?.status === "running" ? null : run,
     newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? RELOAD_DAYS.standard : null,

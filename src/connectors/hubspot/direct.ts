@@ -1,26 +1,25 @@
 // HubSpot with a service key that the owner pastes in. All requests only read.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
-import { expectShape } from "../records.ts";
 import { send, throwIfBusy } from "../send.ts";
 import { stateOf } from "../status.ts";
-import { TryAgain, type Connector, type ConnectionSettings } from "../types.ts";
+import { MissingRight, TryAgain, type Connector, type ConnectionSettings } from "../types.ts";
 import type { HubspotApi, HubspotObject, ListQuery } from "./read.ts";
 
 // HubSpot names its versions by date, and supports each for at least 18 months.
 const API = "https://api.hubapi.com";
 const VERSION = "2026-09";
-const pipelines = z.object({ results: z.array(z.object({ stages: z.array(z.object({ id: z.string(), label: z.string() })) })) });
 const refusal = z.object({ policyName: z.string().optional() });
 
 const OBJECTS: readonly HubspotObject[] = ["companies", "contacts", "deals"];
 
-async function ask(settings: ConnectionSettings, object: HubspotObject, path: string, search?: object): Promise<unknown> {
+/** `object` is what the key must be allowed to read. null: Groundroot can do without the answer. */
+async function ask(settings: ConnectionSettings, object: HubspotObject | null, path: string, search?: object): Promise<unknown> {
   if (!settings.key) throw new AppError("hubspot_key_wrong");
   const { status, body, waitSeconds } = await send("hubspot", `${API}${path}`, { method: search ? "POST" : "GET", key: settings.key, ...(search && { body: search }) });
   if (status === 200) return body;
   if (status === 401) throw new AppError("hubspot_key_wrong");
-  if (status === 403) throw new AppError(`hubspot_needs_${object}`);
+  if (status === 403) throw object ? new AppError(`hubspot_needs_${object}`) : new MissingRight();
   const problem = refusal.safeParse(body);
   if (status === 429 && problem.success && problem.data.policyName === "DAILY") throw new AppError("tool_daily_limit");
   // 423 is a short lock, and 477 means that HubSpot is moving the account: https://developers.hubspot.com/docs/api-reference/error-handling
@@ -33,10 +32,12 @@ export function directApi(settings: ConnectionSettings): HubspotApi {
   return {
     list: (object, query) => ask(settings, object, `/crm/objects/${VERSION}/${object}?${toQuery(query)}`),
     search: (object) => ask(settings, object, `/crm/objects/${VERSION}/${object}/search`, { limit: 1, properties: ["hs_object_id"], filterGroups: [] }),
-    async stages() {
-      const { results } = expectShape(pipelines, await ask(settings, "deals", `/crm/pipelines/${VERSION}/deals`));
-      return new Map(results.flatMap(({ stages }) => stages.map(({ id, label }) => [id, label.trim().slice(0, 500) || id] as const)));
-    },
+    pipelines: () => ask(settings, "deals", `/crm/pipelines/${VERSION}/deals`),
+    owners: (query) => ask(settings, null, `/crm/owners/${VERSION}?${new URLSearchParams(query)}`),
+    // Forms have no dated version yet. HubSpot supports this older one until September 2027.
+    forms: (query) => ask(settings, null, `/marketing/v3/forms?${new URLSearchParams(query)}`),
+    activity: (kind, question) => ask(settings, null, `/crm/objects/${VERSION}/${kind}/search`, question),
+    links: (kind, to, ids) => ask(settings, null, `/crm/associations/${VERSION}/${kind}/${to}/batch/read`, { inputs: ids.map((id) => ({ id })) }),
   };
 }
 

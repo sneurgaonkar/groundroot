@@ -11,6 +11,19 @@ export const CLINIC_KINDS = ["Family Clinic", "Pediatrics", "Urgent Care", "Phys
 export const FIRST_NAMES = ["Maya", "Jonas", "Priya", "Desmond", "Lucia", "Theo", "Amara", "Wesley", "Ingrid", "Rafael", "Nadia", "Curtis", "Yuki", "Marcus", "Elena", "Tobias", "Simone", "Andre", "Grace", "Hassan", "Beth", "Owen", "Carmen", "Dale", "Farah", "Miles", "Joyce", "Victor", "Leah", "Samir", "Tess", "Gordon"];
 export const LAST_NAMES = ["Vandermoss", "Okellander", "Thistlebrook", "Marrowby", "Castellune", "Pennywhit", "Drakemoor", "Hollisander", "Quarrington", "Bellforth", "Ashdowne", "Wintergale", "Fennimoor", "Larkhollow", "Stonebeck", "Tallowell", "Merriwick", "Greyfallow", "Norrington", "Oxenby", "Pembershaw", "Ravenhurst", "Saltmarsh", "Underbrook", "Velasquor", "Yarrowby", "Birchwell", "Cobblestead", "Dovermere", "Emberlane", "Foxhallow", "Glasswell", "Hartsong", "Ironwood", "Juniperson", "Kestrelle", "Lindenmoor", "Mossgrave", "Nettlefield", "Orchardson"];
 
+/** One for clinics with one site, one for groups. Both have all the stages. */
+export const PIPELINES = ["Single clinics", "Clinic groups"] as const;
+export const STAGES = ["Discovery", "Demo", "Proposal", "Contract", "Closed won", "Closed lost"] as const;
+/** [name, still in use] */
+export const FORMS = [["Book a demo", true], ["Webinar sign-up", true], ["Newsletter sign-up", true], ["Old contact form", false]] as const;
+/** Subject lines, and what a task is called. Never what an email says. */
+export const ACTIVITY = {
+  in: ["Question about shift trades", "Can we talk about the price?", "Our list of sites", "Re: The two reference clinics", "Who sets up the accounts?"],
+  out: ["The two reference clinics", "Summary of our call", "Times for next week", "Your trial is ready", "Answers to your questions"],
+  tasks: ["Send the reference clinics", "Set up the trial", "Ask about the start date", "Send the security answers"],
+  unanswered: "One question before our board meets",
+};
+
 export type Topic = "reason to buy" | "objection" | "price" | "competitor" | "timing" | "missing feature" | "praise";
 /** [the customer is speaking, words, topic when the words are worth quoting] */
 export type Line = [customer: boolean, text: string, topic?: Topic];

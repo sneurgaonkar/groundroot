@@ -238,7 +238,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 
 | Tool | What the owner makes | What it can do |
 | --- | --- | --- |
-| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with three rights | Read companies, contacts and deals |
+| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with four rights, and two more if you want forms and emails | Read companies, contacts, deals, owners, pipelines and forms, and the headers of activity if an owner picks them |
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack | A webhook address | Post to one channel |
 | Everything but Slack | A CSV file | Nothing outside |

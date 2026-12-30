@@ -100,7 +100,7 @@ test("a sync that is stopped anywhere continues from the same place, with the ri
 
 test("a read that began in an earlier run dates the numbers by its start", async () => {
   await addSource();
-  await syncUntil(3, crm());
+  await syncUntil(9, crm());
   await sync(crm(), { now: later(1) });
   expect((await sourceOf()).lastOkAt).toEqual(TUESDAY);
 });
@@ -545,10 +545,10 @@ test("the page can show the newest run with its progress", async () => {
   await addSource();
   await addSource("never");
   await sync(crm(), { now: later(-1) });
-  await syncUntil(6, crm());
+  await syncUntil(12, crm());
   const view = (await latestSyncs(db, ["s1", "never"])).get("s1")!;
   syncView.parse(view);
-  expect(view).toMatchObject({ status: "running", rowsIn: 25, finished: null, missing: null, progress: [{ object: "companies", label: "Companies", done: true }, { object: "contacts", done: false }, { object: "deals", done: false }] });
+  expect(view).toMatchObject({ status: "running", rowsIn: 25, finished: null, missing: null, progress: [{ object: "pipelines", done: true }, { object: "owners", done: true }, { object: "companies", label: "Companies", done: true }, { object: "contacts", done: false }, { object: "deals", done: false }, { object: "forms", done: false }] });
   await sync(crm(), { now: later(1) });
   expect((await latestSyncs(db, ["s1"])).get("s1")!.progress.every((one) => one.done)).toBe(true);
   expect((await latestSyncs(db, ["never"])).size + (await latestSyncs(db, [])).size).toBe(0);

@@ -108,6 +108,7 @@ const KINDS: [keyof Counts, one: string, many: string, what: string][] = [
   ["answers", "saved answer that quotes them", "saved answers that quote them", "deleted"],
   ["mentions", "other place that names or quotes them", "other places that name or quote them", "their name and words are taken out"],
   ["meetings", "meeting", "meetings", "kept, without them as a guest"],
+  ["activities", "email, call or other contact noted in your CRM", "emails, calls and other contacts noted in your CRM", "deleted"],
   ["uploads", "row or file from an upload or a call", "rows and files from uploads and calls", "deleted"],
   ["leads", "lead", "leads", "kept in your totals as a number that leads to nobody"],
 ];
