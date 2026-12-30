@@ -45,7 +45,8 @@ const uploadFile = route({
   },
 });
 
-const importFile = route({
+/** Tests pass their own `start`, so that no real sync outlives them. */
+export const importRoute = (start: typeof startSync) => route({
   ...API.importFile,
   handler: async ({ env, db, actor, params, body: { fileId, object, match: wanted }, ipHash }) => {
     await takeTry(db, `import:${actor.id}`, 30);
@@ -58,7 +59,7 @@ const importFile = route({
       openConnector,
       alongside: [auditInsert(db, { actorId: actor.id, action: "upload.import", targetKind: "source", targetId: source.id, result: "ok", ipHash })],
     });
-    const started = await startSync(env, db, source.id);
+    const started = await start(env, db, source.id);
     // On a repeat, the sync that is running is the one this file started.
     if (!started && !repeated) throw new AppError("upload_sync_running");
     if (started) {
@@ -79,4 +80,4 @@ const rejectedRows = route({
   },
 });
 
-export const uploadRoutes: Route[] = [uploadFile, importFile, rejectedRows];
+export const uploadRoutes: Route[] = [uploadFile, importRoute(startSync), rejectedRows];

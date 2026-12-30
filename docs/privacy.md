@@ -14,6 +14,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Activity log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
 | Errors: a code, a page and a count. Never the text of a message | Main database | 90 days after it last happened |
 | The sample company, all made up | Main database | Until an owner removes it |
+| Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -28,7 +29,7 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 | Cloudflare | Everything, because the app and its data run there |
 | GitHub | Your copy of the code and its settings. No passwords, keys or company data |
 
-Nobody else, in this version. Connecting tools and AI come later. Each of them will be added here first, with what it sees.
+Nobody else, in this version. A CSV file you upload goes straight to your own Cloudflare account and passes through no other company. Connecting tools and AI come later. Each of them will be added here first, with what it sees.
 
 ## Delete it
 
