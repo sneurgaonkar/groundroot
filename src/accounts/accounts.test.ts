@@ -121,9 +121,9 @@ test("the list starts with what needs attention, searches names and pages", asyn
   expect((await listAccounts(db, NOW, { search: "HARBORLANE.ex" })).accounts.map((one) => one.id)).toEqual(["c1"]);
   await db.insert(companies).values(Array.from({ length: 15 }, (_, n) => n).flatMap((n) => [0, 1, 2].map((m) => ({ ...base, id: `y${n}-${m}`, externalId: `y${n}-${m}`, name: "Yarrow" }))).slice(0, 14));
   for (let i = 0; i < 2; i++) await db.insert(companies).values(Array.from({ length: 14 }, (_, n) => ({ ...base, id: `w${i}-${n}`, externalId: `w${i}-${n}`, name: "Willow" })));
-  const [one, two] = [await listAccounts(db, NOW, {}), await listAccounts(db, NOW, { page: 2 })];
-  expect([one.accounts.length, one.more, two.accounts.length, two.more]).toEqual([50, true, 9, false]);
-  expect(new Set([...one.accounts, ...two.accounts].map((row) => row.id)).size).toBe(59);
+  const pages = [await listAccounts(db, NOW, {}), await listAccounts(db, NOW, { page: 2 }), await listAccounts(db, NOW, { page: 3 })];
+  expect(pages.map((page) => [page.accounts.length, page.more])).toEqual([[25, true], [25, true], [9, false]]);
+  expect(new Set(pages.flatMap((page) => page.accounts).map((row) => row.id)).size).toBe(59);
 });
 
 test("fit is yes, no or unknown, only from details that code can compare", () => {

@@ -336,7 +336,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       if (topic) quoteRows.push({ id: id("quote", quoteRows.length + 1), utteranceId: lineId, companyId: company.id, topic, text, startSecond: second, approvedForUse: false });
       second += 3 + Math.round(text.split(" ").length / 2.4);
     });
-    callRows.push({ ...synced(callId), companyId: company.id, dealId: dealRows[deal]!.id, title: `${title} with ${company.name}`, startedAt: time(day, minutes), minutes: Math.ceil((script ? second : seconds) / 60), consentConfirmed: script !== null, matchConfidence: 1, fileKey: null });
+    callRows.push({ ...synced(callId), companyId: company.id, dealId: dealRows[deal]!.id, title: `${title} with ${company.name}`, startedAt: time(day, minutes), minutes: Math.ceil((script ? second : seconds) / 60), readState: script ? "read" : null, consentConfirmed: script !== null, matchConfidence: 1, fileKey: null });
   };
   /** Deals a call could be about on that day, leaving out the planted ones. */
   const alive = (day: number) => plans.flatMap((plan, i) => (plan.kind === "usual" && plan.created < day && (!plan.closed || plan.closed.day > day) ? [i] : []));

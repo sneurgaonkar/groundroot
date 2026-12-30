@@ -11,6 +11,10 @@ import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 import { TwoStepSettings } from "./two-step-settings.tsx";
 
+/** The parts of this page, in its order. */
+const FOR_ALL = [["workspace", "Workspace"], ["calls", "Calls"], ["modules", "Modules"], ["sample", "Sample company"], ["backups", "Backups"], ["your-data", "Your data"]] as const;
+const FOR_YOU = [["assistant", "Your AI assistant"], ["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] as const;
+
 export default function Settings() {
   const { isOwner, person } = useSignedIn();
   /** A new password, or a change to two-step sign-in, signs out the other devices. */
@@ -18,6 +22,7 @@ export default function Settings() {
   return (
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
+      <nav aria-label="On this page"><ul className="jumps">{(isOwner ? [...FOR_ALL, ...FOR_YOU] : FOR_YOU).map(([id, title]) => <li key={id}><a href={`#${id}`}>{title}</a></li>)}</ul></nav>
       {isOwner && <><Workspace /><CallSettings /><Modules /><Sample /><Backups /><YourData /></>}
       <Assistant />
       <Password onChanged={() => setChanges((n) => n + 1)} />

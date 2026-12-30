@@ -322,3 +322,24 @@ test("the menu keeps pages to read apart from pages to set up, and says what an 
   await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health"]);
   await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
 });
+
+test("Settings: each link at the top leads to a part that is there, in the same order", async ({ page, api }) => {
+  await api();
+  await page.goto("/settings");
+  const links = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
+  await expect(links).toHaveCount(10);
+  await expect(page.locator("main h2")).toHaveText(await links.allTextContents());
+  await links.filter({ hasText: "Backups" }).press("Enter");
+  await expect(page).toHaveURL(/#backups$/);
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeInViewport();
+});
+
+test("the line in the menu runs from the top to the open page, without a gap or a piece of its own", async ({ page, api }) => {
+  await api({ session: { ...OWNER, modules: [...OWNER.modules, { ...OWNER.modules[0]!, name: "write", title: "Write", menu: { group: "work", note: null } }] } });
+  await page.goto("/settings");
+  await expect(page.locator(".trunk a[aria-current]")).toHaveText("Settings");
+  const green = await page.locator(".trunk .workspace, .trunk li, .trunk .nav-title").evaluateAll((all) => all.map((one) => [one.textContent, getComputedStyle(one, "::before").borderInlineStartColor] as const));
+  const [first] = green[0]!.slice(1), at = green.findIndex(([text]) => text === "Settings");
+  expect(at).toBeGreaterThan(4);
+  expect(green.map(([, color]) => color === first)).toEqual(green.map((_, i) => i < at));
+});

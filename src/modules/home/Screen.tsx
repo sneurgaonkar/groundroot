@@ -29,7 +29,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   const numberLink = (metric: string) => (canOpen("numbers") ? `/m/numbers?metric=${metric}` : null);
   return (
     <>
-      <Standouts of={standouts} days={days(numbers.period)} to={numberLink} />
+      <Standouts of={standouts} days={days(numbers.period)} to={numberLink} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
       <Waiting waiting={body.waiting} />
       {numbers.cards.length > 0 && (
         <Section title="Last week's numbers" note={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>

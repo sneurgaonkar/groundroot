@@ -744,6 +744,8 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 
 ## Build phases and releases
 
+A ticked box is proven by a test in this repo, or by a result written in the docs. The others need a person, a real account or a run on staging that hasn't happened yet.
+
 Finish each phase before the next. Each release works alone.
 
 ### Step 0: set up the repo
@@ -813,29 +815,29 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 **Phase 1: foundations.** The full set of checks, staging and production deploys, three environments, Worker, databases, migrations, sign-in, roles, audit log, encryption, error table, health check, module loader, sample company, Deploy button, Update job. Few screens, on purpose.
 
 - [ ] The Deploy button on a clean account opens the sample company.
-- [ ] A reader is refused on every owner route, and a route with no rule refuses everyone.
+- [x] A reader is refused on every owner route, and a route with no rule refuses everyone.
 - [ ] A broken deploy rolls itself back on staging, and the installer sees why.
 - [ ] A merge to `dev` changes staging only. A merge to `main` changes production only and tags the release.
-- [ ] A backup restores into an empty install with matching counts.
+- [x] A backup restores into an empty install with matching counts.
 - [ ] A one-page dummy module can be added without touching the core, by following `docs/write-a-module.md` only.
 - [ ] A test pull request from a fork runs the checks, sees no secret, gets no Preview and deploys nothing.
 - [ ] Someone new gets the app running on their laptop from `CONTRIBUTING.md` in 15 minutes, with sample data, no keys and no Cloudflare account.
-- [ ] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
+- [x] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
 - [ ] Ten starter issues are open and labeled.
 
 **Phase 2: connections.** Connector interface, pasted keys, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
 
-- [ ] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
-- [ ] A sync that is stopped halfway continues from the same place.
-- [ ] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
-- [ ] Switching a source between a pasted key and CSV keeps all history.
-- [ ] Any action outside the allowed list is refused, proven by a test.
-- [ ] A wrong key and a missing permission each say what to do next.
+- [x] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
+- [x] A sync that is stopped halfway continues from the same place.
+- [x] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
+- [x] Switching a source between a pasted key and CSV keeps all history.
+- [x] Any action outside the allowed list is refused, proven by a test.
+- [x] A wrong key and a missing permission each say what to do next.
 
 **Phase 3: Numbers, Brain, Ask, Home.** Metrics, snapshots, bridge, facts, decisions, suggested facts from the website, question box.
 
-- [ ] The bridge adds up for all 26 weeks, and every number opens its rows.
-- [ ] Export then import gives the same brain, and no code path lets AI approve a fact.
+- [x] The bridge adds up for all 26 weeks, and every number opens its rows.
+- [x] Export then import gives the same brain, and no code path lets AI approve a fact.
 - [ ] 40 sample questions: every number right, every answer sourced, and all ten trick questions refused.
 
 **Gate A: before any real customer data**
@@ -847,7 +849,7 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 - [ ] Owners and editors have two-step sign-in, and the audit log shows every listed action.
 - [ ] No high-severity finding is open in the code, secret or dependency scans.
 - [ ] Pilot teams have read, in one page, what is stored, where, who touches it and how to delete it.
-- [ ] The clock-change weekends pass for Eastern, Central, Mountain, Pacific and Arizona time.
+- [x] The clock-change weekends pass for Eastern, Central, Mountain, Pacific and Arizona time.
 
 **Ship 0.1** to two US pilot teams by invitation, in different time zones. The README says "pilot, not ready for general use". Three weeks before release 2 starts.
 
@@ -855,10 +857,10 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 
 **Phase 4: Voices.** Uploads, Fireflies, Fathom, matching, quotes, both kinds of search, expiry.
 
-- [ ] Every stored quote matches its transcript word for word.
-- [ ] Planted orders change nothing, and the loud customer counts once.
-- [ ] Forgetting a person removes them from every table, both searches and files.
-- [ ] Search answers in under a second with 10,000 made-up calls.
+- [x] Every stored quote matches its transcript word for word.
+- [x] Planted orders change nothing, and the loud customer counts once.
+- [x] Forgetting a person removes them from every table, both searches and files.
+- [x] Search answers in under a second with 10,000 made-up calls.
 
 **Outside security test, before real call transcripts go in.** Calls are the most sensitive data here. Pay for an independent test, or find an experienced volunteer, and fix every serious finding. Get a quote during Phase 3.
 
@@ -866,9 +868,9 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 5: Weekly review, recipes and assistant access.** Findings, reasons, verifier, fallback, approval, Slack digest, first five recipes, MCP address.
 
-- [ ] All seven sample weeks pass the answer key, five runs in a row.
-- [ ] The verifier rejects 20 deliberately broken drafts.
-- [ ] Nobody but owners and editors sees a review before approval, through the app or the MCP address.
+- [x] All seven sample weeks pass the answer key, five runs in a row.
+- [x] The verifier rejects 20 deliberately broken drafts.
+- [x] Nobody but owners and editors sees a review before approval, through the app or the MCP address.
 
 **Ship 0.2.** Five US pilot teams for four weeks, at least one of them in California or with many California contacts. Aim for three of five opening the review four weeks in a row, with 70% of reasons marked right or useful.
 
@@ -890,13 +892,13 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 6: Accounts and meeting briefs.** Company pages, fit list, calendar, briefs.
 
-- [ ] Every line in a sample brief links to a source.
-- [ ] A meeting with no known company makes no brief and no guess.
+- [x] Every line in a sample brief links to a source.
+- [x] A meeting with no known company makes no brief and no guess.
 
 **Phase 7: Write and Campaigns.** Ten more recipes, claim checks, calendar, tagged links, campaign results.
 
-- [ ] Every unsupported claim planted in the samples is highlighted.
-- [ ] Pausing a campaign shows up in the next weekly review.
+- [x] Every unsupported claim planted in the samples is highlighted.
+- [x] Pausing a campaign shows up in the next weekly review.
 
 **Ship 1.1.**
 
@@ -904,9 +906,9 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 8: Signals, Clean-up, Automations.** Page watching, proposals, separate write permission, undo, triggers.
 
-- [ ] No write happens without an approval, proven by a test that tries.
-- [ ] Undo restores 100 changed test records exactly, even when the change stopped halfway.
-- [ ] A page that blocks automated visits is left alone.
+- [x] No write happens without an approval, proven by a test that tries.
+- [x] Undo restores 100 changed test records exactly, even when the change stopped halfway.
+- [x] A page that blocks automated visits is left alone.
 - [ ] The outside tester, or another, has checked the write path.
 
 **Ship 1.2.**

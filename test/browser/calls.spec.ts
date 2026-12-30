@@ -128,6 +128,16 @@ test.describe("uploading", () => {
   });
 });
 
+test("a long list of calls starts short, and a button shows the rest before it asks for older ones", async ({ page, api }) => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...ITEMS[2]!, id: `m${i}`, title: `Call number ${i + 1}` }));
+  await opener(page, api)({ callsState: { ...CALLS_STATE, questions: 0 }, calls: { calls: many, before: "1|m11" } });
+  await expect(page.getByText(/^Call number/)).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Show older calls" })).toHaveCount(0);
+  await press(page, "Show more calls");
+  await expect(page.getByText(/^Call number/)).toHaveCount(12);
+  await expect(page.getByRole("button", { name: "Show older calls" })).toBeVisible();
+});
+
 test("which deal: a person picks, by keyboard too", async ({ page, api }) => {
   const server = await opener(page, api)();
   await page.getByRole("button", { name: "Pick the deal: Shift planning with Larkhollow" }).focus();
