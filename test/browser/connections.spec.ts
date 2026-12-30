@@ -142,7 +142,7 @@ test("the only outside companies named on the page are the tools and Cloudflare"
 
 test("picking one of many websites, with the words that mean you", async ({ page, api }) => {
   const choices = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, label: `site-${i}.harborlane.example` }));
-  const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), connectionChoices: { choices, email: null }, choose: { next: "syncing", id: "src-search_console" } });
+  const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), connectionChoices: { choices, email: null }, suggestNames: { names: [], note: "We couldn't read any page of that website." }, choose: { next: "syncing", id: "src-search_console" } });
   await page.goto(PATH);
   await page.getByRole("button", { name: "Pick the website" }).click();
   await button(page, "Save").click();
@@ -150,12 +150,49 @@ test("picking one of many websites, with the words that mean you", async ({ page
   await dialog(page).getByLabel("Find a website").fill("site-17");
   await expect(dialog(page).getByRole("radio")).toHaveCount(1);
   await dialog(page).getByRole("radio").check();
+  await expect(dialog(page).getByText("We couldn't read any page of that website. Type your names yourself.")).toBeVisible();
   await button(page, "Save").click();
   await expect(dialog(page).getByText("Enter at least one, such as your company's name.")).toBeVisible();
   await dialog(page).getByLabel("Your own names").fill("harbor lane, harborlane,");
   await button(page, "Save").click();
   await expect(dialog(page)).toBeHidden();
   expect(server.last("choose").body).toEqual({ choiceId: "p17", brandWords: ["harbor lane", "harborlane"] });
+});
+
+test("the names are filled in from the website, and never over what someone typed", async ({ page, api }) => {
+  const open = { search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) };
+  const one = { choices: [SITES.choices[0]!], email: null };
+  const server = await api({ session, module: connectionsPage(open), connectionChoices: one, suggestNames: { names: ["harborlane", "harbor lane"], note: null }, choose: { next: "syncing", id: "src-search_console" } });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Pick the website" }).click();
+  const names = dialog(page).getByLabel("Your own names");
+  await expect(names).toHaveValue("harborlane, harbor lane");
+  await expect(dialog(page).getByText("Suggested from your website. Check them")).toBeVisible();
+  expect(server.last("suggestNames").body).toEqual({ choiceId: "p1" });
+  await button(page, "Save").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("choose").body).toEqual({ choiceId: "p1", brandWords: ["harborlane", "harbor lane"] });
+
+  // Still looking: typing wins, and picking another website doesn't take it away.
+  server.now({ suggestNames: NEVER, connectionChoices: SITES });
+  await page.getByRole("button", { name: "Pick the website" }).click();
+  await dialog(page).getByRole("radio").first().check();
+  await expect(dialog(page).getByText("Looking for your names on the website.")).toBeVisible();
+  await names.fill("mine");
+  await expect(dialog(page).getByText("Looking for your names")).toBeHidden();
+  server.now({ suggestNames: { names: ["theirs"], note: null } });
+  await dialog(page).getByRole("radio").last().check();
+  await page.waitForTimeout(800);
+  await expect(names).toHaveValue("mine");
+});
+
+test("names that are saved already are not looked up again", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { choice: "harborlane.example", email: EMAIL, brandWords: ["harbor lane"] }) }), connectionChoices: SITES });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Change website or names: Google Search Console" }).click();
+  await expect(dialog(page).getByLabel("Your own names")).toHaveValue("harbor lane");
+  await page.waitForTimeout(800);
+  expect(server.sent.map((item) => item.key)).not.toContain("suggestNames");
 });
 
 test("another website warns that the old numbers go", async ({ page, api }) => {
@@ -453,7 +490,7 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
   ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
   ["Slack address", {}, click("Connect: Slack")],
-  ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); }],
+  ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],
   ["pasting", {}, click("Connect: HubSpot")],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],

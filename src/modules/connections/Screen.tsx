@@ -231,7 +231,7 @@ function WhoSees() {
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
         <div><dt>The tools themselves</dt><dd>HubSpot and Google have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
-        <div><dt>AI companies</dt><dd>Nothing from here. Connecting a tool doesn't send its data to an AI.</dd></div>
+        <div><dt>AI companies</dt><dd>Connecting a tool doesn't send its data to an AI. When you pick a website for Search Console, Cloudflare's AI reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>
     </Section>

@@ -55,13 +55,14 @@ No other company stands in between. A key can only read, and an address from Sla
 
 ## What the AI sees
 
-Two things use AI, and only when you start them: a question you type or pick as an example under Ask, and facts suggested from your website under Brain. The questions marked "No AI" don't use it.
+Three things use AI, and only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |
 | Understanding your question | Your question, today's date, and how your weeks and fiscal year run |
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
 | Suggesting facts from your website | The text of up to five of its public pages |
+| Suggesting your own names | The text of your website's home page, and its address |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
 

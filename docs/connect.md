@@ -73,7 +73,7 @@ If the other Google tool is connected already, press **Use this key** instead. Y
 
 Press **Look again** in Groundroot. It can take a few minutes until the website shows up. If you closed the window, press **Pick the website**.
 
-For Search Console, also enter your own names: the words that mean someone was already looking for you, such as your company and product names, and common misspellings. Groundroot uses them to tell those searches from all the others.
+For Search Console, also check your own names: the words that mean someone was already looking for you, such as your company and product names, and common misspellings. Groundroot suggests them from your home page with Cloudflare's AI. If it can't read the page or the AI is off, it starts with the name in the address. Groundroot uses them to tell those searches from all the others.
 
 Google shows search numbers two to three days late. That is normal.
 

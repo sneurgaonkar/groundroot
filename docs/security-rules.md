@@ -113,7 +113,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing | The same. Addresses in the pasted key file are ignored |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
-| A public website | An owner or editor asks for facts from it | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
+| A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
 
 Nothing else goes out. No page loads anything from another website.
 

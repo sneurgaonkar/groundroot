@@ -11,6 +11,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Settings shows where you're signed in, and you can sign out one device or all of them. An owner can sign out someone else. Passwords that are easy to guess, such as your company's name with a year, are refused.
 - Quillmere Shifts, a made-up company, to look around in.
 - A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data. You connect with a key that you make in the tool, or with a file. No other company stands in between.
+- Search Console's setup suggests your own names from your home page, so you only check them. Without AI, it starts with the name in the address.
 - Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.
 - Contacts that you merge in HubSpot count as one lead, and merging can't bring back a person who was forgotten.
 - Numbers: leads, pipeline, visits, search and spend, each with its usual level, its last weeks and the rows behind it. Unusual ones are marked, and show each channel next to its usual level. A bridge shows why the open pipeline changed.

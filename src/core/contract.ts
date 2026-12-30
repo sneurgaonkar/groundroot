@@ -271,6 +271,8 @@ export const API = {
   /** Starts, or changes the route of, one tool's connection. History stays. The direct route needs `key`, or `sharedKey` to use the one that the other Google tool already has. A Google key is a small file, so there is room for one. */
   connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
   connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })), /** The address to let in at the tool, if one is missing. */ email: z.string().nullable() }) },
+  /** Names to start from, for the person to check. `note` says why the website itself couldn't help. */
+  suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },
   choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** `data=delete` also removes every row that came from it. */
