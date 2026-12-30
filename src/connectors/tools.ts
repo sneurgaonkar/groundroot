@@ -83,7 +83,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
     brings: "Search clicks and views, split into searches with your name in them and all the others.",
     routes: ["direct", "csv"], objects: ["days"],
-    choice: { title: "Which website?", help: "Pick your main website. Then list the words that mean someone was already looking for you, such as your company and product names.", asksBrandWords: true },
+    choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true },
     uploads: [{ object: "days", title: "Daily searches", columns: [
       DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
       column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as not split.", ["brand", "branded"]),

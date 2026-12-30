@@ -2,6 +2,8 @@
 // connection is never touched until the new one is known to work.
 import { and, eq, ne } from "drizzle-orm";
 import type { z } from "zod";
+import { askModel } from "../ai/index.ts";
+import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
 import { auditInsert } from "../core/audit.ts";
 import { isOwner } from "../core/auth/guard.ts";
 import { API, type nextStep } from "../core/contract.ts";
@@ -27,6 +29,7 @@ export type ConnectionHelpers = {
   startSync: typeof startSync;
   startDelete: typeof startDelete;
   postNote: typeof postNote;
+  suggestNames: SuggestNames;
 };
 
 defineErrors({
@@ -169,6 +172,20 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     }),
 
     route({
+      ...API.suggestNames,
+      handler: async (ctx) => {
+        // It opens a website and uses AI, so it is kept rarer than looking at the list.
+        await takeTry(ctx.db, `names:${ctx.actor.id}`, 15);
+        const source = await findSource(ctx.db, ctx.params.id);
+        if (!TOOLS[source.kind].choice?.asksBrandWords) throw new AppError("not_found");
+        // Only a website that the tool lists for this key, never any address that is sent.
+        const picked = (await choicesFor(ctx, source)).choices.find((choice) => choice.id === ctx.body.choiceId);
+        if (!picked) throw new AppError("choice_gone");
+        return helpers.suggestNames(ctx, picked.id, new URL(ctx.request.url).hostname);
+      },
+    }),
+
+    route({
       ...API.choose,
       handler: async (ctx): Promise<Next> => {
         const { body } = ctx;
@@ -254,4 +271,4 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   ];
 }
 
-export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote });
+export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote, suggestNames: suggestNamesWith({ ask: askModel, fetcher: (url, init) => fetch(url, init) }) });

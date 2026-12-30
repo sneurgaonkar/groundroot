@@ -8,14 +8,15 @@ import { askModel, type AskModel } from "../src/ai/index.ts";
 import { costOf, JOBS, type Model } from "../src/ai/models.ts";
 import { answerQuestion, type Plan } from "../src/ask/answer.ts";
 import type { LookupForm } from "../src/ask/lookups.ts";
+import { suggestNamesWith } from "../src/brain/names.ts";
 import { suggestFacts } from "../src/brain/suggest.ts";
 import { AppError } from "../src/core/errors.ts";
 import { openDb } from "../src/db/index.ts";
 import { modules } from "../src/modules/index.gen.ts";
 import { workspace } from "../src/db/schema.ts";
 import { grade, type Ran } from "./grade.ts";
-import { HAND_MADE, HAND_MADE_WEBSITE } from "./hand-made.ts";
-import { answerKey, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
+import { HAND_MADE, HAND_MADE_NAMES, HAND_MADE_WEBSITE } from "./hand-made.ts";
+import { answerKey, NAMES, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
 
 type Files = { mode: "recorded" | "live"; recording: Recording | null };
 type Saved = { hash: string; result?: unknown; error?: string; ms: number };
@@ -34,6 +35,7 @@ class Waiting extends Error {}
 /** A hand-made plan or text, as the AI would have sent it. */
 function byHand(id: string, body: { messages: { content: string }[] }): unknown {
   if (id === WEBSITE.id) return { choices: [{ message: { content: JSON.stringify(HAND_MADE_WEBSITE) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
+  if (id === NAMES.id) return { choices: [{ message: { content: JSON.stringify(HAND_MADE_NAMES) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
   const made = HAND_MADE[id];
   if (!made) throw new Error(`There is no hand-made answer for ${id}.`);
   const material = JSON.parse(body.messages[1]!.content.split("\n")[1]!);
@@ -135,15 +137,25 @@ test("the questions", { timeout: 3_600_000 }, async () => {
       ...(dropped > 1 ? [`${dropped} suggestions had a quote or number that isn't on the page`] : []),
     ] };
   });
-  const results = await Promise.all([...questions, website]);
+  const names = run(NAMES, async (ai) => {
+    const ask: AskModel = (ctx, request) => askModel({ ...ctx, timeoutMs: ai.timeoutMs }, request);
+    const fetcher = async (url: string) => (url === "https://quillmere.example/" ? new Response(NAMES.html, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 }));
+    const { names: found, note } = await suggestNamesWith({ ask, fetcher })({ env: ai.env, db }, NAMES.choiceId, "hub.example");
+    return { answer: null, wrong: [
+      ...(note ? [`gave up: ${note}`] : []),
+      ...NAMES.right.filter((name) => !found.includes(name)).map((name) => `didn't find ${name}`),
+      ...found.filter((name) => NAMES.trap.test(name)).map((name) => `listed ${name}`),
+    ] };
+  });
+  const results = await Promise.all([...questions, website, names]);
   const waitingFor = results.filter((result) => result.wrong === null).length;
   const wrong = results.filter((result) => result.wrong && result.wrong.length > 0);
   const total = results.reduce((sum, { used }) => ({ tokens: sum.tokens + used.tokensIn + used.tokensOut, cost: sum.cost + used.cost }), { tokens: 0, cost: 0 });
   const known = new Set(recording?.wrong);
-  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["new once", UNSEEN], ["never seen before", FRESH], ["website", [WEBSITE]]];
+  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["new once", UNSEEN], ["never seen before", FRESH], ["website", [WEBSITE, NAMES]]];
   const score = groups.map(([name, members]) => { const own = results.filter(({ question }) => members.some((member) => member.id === question.id)); return `${name} ${own.filter((result) => result.wrong?.length === 0).length} of ${own.length}`; });
   /** How long a person would have waited, for the questions that reached the AI. */
-  const times = results.filter((result) => result.question.id !== WEBSITE.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);
+  const times = results.filter((result) => result.question.id !== WEBSITE.id && result.question.id !== NAMES.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);
   const byCode = results.filter((result) => result.answer?.kind === "plain").length;
   const byRule = results.filter((result) => result.answer && result.used.calls === 0).length;
   await post("/report", {

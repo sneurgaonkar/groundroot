@@ -1,1 +1,1 @@
-This page uses no AI. It shows which tools are connected and what they share.
+This page never gives a tool's data to an AI. When someone picks a website for Search Console, the AI reads its public home page and suggests the names people search for. A person checks them. That instruction is in src/brain/names.ts. The page shows which tools are connected and what they share.

@@ -149,10 +149,10 @@ const rank = (path: string): number => { const found = USEFUL.findIndex((word) =
 const site = (url: URL): string => url.hostname.replace(/^www\./, "");
 
 /** The given page and the few it links to that most often say what a company does. */
-export async function readWebsite(fetcher: Fetch, typed: string, own: string): Promise<{ pages: WebPage[]; results: PageResult[] }> {
+export async function readWebsite(fetcher: Fetch, typed: string, own: string, { pages: most, allMs } = { pages: LIMITS.pages, allMs: LIMITS.allMs }): Promise<{ pages: WebPage[]; results: PageResult[] }> {
   const start = publicAddress(typed, own);
   if (!start) throw new AppError("website_address");
-  const deadline = Date.now() + LIMITS.allMs;
+  const deadline = Date.now() + allMs;
   const rules = new Map<string, Promise<Rule[] | null>>();
   /** No robots.txt means yes. One that can't be read means no, as the standard says. */
   const loadRules = async (host: string): Promise<Rule[] | null> => {
@@ -174,7 +174,7 @@ export async function readWebsite(fetcher: Fetch, typed: string, own: string): P
   const waiting: URL[] = [start];
   const known = new Set([start.href]);
   let home = "";
-  while (waiting.length > 0 && results.length < LIMITS.pages) {
+  while (waiting.length > 0 && results.length < most) {
     const url = waiting.shift()!;
     const note = (words: string) => results.push({ url: url.href, read: false, note: words });
     const opened = await open(fetcher, url, own, allowed, deadline);

@@ -116,7 +116,7 @@ function Choose({ tool, id, go, onClose }: { tool: ToolShown; id: string; go: (n
     );
   }
   return (
-    <Step title={tool.choice!.asksBrandWords ? "Pick one, and tell us your names" : "Pick one"}>
+    <Step title={tool.choice!.asksBrandWords ? "Pick one, and check your names" : "Pick one"}>
       <p>{tool.choice!.help}</p>
       <Load from={list} name="the list" rows={3}>
         {({ choices, email }) => (
@@ -130,11 +130,39 @@ function Choose({ tool, id, go, onClose }: { tool: ToolShown; id: string; go: (n
   );
 }
 
+/** Someone may go through the list with the arrow keys, so it waits until they stop. */
+const SETTLE_MS = 400;
+/** Fills in the names from the picked website. What a person typed or saved is never replaced. */
+function useNames(id: string, picked: string, saved: readonly string[]) {
+  const [value, setValue] = useState(saved.join(", "));
+  const [say, setSay] = useState("");
+  const own = useRef(saved.length > 0);
+  useEffect(() => {
+    if (!picked || own.current) return;
+    const stop = new AbortController();
+    setValue("");
+    setSay("Looking for your names on the website. You can also type them.");
+    const timer = setTimeout(() => {
+      call("suggestNames", { params: { id }, body: { choiceId: picked }, signal: stop.signal }).then(({ names, note }) => {
+        if (stop.signal.aborted || own.current) return;
+        setValue(names.join(", "));
+        const check = names.length === 0 ? "Type your names yourself." : "Check them, and add common misspellings if you like.";
+        setSay(note === null ? `Suggested from your website. ${check}` : `${note} ${names.length === 0 ? "" : "This comes from its address. "}${check}`);
+      }, () => {
+        if (!stop.signal.aborted && !own.current) setSay("We couldn't look up your names just now. Type them yourself.");
+      });
+    }, SETTLE_MS);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [id, picked]);
+  return { value, say, type: (text: string) => { own.current = true; setSay(""); setValue(text); } };
+}
+
 function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: string; choices: Returns<"connectionChoices">["choices"]; go: (next: Next) => Promise<void>; onClose: () => void }) {
   const now = tool.connection?.choice ?? null;
   const [picked, setPicked] = useState(choices.length === 1 ? choices[0]!.id : choices.find((choice) => choice.label === now)?.id ?? "");
   const [search, setSearch] = useState("");
   const name = useId();
+  const names = useNames(id, tool.choice!.asksBrandWords ? picked : "", tool.connection?.brandWords ?? []);
   const found = choices.filter((choice) => choice.id === picked || choice.label.toLowerCase().includes(search.trim().toLowerCase()));
   // Another website's daily numbers would mix with these.
   const replaces = now !== null && picked !== "" && choices.find((choice) => choice.id === picked)?.label !== now;
@@ -152,7 +180,8 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
           {found.map((choice) => <label key={choice.id} className="check"><input type="radio" name={name} value={choice.id} checked={choice.id === picked} onChange={() => setPicked(choice.id)} />{choice.label}</label>)}
         </div>
       </fieldset>
-      {tool.choice!.asksBrandWords && <Field name="brandWords" label="Your own names" defaultValue={tool.connection?.brandWords?.join(", ")} hint="Separate them with commas, such as harbor lane, harborlane. Searches with one of them count as people who already know you." />}
+      {tool.choice!.asksBrandWords && <Field name="brandWords" label="Your own names" value={names.value} onChange={(event) => names.type(event.target.value)} autoComplete="off" hint="Separate them with commas, such as harbor lane, harborlane. Searches with one of them count as people who already know you." />}
+      {tool.choice!.asksBrandWords && <p role="status" className="muted">{names.say}</p>}
       {replaces && <LateNote title={`This replaces the numbers of ${now}.`}>All daily numbers from {tool.title} so far are deleted, so that two websites never mix. Then the numbers of the new one load.</LateNote>}
     </Form>
   );

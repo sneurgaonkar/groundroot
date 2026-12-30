@@ -13,6 +13,7 @@ const NOT_LOGGED = {
   previewImport: "only reads the files",
   ask: "changes nothing. The AI's work is counted in ai_runs",
   askReady: "changes nothing",
+  suggestNames: "changes nothing. It reads one public page of a website that the tool lists",
 } as const;
 const LOGGED: Partial<Record<keyof typeof API, string[]>> = {
   setup: ["setup"], signIn: ["sign_in"], signInCode: ["sign_in"], signOut: ["sign_out"], signOutEverywhere: ["sign_out_everywhere"], endSession: ["session.end"], endPersonSessions: ["person.sign_out"],

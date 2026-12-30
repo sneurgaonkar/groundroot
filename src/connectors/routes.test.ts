@@ -39,6 +39,7 @@ const helpers: ConnectionHelpers = {
   },
   startSync, startDelete,
   postNote: async () => outside.noteSent,
+  suggestNames: async (_context, choiceId, own) => ({ names: [choiceId, own], note: null }),
 };
 const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s", twoStep: true }) });
 async function send(method: string, path: string, body?: object, role: Role = "owner") {
@@ -71,7 +72,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "choose", "syncNow", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "syncNow", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -200,6 +201,11 @@ test("a Google key: it is checked, then waits for a website, and the page names 
   expect((await send("GET", `/api/connections/${id}/choices`)).body).toEqual({ choices: SITES, email: GOOGLE_EMAIL });
   expect(await codeOf(choose(id, "someone-elses", ["harbor"]))).toBe("choice_gone");
   expect((await choose(id, "site-1")).body.error.fields).toHaveProperty("brandWords");
+  // Names are only looked up for a website from that list, and nothing is saved.
+  const names = (choiceId: string) => send("POST", `/api/connections/${id}/names`, { choiceId });
+  expect((await names("site-1")).body).toEqual({ names: ["site-1", "hub.example"], note: null });
+  expect(await codeOf(names("https://elsewhere.example/"))).toBe("choice_gone");
+  expect((await only()).settings.brandWords).toBeUndefined();
   // The website is really read once before it is saved.
   outside.status = { state: "broken", code: "google_no_access_search" };
   expect(await codeOf(choose(id, "site-1", ["harbor"]))).toBe("google_no_access_search");
