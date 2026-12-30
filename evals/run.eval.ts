@@ -140,7 +140,7 @@ test("the questions", { timeout: 3_600_000 }, async () => {
   const wrong = results.filter((result) => result.wrong && result.wrong.length > 0);
   const total = results.reduce((sum, { used }) => ({ tokens: sum.tokens + used.tokensIn + used.tokensOut, cost: sum.cost + used.cost }), { tokens: 0, cost: 0 });
   const known = new Set(recording?.wrong);
-  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["second set", UNSEEN], ["fresh", FRESH], ["website", [WEBSITE]]];
+  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["new once", UNSEEN], ["never seen before", FRESH], ["website", [WEBSITE]]];
   const score = groups.map(([name, members]) => { const own = results.filter(({ question }) => members.some((member) => member.id === question.id)); return `${name} ${own.filter((result) => result.wrong?.length === 0).length} of ${own.length}`; });
   /** How long a person would have waited, for the questions that reached the AI. */
   const times = results.filter((result) => result.question.id !== WEBSITE.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);

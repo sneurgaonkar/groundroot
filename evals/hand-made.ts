@@ -69,6 +69,14 @@ export const HAND_MADE: Record<string, Made> = {
   fresh_6: { lookups: [{ kind: "fact", fact_type: "ideal_customer" }], sentences: ["In your own words: [Approved fact, ideal customer size]"] },
   fresh_7: { lookups: [{ metric: "sessions", ...dates("2027-02-22", "2027-02-28") }], sentences: ["The site had [Visits] visits that week."] },
   fresh_8: { missing: "accounting" }, fresh_9: { missing: "billing" }, fresh_10: { missing: "social" }, fresh_11: { missing: "help_desk" }, fresh_12: { missing: "public_reports" },
+  new_1: { lookups: [{ metric: "pushed_deals", ...dates("2027-01-01", "2027-01-31") }], sentences: ["In January, [Pushed deals] deals moved to a later month."] },
+  new_2: { lookups: [{ metric: "sessions", period: "last_week", compare: "before" }], sentences: ["Last week had [Visits, last week] visits, against [Visits, the week before] the week before."] },
+  new_3: { lookups: [{ metric: "won_revenue", ...dates("2027-01-01", "2027-01-31") }], sentences: ["You won [Won revenue] in January."] },
+  new_4: { lookups: [{ metric: "leads", period: "last_month", part: "Referral", compare: "before" }], sentences: ["Referral brought [New leads from Referral, last month] leads last month, against [New leads from Referral, the month before] the month before."] },
+  new_5: { lookups: [{ kind: "fact", text: "Standard plan price", fact_type: "price" }], sentences: ["Your approved price fact says: [Approved fact, price standard]"] },
+  new_6: { lookups: [{ kind: "words", words: ["Brindlecrew"] }], sentences: ["[company] said: [quote]"] },
+  new_7: { lookups: [{ metric: "ad_spend", ...dates("2027-02-01", "2027-02-07") }], sentences: ["You spent [Ad spend] on ads that week."] },
+  new_8: { missing: "email_tool" }, new_9: { missing: "billing" }, new_10: { missing: "app_store" }, new_11: { missing: "social" }, new_12: { missing: "accounting" },
 };
 
 export const HAND_MADE_WEBSITE = { facts: [

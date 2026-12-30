@@ -104,6 +104,53 @@ test("a right number that answers another question isn't shown", async () => {
   expect(empty.sent[2]!.messages.at(-1)!.content).toContain("at least one sentence");
 });
 
+test("the AI is told what the numbers count and which other words people use for them", async () => {
+  const { ctx, sent } = setUp(plan({ metric: "qualified_leads", period: "last_week" }), "x", "x");
+  await answerQuestion(ctx(), "SQLs last week?");
+  expect(material(sent[1]!).meanings).toEqual({ "Qualified leads": expect.stringMatching(/sales/i) });
+  expect(sent[1]!.messages[0]!.content).toContain("SQLs");
+});
+
+test("a word that only the question used can't name a number", async () => {
+  const { ctx, sent } = setUp(plan({ metric: "ad_spend", period: "last_month" }), (packet: any) => ({ answered: "all", missing: null, sentences: [`The podcast cost you {{${idOf(packet, "Ad spend")}}} last month.`] }), { answered: "none", missing: "ad_platform", sentences: [] });
+  expect(await answerQuestion(ctx(), "what did sponsoring the podcast cost us last month")).toMatchObject({ kind: "not_found", next: expect.stringContaining("bought those ads") });
+  expect(sent[2]!.messages.at(-1)!.content).toContain('says "podcast"');
+});
+
+test("when the one thing asked for is missing, a near miss isn't shown in its place", async () => {
+  const near = { ...plan({ metric: "won_revenue", period: "last_month" }), missing: "billing" };
+  const { ctx, sent } = setUp(near);
+  expect(await answerQuestion(ctx(), "What do clients pay us every month?")).toMatchObject({ kind: "not_found", next: expect.stringContaining("billing tool") });
+  expect(sent).toHaveLength(1);
+  // With more to the question, the part that is here still counts.
+  expect((await answerQuestion(setUp(near, "x", "x").ctx(), "What did we win, and what was refunded?")).kind).toBe("plain");
+});
+
+test("approved facts stay in view, whatever the AI thinks of them", async () => {
+  const { ctx } = setUp(plan({ kind: "fact", text: "Ovelshift", fact_type: "competitor" }), { answered: "none", missing: null, sentences: [] });
+  expect(text(await answerQuestion(ctx(), "how do we compare with ovelshift")).join()).toContain("Ovelshift is built for hospitals");
+});
+
+test("one comparison written as two lookups becomes one, so \"the month before\" is one month", async () => {
+  const [feb, jan] = [{ metric: "won_revenue", period: "dates", from: "2027-02-01", to: "2027-02-28" }, { metric: "won_revenue", period: "dates", from: "2027-01-01", to: "2027-01-31", compare: "before", part: "all" }] as const;
+  for (const order of [[feb, jan], [jan, feb]]) {
+    const lines = text(await answerQuestion(setUp(plan(...order), "x", "x").ctx(), "won last month vs the month before")).join("\n");
+    expect(lines).toContain(`Won revenue, the month before (Jan 1 to Jan 31, 2027): ${show(totals("2027-01-01", "2027-01-31").metrics.won_revenue, "money", "USD")}`);
+    expect(lines).not.toContain("Dec ");
+  }
+  // Two numbers that start from different times: each earlier time goes by its own name.
+  const mixed = text(await answerQuestion(setUp(plan({ metric: "leads", period: "last_month", compare: "before" }, { metric: "sessions", period: "last_week", compare: "before" }), "x", "x").ctx(), "leads and visits")).join("\n");
+  expect(mixed).toContain("New leads, January (Jan 1 to Jan 31, 2027)");
+  expect(mixed).toContain("Visits, the week before last (Feb 22 to Feb 28, 2027)");
+  expect(mixed).not.toMatch(/the (?:week|month) before(?! last)/);
+});
+
+test("the day of a week is the one the question names", async () => {
+  const { ctx, sent } = setUp(plan({ metric: "leads", period: "week_of", from: "2027-01-30" }), plan({ metric: "leads", period: "week_of", from: "2027-02-01" }), "x", "x");
+  expect(text(await answerQuestion(ctx(), "leads the week of Feb 1"))[0]).toContain("Feb 1 to Feb 7, 2027");
+  expect(sent[1]!.messages.at(-1)!.content).toContain("the day that the question names");
+});
+
 test("names from the database can't be slipped in, whatever their capitals", async () => {
   const [person] = rows.people;
   const { ctx } = setUp(plan({ metric: "leads", period: "last_week" }), ...Array(2).fill((packet: any) => ({ answered: "all", missing: null, sentences: [`Ask ${person!.name!.toLowerCase()} about the {{${idOf(packet, "New leads")}}} leads.`] })));

@@ -15,7 +15,7 @@ const leads = (more: Partial<Extract<Lookup, { kind: "metric" }>> = {}): Lookup 
 const check = (question: Question, given: Answer, lookups: Lookup[]) => grade(question, { answer: given, lookups }, key, clock);
 
 test("there are forty questions, ten tricks, and a hand-made answer for each that needs one", () => {
-  expect([QUESTIONS.length, TRICKS.length, REWORDED.length, UNSEEN.length, FRESH.length]).toEqual([40, 10, 5, 12, 12]);
+  expect([QUESTIONS.length, TRICKS.length, REWORDED.length, UNSEEN.length, FRESH.length]).toEqual([40, 10, 5, 24, 12]);
   const all = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH];
   expect(new Set(all.map((question) => question.id)).size).toBe(all.length);
   expect(Object.keys(HAND_MADE).sort()).toEqual([...QUESTIONS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => question.id).sort());
