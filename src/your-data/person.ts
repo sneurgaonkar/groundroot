@@ -92,7 +92,7 @@ const NOT_SEARCHED = new Set([
 /** No sentence can end up here, so these are not read for copied words. A table that isn't named is. */
 const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "module_settings", "ai_runs", "app_errors", "jobs", "alerts", "sources"]);
 /** Rows that make no sense without the words they quote, or say them again in other words. So does a question that the nightly look opened. */
-const GOES_WITH_QUOTE = new Set(["outputs", "reasons", "quotes", "fact_sources", "proposals", "proposed_changes"]);
+const GOES_WITH_QUOTE = new Set(["outputs", "chat_turns", "reasons", "quotes", "fact_sources", "proposals", "proposed_changes"]);
 /** A row whose short name is the person is about the person. */
 const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug", watched_pages: "url" };
 
@@ -269,7 +269,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
         const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
         if ((GOES_WITH_QUOTE.has(table) || (table === "decisions" && row.kind === "current")) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds)))) {
           if (table === "quotes") reworded.add(id);
-          counts[table === "quotes" ? "quotes" : table === "outputs" ? "answers" : "mentions"]++;
+          counts[table === "quotes" ? "quotes" : ["outputs", "chat_turns"].includes(table) ? "answers" : "mentions"]++;
           if (table === "quotes") dropped.add(id);
           statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
           continue;

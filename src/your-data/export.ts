@@ -289,7 +289,7 @@ const README = [
   "Not in here",
   "- Passwords, sign-ins, second steps, invite codes and the keys to your tools.",
   "- The transcript files you uploaded. Their words are in the table utterances.",
-  "- Answers people saved for themselves in Ask. Each person finds theirs in Groundroot.",
+  "- Chats with Ask, and answers people saved for themselves. Each person finds theirs in Groundroot.",
   "- The list of people who asked to be forgotten. It holds no names, so there is nothing to read in it.",
   "",
   "This file holds names and email addresses, and it is not encrypted. Keep it where only the right",

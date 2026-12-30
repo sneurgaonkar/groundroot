@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { invites, outputs, session, user } from "../../db/schema.ts";
+import { chats, chatTurns, invites, outputs, session, user } from "../../db/schema.ts";
 import { API } from "../contract.ts";
 import { auditCount, Browser, db, join, OWNER_EMAIL, setUp, tokenIn } from "./test-client.ts";
 
@@ -119,12 +119,17 @@ test("settings change only the fields sent", async () => {
   expect((await owner.call("session")).body.person.email).toBe(OWNER_EMAIL);
 });
 
-test("removing someone deletes the answers they saved, and nobody else's", async () => {
+test("removing someone deletes their chats and the answers they saved, and nobody else's", async () => {
   const owner = await setUp();
   const mine = (await owner.who())!.id;
   const { id } = await join(owner, "editor");
   const saved = (whose: string) => ({ id: `answer-${whose}`, module: "ask", kind: "answer", subjectRef: `user:${whose}`, bodyJson: {}, sourcesJson: [], status: "draft" as const });
   await db.insert(outputs).values([saved(mine), saved(id)]);
+  for (const userId of [mine, id]) {
+    await db.insert(chats).values({ id: `chat-${userId}`, userId, title: "x", lastAt: new Date() });
+    await db.insert(chatTurns).values({ id: `turn-${userId}`, chatId: `chat-${userId}`, position: 1, question: "x", lookedAtJson: {} });
+  }
   expect((await owner.call("removePerson", {}, { id })).status).toBe(200);
   expect((await db.select().from(outputs)).map((row) => row.subjectRef)).toEqual([`user:${mine}`]);
+  expect([await db.select({ id: chats.id }).from(chats), await db.select({ id: chatTurns.id }).from(chatTurns)]).toEqual([[{ id: `chat-${mine}` }], [{ id: `turn-${mine}` }]]);
 });

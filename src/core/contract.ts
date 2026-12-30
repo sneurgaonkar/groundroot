@@ -2,6 +2,7 @@
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
 import { accountsApi } from "./api/accounts.ts";
+import { askApi } from "./api/ask.ts";
 import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
 import { callsApi } from "./api/calls.ts";
@@ -14,6 +15,8 @@ import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
 import { MENU_GROUPS } from "./module.ts";
+
+export { answerPart, answerSource, answerView, askedView, chatRow, IN_PARTS, readyQuestion, turnView } from "./api/ask.ts";
 
 export const role = z.enum(["owner", "editor", "reader"]);
 /** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
@@ -188,36 +191,6 @@ export const importPreview = z.object({
   documents: z.array(z.object({ ...looked, file: documentFile.nullable(), seen: z.number().nullable() })),
 });
 
-// --- Ask ---
-/** A piece of an answer. Everything but "text" was filled in by code and points at its source. */
-export const answerPart = z.object({ kind: z.enum(["text", "number", "quote", "fact", "change"]), text: z.string(), source: z.string().nullable() });
-export const answerSource = z.object({
-  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change", "page"]),
-  label: z.string(), detail: z.string().nullable(),
-  /** An address inside the app that opens the rows. Null when no page shows them yet. */
-  link: z.string().startsWith("/").nullable(),
-});
-export const answerView = z.object({
-  /** "plain" is put together by code from the same rows, without the AI's words. */
-  kind: z.enum(["answer", "plain", "not_found", "refused"]),
-  question: z.string(),
-  lines: z.array(z.array(answerPart)),
-  /** What a reader needs to know, such as a late source. */
-  notes: z.array(z.string()),
-  table: z.object({ title: z.string(), rows: z.array(z.object({ label: z.string(), value: z.string() })) }).nullable(),
-  sources: z.array(answerSource),
-  /** For not_found and refused: what to do instead. */
-  next: z.string().nullable(),
-  /** Where to look when the answer isn't here. Only a page that whoever asked can open. */
-  page: z.object({ title: z.string(), description: z.string(), link: z.string().startsWith("/") }).optional(),
-  askedAt: instant, sample: z.boolean(),
-});
-/** A caller that accepts this can get what was looked up before the AI has written its answer: one line {"early"}, then one line {"done"} or {"error"}. */
-export const IN_PARTS = "application/x-ndjson";
-/** `sealed` is the same answer, signed. Sending it back is the only way to save it, so nobody can save words that weren't checked. */
-export const askedView = z.object({ answer: answerView, sealed: z.string() });
-export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
-
 // --- Your data ---
 /** Who to forget: an email, a name for records without one, and the records the owner ticked. */
 const whoToForget = z.object({ email: z.union([email, z.literal("")]), name: z.string().trim().max(100, "Use 100 characters or fewer."), picked: z.array(id).max(50) })
@@ -352,14 +325,6 @@ export const API = {
   /** Reads a few pages of a public website and adds what it finds as drafts. */
   suggestFacts: { method: "POST", path: "/api/brain/website", access: ["owner", "editor"], body: z.object({ address: z.string().trim().min(1, "Enter your website's address.").max(500) }), returns: z.object({ added: z.number(), known: z.number(), dropped: z.number(), pages: z.array(z.object({ url: z.string(), read: z.boolean(), note: z.string().nullable() })) }) },
 
-  // --- Ask ---
-  ask: { method: "POST", path: "/api/ask", access: ["owner", "editor", "reader"], body: z.object({ question: z.string().trim().min(3, "Type a question.").max(500, "Use 500 characters or fewer.") }), returns: askedView, early: answerView },
-  /** A ready-made question. It uses no AI. */
-  askReady: { method: "POST", path: "/api/ask/ready", access: ["owner", "editor", "reader"], body: z.object({ id: readyQuestion }), returns: askedView },
-  answers: { method: "GET", path: "/api/answers", access: ["owner", "editor", "reader"], returns: z.object({ answers: z.array(z.object({ id, answer: answerView })) }) },
-  saveAnswer: { method: "POST", path: "/api/answers", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(100_000) }), returns: z.object({ id }) },
-  deleteAnswer: { method: "DELETE", path: "/api/answers/:id", access: ["owner", "editor", "reader"], returns: ok },
-
   // --- Your data ---
   yourData: { method: "GET", path: "/api/your-data", access: ["owner"], returns: yourDataView },
   /** Starts building the export in the background. Asking again while one runs changes nothing. */
@@ -372,7 +337,8 @@ export const API = {
   /** `left` names the tools whose access we couldn't end from here. */
   deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
 
-  // --- Later releases, one file for each ---
+  // --- One file for each ---
+  ...askApi,
   ...callsApi,
   ...reportsApi,
   ...voicesApi,

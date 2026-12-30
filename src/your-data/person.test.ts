@@ -79,6 +79,15 @@ async function addTraces() {
     { id: "m1-brief", module: "accounts", kind: "brief", subjectRef: "m1", bodyJson: { inputs: "x", words: null, ai: "off" }, sourcesJson: ["m1", "c1", "q1-theirs"], status: "draft" },
     { id: "m2-brief", module: "accounts", kind: "brief", subjectRef: "m2", bodyJson: { inputs: "x", words: null, ai: "off" }, sourcesJson: ["m2", "c1", "q2-others"], status: "draft" },
   ] as never);
+  // Chats of two people on the team. Whoever typed the name, it goes.
+  await db.insert(schema.user).values({ id: "chatter", name: "Someone", email: "someone@quillmere.example", role: "editor" });
+  await db.insert(schema.chats).values({ id: "chat1", userId: "chatter", title: `What did ${NAME} say?`, lastAt: TUESDAY });
+  const turn = (id: string, position: number, question: string, answerJson: object, lookups: object[] = []) => ({ id, chatId: "chat1", position, question, answerJson, lookedAtJson: { lookups, reading: null, sawCalls: true } });
+  await db.insert(schema.chatTurns).values([
+    turn("t1", 1, `What did ${NAME} say?`, { lines: [[{ kind: "quote", text: LINE, source: "s1" }]] }),
+    turn("t2", 2, `Is ${EMAIL} a lead?`, { lines: [[{ kind: "text", text: `${NAME} is one of 3 leads.`, source: null }]] }, [{ kind: "company", text: NAME }]),
+    turn("t3", 3, "How many leads last week?", { lines: [[{ kind: "text", text: "12 leads last week.", source: null }]] }),
+  ] as never);
   await db.insert(schema.invites).values({ id: "i1", email: EMAIL, role: "reader", purpose: "invite", tokenHash: "h", expiresAt: later(3), createdBy: "x" } as never);
   await env.FILES.put("exports/old/file", "an export");
 }
@@ -101,7 +110,7 @@ test("shows what would go without changing anything, and then takes exactly that
   expect(() => API.lookUpPerson.returns.parse(seen.body)).not.toThrow();
   expect(seen.body.people).toEqual([{ id: "p1", name: NAME, company: "Larkhollow Clinic", source: "Our CRM", hasEmail: true, sure: true }]);
   expect(seen.body.names).toEqual([NAME]);
-  expect(seen.body.counts).toMatchObject({ records: 1, leads: 1, meetings: 1, lines: 2, quotes: 1, answers: 2, uploads: 1 });
+  expect(seen.body.counts).toMatchObject({ records: 1, leads: 1, meetings: 1, lines: 2, quotes: 1, answers: 3, uploads: 1 });
   expect((await everything()).filter(([place]) => !place.startsWith("DB attempts"))).toEqual(before);
 
   const done = await forget();
@@ -120,6 +129,11 @@ test("shows what would go without changing anything, and then takes exactly that
   expect(JSON.parse((await row("meetings", "m1")).guests_hash_json)).toEqual([await emailFingerprint(env.ENCRYPTION_SECRET, "bram@larkhollow.example")]);
   expect([await row("outputs", "o1"), (await row("outputs", "o2")).body_json, (await row("outputs", "o3")).body_json]).toEqual([null, expect.stringContaining("[removed] is one of 3 leads."), expect.stringContaining("12 leads last week.")]);
   expect([await row("outputs", "m1-brief"), (await row("outputs", "m2-brief"))?.id]).toEqual([null, "m2-brief"]);
+  // A turn that quotes them goes whole. In the others, only the name and the email do.
+  expect((await env.DB.prepare("SELECT title FROM chats").first("title"))).toBe("What did [removed] say?");
+  expect([await row("chat_turns", "t1"), await row("chat_turns", "t2"), (await row("chat_turns", "t3")).answer_json]).toMatchObject([
+    null, { question: "Is [removed] a lead?", answer_json: expect.stringContaining("[removed] is one of 3 leads."), looked_at_json: expect.stringContaining('"text":"[removed]"') }, expect.stringContaining("12 leads last week."),
+  ]);
   expect(await row("facts", "f1")).toBeNull();
   expect((await row("facts", "f2")).statement).toBe('One clinic said: "[removed]."');
   // The lead still counts, on the same day and channel, and leads nowhere.
@@ -317,7 +331,7 @@ describe("what comes in afterwards", () => {
   });
 
   test("an answer still open on a screen can't be saved any more", async () => {
-    const answer: Answer = { question: "What did they say?", kind: "answer", lines: [[{ kind: "quote", text: LINE, source: null }]], sources: [], asOf: null } as never;
+    const answer: Answer = { question: "What did they say?", kind: "answer", lines: [[{ kind: "quote", text: LINE, source: null }]], sources: [], notes: [], table: null, next: null, askedAt: TUESDAY.toISOString(), sample: false };
     const sealed = await seal(env, "person-owner", answer, await countForgotten(env));
     await forget();
     await expect(saveAnswer(env, db, as("owner")!, "ip", sealed)).rejects.toMatchObject({ code: "answer_changed" });

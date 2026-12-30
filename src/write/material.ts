@@ -6,6 +6,7 @@ import { findClaims, type Claim, type ClaimSources, type Evidence } from "../ai/
 import { namesIn } from "../ask/answer.ts";
 import { look, realDoors } from "../ask/lookups.ts";
 import { dates } from "../ask/periods.ts";
+import { findTurn } from "../ask/chats.ts";
 import { listAnswers } from "../ask/saved.ts";
 import { unsafe } from "../ask/words.ts";
 import { readFacts, type Fact, type ReadFact } from "../brain/index.ts";
@@ -81,16 +82,31 @@ export async function readExtras(ctx: MaterialContext, recipe: Recipe, picked: {
     extras.push(...rows.map((row) => ({ label: "Change you logged", text: `${formatDay(row.happenedOn)}: ${row.title}`, link: null })));
   }
   if (picked.answer) {
-    const saved = (await listAnswers(db, actor, workspace)).find((item) => item.id === picked.answer);
-    if (!saved) throw new AppError("not_found");
-    const links = new Map(saved.answer.sources.map((source) => [source.id, source.link]));
-    for (const line of saved.answer.lines) {
+    const saved = (await listAnswers(db, actor, workspace)).find((item) => item.id === picked.answer)?.answer;
+    const answer = saved ?? await findTurn({ env, db, actor, workspace }, picked.answer);
+    if (!answer) throw new AppError("not_found");
+    const links = new Map(answer.sources.map((source) => [source.id, source.link]));
+    const approved = new Map((await readFacts(db, {})).map((fact) => [factLink(fact.key), fact]));
+    let [oldFacts, others] = [false, false];
+    for (const line of answer.lines) {
       const said = line.filter((part) => part.kind === "quote").map((part) => part.text);
       // A quote comes along only if it is cleared, and then as a quote. The words around it go with it.
       if (said.length > 0) { quoted.push(...said); continue; }
+      const stated = line.filter((part) => part.kind === "fact").map((part) => links.get(part.source ?? "") ?? "").filter((link) => link.startsWith("/m/brain?"));
+      const known = stated.flatMap((link) => approved.get(link) ?? []);
+      // One that was retired since, or that is for the team only, stays out, and so do the words around it.
+      if (known.length < stated.length) { oldFacts = true; continue; }
+      if (!saved) {
+        // Nobody chose to keep this answer, so only what someone approved comes along, in the approved words.
+        if (known.length === 0) others = true;
+        extras.push(...known.map((fact) => ({ label: factLabel(fact.key), text: fact.statement, link: factLink(fact.key) })));
+        continue;
+      }
       const source = line.find((part) => part.source !== null)?.source;
-      extras.push({ label: `Your saved answer: ${saved.answer.question}`.slice(0, 200), text: line.map((part) => part.text).join(""), link: source ? links.get(source) ?? null : null });
+      extras.push({ label: `Your saved answer: ${answer.question}`.slice(0, 200), text: line.map((part) => part.text).join(""), link: source ? links.get(source) ?? null : null });
     }
+    if (oldFacts) notes.push("A fact in that answer was left out. It is for your team only, or isn't approved any more.");
+    if (others) notes.push("Numbers and other details from the chat were left out. From a chat, a draft gets only approved facts and quotes marked safe to use.");
   }
   const safe = extras.filter((extra) => !unsafe(extra.text));
   if (safe.length < extras.length) notes.push("Something was left out, because it held a link, a contact detail or instructions for an AI.");
