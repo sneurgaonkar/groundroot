@@ -7,8 +7,14 @@ import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
 import { calls, companies, people, sources, user, utterances, workspace } from "../src/db/schema.ts";
+import { PLATFORM_ROUTE } from "../src/connectors/settings.ts";
+import { TryAgain } from "../src/connectors/types.ts";
+import { sendAlerts } from "../src/ops/alerts.ts";
 import { recordError } from "../src/ops/errors.ts";
 import { routes } from "../src/routes.ts";
+import { company, contact, day, deal, fakeConnector, type Script } from "../src/sync/fake-connector.ts";
+import { startDelete, startSync, type SyncParams } from "../src/sync/index.ts";
+import { runSync, type Steps } from "../src/sync/run.ts";
 import worker from "../src/worker.ts";
 
 // Plants a made-up email, name and transcript line everywhere text can come
@@ -26,11 +32,12 @@ const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessio
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";
-const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, null];
+const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, null];
 function sample(schema: any): unknown {
   if (schema.shape) return Object.fromEntries(Object.entries(schema.shape).map(([key, field]) => [key, sample(field)]));
   const leaf = [...LEAVES, ...(schema.options ?? [])].find((value) => schema.safeParse(value).success);
   if (leaf !== undefined) return leaf;
+  if (schema.keyType) return { [String(sample(schema.keyType))]: sample(schema.valueType) };
   if (schema.element) return [sample(schema.element)];
   if (schema.unwrap) return sample(schema.unwrap());
   if (schema.in) return sample(schema.in);
@@ -55,10 +62,10 @@ function brokenEnv(): Env {
       return key === "batch" || key === "exec" ? fail : Reflect.get(db, key);
     },
   });
-  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken() } as unknown as Env;
+  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken(), SYNC: broken() } as unknown as Env;
 }
 /** Starting a real backup would outlive the test, so the starter is a stand-in. */
-const workingEnv = (): Env => ({ ...env, BACKUP: { create: async () => ({ id: "backup-1" }), get: async () => ({ id: "backup-1", status: async () => ({ status: "running" }) }) } }) as unknown as Env;
+const workingEnv = (): Env => ({ ...env, BACKUP: { create: async () => ({ id: "backup-1" }), get: async () => ({ id: "backup-1", status: async () => ({ status: "running" }) }) }, SYNC: { create: async () => ({ id: "sync-1" }) } }) as unknown as Env;
 
 async function seed() {
   const db = openDb(env);
@@ -156,6 +163,55 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
         }
       }
     })).toEqual([]);
+  });
+
+  test("a sync and a removal, with good records, bad ones, broken tools and a broken database", async () => {
+    await seed();
+    const db = openDb(env);
+    await db.insert(sources).values(["hubspot", "google_analytics"].map((kind) => ({ id: kind, kind, route: PLATFORM_ROUTE as typeof PLATFORM_ROUTE, label: LINE, status: "connected" as const, allowedActions: [] })));
+    const planted = { name: NAME, source: LINE } as const;
+    const full: Script = {
+      companies: [company(1, { externalId: EMAIL, name: NAME, domain: "leakprobe.example", segment: LINE })],
+      contacts: [contact(1, { ...planted, externalId: EMAIL, email: EMAIL, companyExternalId: EMAIL, campaign: LINE })],
+      deals: [deal(1, { ...planted, externalId: EMAIL, stage: LINE, ownerRef: EMAIL, history: [{ field: "stage", value: LINE, happenedAt: "2027-01-04T15:00:00.000Z" }] }), deal(2, { ...planted, externalId: LINE, ownerRef: EMAIL })],
+      days: [day("2027-02-01", { source: LINE, metric: "sessions", dimensions: { channel: NAME } })],
+      skipped: { contacts: [{ ref: EMAIL, why: "It has no created date." }, { ref: LINE, why: "It has no created date." }] },
+    };
+    const scripts: Script[] = [
+      full, {}, // everything is gone
+      { ...full, before: () => { throw new Error(`${NAME} <${EMAIL}>: ${LINE}`); } }, { ...full, before: ({ action }) => { if (action !== "deals.page") throw new TryAgain("tool_timeout"); } },
+    ];
+    let now = new Date("2027-02-08T09:00:00Z").getTime(); // a Monday, when counts are compared too
+    expect(await leaksFrom(async () => {
+      const started: SyncParams[] = [];
+      const starter = { ...env, SYNC: { create: async ({ params }: { params: SyncParams }) => void started.push(params) } } as unknown as Env;
+      // What Cloudflare would store: step names, what steps return, and the messages of those that fail.
+      const steps: Steps = { sleep: async (name) => console.log(name), run: async (name, work) => {
+        try {
+          const result = await work();
+          console.log(name, JSON.stringify(result));
+          return result;
+        } catch (error) {
+          throw new Error((error as { code?: string }).code ?? "internal");
+        }
+      } };
+      const go = async (where: Env, script: Script) => { for (const params of started.splice(0)) await runSync(where, params, steps, fakeConnector(script).open, () => new Date(now)).then((result) => console.log(JSON.stringify(result)), (error: unknown) => console.error(error)); };
+      for (const script of scripts) {
+        for (const where of [env as Env, brokenEnv()]) {
+          now += 2 * 60 * 60_000;
+          for (const id of ["hubspot", "google_analytics"]) await startSync(starter, db, id, new Date(now));
+          await go(where, script);
+        }
+      }
+      await sendAlerts(env, db, new Date(now), async (_context, text) => { console.log(text); return true; });
+      await sendAlerts(env, db, new Date(now), async () => { throw new Error(`${NAME}: ${LINE}`); });
+      await startDelete(starter, db, "hubspot", new Date(now));
+      const [removal] = started;
+      await go(brokenEnv(), {});
+      started.push(removal!);
+      await go(env, {});
+    })).toEqual([]);
+    expect(await db.select({ id: sources.id }).from(sources)).toHaveLength(2); // HubSpot really went
   });
 
   test("the queue, with messages nobody expects", async () => {

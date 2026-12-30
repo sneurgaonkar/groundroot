@@ -1,0 +1,125 @@
+// The one way to read from another tool. Every connector has the same five
+// functions and gives back the same plain records, whichever route it uses, so
+// a source can change route and keep its history.
+import { z } from "zod";
+import type { sources } from "../db/schema.ts";
+
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"] as const;
+export type ToolKind = (typeof TOOL_KINDS)[number];
+/** "platform": the hosted connection service. "direct": a key pasted here. "csv": an uploaded file. */
+export type RouteName = "platform" | "direct" | "csv";
+export type SourceRow = typeof sources.$inferSelect;
+
+// --- What a connector may be asked to do. Anything else is refused. ---
+
+export const OBJECTS = ["companies", "contacts", "deals", "days"] as const;
+export type ObjectName = (typeof OBJECTS)[number];
+export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "count", "choices"] as const;
+export type Action = (typeof ACTIONS)[number];
+
+// --- The records. Every answer is checked against these before anyone uses it. ---
+
+const instant = z.iso.datetime();
+const day = z.iso.date();
+const externalId = z.string().min(1).max(200);
+const short = z.string().max(500);
+
+export const companyRecord = z.object({ externalId, name: short.min(1), domain: short.nullable(), employees: z.number().int().nonnegative().nullable(), segment: short.nullable() });
+export const contactRecord = z.object({
+  externalId, name: short.nullable(), email: z.string().max(254).nullable(), companyExternalId: externalId.nullable(),
+  createdAt: instant, qualifiedAt: instant.nullable(), source: short.nullable(), campaign: short.nullable(), createdByImport: z.boolean(),
+});
+/** One saved change to a deal. Amounts are whole minor units (cents) written as text, dates are YYYY-MM-DD. */
+export const dealChange = z.object({ field: z.enum(["stage", "amount", "close_date", "owner"]), value: short.nullable(), happenedAt: instant });
+export const dealRecord = z.object({
+  externalId, name: short.min(1), companyExternalId: externalId.nullable(), ownerRef: short.nullable(), stage: short.min(1),
+  amount: z.number().int().nullable(), currency: z.string().regex(/^[A-Z]{3}$/), createdAt: instant, closedAt: instant.nullable(), closeDate: day.nullable(),
+  source: short.nullable(), isOpen: z.boolean(), isWon: z.boolean(),
+  /** Oldest first. null when this route has no history: the sync then notes what changed since last time. */
+  history: z.array(dealChange).nullable(),
+});
+/** One number for one day. Metric names and dimensions are listed in tools.ts. */
+export const dayRecord = z.object({ day, source: short.min(1), metric: short.min(1), dimensions: z.record(z.string(), short), value: z.number(), isFinal: z.boolean() });
+export type CompanyRecord = z.output<typeof companyRecord>;
+export type ContactRecord = z.output<typeof contactRecord>;
+export type DealRecord = z.output<typeof dealRecord>;
+export type DealChange = z.output<typeof dealChange>;
+export type DayRecord = z.output<typeof dayRecord>;
+
+/** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
+export type Skipped = { ref: string; why: string };
+export type Page<T> = {
+  records: T[];
+  skipped: Skipped[];
+  /** Where the next page starts. null at the end. It must work again after a stop, days later. */
+  next: string | null;
+};
+export type Choice = { id: string; label: string };
+
+type Position = { position: string | null };
+/** `from` and `to` are days, both included. */
+export type Reads = {
+  "companies.page": { params: Position; gives: Page<CompanyRecord> };
+  "contacts.page": { params: Position; gives: Page<ContactRecord> };
+  "deals.page": { params: Position; gives: Page<DealRecord> };
+  "days.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
+  /** How many records the tool itself says it has. null when it can't say. */
+  count: { params: { object: ObjectName }; gives: number | null };
+  /** What the owner can pick from after signing in, such as a web property or a channel. */
+  choices: { params: Record<never, never>; gives: Choice[] };
+};
+
+// --- The five functions ---
+
+/** Where the owner goes next. "ready" needs nothing more. */
+export type ConnectResult = { next: "sign_in"; url: string } | { next: "ready" };
+export type Status = { state: "connected" } | { state: "waiting" } | { state: "broken"; code: string };
+export type AccessNote = {
+  /** What Groundroot reads, in plain words. */
+  reads: string[];
+  /** What the tool's permission page allows beyond that, or null if nothing. */
+  wider: string | null;
+  /** Every company the data passes through, and what each one sees. */
+  passesThrough: { name: string; sees: string }[];
+};
+export type Connector = {
+  connect(): Promise<ConnectResult>;
+  status(): Promise<Status>;
+  read<A extends Action>(action: A, params: Reads[A]["params"]): Promise<Reads[A]["gives"]>;
+  describeAccess(): AccessNote;
+  /** Ends the access on the other side where that is possible. Safe to repeat. */
+  disconnect(): Promise<void>;
+};
+
+/**
+ * Saved with a source, encrypted together with its key. It holds what the
+ * owner chose: never a customer's data.
+ */
+export const connectionSettings = z.object({
+  key: z.string().optional(),
+  /** The web property, site or channel. */
+  choice: z.object({ id: z.string(), label: z.string() }).optional(),
+  brandWords: z.array(z.string()).optional(),
+  /** The connection's name on the platform. It never holds a person's or company's name. */
+  tenant: z.string().optional(),
+  /** For uploads: which column goes where, by kind of record. */
+  matches: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
+  /** For uploads: what the owner said is the same in every row, by kind of record. */
+  fixed: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
+  /** Uploads waiting to be read, or last read. */
+  file: z.object({ id: z.string(), object: z.enum(OBJECTS) }).optional(),
+  /** A new way of connecting that isn't confirmed yet. Until it is, the source keeps working the old way. */
+  pending: z.object({ route: z.enum(["platform", "csv"]), startedAt: z.iso.datetime(), signedIn: z.boolean() }).optional(),
+});
+export type ConnectionSettings = z.output<typeof connectionSettings>;
+
+/**
+ * A tool asked us to slow down or didn't answer. The sync waits and tries
+ * again. Any other AppError from a connector is final for that part.
+ */
+export class TryAgain extends Error {
+  constructor(readonly code: "tool_slow_down" | "tool_timeout" | "tool_unavailable", readonly waitSeconds: number | null = null) {
+    super(code);
+    this.name = "TryAgain";
+  }
+}

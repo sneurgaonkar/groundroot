@@ -4,10 +4,11 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 ## 0.0.1 (Unreleased)
 
-The groundwork. There is nothing here to use with your own data yet.
+The groundwork. It isn't ready for real customer data yet.
 
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
 - Quillmere Shifts, a made-up company, to look around in.
+- A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data.
 - Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.
 - An activity log that nobody can edit, a health check, and an encrypted weekly backup that opens in a new install.
 - Updates arrive as a pull request in your own copy. A new version that isn't healthy is taken back by itself.

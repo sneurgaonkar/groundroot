@@ -18,7 +18,7 @@ test("an empty install gives an empty page, not an error", async () => {
 
 test("it shows what is stored, newest first, and only open questions", async () => {
   await db.batch([
-    db.insert(sources).values({ id: "s1", kind: "crm", route: "csv", label: "Trade show list", status: "connected", allowedActions: [], secretEncrypted: "sealed" }),
+    db.insert(sources).values({ id: "s1", kind: "other_crm", route: "csv", label: "Trade show list", status: "connected", allowedActions: [], secretEncrypted: "sealed" }),
     db.insert(deals).values([1, 2].map((n) => ({ id: `d${n}`, sourceId: "s1", externalId: `${n}`, name: "Deal", stage: "open", createdOn: new Date(), isOpen: true, isWon: false, deletedAt: n === 2 ? new Date() : null }))),
     db.insert(campaigns).values({ id: "p1", name: "Spring", channel: "email", status: "running" }),
     db.insert(changes).values([{ id: "c1", happenedOn: "2027-02-01", kind: "website", title: "Older", origin: "person" }, { id: "c2", happenedOn: "2027-02-09", kind: "website", title: "Newer", origin: "person" }]),
@@ -32,4 +32,10 @@ test("it shows what is stored, newest first, and only open questions", async () 
   expect(page.runs).toEqual([{ id: "r1", module: "weekly-review", started: "1970-01-01T00:00:00.000Z", status: "partial", errorPlain: "Two calls couldn't be read." }]);
   // A deal deleted in the source isn't counted.
   expect(page.stored).toEqual([{ kind: "deals", rows: 1 }, { kind: "campaigns", rows: 1 }]);
+});
+
+test("it lists only what brings data: not Slack, the platform's key or an unfinished sign-in", async () => {
+  const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], ...more });
+  await db.insert(sources).values([source("crm", "hubspot"), source("chat", "slack"), source("key", "platform"), source("unfinished", "search_console", { status: "disconnected" }), source("replaced", "other_crm", { status: "disconnected", lastOkAt: new Date(0) }), source("smp_source", "sample", { route: "sample" })]);
+  expect((await read()).sources.map((row) => row.id)).toEqual(["crm", "replaced", "smp_source"]);
 });

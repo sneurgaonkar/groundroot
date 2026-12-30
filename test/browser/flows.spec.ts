@@ -100,11 +100,11 @@ test("a reset link for someone is shown once, and copies", async ({ page, api, c
   await page.goto("/people");
   await page.getByRole("button", { name: "Reset password of Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Make the link" }).click();
-  await expect(page.getByLabel("Private link")).toHaveValue(`http://localhost:4310/reset#${TOKEN}`);
+  await expect(page.getByLabel("Private link")).toHaveValue(`${new URL(page.url()).origin}/reset#${TOKEN}`);
   await expect(page.getByText("Works until Mar 2, 2027, 10:00 AM EST.")).toBeVisible();
   await page.getByRole("button", { name: "Copy" }).click();
   await expect(page.getByText("Copied.")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`http://localhost:4310/reset#${TOKEN}`);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/reset#${TOKEN}`);
   expect(server.last("resetLink").params).toEqual({ id: "u2" });
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.locator("body")).not.toContainText(TOKEN);

@@ -38,6 +38,9 @@ async function check(page: Page, how: string) {
 }
 /** Nothing may stick out sideways, except inside a part made to scroll. */
 const sticksOut = (page: Page) => page.evaluate(() => {
+  // Each computer brings its own letters. These are about the widest.
+  const sheet = document.styleSheets[0]!;
+  sheet.insertRule('* { font-family: "DejaVu Sans", Verdana, sans-serif !important }', sheet.cssRules.length);
   const width = document.documentElement.clientWidth;
   const out = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
   return document.documentElement.scrollWidth > width ? ["the whole page"] : out.map((element) => `${element.tagName}.${element.className}`);

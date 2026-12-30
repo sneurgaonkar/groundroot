@@ -1,0 +1,129 @@
+// What each tool is, how it can be connected and what it brings. Plain facts
+// only: nothing here talks to the outside. The wording is what the owner reads.
+import type { ObjectName, RouteName, ToolKind } from "./types.ts";
+
+export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
+export type Upload = { object: ObjectName; title: string; columns: readonly Column[] };
+export type Tool = {
+  kind: ToolKind;
+  title: string;
+  description: string;
+  /** What appears in Groundroot once it is connected. */
+  brings: string;
+  /** Best first. */
+  routes: readonly RouteName[];
+  /** What a sync reads, in this order. Contacts and deals point to companies, so companies come first. */
+  objects: readonly ObjectName[];
+  /** What the owner picks after signing in. Uploads never ask. */
+  choice: { title: string; help: string; asksBrandWords: boolean } | null;
+  uploads: readonly Upload[];
+};
+
+const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
+const need = (name: string, label: string, help: string, also: string[] = []): Column => column(name, label, help, also, true);
+
+const CRM_UPLOADS: readonly Upload[] = [
+  { object: "companies", title: "Companies", columns: [
+    need("externalId", "Record ID", "The company's ID in your CRM. It lets a second upload update the same company.", ["record id", "company id", "id", "account id"]),
+    need("name", "Company name", "", ["company name", "name", "account name", "company"]),
+    column("domain", "Website domain", "Such as harborlane.example. It links calls and meetings to the company.", ["company domain name", "domain", "website", "website url"]),
+    column("employees", "Number of employees", "", ["number of employees", "employees"]),
+    column("segment", "Segment", "However you group companies, such as Small or Enterprise.", ["segment", "industry", "type"]),
+  ] },
+  { object: "contacts", title: "Contacts", columns: [
+    need("externalId", "Record ID", "The contact's ID in your CRM.", ["record id", "contact id", "id", "lead id"]),
+    column("name", "Full name", "", ["name", "full name"]),
+    column("firstName", "First name", "Use this and Last name if there is no full name.", ["first name"]),
+    column("lastName", "Last name", "", ["last name"]),
+    column("email", "Email", "", ["email", "email address"]),
+    column("companyExternalId", "Company record ID", "The ID of the contact's company in the companies file.", ["associated company ids (primary)", "associated company ids", "primary associated company id", "company id", "account id", "associated company id"]),
+    need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
+    column("qualifiedAt", "Qualified on", "The day sales accepted the contact.", ["became a sales qualified lead date", "date entered \"sales qualified lead (lifecycle stage pipeline)\"", "qualified date", "qualified on"]),
+    column("source", "Source", "Where the contact came from, such as LinkedIn.", ["original source", "original traffic source", "lead source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social contact, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
+    column("campaign", "Campaign", "", ["campaign", "first touch converting campaign"]),
+    column("createdByImport", "Added by an import", "Yes or no. Imported contacts don't count as new leads.", ["imported", "record source"]),
+  ] },
+  { object: "deals", title: "Deals", columns: [
+    need("externalId", "Record ID", "The deal's ID in your CRM.", ["record id", "deal id", "id", "opportunity id"]),
+    need("name", "Deal name", "", ["deal name", "name", "opportunity name"]),
+    column("companyExternalId", "Company record ID", "The ID of the deal's company in the companies file.", ["associated company ids (primary)", "associated company ids", "primary associated company id", "company id", "account id", "associated company id"]),
+    column("ownerRef", "Owner", "Who works on the deal.", ["deal owner", "owner", "opportunity owner"]),
+    need("stage", "Stage", "", ["deal stage", "stage"]),
+    column("amount", "Amount", "Such as 12400 or $12,400.00.", ["amount", "value"]),
+    column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "deal currency code"]),
+    need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
+    column("closeDate", "Close date", "The expected or actual close date.", ["close date"]),
+    column("source", "Source", "", ["original source type", "original traffic source", "lead source", "deal source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social deal, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
+    column("isWon", "Won", "Yes or no. Left out, it is read from the stage, such as Closed won.", ["is closed won", "is won", "won"]),
+    column("isClosed", "Closed", "Yes or no. Left out, it is read from the stage.", ["is deal closed?", "is closed", "closed"]),
+  ] },
+];
+
+const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)"]);
+
+export const TOOLS: Record<ToolKind, Tool> = {
+  hubspot: {
+    kind: "hubspot", title: "HubSpot", description: "Your CRM: companies, contacts and deals.",
+    brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
+    routes: ["platform", "direct", "csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+  },
+  google_analytics: {
+    kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
+    brings: "Visits and key actions by channel, one total a day.",
+    routes: ["platform", "csv"], objects: ["days"],
+    choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false },
+    uploads: [{ object: "days", title: "Daily visits", columns: [
+      DAY, need("channel", "Channel", "Such as Organic search or Email.", ["session default channel group", "session primary channel group (default channel group)", "default channel group", "channel"]),
+      need("sessions", "Visits", "", ["sessions", "visits"]), column("keyEvents", "Key actions", "", ["key events", "conversions"]),
+    ] }],
+  },
+  search_console: {
+    kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
+    brings: "Search clicks and views, split into searches with your name in them and all the others.",
+    routes: ["platform", "csv"], objects: ["days"],
+    choice: { title: "Which website?", help: "Pick your main website. Then list the words that mean someone was already looking for you, such as your company and product names.", asksBrandWords: true },
+    uploads: [{ object: "days", title: "Daily searches", columns: [
+      DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
+      column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as not split.", ["brand", "branded"]),
+    ] }],
+  },
+  ad_spend: {
+    kind: "ad_spend", title: "Ad spend", description: "What you spend on ads, from any ad platform.",
+    brings: "Spend and clicks by platform and campaign.",
+    routes: ["csv"], objects: ["days"], choice: null,
+    uploads: [{ object: "days", title: "Daily ad spend", columns: [
+      DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
+      need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
+      column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
+    ] }],
+  },
+  other_crm: {
+    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file.",
+    brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
+    routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+  },
+  slack: {
+    kind: "slack", title: "Slack", description: "Where Groundroot tells you that something needs a look.",
+    brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
+    routes: ["platform"], objects: [],
+    choice: { title: "Which channel?", help: "Groundroot posts only to the channel you pick here.", asksBrandWords: false },
+    uploads: [],
+  },
+};
+
+/** False for Slack and for the row that holds the platform's key: nothing is read from them. */
+export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
+
+/**
+ * The daily numbers, with the same names from every route. `sessions` and
+ * `key_events` have the dimension `channel`. `search_clicks` and
+ * `search_impressions` have `brand`: "yes", "no" or "unknown". `ad_spend` is in
+ * minor units (cents) and has `campaign` and `currency`. `ad_clicks` has `campaign`.
+ */
+export const DAY_METRICS = ["sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks"] as const;
+
+/** One vocabulary for channels, whatever a tool calls them, so that spend, visits and leads line up. */
+export const CHANNELS = ["LinkedIn", "Google Ads", "Other ads", "Organic search", "Organic social", "Email", "Referral", "Direct", "Events", "Import", "Other"] as const;
+export type Channel = (typeof CHANNELS)[number];
