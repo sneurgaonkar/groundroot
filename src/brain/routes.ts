@@ -1,3 +1,67 @@
-import type { Route } from "../core/http.ts";
+import { eq, sql } from "drizzle-orm";
+import { askModel, type AskModel } from "../ai/index.ts";
+import { auditInsert } from "../core/audit.ts";
+import { API } from "../core/contract.ts";
+import { localDay } from "../core/dates.ts";
+import { AppError } from "../core/errors.ts";
+import { route, type Actor, type Route } from "../core/http.ts";
+import { takeTry } from "../core/limits.ts";
+import { getWorkspace } from "../core/settings.ts";
+import type { Db } from "../db/index.ts";
+import { facts } from "../db/schema.ts";
+import { answerDecision, approveFact, importBrain, retireFact, saveFact } from "./approval.ts";
+import { readDocument, saveDocument } from "./documents.ts";
+import { viewFacts } from "./facts.ts";
+import { personOf } from "./person.ts";
+import { suggestFacts } from "./suggest.ts";
+import { exportZip, previewImport, readUpload } from "./transfer.ts";
+import type { Fetch } from "./website.ts";
 
-export const brainRoutes: Route[] = [];
+const today = async (db: Db, now: Date): Promise<string> => localDay(now, (await getWorkspace(db)).timeZone);
+const note = (db: Db, { actor, ipHash }: { actor: Actor; ipHash: string }, action: string) => auditInsert(db, { actorId: actor.id, action, targetKind: "brain", targetId: "brain", result: "ok", ipHash });
+
+/** Tests pass their own AI and website. */
+export function buildBrainRoutes({ ask, fetcher }: { ask: AskModel; fetcher: Fetch }): Route[] {
+  return [
+    route({ ...API.saveFact, handler: async (ctx) => { const now = new Date(); return saveFact(ctx.db, personOf(ctx), ctx.body, now, await today(ctx.db, now)); } }),
+    route({ ...API.approveFact, handler: async (ctx) => { const now = new Date(); await approveFact(ctx.db, personOf(ctx), ctx.params.id!, ctx.body.replaces, now, await today(ctx.db, now)); } }),
+    route({ ...API.retireFact, handler: async (ctx) => { await retireFact(ctx.db, personOf(ctx), ctx.params.id!); } }),
+    route({
+      ...API.factHistory,
+      handler: async ({ db, params }) => {
+        const [fact] = await db.select({ key: facts.key }).from(facts).where(eq(facts.id, params.id!)).limit(1);
+        if (!fact) throw new AppError("not_found");
+        return { versions: await viewFacts(db, eq(facts.key, fact.key), sql`${facts.createdAt} desc`, 100) };
+      },
+    }),
+    route({ ...API.answerDecision, handler: async (ctx) => { await answerDecision(ctx.db, personOf(ctx), ctx.params.id!, ctx.body, await today(ctx.db, new Date())); } }),
+    route({ ...API.document, handler: ({ db, params, query, actor }) => readDocument(db, params.slug!, query.version ? Number(query.version) : null, actor.role !== "reader") }),
+    route({ ...API.saveDocument, handler: (ctx) => saveDocument(ctx.db, personOf(ctx), ctx.body) }),
+    route({
+      ...API.exportBrain,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `brain-export:${ctx.actor.id}`, 10);
+        await note(ctx.db, ctx, "brain.export");
+        return new Response(exportZip(ctx.db), { headers: { "content-type": "application/zip", "content-disposition": 'attachment; filename="groundroot-brain.zip"' } });
+      },
+    }),
+    route({
+      ...API.previewImport,
+      handler: async ({ db, actor, request }) => {
+        await takeTry(db, `brain-import:${actor.id}`, 30);
+        return previewImport(db, await readUpload(request.body));
+      },
+    }),
+    route({ ...API.importBrain, handler: async (ctx) => { const now = new Date(); return importBrain(ctx.db, personOf(ctx), ctx.body, now, await today(ctx.db, now)); } }),
+    route({
+      ...API.suggestFacts,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `brain-website:${ctx.actor.id}`, 6);
+        await note(ctx.db, ctx, "brain.website");
+        return suggestFacts({ env: ctx.env, db: ctx.db, ask, fetcher }, ctx.body.address, new URL(ctx.request.url).hostname);
+      },
+    }),
+  ];
+}
+
+export const brainRoutes: Route[] = buildBrainRoutes({ ask: askModel, fetcher: (url, init) => fetch(url, init) });

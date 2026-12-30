@@ -2,6 +2,7 @@
 // this every 15 minutes. Each call works out the latest time each job was due,
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
+import { checkBrain } from "../brain/checks.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -26,6 +27,7 @@ const FAILURES_BEFORE_ALERT = 3;
 // Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
+  { name: "check_facts", schedule: { at: "05:30" }, run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 
