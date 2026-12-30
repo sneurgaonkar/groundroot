@@ -14,7 +14,8 @@ import { smoke } from "./smoke.mjs";
 
 /** Holds real database IDs for the length of one deploy. Git ignores it. */
 const TEMPORARY_CONFIG = "wrangler.deploy.jsonc";
-const SECRETS = ["SETUP_CODE", "ENCRYPTION_SECRET"];
+/** The shortest value the app accepts for each. With a shorter one it runs, but nobody can set it up. */
+const SECRETS = { SETUP_CODE: 12, ENCRYPTION_SECRET: 32 };
 export const UPDATE_BRANCH = "groundroot-update/";
 
 /** The alert that the owner sees on Home, and in Slack if that is connected. Both are safe to repeat. */
@@ -153,8 +154,10 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
   }
 
   /** Only for secrets the Worker doesn't have yet, so a deploy can never swap the encryption password. */
+  const secretsToSend = (previous) => Object.keys(SECRETS).filter((name) => secrets[name] && !previous?.secrets.includes(name));
+
   function secretsArguments(previous) {
-    const missing = SECRETS.filter((name) => secrets[name] && !previous?.secrets.includes(name));
+    const missing = secretsToSend(previous);
     if (missing.length === 0) return [];
     const file = join(scratch, "secrets.json");
     writeFileSync(file, JSON.stringify(Object.fromEntries(missing.map((name) => [name, secrets[name]]))), { mode: 0o600 });
@@ -190,6 +193,10 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (built.code !== 0) throw new DeployError(`The build failed, so nothing changed.\n${built.output.trim().split("\n").slice(-12).join("\n")}`);
 
     previous = await liveVersion();
+    const short = secretsToSend(previous).filter((name) => secrets[name].length < SECRETS[name]);
+    if (short.length > 0) {
+      throw new DeployError(`${short.map((name) => `${name} is too short: it needs at least ${SECRETS[name]} characters.`).join("\n")}\nNothing was changed. Save a longer random value where this deploy gets its keys, then run it again.`);
+    }
     await resolveDatabases();
 
     // Written down before anything changes. docs/restore.md says how to use it.
