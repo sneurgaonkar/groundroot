@@ -1,3 +1,4 @@
+import { RETIRED_ROUTE } from "../connectors/settings.ts";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
@@ -5,7 +6,6 @@ import { z } from "zod";
 import { addDays, instantOf, localParts } from "../core/dates.ts";
 import type { LoadedModule, ModuleJob } from "../core/module.ts";
 import { alerts, appErrors, attempts, auditEvents, invites, jobs, moduleRuns, moduleSettings, session, sources, user } from "../db/schema.ts";
-import { PLATFORM_ROUTE } from "../connectors/settings.ts";
 import { modules } from "../modules/index.gen.ts";
 import { handleQueue } from "./queue.ts";
 import { coreJobs, isAllowed, lastDue, runDueJobs, type Job } from "./scheduler.ts";
@@ -248,7 +248,7 @@ test("a message nobody knows is retried, so that it ends in the failed queue, an
 });
 
 describe("the nightly sync", { timeout: 60_000 }, () => {
-  const source = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: PLATFORM_ROUTE as typeof PLATFORM_ROUTE, label: id, status: "connected" as const, allowedActions: [], ...values });
+  const source = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], ...values });
   /** Goes through a stretch of time in quarter hours and notes when each source was started, in local time. */
   async function starts(from: Date, hours: number, zone: string): Promise<string[]> {
     const found: string[] = [];
@@ -268,7 +268,7 @@ describe("the nightly sync", { timeout: 60_000 }, () => {
     await addWorkspace();
     await db.insert(sources).values([
       source("a"), source("b", { kind: "google_analytics" }), source("direct", { route: "direct" }), source("file", { route: "csv" }), source("off", { status: "disconnected" }), source("stopped", { status: "needs_attention" }),
-      source("chat", { kind: "slack" }), source("platform", { kind: "platform" }), source("smp_source", { kind: "sample", route: "sample" }),
+      source("chat", { kind: "slack" }), source("old", { route: RETIRED_ROUTE }), source("smp_source", { kind: "sample", route: "sample" }),
     ]);
     const found = await starts(at("2027-01-16", "12:00"), 60, EASTERN); // Saturday noon to Tuesday. Saturday's own was missed.
     expect(found).toEqual(["2027-01-16 12:00", "2027-01-17 03:00", "2027-01-18 04:00"].flatMap((time) => ["a", "b", "direct"].map((id) => `${id} ${time}`)));

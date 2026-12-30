@@ -35,7 +35,7 @@ export const openCsv: OpenConnector = async ({ env }, source) => {
   }
 
   return {
-    connect: async () => ({ next: "ready" }),
+    connect: async () => {},
     async status() {
       if (!file) return { state: "waiting" };
       return (await stored(find(env, source.id, file.id, "ready"))) ? { state: "connected" } : { state: "broken", code: "upload_gone" };

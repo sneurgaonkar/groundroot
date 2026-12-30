@@ -1,31 +1,46 @@
-// The one place where a connector's request leaves. It limits the time and the
-// size, and never follows a redirect, because the request carries a key.
+// The one place where a connector's request leaves. It lets only the addresses
+// in allowed.ts through, limits the time and the size, and never follows a
+// redirect, because the request carries a key.
 import { AppError } from "../core/errors.ts";
+import { checkAllowed, type Service } from "./allowed.ts";
 import { TryAgain } from "./types.ts";
 
 const TIMEOUT_MS = 25_000;
 // A Worker has 128 MB in all, and a parsed answer takes several times its size.
 const MAX_BYTES = 12_000_000;
+const MAX_TEXT = 200;
 
-/** `body` is undefined when the answer wasn't JSON. Nothing in it can be trusted yet. */
-export type Answer = { status: number; body: unknown; waitSeconds: number | null };
+/** `body` is undefined when the answer wasn't JSON, and then `text` holds its start. Nothing in either can be trusted yet. */
+export type Answer = { status: number; body: unknown; text: string; waitSeconds: number | null };
+export type Request = {
+  method: "GET" | "POST";
+  /** Sent as "Authorization: Bearer". Left out where the key is in the address or the form. */
+  key?: string;
+  body?: object;
+  form?: Record<string, string>;
+};
 
-export async function send(url: string, request: { method: string; key: string; headers?: Record<string, string>; body?: unknown }): Promise<Answer> {
-  const headers: Record<string, string> = { accept: "application/json", authorization: `Bearer ${request.key}`, ...request.headers };
-  if (request.body !== undefined) headers["content-type"] = "application/json";
+/** `service` says whose key this is. It can only go to that service's own addresses. */
+export async function send(service: Service, address: string, request: Request): Promise<Answer> {
+  const url = checkAllowed(service, request.method, address);
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (request.key !== undefined) headers.authorization = `Bearer ${request.key}`;
+  if (request.body) headers["content-type"] = "application/json";
+  if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
   let response: Response;
   let text: string | null;
   try {
     response = await fetch(url, {
       method: request.method, headers, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
-      body: request.body === undefined ? undefined : JSON.stringify(request.body),
+      body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body),
     });
     text = await readText(response);
   } catch (error) {
     throw new TryAgain(error instanceof Error && error.name === "TimeoutError" ? "tool_timeout" : "tool_unavailable");
   }
   if (text === null) throw new AppError("tool_bad_answer");
-  return { status: response.status, body: parse(text), waitSeconds: waitSeconds(response.headers.get("retry-after")) };
+  const body = parse(text);
+  return { status: response.status, body, text: body === undefined ? text.slice(0, MAX_TEXT) : "", waitSeconds: waitSeconds(response.headers.get("retry-after")) };
 }
 
 /** null when it is too large. */

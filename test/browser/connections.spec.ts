@@ -9,14 +9,12 @@ const tool = (page: Page, name: string) => page.getByRole("region", { name, exac
 const dialog = (page: Page) => page.getByRole("dialog");
 const button = (page: Page, name: string) => dialog(page).getByRole("button", { name, exact: true });
 const running = (done: string[] = []) => syncRun({ id: "run-2", status: "running", finished: null, rowsIn: 300, progress: (["companies", "contacts", "deals"] as const).map((object) => ({ object, label: object, done: done.includes(object) })) });
-const waiting = new Refusal(409, "sign_in_waiting", "We don't see a finished sign-in yet.", "Finish it in the other tab, then press Continue here.");
-const SITES = { choices: [{ id: "p1", label: "harborlane.example" }, { id: "p2", label: "docs.harborlane.example" }] };
-const SIGN_IN = { next: "sign_in" as const, id: "src-hubspot", url: "https://sign-in.example/abc" };
+const EMAIL = "groundroot@made-up-project.iam.gserviceaccount.com";
+const SITES = { choices: [{ id: "p1", label: "harborlane.example" }, { id: "p2", label: "docs.harborlane.example" }], email: EMAIL };
+const NO_SITES = { choices: [], email: EMAIL };
+const keyFile = (text = "{\"type\":\"service_account\"}") => ({ name: "key.json", mimeType: "application/json", buffer: Buffer.from(text) });
 /** The page as it looks after something changed on the server. */
 const serve = (server: { now: (answers: Answers) => void }, tools: Parameters<typeof connectionsPage>[0]) => server.now({ module: connectionsPage(tools) });
-/** Another website's page, so that nothing leaves this computer. */
-const signInPage = (page: Page) => page.context().route("https://sign-in.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Linkwell</h1>" }));
-
 test("loading, error, nothing connected, and late", async ({ page, api }) => {
   const server = await api({ session, module: NEVER });
   await page.goto(PATH);
@@ -42,120 +40,106 @@ test("with only the sample, tools show as not connected and the page says where 
   await expect(page.getByText("Not connected")).toHaveCount(6);
 });
 
-test("the first sign-in: a key once, what to expect, sign in, and it loads", async ({ page, api }) => {
-  await signInPage(page);
-  const server = await api({
-    session, module: connectionsPage({}, { platform: { saved: false } }), connect: SIGN_IN, finishSignIn: waiting,
-    savePlatformKey: new Refusal(400, "bad_input", "Some of what you entered can't be used.", "Check the marked fields and try again.", { key: "That key doesn't work." }),
-  });
+test("Google: a key file, an address to let in, look again, and pick the website", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(400, "google_key_form", "That isn't the key of a Google service account.", "Choose the file that Google downloaded."), connectionChoices: NO_SITES, choose: { next: "syncing", id: "src-google_analytics" } });
   await page.goto(PATH);
-  await page.getByRole("button", { name: "Connect: HubSpot" }).click();
-  await expect(dialog(page).getByRole("listitem")).toHaveCount(3);
-  await expect(dialog(page).getByRole("link", { name: "Open Linkwell" })).toHaveAttribute("rel", "noopener noreferrer");
-  await button(page, "Save and continue").click();
-  await expect(dialog(page).getByText("Paste the key.")).toBeVisible();
-  await dialog(page).getByLabel("Linkwell key", { exact: true }).fill("wrong");
-  await button(page, "Save and continue").click();
-  await expect(dialog(page).getByText("That key doesn't work.")).toBeVisible();
-  server.now({ savePlatformKey: { ok: true }, module: connectionsPage() });
-  await dialog(page).getByLabel("Linkwell key", { exact: true }).fill(" right ");
-  await button(page, "Save and continue").click();
+  await page.getByRole("button", { name: "Connect: Google Analytics" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "Make a key for a Google service account" })).toBeFocused();
+  await expect(dialog(page).getByRole("link", { name: "Open service accounts" })).toHaveAttribute("rel", "noopener noreferrer");
+  await dialog(page).getByText("Google says “Service account key creation is disabled”").click();
+  await expect(dialog(page).getByRole("link", { name: "Open organization policies" })).toBeVisible();
 
-  await expect(dialog(page).getByRole("heading", { name: "Before you sign in" })).toBeFocused();
-  expect(server.last("savePlatformKey").body).toEqual({ key: "right" });
-  await expect(dialog(page)).toContainText("It will say Linkwell, not Groundroot.");
-  await expect(dialog(page)).toContainText("The permission page also asks for the right to change records.");
-  await expect(dialog(page)).toContainText("Groundroot only reads.");
-  await expect(dialog(page)).toContainText("Linkwell: Your sign-in, and the data on its way here.");
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByText("Choose the file, or paste its text below.")).toBeVisible();
+  await dialog(page).getByLabel("Key file from Google").setInputFiles(keyFile("x".repeat(10_001)));
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByText("That file is too large to be a key.")).toBeVisible();
+  // Nothing was sent so far.
   expect(server.sent.map((item) => item.key)).not.toContain("connect");
-  await button(page, "Continue").click();
+  await dialog(page).getByLabel("Key file from Google").setInputFiles(keyFile());
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("That isn't the key of a Google service account.");
+  expect(server.last("connect").body).toEqual({ kind: "google_analytics", route: "direct", key: "{\"type\":\"service_account\"}" });
 
-  await expect(dialog(page).getByRole("link", { name: /Open the HubSpot sign-in page/ })).toBeVisible();
-  expect(server.last("connect").body).toEqual({ kind: "hubspot", route: "platform" });
-
-  const opening = page.context().waitForEvent("page");
-  await dialog(page).getByRole("link", { name: /Open the HubSpot sign-in page/ }).click();
-  await (await opening).close();
-  // Asking too early says so. Asking after signing in goes on.
-  await button(page, "I've signed in, continue").click();
-  await expect(dialog(page).getByRole("alert")).toContainText("We don't see a finished sign-in yet.");
-  server.now({ finishSignIn: { next: "syncing", id: "src-hubspot" }, module: connectionsPage({ hubspot: connection("hubspot", { lastOkAt: null, sync: running() }) }) });
-  await button(page, "I've signed in, continue").click();
-  await expect(dialog(page)).toBeHidden();
-  await expect(page.getByText("HubSpot is connected and loading. You can use Groundroot meanwhile.")).toBeVisible();
-  await expect(tool(page, "HubSpot").getByText("Loading for the first time")).toBeVisible();
-});
-
-test("coming back to the tab checks by itself, and says nothing if it isn't done", async ({ page, api }) => {
-  await signInPage(page);
-  const server = await api({ session, module: connectionsPage(), connect: SIGN_IN, finishSignIn: waiting });
-  await page.goto(PATH);
-  await page.getByRole("button", { name: "Connect: HubSpot" }).click();
-  await button(page, "Continue").click();
-  const opening = page.context().waitForEvent("page");
-  await dialog(page).getByRole("link", { name: /sign-in page/ }).click();
-  await opening;
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect.poll(() => server.sent.filter((item) => item.key === "finishSignIn").length).toBe(1);
-  await expect(button(page, "I've signed in, continue")).toBeVisible();
-  await expect(dialog(page).getByRole("alert")).toBeHidden();
-  server.now({ finishSignIn: { next: "syncing", id: "src-hubspot" } });
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(dialog(page)).toBeHidden();
-});
-
-test("an expired sign-in offers a new link, and a refused permission says what to do", async ({ page, api }) => {
-  const server = await api({
-    session, connect: { ...SIGN_IN, url: "https://sign-in.example/new" },
-    module: connectionsPage({ hubspot: connection("hubspot", { state: "needs_sign_in", lastOkAt: null }) }),
-    finishSignIn: new Refusal(409, "sign_in_expired", "The sign-in link has expired.", "Get a new link and sign in again."),
-  });
-  await page.goto(PATH);
-  await page.getByRole("button", { name: "Finish signing in: HubSpot" }).click();
-  await button(page, "I've signed in, continue").click();
-  await expect(dialog(page).getByRole("alert")).toContainText("The sign-in link has expired.");
-  await button(page, "Get a new link").click();
-  await expect(dialog(page).getByRole("link", { name: /sign-in page/ })).toHaveAttribute("href", "https://sign-in.example/new");
-  await expect(dialog(page).getByRole("alert")).toBeHidden();
-  server.now({ finishSignIn: new Refusal(403, "tool_permission", "HubSpot didn't give permission to read deals.", "Sign in again as someone who can see deals.") });
-  await button(page, "I've signed in, continue").click();
-  await expect(dialog(page).getByRole("alert")).toContainText("Sign in again as someone who can see deals.");
-});
-
-test("a link that was left open too long is replaced, without pressing anything first", async ({ page, api }) => {
-  await page.clock.install();
-  const server = await api({ session, module: connectionsPage(), connect: SIGN_IN });
-  await page.goto(PATH);
-  await page.getByRole("button", { name: "Connect: HubSpot" }).click();
-  await button(page, "Continue").click();
-  await expect(dialog(page).getByText("The link works for about 10 minutes.")).toBeVisible();
-  await page.clock.fastForward("10:01");
-  await expect(dialog(page).getByText("That link has expired")).toBeVisible();
-  await expect(dialog(page).getByRole("link")).toHaveCount(0);
-  await expect(button(page, "I've signed in, continue")).toBeVisible();
-  server.now({ connect: { ...SIGN_IN, url: "https://sign-in.example/new" } });
-  await button(page, "Get a new link").click();
-  await expect(dialog(page).getByRole("link", { name: /sign-in page/ })).toHaveAttribute("href", "https://sign-in.example/new");
-});
-
-test("the tab you land on after signing in goes on with the choice", async ({ page, api }) => {
-  await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), finishSignIn: { next: "choose", id: "src-search_console" }, connectionChoices: SITES });
-  await page.goto(`${PATH}?signed-in=src-search_console`);
+  server.now({ connect: { next: "choose", id: "src-google_analytics" }, module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice", lastOkAt: null, email: EMAIL }) }) });
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByRole("heading", { name: "Let Groundroot into Google Analytics" })).toBeFocused();
+  await expect(dialog(page).getByLabel("Address of the service account")).toHaveValue(EMAIL);
+  await expect(dialog(page).getByText("keep the role Viewer")).toBeVisible();
+  await expect(dialog(page).getByText("Google Analytics doesn't accept the address")).toBeVisible();
+  const looked = () => server.sent.filter((item) => item.key === "connectionChoices").length;
+  const before = looked();
+  await button(page, "Look again").click();
+  await expect.poll(looked).toBe(before + 1);
+  server.now({ connectionChoices: SITES });
+  await button(page, "Look again").click();
   await expect(dialog(page).getByRole("radio")).toHaveCount(2);
-  await expect(page).toHaveURL(PATH);
+  await dialog(page).getByRole("radio", { name: "harborlane.example", exact: true }).check();
+  await button(page, "Save").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("choose").body).toEqual({ choiceId: "p1" });
 });
 
-test("an address with someone else's id opens nothing", async ({ page, api }) => {
-  const server = await api({ session, module: connectionsPage() });
-  await page.goto(`${PATH}?signed-in=nope`);
-  await expect(page).toHaveURL(PATH);
+test("the text of a key file can be pasted instead", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: { next: "choose", id: "src-search_console" }, connectionChoices: SITES });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Google Search Console" }).click();
+  await dialog(page).getByLabel("Text of the key file", { exact: true }).fill(" {} ");
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByRole("radio")).toHaveCount(2);
+  expect(server.last("connect").body).toEqual({ kind: "search_console", route: "direct", key: "{}" });
+  // The right website may still be missing from a list that isn't empty.
+  await dialog(page).getByText("The right website isn't here").click();
+  await expect(dialog(page).getByLabel("Address of the service account")).toHaveValue(EMAIL);
+});
+
+test("the second Google tool takes the first one's key with a click, or another one", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ google_analytics: connection("google_analytics", { choice: "harborlane.example", email: EMAIL }) }, { shared: "Google Analytics" }), connect: new Refusal(409, "google_api_off_search", "The Google Search Console API is turned off.", "Turn it on, then try again."), connectionChoices: NO_SITES });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Google Search Console" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "Use the key from Google Analytics" })).toBeFocused();
+  await button(page, "Use this key").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Turn it on, then try again.");
+  expect(server.last("connect").body).toEqual({ kind: "search_console", route: "direct", sharedKey: true });
+  server.now({ connect: { next: "choose", id: "src-search_console" } });
+  await button(page, "Use this key").click();
+  await expect(dialog(page).getByRole("heading", { name: "Let Groundroot into Google Search Console" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Connect: Google Search Console" }).click();
+  await button(page, "Use another key").click();
+  await expect(dialog(page).getByLabel("Key file from Google")).toBeVisible();
+});
+
+test("a tool from an early version says that it has to be connected again, and keeps its data", async ({ page, api }) => {
+  const problem = { what: "Groundroot no longer uses the sign-in that this tool was connected with.", next: "Connect it again." };
+  await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { state: "needs_attention", problem }) }) });
+  await page.goto(PATH);
+  await expect(tool(page, "HubSpot")).toContainText(problem.what);
+  await page.getByRole("button", { name: "Connect again: HubSpot" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "Make a key, then paste it" })).toBeFocused();
+});
+
+test("a key that works can be replaced, and says so in the tool's own words", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot"), slack: connection("slack") }), connect: { next: "done", id: "src-slack" } });
+  await page.goto(PATH);
+  await expect(page.getByRole("button", { name: "Replace the key: HubSpot" })).toBeVisible();
+  await page.getByRole("button", { name: "Replace the address: Slack" }).click();
+  await dialog(page).getByLabel("Slack webhook address", { exact: true }).fill("made-up-address");
+  await button(page, "Connect and send a first note").click();
   await expect(dialog(page)).toBeHidden();
-  expect(server.sent.map((item) => item.key)).not.toContain("finishSignIn");
+  await expect(page.getByText("Slack is connected. A first note is in your channel.")).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "slack", route: "direct", key: "made-up-address" });
+});
+
+test("the only outside companies named on the page are the tools and Cloudflare", async ({ page, api }) => {
+  await api({ session, module: connectionsPage({ slack: connection("slack") }) });
+  await page.goto(PATH);
+  await expect(page.getByText("with no other company in between")).toBeVisible();
 });
 
 test("picking one of many websites, with the words that mean you", async ({ page, api }) => {
   const choices = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, label: `site-${i}.harborlane.example` }));
-  const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), connectionChoices: { choices }, choose: { next: "syncing", id: "src-search_console" } });
+  const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), connectionChoices: { choices, email: null }, choose: { next: "syncing", id: "src-search_console" } });
   await page.goto(PATH);
   await page.getByRole("button", { name: "Pick the website" }).click();
   await button(page, "Save").click();
@@ -172,7 +156,7 @@ test("picking one of many websites, with the words that mean you", async ({ page
 });
 
 test("another website warns that the old numbers go", async ({ page, api }) => {
-  const server = await api({ session, module: connectionsPage({ google_analytics: connection("google_analytics", { choice: "harborlane.example" }) }), connectionChoices: SITES, choose: { next: "syncing", id: "src-google_analytics" } });
+  const server = await api({ session, module: connectionsPage({ google_analytics: connection("google_analytics", { choice: "harborlane.example", email: EMAIL }) }), connectionChoices: SITES, choose: { next: "syncing", id: "src-google_analytics" } });
   await page.goto(PATH);
   await page.getByRole("button", { name: "Change website: Google Analytics" }).click();
   await expect(dialog(page).getByRole("radio", { name: "harborlane.example", exact: true })).toBeChecked();
@@ -184,18 +168,11 @@ test("another website warns that the old numbers go", async ({ page, api }) => {
   expect(server.last("choose").body).toEqual({ choiceId: "p2" });
 });
 
-test("an account without a website says what to do", async ({ page, api }) => {
-  await api({ session, module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: { choices: [] } });
-  await page.goto(PATH);
-  await page.getByRole("button", { name: "Pick the website" }).click();
-  await expect(dialog(page).getByText("This account has no website")).toBeVisible();
-});
-
 test("a pasted key: steps, a wrong one, one without permission, and one that works", async ({ page, api }) => {
   const refuse = (code: string, key: string) => new Refusal(400, code, "HubSpot refused that key.", "Check the steps above.", { key });
   const server = await api({ session, module: connectionsPage(), connect: refuse("key_wrong", "That key doesn't work. Copy it again.") });
   await page.goto(PATH);
-  await page.getByRole("button", { name: "Paste a key instead: HubSpot" }).click();
+  await page.getByRole("button", { name: "Connect: HubSpot" }).click();
   await expect(dialog(page)).toContainText("crm.objects.companies.read, crm.objects.contacts.read and crm.objects.deals.read");
   await dialog(page).getByLabel("HubSpot service key", { exact: true }).fill("made-up-key");
   await button(page, "Connect").click();
@@ -346,11 +323,11 @@ test("an update shows its progress by itself, says it once done, and rests while
 test("a partial update lists what is missing, and a stopped tool what to do", async ({ page, api }) => {
   await api({ session, module: connectionsPage({
     hubspot: connection("hubspot", { sync: syncRun({ status: "partial", rowsSkipped: 2, missing: "Deals didn't come in." }) }),
-    google_analytics: connection("google_analytics", { state: "needs_attention", problem: { what: "Google says the sign-in has ended.", next: "Press Connect again and sign in." } }),
+    google_analytics: connection("google_analytics", { state: "needs_attention", problem: { what: "Google no longer accepts this key.", next: "Make a new key and connect again." } }),
   }) });
   await page.goto(PATH);
   await expect(tool(page, "HubSpot").getByRole("note")).toContainText("Deals didn't come in. 2 records were left out.");
-  await expect(tool(page, "Google Analytics")).toContainText("Google says the sign-in has ended.");
+  await expect(tool(page, "Google Analytics")).toContainText("Google no longer accepts this key.");
   await expect(page.getByRole("button", { name: "Connect again: Google Analytics" })).toBeVisible();
 });
 
@@ -391,19 +368,19 @@ test("disconnecting keeps the data unless you choose and type otherwise", async 
   await expect(tool(page, "HubSpot").getByText("Not connected")).toBeVisible({ timeout: 8000 });
 });
 
-test("if the other side can't be reached, the dialog says what is left to do", async ({ page, api }) => {
-  await api({ session, module: connectionsPage({ hubspot: connection("hubspot") }), disconnect: new Refusal(503, "access_not_ended", "Groundroot has stopped reading from this tool, but we couldn't end the access on the other side.", "Press Disconnect again in a few minutes.") });
+test("if the stored file can't be deleted, the dialog says what is left to do", async ({ page, api }) => {
+  await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "csv" }) }), disconnect: new Refusal(503, "file_not_deleted", "Groundroot has stopped using the file, but the copy it keeps couldn't be deleted just now.", "Press Delete its data to try again.") });
   await page.goto(PATH);
   await page.getByRole("button", { name: "Disconnect HubSpot" }).click();
   await button(page, "Disconnect").click();
-  await expect(dialog(page).getByRole("alert")).toContainText("we couldn't end the access on the other side");
+  await expect(dialog(page).getByRole("alert")).toContainText("Press Delete its data to try again.");
 });
 
-test("Slack: a channel, and a test note", async ({ page, api }) => {
-  const server = await api({ session, module: connectionsPage({ slack: connection("slack", { choice: "#growth", lastOkAt: null }) }), sendTestNote: { ok: true } });
+test("Slack: a test note", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ slack: connection("slack", { lastOkAt: null }) }), sendTestNote: { ok: true } });
   await page.goto(PATH);
   await tool(page, "Slack").getByRole("button", { name: "Send a test note" }).click();
-  await expect(page.getByText("Sent. Look in #growth.")).toBeVisible();
+  await expect(page.getByText("Sent. Look in the channel you picked in Slack.")).toBeVisible();
   expect(server.last("sendTestNote").params).toEqual({ id: "src-slack" });
 });
 
@@ -414,7 +391,7 @@ test("an editor sees everything and can change nothing", async ({ page, api }) =
   await expect(tool(page, "HubSpot").getByText("Connected", { exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await tool(page, "HubSpot").getByText("What is shared, and who sees it").click();
-  await expect(tool(page, "HubSpot").getByText("Your sign-in, and the data on its way here.")).toBeVisible();
+  await expect(tool(page, "HubSpot").getByText("That Groundroot asks for it, and when.")).toBeVisible();
 });
 
 test("with the keyboard alone: paste a key, then disconnect", async ({ page, api }) => {
@@ -428,11 +405,11 @@ test("with the keyboard alone: paste a key, then disconnect", async ({ page, api
     throw new Error(`Tab never reached ${name}`);
   };
   await page.goto(PATH);
-  await tabTo("button", "Paste a key instead: HubSpot");
+  await tabTo("button", "Connect: HubSpot");
   await page.keyboard.press("Enter");
   await expect(dialog(page).getByRole("heading", { name: "Make a key, then paste it" })).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Paste a key instead: HubSpot" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Connect: HubSpot" })).toBeFocused();
   await page.keyboard.press("Enter");
   await tabTo("textbox", "HubSpot service key");
   await page.keyboard.type("made-up-key");
@@ -460,20 +437,21 @@ test("Home and Health lead here", async ({ page, api }) => {
 
 const busy = connectionsPage({
   hubspot: connection("hubspot", { lastOkAt: null, sync: running(["companies"]) }),
-  google_analytics: connection("google_analytics", { state: "needs_attention", late: true, choice: "harborlane.example", problem: { what: "Google says the sign-in has ended.", next: "Press Connect again and sign in." } }),
+  google_analytics: connection("google_analytics", { state: "needs_attention", late: true, choice: "harborlane.example", email: EMAIL, problem: { what: "Google no longer accepts this key.", next: "Make a new key and connect again." } }),
   search_console: connection("search_console", { choice: "harborlane.example", brandWords: ["harbor lane", "harborlane"], sync: syncRun({ status: "partial", rowsSkipped: 2, missing: "Two days didn't come in." }) }),
   ad_spend: connection("ad_spend", { state: "disconnected" }),
-  slack: connection("slack", { choice: "#growth", lastOkAt: null }),
+  slack: connection("slack", { lastOkAt: null }),
 });
 const click = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
 const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<void>][] = [
   ["nothing connected", {}],
   ["many states", { module: busy }, async (page) => { await tool(page, "HubSpot").getByText("What is shared, and who sees it").click(); }],
-  ["platform key", { module: connectionsPage({}, { platform: { saved: false } }) }, click("Connect: HubSpot")],
-  ["before signing in", {}, click("Connect: HubSpot")],
-  ["signing in", { connect: SIGN_IN }, async (page) => { await click("Connect: HubSpot")(page); await button(page, "Continue").click(); await expect(dialog(page).getByRole("link", { name: /sign-in page/ })).toBeVisible(); }],
+  ["Google key", {}, async (page) => { await click("Connect: Google Analytics")(page); await dialog(page).getByText("key creation is disabled").click(); }],
+  ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
+  ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
+  ["Slack address", {}, click("Connect: Slack")],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); }],
-  ["pasting", {}, click("Paste a key instead: HubSpot")],
+  ["pasting", {}, click("Connect: HubSpot")],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
   ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],

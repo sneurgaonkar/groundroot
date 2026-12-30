@@ -79,7 +79,7 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
 export async function syncAll(env: Env, db: Db, now: Date): Promise<void> {
   const connected = await db.select().from(sources).where(eq(sources.status, "connected"));
   let failed: unknown = null;
-  for (const source of connected.filter((one) => syncs(one.kind) && ["platform", "direct"].includes(routeOf(one)))) {
+  for (const source of connected.filter((one) => syncs(one.kind) && routeOf(one) === "direct")) {
     try {
       await startSync(env, db, source.id, now);
     } catch (error) {

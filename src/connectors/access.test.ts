@@ -9,9 +9,10 @@ test("every way to connect says what is read and who sees it", () => {
       expect(note.reads.length, tool.kind).toBeGreaterThan(0);
       const names = note.passesThrough.map((company) => company.name);
       expect(names[0]).toBe("Cloudflare");
-      expect(names).toHaveLength(route === "platform" ? 3 : route === "direct" ? 2 : 1);
-      // The platform's sign-in always allows more than we use, and the owner has to know.
-      if (route === "platform") expect(note.wider).toMatch(/Groundroot refuses/);
+      // The tool itself, and no company in between.
+      expect(names).toHaveLength(route === "direct" ? 2 : 1);
+      // A key keeps working at the tool after a disconnect here, and the owner has to know.
+      if (route === "direct") expect(note.wider).toMatch(/To end .* for good, also (delete|remove) /);
     }
   }
 });

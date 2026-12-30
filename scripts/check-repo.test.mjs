@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { REQUIRED_FILES, checkConfig, checkMigration, checkModules, checkPlatformName, checkRemovals, checkRepo, checkWorkflow, findBrokenLinks } from "./check-repo.mjs";
+import { REQUIRED_FILES, checkConfig, checkMigration, checkModules, checkRetiredName, checkRemovals, checkRepo, checkWorkflow, findBrokenLinks } from "./check-repo.mjs";
 import { parseJsonc, readConfig } from "./config.mjs";
 import { MODULE_FILES } from "./generate.mjs";
 
@@ -135,16 +135,20 @@ test("search tables and transactions are kept out of the main migrations", () =>
   assert.deepEqual(checkMigration("migrations/0002_x.sql", trigger), []);
 });
 
-test("only src/connectors may name the connection platform", (t) => {
+test("the connection service of early versions is named nowhere but in two lines", (t) => {
   const name = ["cor", "sair"].join("");
-  assert.equal(checkPlatformName("src/core/a.ts", `const x = 1;\n// ${name.toUpperCase()} is nice`)[0], "src/core/a.ts:2: only src/connectors may name the connection platform.");
-  assert.equal(checkPlatformName("src/db/schema.ts", `  // ${name}`).length, 1, "the exception is one line, not the file");
+  assert.match(checkRetiredName("src/core/a.ts", `const x = 1;\n// ${name.toUpperCase()} is nice`)[0], /^src\/core\/a\.ts:2: names the connection service/);
+  for (const file of ["src/db/schema.ts", "src/connectors/settings.ts"]) {
+    assert.deepEqual(checkRetiredName(file, readFileSync(join(repo, file), "utf8")), []);
+    assert.equal(checkRetiredName(file, `  // ${name}`).length, 1, "the exception is one line, not the file");
+  }
   const root = copyOfRepo(t);
   for (const folder of ["src/connectors/x", "src/core", "test", "sample"]) {
     mkdirSync(join(root, folder), { recursive: true });
     writeFileSync(join(root, folder, "a.ts"), `// ${name}\n`);
   }
-  assert.deepEqual(checkRepo(root).map((problem) => problem.split(":")[0]).sort(), ["sample/a.ts", "src/core/a.ts", "test/a.ts"]);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ version: "0.0.1", dependencies: { [name]: "1.0.0" } }));
+  assert.deepEqual(checkRepo(root).map((problem) => problem.split(":")[0]).sort(), ["package.json", "sample/a.ts", "src/connectors/x/a.ts", "src/core/a.ts", "test/a.ts"]);
 });
 
 test("something is removed only two releases after its last use", () => {

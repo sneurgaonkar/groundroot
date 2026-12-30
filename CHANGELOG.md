@@ -10,7 +10,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Two-step sign-in with an authenticator app and backup codes. Everyone can turn it on in Settings. Owners and editors need it, and set it up right after their first sign-in.
 - Settings shows where you're signed in, and you can sign out one device or all of them. An owner can sign out someone else. Passwords that are easy to guess, such as your company's name with a year, are refused.
 - Quillmere Shifts, a made-up company, to look around in.
-- A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data.
+- A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data. You connect with a key that you make in the tool, or with a file. No other company stands in between.
 - Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.
 - Contacts that you merge in HubSpot count as one lead, and merging can't bring back a person who was forgotten.
 - Numbers: leads, pipeline, visits, search and spend, each with its usual level, its last weeks and the rows behind it. Unusual ones are marked, and show each channel next to its usual level. A bridge shows why the open pipeline changed.
@@ -24,4 +24,4 @@ The groundwork. It isn't ready for real customer data yet.
 - Alerts on Home, and in Slack if you connect it, when a sync, a backup or an update fails, when someone tries to break in, and when the AI or the database nears its limit.
 - An activity log that nobody can edit, a health check, and an encrypted weekly backup that opens in a new install.
 - Updates arrive as a pull request in your own copy. A new version that isn't healthy is taken back by itself.
-- Nothing to do when you upgrade, because this is the first version.
+- Nothing to do when you upgrade, because this is the first version. If you tried Groundroot before December 30, 2026 and signed in to a tool with a button, connect that tool again with a key. Your data stays.

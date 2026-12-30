@@ -2,7 +2,6 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { sealSettings } from "../connectors/index.ts";
-import { PLATFORM_ROUTE } from "../connectors/settings.ts";
 import type { ConnectionSettings } from "../connectors/types.ts";
 import { sources, syncRuns } from "../db/schema.ts";
 import { db } from "../ops/test-helpers.ts";
@@ -15,7 +14,7 @@ export const TUESDAY = new Date("2027-01-12T08:00:00Z");
 export const later = (days: number, minutes = 0) => new Date(TUESDAY.getTime() + days * 86_400_000 + minutes * 60_000);
 
 export const addSource = async (id = "s1", values: Partial<typeof sources.$inferInsert> = {}, settings?: ConnectionSettings) =>
-  void await db.insert(sources).values({ id, kind: "hubspot", route: PLATFORM_ROUTE, label: "Our CRM", status: "connected", allowedActions: [], createdAt: later(-1), ...values, ...(settings && { secretEncrypted: await sealSettings(env, id, settings) }) });
+  void await db.insert(sources).values({ id, kind: "hubspot", route: "direct", label: "Our CRM", status: "connected", allowedActions: [], createdAt: later(-1), ...values, ...(settings && { secretEncrypted: await sealSettings(env, id, settings) }) });
 
 /** An env whose Workflow only notes what it was asked to run. */
 export function noted(): { env: Env; started: SyncParams[] } {

@@ -93,6 +93,7 @@ One secret, `ENCRYPTION_SECRET`, lives only in Cloudflare's secret store. The pe
 | --- | --- |
 | Making the keys | PBKDF2 with SHA-256, 100,000 rounds, then HKDF for each purpose |
 | Saved keys of tools, contact emails, files, exports, backups, two-step setup | AES-256-GCM, a random start value each time, tied to its place |
+| Asking Google for a token | RS256 (RSA with SHA-256), signed with the pasted key. Good for an hour, for reading only, and never saved |
 | Two-step keys and backup codes | XChaCha20-Poly1305, from Better Auth |
 | Sessions, signed answers, private links, addresses, forgotten people | HMAC with SHA-256 |
 | Passwords | scrypt, N 16,384, r 16, p 1, with a random salt, from Better Auth |
@@ -108,7 +109,9 @@ Never use these keys for anything outside the app, and never use one secret for 
 
 | To | When | Who picks the address |
 | --- | --- | --- |
-| The connection platform, HubSpot | Connecting and syncing | Fixed in the code. Only the reads on a short list, and one kind of note to Slack |
+| HubSpot: `api.hubapi.com` | Connecting and syncing | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
+| Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing | The same. Addresses in the pasted key file are ignored |
+| Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
 
@@ -118,7 +121,7 @@ Nothing else goes out. No page loads anything from another website.
 
 | Level | What | Rules |
 | --- | --- | --- |
-| Secret | Passwords, two-step keys, keys of tools, private links, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
+| Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
 | Personal | Contacts, emails, calls, quotes, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
 | Company | Numbers, facts, documents, deals, settings | Only to people signed in. Never in a log |
 | Record | Activity log, errors, job results | Codes and IDs only |

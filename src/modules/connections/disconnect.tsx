@@ -4,6 +4,7 @@ import { Field, Form } from "../../web/form.tsx";
 import { Dialog } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import type { ToolShown } from "./output.ts";
+import { KEY_HOME } from "./words.ts";
 
 /** Keeping the data is the first choice. Deleting it takes a second choice and the tool's name. */
 export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolShown; startWith: "keep" | "delete"; onClose: () => void; refresh: () => Promise<void> }) {
@@ -27,7 +28,7 @@ export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolSh
         say(remove ? `The data from ${title} is being deleted.` : `${title} is disconnected.${hasData ? " What it brought is still here." : ""}`);
         onClose();
       }}>
-        {!only && <p>Groundroot stops reading from {title} at once{connection.route === "direct" ? " and forgets the key" : ""}. Nothing in {title} itself changes.</p>}
+        {!only && <p>Groundroot stops {hasData ? `reading from ${title}` : "sending notes"} at once{connection.route === "direct" ? ` and forgets the ${tool.kind === "slack" ? "address" : "key"}` : ""}. Nothing in {title} itself changes.</p>}
         {!only && hasData && (
           <fieldset className="field">
             <legend>What it brought so far</legend>
@@ -41,7 +42,7 @@ export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolSh
         )}
         {only && <p>Everything that came from {title} goes away, for everyone. This can't be undone. Backups made earlier still hold it until they are replaced.</p>}
         {remove && <Field name="typed" label={`Type ${title} to confirm`} autoComplete="off" autoCapitalize="none" spellCheck={false} />}
-        {!only && connection.route === "direct" && <p className="muted">The key itself keeps working until you delete it in {title}.</p>}
+        {!only && connection.route === "direct" && <p className="muted">{KEY_HOME[tool.kind]}</p>}
       </Form>
     </Dialog>
   );

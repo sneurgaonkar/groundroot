@@ -93,7 +93,7 @@ test("delete everything: a wrong password or code is marked, then it says goodby
   server.now({ deleteEverything: { left: ["Slack"] }, session: NEW_INSTALL });
   await page.getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByRole("heading", { name: "Your data is being deleted" })).toBeVisible();
-  await expect(page.getByText("Look at Slack yourself.")).toBeVisible();
+  await expect(page.getByText("Delete the key in Slack too.")).toBeVisible();
   await page.getByRole("button", { name: "Close this page" }).click();
   await expect(page.getByLabel("Setup code")).toBeVisible();
 });

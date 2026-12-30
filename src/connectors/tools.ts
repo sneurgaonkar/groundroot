@@ -14,7 +14,7 @@ export type Tool = {
   routes: readonly RouteName[];
   /** What a sync reads, in this order. Contacts and deals point to companies, so companies come first. */
   objects: readonly ObjectName[];
-  /** What the owner picks after signing in. Uploads never ask. */
+  /** What the owner picks once the key works. Uploads never ask. */
   choice: { title: string; help: string; asksBrandWords: boolean } | null;
   uploads: readonly Upload[];
 };
@@ -67,12 +67,12 @@ export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
     kind: "hubspot", title: "HubSpot", description: "Your CRM: companies, contacts and deals.",
     brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
-    routes: ["platform", "direct", "csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+    routes: ["direct", "csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
   },
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
     brings: "Visits and key actions by channel, one total a day.",
-    routes: ["platform", "csv"], objects: ["days"],
+    routes: ["direct", "csv"], objects: ["days"],
     choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false },
     uploads: [{ object: "days", title: "Daily visits", columns: [
       DAY, need("channel", "Channel", "Such as Organic search or Email.", ["session default channel group", "session primary channel group (default channel group)", "default channel group", "channel"]),
@@ -82,7 +82,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   search_console: {
     kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
     brings: "Search clicks and views, split into searches with your name in them and all the others.",
-    routes: ["platform", "csv"], objects: ["days"],
+    routes: ["direct", "csv"], objects: ["days"],
     choice: { title: "Which website?", help: "Pick your main website. Then list the words that mean someone was already looking for you, such as your company and product names.", asksBrandWords: true },
     uploads: [{ object: "days", title: "Daily searches", columns: [
       DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
@@ -107,13 +107,11 @@ export const TOOLS: Record<ToolKind, Tool> = {
   slack: {
     kind: "slack", title: "Slack", description: "Where Groundroot tells you that something needs a look.",
     brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
-    routes: ["platform"], objects: [],
-    choice: { title: "Which channel?", help: "Groundroot posts only to the channel you pick here.", asksBrandWords: false },
-    uploads: [],
+    routes: ["direct"], objects: [], choice: null, uploads: [],
   },
 };
 
-/** False for Slack and for the row that holds the platform's key: nothing is read from them. */
+/** False for Slack: nothing is read from it. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
 
 /**

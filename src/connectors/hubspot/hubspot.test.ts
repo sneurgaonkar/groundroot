@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { openConnector, sameStage } from "../index.ts";
 import { BAD_REF, connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
-import { addWorkspace, answerWith, context, json, onPlatform, source, TENANT, timeOut } from "../test-helpers.ts";
+import { addWorkspace, answerWith, context, json, source, timeOut } from "../test-helpers.ts";
 import type { ContactRecord, DealRecord } from "../types.ts";
 
 afterEach(() => void vi.restoreAllMocks());
@@ -40,33 +40,16 @@ const direct = (all: object[], fault?: Fault) => answerWith((sent) => {
   const query = sent.url.searchParams;
   return listed(all, { limit: Number(query.get("limit")), after: query.get("after") ?? undefined, propertiesWithHistory: query.get("propertiesWithHistory") });
 });
-const VIA_PLATFORM: Record<Fault, () => Response> = {
-  slow_down: () => json({ error: "rate_limited", message: "slow" }, 429, { "retry-after": "7" }), time_out: timeOut, wrong_key: () => json({ error: "unauthorized", message: "no" }, 401),
-  no_permission: () => json({ error: "permission_denied", message: "no" }, 403),
-};
-const platform = (all: object[], fault?: Fault) => onPlatform((operation, args) => {
-  if (fault) return VIA_PLATFORM[fault]();
-  const wrapped = (response: Response) => response.json().then((data) => json({ data }));
-  return operation.endsWith(".getMany") ? wrapped(listed(all, args)) : json({ data: { total: all.length, results: [] } });
-});
 const openDirect = async () => openConnector(context, await source("hubspot", "direct", { key: "pat-na1-made-up" }));
-const openPlatform = async () => openConnector(context, await source("hubspot", "platform", { tenant: TENANT }));
 
 connectorChecks({
   name: "HubSpot with a service key",
   open: async (object, fault) => (await addWorkspace(), direct(records(object), fault), openDirect()),
   faults: { slow_down: "tool_slow_down", time_out: "tool_timeout", wrong_key: "hubspot_key_wrong", no_permission: "hubspot_needs_contacts" },
 });
-connectorChecks({
-  name: "HubSpot through the platform",
-  open: async (object, fault) => (await addWorkspace(), await platform(records(object), fault), openPlatform()),
-  faults: { slow_down: "tool_slow_down", time_out: "tool_timeout", wrong_key: "platform_key_wrong", no_permission: "platform_blocks_reading" },
-});
-
-const read = async <T>(object: "contacts" | "deals", raw: object, route: "direct" | "platform" = "direct"): Promise<T> => {
-  if (route === "direct") direct([raw]);
-  else await platform([raw]);
-  const page = await (route === "direct" ? await openDirect() : await openPlatform()).read(`${object}.page`, { position: null });
+const read = async <T>(object: "contacts" | "deals", raw: object): Promise<T> => {
+  direct([raw]);
+  const page = await (await openDirect()).read(`${object}.page`, { position: null });
   expect(page.skipped).toEqual([]);
   return page.records[0] as T;
 };
@@ -85,29 +68,27 @@ const FULL_DEAL = {
 };
 
 describe("a HubSpot deal", () => {
-  test("keeps every value, on both routes", async () => {
+  test("keeps every value", async () => {
     await addWorkspace();
     const expected: DealRecord = {
       externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, stage: "Closed won", amount: 150_000, currency: "USD", createdAt: CREATED,
       // Late evening on June 1 in New York is already June 2 in London.
       closedAt: "2026-06-02T02:15:00.000Z", closeDate: "2026-06-01", source: "Google Ads", isOpen: false, isWon: true,
       history: [
-        { field: "amount", value: null, happenedAt: "2026-05-04T15:30:00.000Z" }, { field: "stage", value: "Contract sent", happenedAt: "2026-05-10T10:00:00.000Z" },
+        { field: "amount", value: null, happenedAt: "2026-05-04T15:30:00.000Z" }, { field: "stage", value: "Paperwork", happenedAt: "2026-05-10T10:00:00.000Z" },
         { field: "close_date", value: "2026-06-01", happenedAt: "2026-05-11T10:00:00.000Z" }, { field: "amount", value: "150000", happenedAt: "2026-05-20T10:00:00.000Z" },
         { field: "stage", value: "Closed won", happenedAt: "2026-06-01T10:00:00.000Z" },
       ],
     };
-    expect(await read<DealRecord>("deals", FULL_DEAL, "platform")).toEqual(expected);
-    // With a key, the account's own name for a stage wins.
-    expect(await read<DealRecord>("deals", FULL_DEAL, "direct")).toEqual({ ...expected, history: expected.history!.map((change) => (change.value === "Contract sent" ? { ...change, value: "Paperwork" } : change)) });
+    // The account's own name for a stage wins, and one that it no longer has gets HubSpot's usual name.
+    expect(await read<DealRecord>("deals", FULL_DEAL)).toEqual(expected);
   });
 
   test("is open or won by HubSpot's own answer, not by the stage's name", async () => {
     await addWorkspace();
     expect(await deal({ dealstage: "closedwon", hs_is_closed: "false", hs_is_closed_won: "false", closedate: CREATED })).toMatchObject({ isOpen: true, isWon: false, closedAt: null });
     expect(await deal({ dealstage: "88123", hs_is_closed: "true", hs_is_closed_won: "true" })).toMatchObject({ stage: "Pilot running", isOpen: false, isWon: true });
-    await platform([{ id: "8", properties: { ...PROPERTIES.deals, dealstage: "88123" } }]);
-    expect((await (await openPlatform()).read("deals.page", { position: null })).records[0]).toMatchObject({ stage: "88123" });
+    expect(await deal({ dealstage: "99999" })).toMatchObject({ stage: "99999" });
     expect(await deal({ dealstage: "closedlost", hs_is_closed: undefined, hs_is_closed_won: undefined })).toMatchObject({ isOpen: false, isWon: false });
   });
 
@@ -158,7 +139,7 @@ describe("HubSpot with a service key", () => {
       expect(await (await openDirect()).status()).toEqual({ state: "broken", code: `hubspot_needs_${object}` });
     }
     answerWith(() => json({ results: [] }));
-    expect(await (await openDirect()).connect()).toEqual({ next: "ready" });
+    await (await openDirect()).connect();
     expect(await (await openDirect()).status()).toEqual({ state: "connected" });
   });
 
@@ -168,6 +149,8 @@ describe("HubSpot with a service key", () => {
       return (await openDirect()).read("companies.page", { position: null }).catch((error: unknown) => error);
     };
     expect(await failing(() => json({ policyName: "DAILY" }, 429))).toMatchObject({ name: "AppError", code: "tool_daily_limit" });
+    // The key is fine, so a sync that ran into it goes on the next night.
+    expect(await (await openDirect()).status()).toEqual({ state: "connected" });
     expect(await failing(DIRECT.slow_down)).toMatchObject({ code: "tool_slow_down", waitSeconds: 7 });
     expect(await failing(() => json({}, 423))).toMatchObject({ name: "TryAgain", code: "tool_unavailable" });
     expect(await failing(() => new Response("<h1>Bad gateway</h1>", { status: 502 }))).toMatchObject({ name: "TryAgain", code: "tool_unavailable" });

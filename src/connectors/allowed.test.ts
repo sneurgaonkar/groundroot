@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Service } from "./allowed.ts";
+import { send } from "./send.ts";
+import { answerWith, json, SLACK_ADDRESS } from "./test-helpers.ts";
+
+afterEach(() => void vi.restoreAllMocks());
+
+const SITE = "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aharborlane.example";
+const HUB = "https://api.hubapi.com/crm/objects/2026-09";
+const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
+const DATA = "https://analyticsdata.googleapis.com/v1beta";
+/** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
+const REFUSED: Record<Exclude<Service, "example">, string[]> = {
+  hubspot: [
+    ...["companies", "contacts", "deals"].flatMap((object) => [`POST ${HUB}/${object}`, `PATCH ${HUB}/${object}/1`, `DELETE ${HUB}/${object}/1`, `PUT ${HUB}/${object}/1/associations/deals/2`, ...["create", "update", "upsert", "archive"].map((what) => `POST ${HUB}/${object}/batch/${what}`), `POST ${HUB}/${object}/merge`, `POST ${HUB}/${object}/gdpr-delete`]),
+    `GET ${HUB}/tickets`, `GET ${HUB}/notes`, "GET https://api.hubapi.com/crm/owners/2026-09", "POST https://api.hubapi.com/crm/pipelines/2026-09/deals", "POST https://api.hubapi.com/marketing/v3/emails", "DELETE https://api.hubapi.com/crm/pipelines/2026-09/deals/1",
+  ],
+  google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
+  google_analytics: [
+    `POST ${ADMIN}/properties`, `PATCH ${ADMIN}/properties/1`, `DELETE ${ADMIN}/properties/1`, `POST ${ADMIN}/accounts:provisionAccountTicket`, `POST ${ADMIN}/properties/1/customDimensions`, `POST ${ADMIN}/properties/1/keyEvents`, `DELETE ${ADMIN}/properties/1/dataStreams/1`, `GET ${ADMIN}/properties/1/dataStreams/1/measurementProtocolSecrets`,
+    `POST ${DATA}/properties/1/audienceExports`, `POST ${DATA}/properties/1:runRealtimeReport`, `POST ${DATA}/properties/x:runReport`, "POST https://www.google-analytics.com/mp/collect",
+  ],
+  search_console: [`PUT ${SITE}`, `DELETE ${SITE}`, `PUT ${SITE}/sitemaps/x`, `DELETE ${SITE}/sitemaps/x`, `GET ${SITE}/sitemaps`, "POST https://indexing.googleapis.com/v3/urlNotifications:publish", "GET https://www.googleapis.com/drive/v3/files"],
+  slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
+};
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, slack: `POST ${SLACK_ADDRESS}` };
+const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
+
+const attempt = (service: Service, line: string) => {
+  const [method, address] = line.split(" ") as [string, string];
+  return send(service, address, { method: method as "GET", key: "made-up" }).then(() => null, (error: unknown) => (error as { code: string }).code);
+};
+
+describe("what may leave", () => {
+  test.each(services)("%s: every write, and every other question, is refused, and nothing is sent", async (service) => {
+    const sent = answerWith(() => json({}));
+    for (const line of REFUSED[service]) expect(await attempt(service, line), line).toBe("tool_action_refused");
+    expect(sent).toEqual([]);
+  });
+
+  test.each(services)("%s: its key goes to its own address and nowhere that only looks like it", async (service) => {
+    const sent = answerWith(() => json({}));
+    expect(await attempt(service, RIGHT[service])).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.init).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+    const [method, address] = RIGHT[service].split(" ") as [string, string];
+    const { host, pathname } = new URL(address);
+    const lookalikes = [
+      address.replace("https:", "http:"), `https://${host}.evil.example${pathname}`, `https://evil.example/${host}${pathname}`, `https://${host}@evil.example${pathname}`, `https://me:pass@${host}${pathname}`,
+      `https://${host}:8443${pathname}`, `https://evil.example/?${address}`, `https://evil.example/#${address}`, `${address}#x`, `${address}/`, `${address}/../../x`, `//${host}${pathname}`, `https://${host}\\@evil.example${pathname}`, address.replace(host, host.replace(".", "x")), "", "nonsense",
+    ];
+    for (const other of lookalikes) expect(await attempt(service, `${method} ${other}`), other).toBe("tool_action_refused");
+    // One tool's key can't go to another tool either.
+    for (const other of services.filter((one) => one !== service)) expect(await attempt(other, RIGHT[service]), other).toBe("tool_action_refused");
+    for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
+    expect(sent).toHaveLength(1);
+  });
+});

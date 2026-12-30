@@ -3,11 +3,13 @@ import { z } from "zod";
 import { addDays, daysBetween, localDay } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
 import { channelOf } from "../channels.ts";
-import { callTool } from "../platform/call.ts";
-import type { PlatformLine } from "../platform/index.ts";
 import { reader } from "../reader.ts";
 import { collect, expectShape } from "../records.ts";
 import { dayRecord, type Choice, type Connector, type ConnectionSettings, type DayRecord, type Page, type Reads } from "../types.ts";
+import type { AskGoogle } from "./call.ts";
+
+const DATA = "https://analyticsdata.googleapis.com/v1beta";
+const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 
 // One question covers 90 days and both numbers. A first sync of 13 months is
 // five questions, far below the 200,000 tokens a property may use in a day:
@@ -33,19 +35,33 @@ const summaries = z.object({
   nextPageToken: z.string().optional(),
 });
 
-export function analyticsReads(line: PlatformLine, settings: ConnectionSettings): Connector["read"] {
-  return reader({ "days.page": (params) => readDays(line, settings, params), choices: () => readProperties(line), count: async () => null });
+export function analyticsReads(ask: AskGoogle, settings: ConnectionSettings): Connector["read"] {
+  return reader({ "days.page": (params) => readDays(ask, settings, params), choices: () => readProperties(ask), count: async () => null });
+}
+
+/**
+ * The list of properties and the numbers come from two services, and the owner
+ * turns on each of them. This asks the second one something that needs no
+ * property, so that a missing one shows now and not in tonight's sync.
+ */
+export async function checkReports(ask: AskGoogle): Promise<void> {
+  try {
+    await ask(`${DATA}/properties/0/metadata`);
+  } catch (error) {
+    // The account may not be let in anywhere yet. That comes up when a property is picked.
+    if (!(error instanceof AppError && error.code === "google_no_access_analytics")) throw error;
+  }
 }
 
 /** A page is a run of days, and a position is the day it starts on, so it still works days later. */
-async function readDays(line: PlatformLine, settings: ConnectionSettings, { from, to, position }: Reads["days.page"]["params"]): Promise<Page<DayRecord>> {
+async function readDays(ask: AskGoogle, settings: ConnectionSettings, { from, to, position }: Reads["days.page"]["params"]): Promise<Page<DayRecord>> {
   if (!settings.choice) throw new AppError("tool_choice_missing");
   const start = position && position > from ? position : from;
   if (start > to) return { records: [], skipped: [], next: null };
   const pageEnd = addDays(start, DAYS_PER_PAGE - 1);
   const end = pageEnd < to ? pageEnd : to;
-  const answer = expectShape(report, await callTool(await line.open(), "reports.run", {
-    property: settings.choice.id, dateRanges: [{ startDate: start, endDate: end }],
+  const answer = expectShape(report, await ask(`${DATA}/${settings.choice.id}:runReport`, {
+    dateRanges: [{ startDate: start, endDate: end }],
     dimensions: [{ name: "date" }, { name: "sessionDefaultChannelGroup" }], metrics: [{ name: "sessions" }, { name: "keyEvents" }], limit: MAX_ROWS,
   }));
   const rows = answer.rows ?? [];
@@ -77,11 +93,11 @@ function knownZone(zone: string | undefined): string {
   }
 }
 
-async function readProperties(line: PlatformLine): Promise<Choice[]> {
+async function readProperties(ask: AskGoogle): Promise<Choice[]> {
   const found: Choice[] = [];
   let pageToken: string | undefined;
   do {
-    const page = expectShape(summaries, await callTool(await line.open(), "accounts.listSummaries", { pageSize: 200, ...(pageToken ? { pageToken } : {}) }));
+    const page = expectShape(summaries, await ask(`${ADMIN}/accountSummaries?${new URLSearchParams({ pageSize: "200", ...(pageToken && { pageToken }) })}`));
     for (const account of page.accountSummaries ?? []) {
       for (const property of account.propertySummaries ?? []) {
         const name = property.displayName || property.property;

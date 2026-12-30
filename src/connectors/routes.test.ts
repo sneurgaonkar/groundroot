@@ -1,24 +1,26 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
-import { AppError } from "../core/errors.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
 import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
+import { getToken, tidyGoogleKey } from "./google/key.ts";
 import { buildConnectionRoutes, type ConnectionHelpers } from "./routes.ts";
-import { openSettings, sealSettings } from "./settings.ts";
+import { openSettings, RETIRED_KEY_KIND, RETIRED_ROUTE, sealSettings } from "./settings.ts";
+import { answerWith, GOOGLE_EMAIL, googleFile, json, oldSource, SLACK_ADDRESS } from "./test-helpers.ts";
 import { TryAgain, type Choice, type ConnectionSettings, type SourceRow, type Status } from "./types.ts";
 
 const ORIGIN = "https://hub.example";
 const db = openDb(env);
+const FILE = await googleFile();
 const SITES: Choice[] = [{ id: "site-1", label: "harborlane.example" }, { id: "site-2", label: "docs.harborlane.example" }];
 
 /** The outside world, as the tests set it. */
-let outside: { status: Status; signIn: string | null; choices: Choice[]; keySaved: boolean; fail: Error | null; endFails: Error | null; noteSent: boolean };
+let outside: { status: Status; choices: Choice[]; fail: Error | null; endFails: Error | null; noteSent: boolean };
 let calls: { did: string; route: SourceRow["route"]; settings: ConnectionSettings }[];
 const startSync = vi.fn<ConnectionHelpers["startSync"]>();
 const startDelete = vi.fn<ConnectionHelpers["startDelete"]>();
@@ -28,19 +30,13 @@ const helpers: ConnectionHelpers = {
     const settings = await openSettings(context.env, source);
     const did = (what: string) => { calls.push({ did: what, route: source.route, settings }); if (outside.fail) throw outside.fail; };
     return {
-      connect: async () => { did(`connect ${context.returnTo ?? ""}`.trim()); return outside.signIn && source.route !== "direct" ? { next: "sign_in", url: outside.signIn } : { next: "ready" }; },
+      connect: async () => { did("connect"); },
       status: async () => { did("status"); return outside.status; },
       read: async () => { did("choices"); return outside.choices as never; },
       describeAccess: () => ({ reads: [], wider: null, passesThrough: [] }),
       disconnect: async () => { did("disconnect"); if (outside.endFails) throw outside.endFails; },
     };
   },
-  savePlatformKey: async (context, key, alongside = []) => {
-    if (key === "wrong") throw new AppError("bad_input", { key: "That key doesn't work." });
-    outside.keySaved = true;
-    await context.db.batch(alongside as [never]);
-  },
-  platformView: async () => ({ name: "The platform", saved: outside.keySaved, why: "", steps: [], link: "https://platform.example" }),
   startSync, startDelete,
   postNote: async () => outside.noteSent,
 };
@@ -52,7 +48,7 @@ async function send(method: string, path: string, body?: object, role: Role = "o
   return { status: response.status, body: (await response.json()) as any };
 }
 const connect = (kind: string, route: string, key?: string) => send("POST", "/api/connections", { kind, route, key });
-const finish = (id: string) => send("POST", `/api/connections/${id}/finish`);
+const share = (kind: string) => send("POST", "/api/connections", { kind, route: "direct", sharedKey: true });
 const choose = (id: string, choiceId: string, brandWords?: string[]) => send("POST", `/api/connections/${id}/choice`, { choiceId, brandWords });
 const codeOf = async (answer: ReturnType<typeof send>) => (await answer).body.error?.code;
 const only = async () => { const rows = await db.select().from(sources); expect(rows).toHaveLength(1); return { row: rows[0]!, settings: await openSettings(env, rows[0]!) }; };
@@ -64,8 +60,9 @@ async function existing(kind: string, route: SourceRow["route"], settings: Conne
 const addDay = (id: string) => db.insert(dailyMetrics).values({ id, sourceId: "s1", externalId: id, day: "2027-02-01", source: "x", metric: "sessions", dimensionsJson: {}, value: 1, isFinal: true });
 const lock = (name: string) => db.insert(jobs).values({ id: name, name, lockToken: "t", lockedUntil: new Date(Date.now() + 60_000) });
 
+afterEach(() => void vi.restoreAllMocks());
 beforeEach(async () => {
-  outside = { status: { state: "connected" }, signIn: "https://sign-in.example/abc", choices: SITES, keySaved: true, fail: null, endFails: null, noteSent: true };
+  outside = { status: { state: "connected" }, choices: SITES, fail: null, endFails: null, noteSent: true };
   calls = [];
   startSync.mockReset().mockResolvedValue(true);
   startDelete.mockReset().mockResolvedValue();
@@ -74,7 +71,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["savePlatformKey", "connect", "finishSignIn", "connectionChoices", "choose", "syncNow", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "choose", "syncNow", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -85,57 +82,6 @@ test("only an owner may use any of it", async () => {
 test("someone who stopped being an owner a moment ago changes nothing", async () => {
   await db.update(user).set({ role: "reader" }).where(eq(user.id, "u-owner"));
   expect(await codeOf(connect("ad_spend", "csv"))).toBe("no_access");
-  expect(await db.select().from(sources)).toEqual([]);
-});
-
-test("the platform key is saved with its line in the log, and a wrong one is refused", async () => {
-  expect(await codeOf(send("POST", "/api/platform-key", { key: "wrong" }))).toBe("bad_input");
-  expect((await send("POST", "/api/platform-key", { key: "right" })).body).toEqual({ ok: true });
-  expect(await actions()).toEqual(["platform_key.save failed", "platform_key.save"]);
-});
-
-test("a first sign-in: link, waiting, confirmed, loading", async () => {
-  outside.keySaved = false;
-  expect(await codeOf(connect("hubspot", "platform"))).toBe("platform_key_needed");
-  outside.keySaved = true;
-  const { body } = await connect("hubspot", "platform");
-  expect(nextStep.parse(body)).toEqual({ next: "sign_in", id: body.id, url: "https://sign-in.example/abc" });
-  expect(calls[0]!.did).toBe(`connect ${ORIGIN}/m/connections?signed-in=${body.id}`);
-  expect((await only()).row).toMatchObject({ kind: "hubspot", status: "disconnected" });
-  expect(await shown("hubspot")).toMatchObject({ state: "needs_sign_in" });
-
-  outside.status = { state: "waiting" };
-  expect(await codeOf(finish(body.id))).toBe("sign_in_waiting");
-  outside.status = { state: "connected" };
-  expect((await finish(body.id)).body).toEqual({ next: "syncing", id: body.id });
-  const { row, settings } = await only();
-  expect(row).toMatchObject({ route: "corsair", status: "connected" });
-  expect(settings).toEqual({ tenant: calls[0]!.settings.tenant });
-  expect(settings.tenant).toMatch(/^[0-9a-f]{32}$/);
-  expect(startSync).toHaveBeenCalledOnce();
-  // The other tab asks as well.
-  expect((await finish(body.id)).body).toEqual({ next: "syncing", id: body.id });
-  expect(startSync).toHaveBeenCalledOnce();
-  expect(await actions()).toEqual(["connection.connect", "connection.sign_in"]);
-});
-
-test("an old link says that it has expired, and a refused sign-in says why", async () => {
-  const { body } = await connect("hubspot", "platform");
-  outside.status = { state: "waiting" };
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
-  try { expect(await codeOf(finish(body.id))).toBe("sign_in_expired"); } finally { vi.useRealTimers(); }
-  outside.status = { state: "broken", code: "decrypt_failed" };
-  expect(await codeOf(finish(body.id))).toBe("decrypt_failed");
-  expect(await actions()).toContain("connection.sign_in failed");
-});
-
-test("a sign-in address that isn't https is never handed out", async () => {
-  for (const address of ["http://sign-in.example/abc", "javascript:alert(1)", "nonsense"]) {
-    outside.signIn = address;
-    const answer = await connect("hubspot", "platform");
-    expect(answer.body.error.code).toBe("sign_in_address");
-    expect(JSON.stringify(answer.body)).not.toContain(address);
-  }
   expect(await db.select().from(sources)).toEqual([]);
 });
 
@@ -154,7 +100,8 @@ test("a pasted key is tried first, and only a working one is saved", async () =>
 });
 
 test("a way that a tool doesn't offer is refused", async () => {
-  expect(await codeOf(connect("ad_spend", "platform"))).toBe("bad_input");
+  expect(await codeOf(connect("ad_spend", "direct", "k"))).toBe("bad_input");
+  expect(await codeOf(connect("hubspot", RETIRED_ROUTE, "k"))).toBe("bad_input");
   expect(await codeOf(connect("slack", "csv"))).toBe("bad_input");
 });
 
@@ -168,43 +115,49 @@ test("a new key replaces the old one only once it works", async () => {
   expect((await only()).settings.key).toBe("new");
 });
 
-test("changing route keeps the row, its data and the choices, and an unfinished sign-in disturbs nothing", async () => {
+test("changing route keeps the row, its data and the choices", async () => {
   const matches = { companies: { name: "Company" } };
-  await existing("hubspot", "direct", { key: "old", matches });
+  await existing("hubspot", "csv", { matches });
   await db.insert(companies).values({ id: "c1", sourceId: "s1", externalId: "1", name: "Harbor Lane" });
   await db.insert(syncCursors).values({ id: "p1", sourceId: "s1", object: "companies", position: "page-9" });
-
-  await connect("hubspot", "platform");
-  expect((await only()).row).toMatchObject({ route: "direct", status: "connected" });
-  expect((await only()).settings).toMatchObject({ key: "old", matches });
-  expect(await shown("hubspot")).toMatchObject({ state: "connected", route: "direct" });
-
-  expect((await finish("s1")).body.next).toBe("syncing");
+  expect((await connect("hubspot", "direct", "good")).body.next).toBe("syncing");
+  // The file is let go of only once the key works.
+  expect(calls.map((call) => `${call.route} ${call.did}`)).toEqual(["direct connect", "direct status", "csv disconnect"]);
   const { row, settings } = await only();
-  expect(row).toMatchObject({ id: "s1", route: "corsair", status: "connected" });
-  expect(settings).toEqual({ matches, tenant: expect.any(String) });
+  expect(row).toMatchObject({ id: "s1", route: "direct", status: "connected" });
+  expect(settings).toEqual({ key: "good", matches });
   expect(await db.select().from(companies)).toHaveLength(1);
   // A place in the old route's pages means nothing to the new one.
   expect(await db.select().from(syncCursors)).toMatchObject([{ position: null, updatedThrough: null }]);
 });
 
-test("from the platform to a key: the old access is ended after the new key works", async () => {
-  await existing("hubspot", "corsair", { tenant: "t1" });
-  await connect("hubspot", "direct", "good");
-  expect(calls.map((call) => call.did)).toEqual(["connect", "status", "disconnect"]);
-  expect(calls[2]).toMatchObject({ route: "corsair", settings: { tenant: "t1" } });
-  expect((await only()).settings).toEqual({ key: "good" });
-});
-
-test("if the old access can't be ended, the switch stands, it is recorded, and disconnecting tries again", async () => {
-  await existing("hubspot", "corsair", { tenant: "t1" });
+test("if the old file can't be deleted, the switch stands and it is recorded", async () => {
+  await existing("hubspot", "csv", {});
   outside.endFails = new TryAgain("tool_unavailable");
   expect((await connect("hubspot", "direct", "good")).body.next).toBe("syncing");
-  expect((await only()).settings).toEqual({ key: "good", tenant: "t1" });
-  expect((await db.select().from(appErrors)).map((row) => row.code)).toEqual(["old_access_not_ended"]);
-  outside.endFails = null;
-  await send("DELETE", "/api/connections/s1?data=keep");
-  expect((await only()).settings).toEqual({});
+  expect((await only()).row).toMatchObject({ route: "direct", status: "connected" });
+  expect((await db.select().from(appErrors)).map((row) => row.code)).toEqual(["old_file_not_deleted"]);
+});
+
+test("a tool from an early version is connected again with a key, and keeps its data and choices", async () => {
+  await db.insert(sources).values({ ...(await oldSource("search_console", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] }, "s1")), lastOkAt: new Date() });
+  await addDay("d1");
+  for (const answer of [send("POST", "/api/connections/s1/sync"), send("GET", "/api/connections/s1/choices")]) expect((await answer).status).toBe(409);
+  expect(await codeOf(send("POST", "/api/connections/s1/sync"))).toBe("connection_retired");
+  // The new key sees the same website, so nothing has to be picked.
+  expect((await connect("search_console", "direct", FILE)).body).toEqual({ next: "syncing", id: "s1" });
+  const { row, settings } = await only();
+  expect(row).toMatchObject({ id: "s1", route: "direct", status: "connected" });
+  expect(settings).toEqual({ key: expect.any(String), choice: SITES[0], brandWords: ["harbor"] });
+  expect(await db.select().from(dailyMetrics)).toHaveLength(1);
+});
+
+test("a tool from an early version can be disconnected, with or without its data", async () => {
+  await db.insert(sources).values({ ...(await oldSource("hubspot", { tenant: "t" }, "s1")), lastOkAt: new Date() });
+  expect((await send("DELETE", "/api/connections/s1?data=keep")).status).toBe(200);
+  expect(await shown("hubspot")).toMatchObject({ state: "disconnected", problem: null });
+  expect((await send("DELETE", "/api/connections/s1?data=delete")).status).toBe(200);
+  expect(startDelete).toHaveBeenCalledOnce();
 });
 
 test("a file: nothing changes until it is imported", async () => {
@@ -223,38 +176,111 @@ test("two people connecting the same tool at once make one row", async () => {
 });
 
 test("a route can't change while a sync runs, and nothing but disconnecting works during a removal", async () => {
-  await existing("hubspot", "direct", { key: "old" });
-  await connect("hubspot", "platform");
+  await existing("hubspot", "csv", {});
   await lock("sync:s1");
-  expect(await codeOf(finish("s1"))).toBe("connection_busy");
-  expect((await only()).row.route).toBe("direct");
+  expect(await codeOf(connect("hubspot", "direct", "new"))).toBe("connection_busy");
+  expect((await only()).row.route).toBe("csv");
   await db.delete(jobs);
   await lock("delete:s1");
-  expect(await codeOf(connect("hubspot", "platform"))).toBe("connection_busy");
+  expect(await codeOf(connect("hubspot", "csv"))).toBe("connection_busy");
   expect(await codeOf(connect("hubspot", "direct", "new"))).toBe("connection_busy");
   expect(await shown("hubspot")).toMatchObject({ sync: { status: "running", progress: [] } });
   expect((await send("DELETE", "/api/connections/s1?data=delete")).status).toBe(200);
 });
 
-test("picking a website: only a real one, with search words", async () => {
-  const { body: { id } } = await connect("search_console", "platform");
-  expect(await codeOf(send("GET", `/api/connections/${id}/choices`))).toBe("not_connected");
-  expect((await finish(id)).body).toEqual({ next: "choose", id });
-  expect(await shown("search_console")).toMatchObject({ state: "needs_choice" });
+test("a Google key: it is checked, then waits for a website, and the page names its account", async () => {
+  const { body } = await connect("search_console", "direct", FILE);
+  const { id } = body;
+  expect(nextStep.parse(body)).toEqual({ next: "choose", id });
+  // Only what is needed of the file was kept, and nothing loads yet.
+  expect(Object.keys(JSON.parse((await only()).settings.waiting!.key)).sort()).toEqual(["client_email", "private_key", "private_key_id"]);
+  expect((await only()).row).toMatchObject({ status: "disconnected" });
+  expect(await shown("search_console")).toMatchObject({ state: "needs_choice", email: GOOGLE_EMAIL });
   expect(startSync).not.toHaveBeenCalled();
-  expect((await send("GET", `/api/connections/${id}/choices`)).body).toEqual({ choices: SITES });
+  expect((await send("GET", `/api/connections/${id}/choices`)).body).toEqual({ choices: SITES, email: GOOGLE_EMAIL });
   expect(await codeOf(choose(id, "someone-elses", ["harbor"]))).toBe("choice_gone");
   expect((await choose(id, "site-1")).body.error.fields).toHaveProperty("brandWords");
+  // The website is really read once before it is saved.
+  outside.status = { state: "broken", code: "google_no_access_search" };
+  expect(await codeOf(choose(id, "site-1", ["harbor"]))).toBe("google_no_access_search");
+  expect((await only()).row.status).toBe("disconnected");
+  outside.status = { state: "connected" };
   expect((await choose(id, "site-1", ["Harbor Lane", "harbor lane", "HLS"])).body.next).toBe("syncing");
   const { row, settings } = await only();
-  expect(row).toMatchObject({ route: "corsair", status: "connected" });
-  expect(settings).toMatchObject({ choice: SITES[0], brandWords: ["harbor lane", "hls"] });
-  expect(settings.pending).toBeUndefined();
-  expect(await actions()).toEqual(["connection.connect", "connection.sign_in", "connection.choose"]);
+  expect(row).toMatchObject({ route: "direct", status: "connected" });
+  expect(settings).toEqual({ key: expect.any(String), choice: SITES[0], brandWords: ["harbor lane", "hls"] });
+  expect(await actions()).toEqual(["connection.connect", "connection.choose failed", "connection.choose"]);
+});
+
+test("a key that sees nothing yet is kept, so that the owner can let it in and look again", async () => {
+  outside.choices = [];
+  const { body } = await connect("google_analytics", "direct", FILE);
+  expect(body.next).toBe("choose");
+  expect((await send("GET", `/api/connections/${body.id}/choices`)).body).toEqual({ choices: [], email: GOOGLE_EMAIL });
+  outside.choices = SITES;
+  expect((await send("GET", `/api/connections/${body.id}/choices`)).body.choices).toEqual(SITES);
+});
+
+test("a wrong file or address is refused before anything is sent, and the answer never repeats it", async () => {
+  for (const [kind, text, code] of [["google_analytics", '{"type":"authorized_user","note":"planted"}', "google_key_form"], ["search_console", "planted", "google_key_form"], ["slack", "https://hooks.slack.com.planted.example/services/T0/B0/x", "slack_address_form"]] as const) {
+    const { body } = await connect(kind, "direct", text);
+    expect(body.error.code).toBe(code);
+    expect(JSON.stringify(body)).not.toContain("planted");
+  }
+  expect(calls).toEqual([]);
+  expect(await db.select().from(sources)).toEqual([]);
+});
+
+test("only an owner sees the account's address, and nobody ever gets the key", async () => {
+  await connect("google_analytics", "direct", FILE);
+  const asRole = async (role: Role) => JSON.stringify(await job.read({ db, env, now: new Date(), workspace: null as never, role }));
+  expect(await asRole("owner")).toContain(GOOGLE_EMAIL);
+  for (const role of ["editor", "reader"] as const) expect(await asRole(role)).not.toContain(GOOGLE_EMAIL);
+  expect(await asRole("owner")).not.toContain("PRIVATE");
+});
+
+test("the other Google tool can use the same key without pasting it again", async () => {
+  expect(await codeOf(share("search_console"))).toBe("key_not_shared");
+  expect(await codeOf(share("hubspot"))).toBe("key_not_shared");
+  const { id } = (await connect("google_analytics", "direct", FILE)).body;
+  await choose(id, "site-1");
+  const { body } = await share("search_console");
+  expect(body.next).toBe("choose");
+  const [one, two] = await Promise.all(["google_analytics", "search_console"].map(async (kind) => openSettings(env, (await db.select().from(sources).where(eq(sources.kind, kind)))[0]!)));
+  expect(two!.waiting!.key).toBe(one!.key);
+});
+
+test("a new key that can't see the old website changes nothing until another one is picked", async () => {
+  await existing("google_analytics", "direct", { key: "old", choice: SITES[0] });
+  outside.choices = [SITES[1]!];
+  expect((await connect("google_analytics", "direct", FILE)).body.next).toBe("choose");
+  // The old one is still in use and still named.
+  expect((await only()).row.status).toBe("connected");
+  expect((await only()).settings).toMatchObject({ key: "old", choice: SITES[0] });
+  expect(await shown("google_analytics")).toMatchObject({ state: "needs_choice", choice: "harborlane.example" });
+  expect((await choose("s1", "site-2")).body.next).toBe("syncing");
+  const { settings } = await only();
+  expect(settings).toEqual({ key: expect.stringContaining(GOOGLE_EMAIL), choice: SITES[1] });
+});
+
+test("Slack: the address is checked with one first note and then it is done", async () => {
+  expect((await connect("slack", "direct", SLACK_ADDRESS)).body.next).toBe("done");
+  expect(calls.map((call) => call.did)).toEqual(["connect", "status"]);
+  expect((await only()).settings).toEqual({ key: SLACK_ADDRESS });
+  expect(await shown("slack")).toMatchObject({ state: "connected", choice: null, email: null });
+  expect(JSON.stringify(await shown("slack"))).not.toContain("hooks");
+});
+
+test("Google's own reasons reach the page in words", async () => {
+  answerWith(() => json({ error: "invalid_grant", error_description: "Invalid JWT Signature." }, 400));
+  const key = tidyGoogleKey(FILE);
+  outside.fail = await getToken(key, "scope").then(() => null, (error: Error) => error);
+  const { body } = await connect("google_analytics", "direct", FILE);
+  expect(body.error).toMatchObject({ code: "google_key_revoked", what: expect.any(String), next: expect.any(String) });
 });
 
 test("another website: its numbers replace the old ones, in one step", async () => {
-  await existing("search_console", "corsair", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] });
+  await existing("search_console", "direct", { key: "k", choice: SITES[0], brandWords: ["harbor"] });
   await addDay("d1");
   await db.insert(syncCursors).values({ id: "p1", sourceId: "s1", object: "days", position: "page-2" });
   // Pressing Save without a change does nothing.
@@ -277,7 +303,7 @@ test("another website: its numbers replace the old ones, in one step", async () 
 });
 
 test("another website, or other words for your own name, also drops the weeks saved from the old ones", async () => {
-  await existing("search_console", "corsair", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] });
+  await existing("search_console", "direct", { key: "k", choice: SITES[0], brandWords: ["harbor"] });
   const saveWeek = () => db.insert(metricSnapshots).values({ id: "w1", weekStart: "2027-02-22", metric: "brand_clicks", dimensionsJson: { source: "s1" }, value: 7, definitionVersion: 1, complete: true });
   await saveWeek();
   expect((await choose("s1", "site-1", ["harbor"])).body.next).toBe("done");
@@ -287,19 +313,6 @@ test("another website, or other words for your own name, also drops the weeks sa
   await saveWeek();
   await choose("s1", "site-2", ["harbor", "lane"]);
   expect(await db.select().from(metricSnapshots)).toEqual([]);
-});
-
-test("signing in again keeps the choice if the account still has it, and asks if not", async () => {
-  await existing("google_analytics", "corsair", { tenant: "t", choice: SITES[0] }, { status: "needs_attention" });
-  await connect("google_analytics", "platform");
-  expect((await finish("s1")).body.next).toBe("syncing");
-  expect((await only()).settings).toEqual({ tenant: "t", choice: SITES[0] });
-  outside.choices = [SITES[1]!];
-  await connect("google_analytics", "platform");
-  expect((await finish("s1")).body.next).toBe("choose");
-  // The old one is still in use and still named.
-  expect((await only()).row.status).toBe("connected");
-  expect(await shown("google_analytics")).toMatchObject({ state: "needs_choice", choice: "harborlane.example" });
 });
 
 test("sync now starts one, and says so when there is nothing to sync", async () => {
@@ -317,7 +330,7 @@ test("sync now starts one, and says so when there is nothing to sync", async () 
 });
 
 test("disconnecting keeps the history and erases the key", async () => {
-  await existing("search_console", "corsair", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] });
+  await existing("search_console", "direct", { key: "k", choice: SITES[0], brandWords: ["harbor"] });
   await addDay("d1");
   expect((await send("DELETE", "/api/connections/s1?data=keep")).body).toEqual({ ok: true });
   const { row, settings } = await only();
@@ -333,17 +346,14 @@ test("disconnecting keeps the history and erases the key", async () => {
   expect(await actions()).toContain("connection.delete");
 });
 
-test("if the other side can't be reached, reading still stops, and the page says what is left", async () => {
-  await existing("hubspot", "corsair", { tenant: "t" });
+test("if the stored file can't be deleted, reading still stops, and the answer says so", async () => {
+  await existing("hubspot", "csv", {});
   outside.endFails = new TryAgain("tool_timeout");
-  expect(await codeOf(send("DELETE", "/api/connections/s1?data=keep"))).toBe("access_not_ended");
+  expect(await codeOf(send("DELETE", "/api/connections/s1?data=keep"))).toBe("file_not_deleted");
   expect((await only()).row.status).toBe("disconnected");
-  expect((await shown("hubspot"))!.problem!.next).toContain("Press Disconnect again");
-  expect(await codeOf(send("DELETE", "/api/connections/s1?data=delete"))).toBe("access_not_ended_deleting");
-  expect(startDelete).toHaveBeenCalledOnce();
   outside.endFails = null;
-  expect((await send("DELETE", "/api/connections/s1?data=keep")).status).toBe(200);
-  expect((await only()).settings).toEqual({});
+  expect((await send("DELETE", "/api/connections/s1?data=delete")).status).toBe(200);
+  expect(startDelete).toHaveBeenCalledOnce();
 });
 
 test("a source whose settings can't be opened any more can still be seen and disconnected", async () => {
@@ -352,26 +362,27 @@ test("a source whose settings can't be opened any more can still be seen and dis
   expect((await send("DELETE", "/api/connections/s1?data=keep")).status).toBe(200);
 });
 
-test("the sample, the platform's own row and unknown ids can't be reached", async () => {
+test("the sample, the old key's own row and unknown ids can't be reached", async () => {
   await existing("sample", "sample", {});
   expect(await codeOf(send("DELETE", "/api/connections/s1?data=delete"))).toBe("not_found");
-  await db.update(sources).set({ kind: "platform", route: "corsair" });
+  await db.update(sources).set({ kind: RETIRED_KEY_KIND, route: RETIRED_ROUTE });
   expect(await codeOf(send("DELETE", "/api/connections/s1?data=delete"))).toBe("not_found");
-  expect(await codeOf(finish("nope"))).toBe("not_found");
+  expect(await codeOf(send("GET", "/api/connections/nope/choices"))).toBe("not_found");
 });
 
 test("a tool that doesn't answer is said in words, and changes nothing", async () => {
   outside.fail = new TryAgain("tool_slow_down", 30);
   expect(await codeOf(connect("hubspot", "direct", "k"))).toBe("tool_no_answer");
-  expect(await codeOf(connect("hubspot", "platform"))).toBe("tool_no_answer");
+  expect(await codeOf(connect("google_analytics", "direct", FILE))).toBe("tool_no_answer");
   expect(await db.select().from(sources)).toEqual([]);
 });
 
-test("a test note needs a channel", async () => {
-  await existing("slack", "corsair", { tenant: "t", choice: { id: "C1", label: "#growth" } });
+test("a test note needs a working address", async () => {
+  await existing("slack", "direct", { key: SLACK_ADDRESS });
   expect((await send("POST", "/api/connections/s1/test-note")).body).toEqual({ ok: true });
   outside.noteSent = false;
-  expect(await codeOf(send("POST", "/api/connections/s1/test-note"))).toBe("note_no_channel");
+  expect(await codeOf(send("POST", "/api/connections/s1/test-note"))).toBe("not_connected");
+  expect(await actions()).toEqual(["connection.test_note"]);
 });
 
 test("tries with keys are limited", async () => {

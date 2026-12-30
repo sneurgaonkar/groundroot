@@ -231,7 +231,7 @@ test("status and disconnect", async () => {
   const { connector, source } = await csvFixture("other_crm", "companies", "ID,Name\n1,One\n", NOW);
   const other = await csvFixture("ad_spend", "days", "Day,Platform,Campaign,Spend\n2027-03-01,Meta,A,1\n", NOW);
   const db = openDb(env);
-  expect(await connector.connect()).toEqual({ next: "ready" });
+  expect(await connector.connect()).toBeUndefined();
   expect(await connector.status()).toEqual({ state: "connected" });
   expect(await (await openCsv({ env, db }, { ...source, secretEncrypted: null })).status()).toEqual({ state: "waiting" });
   await connector.disconnect();

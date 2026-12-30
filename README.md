@@ -2,7 +2,7 @@
 
 An open-source home for a go-to-market team: its numbers, its company knowledge, its customers' words, and the everyday work built on them.
 
-It is being built for US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help. The goal is that a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools with sign-in buttons.
+It is being built for US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help. The goal is that a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools by following short steps.
 
 ## Status
 

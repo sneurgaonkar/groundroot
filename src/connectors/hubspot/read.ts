@@ -1,6 +1,5 @@
-// Reads HubSpot page by page, the same way on both routes. It always lists and
-// never searches: a search stops at 10,000 records, while a list has no end.
-// The nightly sync reads the full list, so that limit never matters.
+// Reads HubSpot page by page. It always lists and never searches: a search
+// stops at 10,000 records, while a list has no end.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
 import { getWorkspace } from "../../core/settings.ts";
@@ -12,13 +11,13 @@ import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, refOf, toCom
 
 export type HubspotObject = Exclude<ObjectName, "days">;
 export type ListQuery = { limit: number; after?: string; properties: string[]; propertiesWithHistory?: string[]; associations?: string[] };
-/** What a route has to be able to do. */
+/** What it needs from HubSpot. */
 export type HubspotApi = {
   list(object: HubspotObject, query: ListQuery): Promise<unknown>;
   /** The answer to a search for one record, which says how many there are. */
   search(object: HubspotObject): Promise<unknown>;
-  /** Stage names by ID, or null if this route can't ask. */
-  stages(): Promise<ReadonlyMap<string, string> | null>;
+  /** Stage names by ID. */
+  stages(): Promise<ReadonlyMap<string, string>>;
 };
 
 const PAGE = 100;

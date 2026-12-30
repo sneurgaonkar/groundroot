@@ -7,7 +7,6 @@ import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
 import { calls, companies, people, sources, user, utterances, workspace } from "../src/db/schema.ts";
-import { PLATFORM_ROUTE } from "../src/connectors/settings.ts";
 import { TryAgain } from "../src/connectors/types.ts";
 import { sendAlerts } from "../src/ops/alerts.ts";
 import { recordError } from "../src/ops/errors.ts";
@@ -168,7 +167,7 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
   test("a sync and a removal, with good records, bad ones, broken tools and a broken database", async () => {
     await seed();
     const db = openDb(env);
-    await db.insert(sources).values(["hubspot", "google_analytics"].map((kind) => ({ id: kind, kind, route: PLATFORM_ROUTE as typeof PLATFORM_ROUTE, label: LINE, status: "connected" as const, allowedActions: [] })));
+    await db.insert(sources).values(["hubspot", "google_analytics"].map((kind) => ({ id: kind, kind, route: "direct" as const, label: LINE, status: "connected" as const, allowedActions: [] })));
     const planted = { name: NAME, source: LINE } as const;
     const full: Script = {
       companies: [company(1, { externalId: EMAIL, name: NAME, domain: "leakprobe.example", segment: LINE })],

@@ -1,7 +1,6 @@
 // "Your data": forget a person, take everything out, delete everything. For owners only.
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { openConnector, type OpenConnector } from "../connectors/index.ts";
-import { endAllAccess } from "../connectors/switch.ts";
+import { keysLeftBehind } from "../connectors/switch.ts";
 import { auditInsert } from "../core/audit.ts";
 import { API } from "../core/contract.ts";
 import { forgetCookie } from "../core/auth/session.ts";
@@ -117,8 +116,7 @@ const download = route({
   },
 });
 
-/** Tests pass their own `open`, so nothing leaves the machine. */
-export const eraseRoute = (open: OpenConnector) => route({
+const erase = route({
   ...API.deleteEverything,
   handler: async (ctx) => {
     const { env, db, actor, body, ipHash } = ctx;
@@ -126,12 +124,12 @@ export const eraseRoute = (open: OpenConnector) => route({
     const [here] = await db.select().from(workspace);
     if (body.workspaceName.trim() !== here!.name.trim()) throw new AppError("workspace_name_wrong", { workspaceName: "This isn't the same name." });
     await checkBoth(ctx, body, "workspace.delete");
-    // While the keys are still here. A tool that doesn't answer is named, and stops nothing.
-    const left = await endAllAccess({ env, db }, open);
+    // While the keys are still here: only the owner can end them, at the tool.
+    const left = await keysLeftBehind({ env, db });
     await startErase(env, db, { actorId: actor.id, ipHash });
     forgetCookie(ctx);
     return { left };
   },
 });
 
-export const yourDataRoutes: Route[] = [eraseRoute(openConnector), view, confirmRestored, start, download, lookUp, forget];
+export const yourDataRoutes: Route[] = [erase, view, confirmRestored, start, download, lookUp, forget];

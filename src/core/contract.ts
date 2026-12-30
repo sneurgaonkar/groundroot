@@ -40,7 +40,7 @@ export const modulePage = z.object({ module: moduleView, state: z.enum(["ready",
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"]);
-export const routeName = z.enum(["platform", "direct", "csv"]);
+export const routeName = z.enum(["direct", "csv"]);
 export const recordKind = z.enum(["companies", "contacts", "deals", "days"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
@@ -51,22 +51,36 @@ export const syncView = z.object({
 });
 export const connectionView = z.object({
   id, kind: toolKind, route: routeName, label: z.string(),
-  state: z.enum(["connected", "needs_sign_in", "needs_choice", "needs_file", "needs_attention", "disconnected"]),
+  state: z.enum(["connected", "needs_choice", "needs_file", "needs_attention", "disconnected"]),
   /** For needs_attention: what happened and what to do next. */
   problem: z.object({ what: z.string(), next: z.string() }).nullable(),
   choice: z.string().nullable(), brandWords: z.array(z.string()).nullable(),
+  /** The address that the key signs in as, which the owner lets in at the tool. Only for owners, and only where there is one. */
+  email: z.string().nullable(),
   lastOkAt: instant.nullable(), late: z.boolean(), access: accessNote, sync: syncView.nullable(),
+});
+const helpLink = z.object({ title: z.string(), url: z.url() });
+/** What to paste, and how to get it. */
+export const keyHelp = z.object({
+  label: z.string(), heading: z.string(), submit: z.string(), steps: z.array(z.string()), links: z.array(helpLink),
+  /** The key comes as a file, so offer to choose one too. */
+  isFile: z.boolean(),
+  /** For a key that signs in as an address of its own: how to let that address in. */
+  letIn: z.object({ steps: z.array(z.string()), links: z.array(helpLink) }).nullable(),
+  /** Known obstacles, and the way around each. */
+  trouble: z.array(z.object({ title: z.string(), text: z.string(), links: z.array(helpLink) })),
+  /** Another tool that is connected with a key which works here too. */
+  shared: z.object({ tool: z.string(), steps: z.array(z.string()), links: z.array(helpLink) }).nullable(),
 });
 export const toolView = z.object({
   kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
-  /** Every way to connect it, best first. `needsKey` is what to paste, or null. */
-  routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: z.object({ label: z.string(), help: z.string(), link: z.string().nullable() }).nullable(), access: accessNote })),
+  /** Every way to connect it, best first. */
+  routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: keyHelp.nullable(), access: accessNote })),
   choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean() }).nullable(),
   uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });
-export const platformView = z.object({ name: z.string(), saved: z.boolean(), why: z.string(), steps: z.array(z.string()), link: z.string() });
-export const nextStep = z.discriminatedUnion("next", [z.object({ next: z.literal("sign_in"), id, url: z.url() }), z.object({ next: z.enum(["choose", "upload", "syncing", "done"]), id })]);
+export const nextStep = z.object({ next: z.enum(["choose", "upload", "syncing", "done"]), id });
 export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
 const ok = z.object({ ok: z.literal(true) });
 
@@ -254,12 +268,9 @@ export const API = {
   loadSample: { method: "POST", path: "/api/sample", access: ["owner"], returns: sampleView },
   removeSample: { method: "DELETE", path: "/api/sample", access: ["owner"], returns: sampleView },
   // Everyone who can open the Connections page reads it as a module. Only an owner changes anything.
-  savePlatformKey: { method: "POST", path: "/api/platform-key", access: ["owner"], body: z.object({ key: text(500) }), returns: ok },
-  /** Starts, or changes the route of, one tool's connection. History stays. `key` is for the direct route. */
-  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(500).optional() }), returns: nextStep },
-  /** After the person comes back from signing in. */
-  finishSignIn: { method: "POST", path: "/api/connections/:id/finish", access: ["owner"], returns: nextStep },
-  connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })) }) },
+  /** Starts, or changes the route of, one tool's connection. History stays. The direct route needs `key`, or `sharedKey` to use the one that the other Google tool already has. A Google key is a small file, so there is room for one. */
+  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
+  connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })), /** The address to let in at the tool, if one is missing. */ email: z.string().nullable() }) },
   choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** `data=delete` also removes every row that came from it. */

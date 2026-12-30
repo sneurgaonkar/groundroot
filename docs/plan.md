@@ -1,6 +1,6 @@
 # Groundroot, an open-source GTM hub: build plan, version 2
 
-Build one open-source home for a go-to-market team: its numbers, its company knowledge, its customers' words, and the everyday work built on them. It aims to win on setup: **a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools with sign-in buttons.** Its name is **Groundroot**, and its first audience is US companies.
+Build one open-source home for a go-to-market team: its numbers, its company knowledge, its customers' words, and the everyday work built on them. It aims to win on setup: **a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools by following short steps.** Its name is **Groundroot**, and its first audience is US companies.
 
 This version replaces version 1, which led with a single weekly report.
 
@@ -11,7 +11,7 @@ This is the public copy of the plan. Notes meant only for the maintainer are lef
 - **Who it's for:** US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help.
 - **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are twelve modules, shipped in four releases.
 - **Where it runs:** one Cloudflare Worker in the user's own account, set up from a Deploy button. About $5 a month, plus $0 to $20 of AI for a typical team.
-- **How tools connect:** sign-in buttons through Corsair, an open-source integration platform with a free plan. Pasted keys and CSV files are the backup, and our own connectors can replace it one tool at a time, behind the same switch. Call recorders connect directly with a pasted key.
+- **How tools connect:** directly, with a key the owner makes in each tool, and CSV files as the backup. No connection platform stands in between.
 - **What comes first:** connections, numbers, the brain and a question box. Then customer calls and the weekly review.
 - **Built to production standard from day one:** tested deploys, safe upgrades, encrypted keys, an audit log and rehearsed backups come before features. "Production standard" says what is needed when.
 - **Where the code lives:** [github.com/sneurgaonkar/groundroot](https://github.com/sneurgaonkar/groundroot), under the MIT license, open to contributors. `main` is production and `dev` is staging.
@@ -81,7 +81,7 @@ Sending cold email, contact databases, call recording, forecasts, attribution mo
 | Module | What a marketer gets | Release |
 | --- | --- | --- |
 | 1. Home | What changed, what needs an answer, what's running | 1 |
-| 2. Connections | Sign-in buttons, uploads, and a plain list of what each tool shares | 1 |
+| 2. Connections | A key for each tool, uploads, and a plain list of what each tool shares | 1 |
 | 3. Numbers | Pipeline, leads, web, search and ads in one place, each with its definition | 1 |
 | 4. Brain | Approved facts: product, ideal customer, personas, positioning, price, competitors, proof, tone | 1 |
 | 5. Ask | A question box that answers from the hub and shows its sources | 1 |
@@ -114,9 +114,9 @@ If a module's data isn't connected, its page says what it needs and offers the s
 ```text
  HubSpot  Google Analytics  Search Console  Google Ads  Slack
      \          |                |             |        /
-      +---- Corsair (sign-in + one address for all) ---+
+      +------ our own connectors, no middleman --------+
                          |          Fireflies, Fathom, CSV files
-                         |            /   (direct, no middleman)
+                         |            /
                          v           v
  +--------------- one Cloudflare Worker ------------------+
  |  Web app   API   Schedules   Queue   Long syncs         |
@@ -163,7 +163,7 @@ Limits and prices are from Cloudflare's own docs on 29 December 2026. "Paid" is 
 | Need | Use | Why not Cloudflare's own |
 | --- | --- | --- |
 | Sign-in | [Better Auth](https://www.better-auth.com) (MIT) on D1 | Works the moment the app opens, with no dashboard steps. Access needs a second setup, so offer it later for stricter companies |
-| Connecting tools | Corsair | Cloudflare has nothing that signs in to HubSpot or Google Analytics for you |
+| Connecting tools | Our own small connectors | Cloudflare has nothing that reads HubSpot or Google Analytics for you |
 | Code home and updates | GitHub | The Deploy button needs a GitHub or GitLab account |
 
 ### What version 1 assumed, and what replaces it
@@ -173,8 +173,7 @@ Limits and prices are from Cloudflare's own docs on 29 December 2026. "Paid" is 
 | Node in one container | One Worker | Nothing for the user to keep running |
 | better-sqlite3 | D1 through Drizzle | better-sqlite3 needs a normal server |
 | croner | One Cron Trigger plus Workflows | A Worker isn't always on |
-| googleapis and @hubspot/api-client | Plain web requests through the connector layer | Smaller, and the connector handles sign-in |
-| Google service account key | Google sign-in button | No key file, no admin block |
+| googleapis and @hubspot/api-client | Plain web requests through the connector layer | Smaller, and nothing between us and the tool |
 | Playwright inside the app | Tests only | The app doesn't need it |
 
 Kept: Hono, React, Vite, Recharts, Zod (4.5 or later, which Cloudflare says uses less memory), Papa Parse and Vitest, all MIT, and TypeScript, Drizzle and Playwright, all Apache-2.0. All of them can be used in an MIT project.
@@ -213,7 +212,7 @@ groundroot/
     worker.ts            routes, schedule, queue and workflows start here
     core/                sign-in, roles, dates, money, errors, module loader
     db/                  schema and every query
-    connectors/          interface, corsair, direct, csv, _template
+    connectors/          interface, the list of allowed requests, one folder per tool, csv, _template
     sync/                one workflow per source
     metrics/             definitions, snapshots, pipeline bridge
     brain/               facts, versions, decisions, import and export
@@ -231,83 +230,41 @@ groundroot/
 
 ## Connecting tools
 
-### Why not one app per company
+### Why keys, and not sign-in buttons
 
-Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has registered an app with each of them. A company that installs this hub would have to register and maintain its own, which is a developer's job. A connection platform that lends its own approved apps removes that job.
+Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has registered an app with each of them. A company that installs this hub would have to register and maintain its own, which is a developer's job. A connection platform could lend its approved apps, but it would hold everyone's sign-ins, see all the data, and ask for the right to edit where the hub only reads.
 
-### The options
+**Decided in December 2026: we connect to each tool ourselves.** No platform, no package for it. [Decision 9](decisions/0009-our-own-connections.md) has the reasons and the costs. An earlier version of this plan picked a platform.
 
-Checked on 29 December 2026 on each company's own pages, license files and code.
-
-| Platform | License, and can this project ship it? | Marketing tools with a ready sign-in app | Where it runs | Price for a small team | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| [Corsair](https://github.com/corsairdev/corsair) | Apache-2.0. Yes | HubSpot, Google Analytics, Search Console, Google Ads, LinkedIn pages, Slack, Gmail, calendars, Sheets | As a library in your app, or hosted and called over the web | [Free](https://corsair.dev/developers) for 50 connections, then $200 a month | **Pick** |
-| [Nango](https://nango.dev/pricing) | Elastic License 2.0. Can be shipped, can't be resold as a service | HubSpot, Salesforce, Search Console, calendars. [Not Google Analytics](https://nango.dev/docs/api-integrations/google-analytics) | Hosted. The free self-hosted version lacks syncs and ready apps, and needs a server | Free for 10 connections, then from $50 | Good, but Analytics is a must |
-| [Merge](https://www.merge.dev/pricing) | Closed | CRM, files, chat and email. No ads or analytics | Hosted | Free for 3 accounts, then $650 a month | Doesn't fit |
-| [Prismatic](https://prismatic.io/pricing/) | Platform closed, connectors open | Broad, aimed at software vendors | Hosted | By quote | Doesn't fit |
-| [Refold AI](https://docs.refold.ai/v3/deployment/overview) | Closed | Strongest in SAP, Oracle and Salesforce | Hosted, or your own servers on a big plan | One [public listing](https://www.sap.com/products/business-transformation-management/partners/breakout-platforms-inc-refold-ai.html) starts at $49,000 a year | Doesn't fit |
-| [Activepieces](https://www.activepieces.com/pricing) | Core is MIT, putting it inside a product is paid | Broad | Needs its own server | Free to run yourself | An automation tool, not a data layer |
-| [n8n](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) | Free for your own company's use only | Broad | Needs its own server | Free to run yourself | License rules it out |
-| [Airbyte](https://github.com/airbytehq/airbyte) and [dlt](https://github.com/dlt-hub/dlt) | Mixed for Airbyte, Apache-2.0 for dlt | Strong on data, no ready sign-in apps | Need a server or Python | Free to run yourself | Too technical here |
-| [Panora](https://github.com/panoratech/Panora) | AGPL-3.0 | CRM | Own server | Free | Archived, don't use |
-
-### The pick: Corsair, hosted, behind a switch
-
-**Why it wins:** it's the only one found that is open source, has ready sign-in apps for the marketing tools that matter, and costs nothing at this size.
-
-**What doesn't work yet.** Its library can keep every sign-in key in your own database, which would be the best setup. That part can't run on Cloudflare's D1 today: its code uses open-ended database transactions, which D1 rejects, and a [request for D1 support](https://github.com/corsairdev/corsair/issues/1933) has been open since October 2026. So start with [Corsair Cloud](https://docs.corsair.dev/cloud/overview), its hosted version, which needs only web requests. Move the keys home when D1 support lands. Adding that support yourself would be a strong first contribution.
-
-**How it works for the person installing**
-
-1. They open a free Corsair account. No card is needed.
-2. They paste one Corsair key into the hub.
-3. They press Connect beside HubSpot, Google Analytics and so on, and sign in. The consent page says Corsair, so the hub explains why just before.
-
-Nobody registers an app with Google, Slack or HubSpot. Each company has its own free account, so one company's use never eats into another's.
-
-**Where data and keys pass**
-
-| Route | Sign-in keys live | Data passes through |
+| Tool | What the owner makes | What it can do |
 | --- | --- | --- |
-| Corsair Cloud | With Corsair, encrypted with its key | Corsair, on its way to the hub |
-| Our own connector, such as Fireflies or Fathom with a pasted key | In the hub, encrypted | Nobody else |
-| CSV | None | Nobody else |
+| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with three rights | Read companies, contacts and deals |
+| Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
+| Slack | A webhook address | Post to one channel |
+| Everything but Slack | A CSV file | Nothing outside |
 
-**Call transcripts MUST never go through a connection platform.** Every call recorder here offers a key or a file, so connect those directly.
+**Keys live in the hub, encrypted.** Data passes through nobody but Cloudflare and the tool.
 
-**Access is wider than you'd like.** Shared sign-in apps ask for fixed permissions. Corsair's code requests edit rights for Google Analytics, for example. So the hub MUST keep its own list of allowed read actions per tool, refuse everything else, and tell the user plainly that the permission is wider than the use. For HubSpot, also offer a pasted [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys), which can be truly read-only.
+**The hub MUST keep its own list of allowed requests,** with method and whole address, and refuse everything else, even where a key could do more. Nothing a person pastes may add an address.
 
-### If the platform changes its terms
-
-Every connector MUST go through one interface with five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. Nothing outside `connectors/` may mention Corsair.
-
-**Decided: Corsair is the only connection platform.** There is no second platform on standby. When a tool matters enough, or Corsair stops working well for it, we build our own connector for that tool behind the same interface. For Google tools, a sign-in button of our own also needs an app registered and approved by Google, so allow time for that.
-
-| What happens | What users do |
-| --- | --- |
-| Free plan shrinks or ends | Use a pasted key where the tool has one, or a CSV, until our own connector is ready. History stays |
-| Company closes | Same, and the Apache-2.0 connectors can still be copied into the repo with their license and notices |
-| Google or HubSpot blocks the shared app | Use a pasted key, a CSV, or the company's own app |
-| Everything fails | CSV upload covers every number on the Numbers page |
-
-The test suite runs the same checks against Corsair, pasted keys and CSV, so the backup never goes stale.
+**One interface.** Every connector MUST go through five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. The test suite runs the same checks against keys and CSV, so the backup never goes stale. If a tool changes its terms or blocks a key, CSV upload covers every number on the Numbers page.
 
 ### Sources, in build order
 
 | Source | Route | Watch out for |
 | --- | --- | --- |
 | CSV files | Upload, match columns, remember the match | Show rejected rows and why |
-| HubSpot | Corsair, or a pasted service key made by a super admin | Older private apps [can't be created any more](https://developers.hubspot.com/changelog/legacy-private-app-creation-sunset). Search stops at [10,000 results](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), so page by date. Deal history comes from the read endpoints |
-| Google Analytics | Corsair | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
-| Search Console | Corsair | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
-| Slack, for posting the digest | Corsair | Post only to a channel the owner picks |
+| HubSpot | A pasted service key made by a super admin | Older private apps [can't be created any more](https://developers.hubspot.com/changelog/legacy-private-app-creation-sunset). Search stops at [10,000 results](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), so page by date. Deal history comes from the read endpoints |
+| Google Analytics | A service account's key | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
+| Search Console | The same key | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
+| Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
-| Google Ads | Corsair | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
-| Calendar, for meeting briefs | Corsair | Read titles, times and guests only |
-| Salesforce, Meta Ads | CSV first, then Corsair or our own connector | Corsair needs more setup for these. Add when a pilot team asks |
-| Gong | Upload its transcripts, then our own connector | Add when a pilot team asks. Calls never go through a connection platform |
-| LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start). Corsair's LinkedIn connection covers pages and posts, not ads |
+| Google Ads | CSV first. Our own connector needs a developer token | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
+| Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
+| Salesforce, Meta Ads | CSV first, then our own connector | Add when a pilot team asks |
+| Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
+| LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 
 ## Data model
 
@@ -330,7 +287,7 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 
 | Table | Key columns |
 | --- | --- |
-| `sources` | kind, route (corsair, direct, csv), status, secret_encrypted, allowed_actions, last_ok_at |
+| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at |
 | `sync_runs` | source_id, workflow_id, started, finished, rows_in, rows_skipped, status (ok, partial, failed), error_plain |
 | `sync_cursors` | source_id, object, position, updated_through |
 | `companies` | external_id, name, domain, employees, segment |
@@ -676,7 +633,7 @@ Write `docs/threat-model.md` in Phase 1 and update it with every new source or o
 | A reader sees what they shouldn't | Server checks on every route, with a test per role and route |
 | A stolen connection key | Encryption, allowed actions only, quick disconnect, key change |
 | A call or web page that gives the AI orders | No free tools, fixed output shape, person approves changes |
-| The connection platform is broken into | Transcripts skip it, few permissions, one-click disconnect all |
+| A pasted key or address points somewhere else | Fixed addresses in the code, no redirects, a test for each trick |
 | A bad package or update | Few dependencies, locked versions, scans, a person approves each update |
 | A lost or shared laptop | Short sessions, sign out everywhere |
 | A stranger's pull request carries harmful code | Outside code runs with no secrets and no deploys, a person reads it before it merges |
@@ -704,9 +661,9 @@ This app holds customer records and call transcripts. All of these are MUST.
 1. **Closed by default.** The first account needs the setup code the owner typed during install, and the code then stops working. After that, single-use invite links that expire in seven days.
 2. **Three roles:** owner, editor and reader. Checked on the server for every route, and refused by default when a route forgets to say who may use it. Readers don't see raw transcripts unless the owner allows it.
 3. **Keys are encrypted** with AES-256-GCM. The secret is a Worker secret, never in the database, logs, exports or repo.
-4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, because shared sign-in apps can hold wider permission.
-5. **Name every company that touches the data.** The Connections page lists Cloudflare, the connection platform and the AI provider, and what each one sees.
-6. **Transcripts skip the connection platform.** Always.
+4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, on top of keys that can only read.
+5. **Name every company that touches the data.** The Connections page lists Cloudflare and each tool, the privacy page adds the AI provider, and both say what each one sees.
+6. **No company between the hub and a tool.** For transcripts, always.
 7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes.
 8. **Forget a person.** One action removes their records, words and quotes from both databases, the meaning index and files, and keeps a one-way fingerprint so a sync can't bring them back. Say when old backups and Cloudflare's undo window clear.
 9. **Outside text is untrusted.** Calls, CRM notes and web pages may try to give the AI orders. The AI can only use the fixed lookups, answers in a fixed shape, and its output is never treated as code or a link.
@@ -742,8 +699,8 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 2. Open a Cloudflare account on the $5 plan and a free GitHub account.
 3. Press **Deploy to Cloudflare**. Type a setup code and one long password for the encryption secret.
 4. Open the new address, enter the setup code and look around the sample company.
-5. Open a free Corsair account and paste its key.
-6. Press Connect for HubSpot and Google, or upload a CSV.
+5. Make a key in HubSpot and one in Google, following the steps on the page.
+6. Paste each one, or upload a CSV.
 7. Confirm which stages mean qualified, won and lost, then approve the brain facts suggested from your website.
 
 **ASSUMPTION:** the Deploy button creates the databases, bucket, queue, Workflows, schedule and search index in one go. Cloudflare's page names all of these except Workflows and schedules. Test it in Phase 0.
@@ -755,7 +712,7 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 | Item | Estimate | Basis |
 | --- | --- | --- |
 | Cloudflare | $5 | This use fits inside the paid plan's included amounts, by estimate |
-| Connections | $0 | About 8 connections against Corsair's 50 free |
+| Connections | $0 | The tools' own keys are free |
 | AI, open models only | $0 | About 5,000 of the 10,000 free daily units |
 | AI, stronger model for reviews, drafts and Ask | About $18 | 5.9 million tokens in and 0.6 million out, at $2 and $10 per million, plus the 5% fee |
 | Software | $0 | Open source |
@@ -829,17 +786,17 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 
 **Test A, do marketers want this one?** Build a clickable page of the release 1 and 2 screens with the sample company. Show it to eight marketers or RevOps people at US B2B companies of 5 to 300 people, by video call, across at least two time zones and with no more than two who know the maker. Ask which three modules they'd use next week and what they do today instead. Then show them the setup steps of two comparable tools, and this plan's seven steps, without names, and ask which they'd finish alone.
 
-**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack through Corsair Cloud. Write down each click, every warning on the consent page, the permissions asked, what a failure looks like, and whether the free plan allows it.
+**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack with a key each. Write down each click, every warning, the permissions asked and what a failure looks like.
 
 **Test C, does one click work?** Make a tiny Worker with two databases, a bucket, a queue, a Workflow, a schedule and one secret. Also try one upgrade with a database change, and one rollback. Give the test repo a `dev` branch too, and check that the button copies `main`. Ask two US marketers who don't code to install it from the Deploy button while you watch and say nothing.
 
 **Done when**
 
 - [ ] Five of eight pick the same first module or two, and five say they'd finish setup alone.
-- [ ] All four tools return real rows through Corsair.
+- [ ] All four tools answer with a pasted key: three return real rows, and Slack shows a note.
 - [ ] Both people finish the install, or you know exactly where they stopped.
 
-**Stop or change if:** fewer than four of eight would switch from what they do now. If Corsair fails on Google Analytics, start with CSV and pasted keys, and plan our own Google connector. If the install fails twice, plan the hosted version first.
+**Stop or change if:** fewer than four of eight would switch from what they do now. If most people can't make the Google key, start with CSV for Google. If the install fails twice, plan the hosted version first.
 
 ### Every phase, before it counts as done
 
@@ -866,12 +823,12 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 - [ ] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
 - [ ] Ten starter issues are open and labeled.
 
-**Phase 2: connections.** Connector interface, Corsair, pasted keys, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
+**Phase 2: connections.** Connector interface, pasted keys, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
 
 - [ ] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
 - [ ] A sync that is stopped halfway continues from the same place.
 - [ ] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
-- [ ] Switching a source from Corsair to a pasted key or CSV keeps all history.
+- [ ] Switching a source between a pasted key and CSV keeps all history.
 - [ ] Any action outside the allowed list is refused, proven by a test.
 - [ ] A wrong key and a missing permission each say what to do next.
 
@@ -966,7 +923,9 @@ Put these in `CLAUDE.md`:
 - One Worker, one package. Nothing that needs a server or Node-only code.
 - A module is a folder in src/modules with the five standard files.
 - Numbers come from src/metrics. Never compute one in a page or a prompt.
-- Nothing outside src/connectors may name Corsair.
+- We connect to each tool ourselves. No connection platform and no package
+  for it. Requests to a tool leave only through src/connectors/send.ts, from
+  the fixed list in src/connectors/allowed.ts.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.
@@ -1021,12 +980,12 @@ The `LICENSE` file is already in the repo. Leave it as it is.
 
 **Notices.** A script writes `THIRD_PARTY_NOTICES.md` with the name, license and copyright text of every package that ships. CI fails if it's out of date. MIT, ISC and BSD ask for this too, not only Apache.
 
-**Apache-2.0 parts, such as Corsair's library.** They can ship inside an MIT project, but [their own terms stay](https://www.apache.org/licenses/LICENSE-2.0). Calling Corsair Cloud over the web ships none of its code, so nothing is owed. If its package or a copied connector goes in:
+**Apache-2.0 parts.** They can ship inside an MIT project, but [their own terms stay](https://www.apache.org/licenses/LICENSE-2.0). If a copied file or a package under it goes in:
 
 1. Include a copy of the Apache license.
-2. Keep its copyright and other notices, and its NOTICE file if it has one. The npm package had only a LICENSE on 30 December 2026.
+2. Keep its copyright and other notices, and its NOTICE file if it has one.
 3. Say in each changed file that you changed it.
-4. Don't call that file MIT. Keep copied connectors in one folder with their license beside them.
+4. Don't call that file MIT. Keep copied files in one folder with their license beside them.
 
 ## Welcoming contributors
 
@@ -1085,7 +1044,7 @@ Core parts such as sign-in, encryption, the database shape and the verifier need
 4. Run `npm run dev` and open the address it prints. Sign in with the test accounts shown in the terminal, one per role.
 5. Run `npm test` before you push.
 
-It MUST work with no Cloudflare account, no Corsair account and no AI key. Parts that can't run on a laptop, such as AI and meaning search, use recorded answers.
+It MUST work with no Cloudflare account, no keys of any tool and no AI key. Parts that can't run on a laptop, such as AI and meaning search, use recorded answers.
 
 **Issue forms**
 
@@ -1260,8 +1219,8 @@ A pull request from a fork is code from someone you don't know, and it asks to r
 ## What wasn't checked
 
 - GitHub's branch rules were read about, not tried. Test the "only the maintainer merges into `main`" setting with a second account.
-- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages, and Corsair's coverage from its docs and code.
-- Whether Corsair's free plan covers the hosted version for a product like this, and whether Google shows a warning on its shared sign-in apps.
+- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages.
+- How often Google refuses a new service account, and how many companies block its keys.
 - Whether the Deploy button sets up Workflows and schedules in one go, and which branch it copies.
 - Demand. Only Phase 0 and the pilots can show it.
 - What an outside security test costs, and how long the phases take one person.

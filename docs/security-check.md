@@ -8,7 +8,7 @@ We measured Groundroot against level 2 of [OWASP ASVS](https://asvs.owasp.org/),
 
 ## The result
 
-**167 of 253 points are met, 19 are open and 67 aren't needed.** Of the 70 points of level 1, 5 are open. So Groundroot doesn't meet level 2 yet, and not all of level 1.
+**166 of 253 points are met, 20 are open and 67 aren't needed.** Of the 70 points of level 1, 5 are open. So Groundroot doesn't meet level 2 yet, and not all of level 1.
 
 | Chapter | Points | Yes | No | Not needed | Open points |
 | --- | --- | --- | --- | --- | --- |
@@ -22,14 +22,14 @@ We measured Groundroot against level 2 of [OWASP ASVS](https://asvs.owasp.org/),
 | 8. Who may do what | 7 | 6 | 0 | 1 | |
 | 9. Signed values | 7 | 7 | 0 | 0 | |
 | 10. OAuth and OpenID | 29 | 1 | 0 | 28 | |
-| 11. Encryption | 14 | 10 | 4 | 0 | 11.1.1, 11.2.2, 11.4.2, 11.4.4 |
+| 11. Encryption | 14 | 9 | 5 | 0 | 11.1.1, 11.2.2, 11.2.3, 11.4.2, 11.4.4 |
 | 12. Secure connections | 9 | 5 | 1 | 3 | 12.1.2 |
 | 13. Setup and secrets | 13 | 11 | 2 | 0 | 13.2.4, 13.2.5 |
 | 14. Protecting data | 9 | 9 | 0 | 0 | |
 | 15. Code and packages | 13 | 11 | 2 | 0 | 15.1.1, 15.2.1 |
 | 16. Logs and errors | 16 | 16 | 0 | 0 | |
 | 17. Audio and video | 7 | 0 | 0 | 7 | |
-| **Total** | **253** | **167** | **19** | **67** | |
+| **Total** | **253** | **166** | **20** | **67** | |
 
 Most of what isn't needed is about things the app doesn't have: calls, WebSockets, and signing in with or for other apps.
 
@@ -57,6 +57,7 @@ Most of what isn't needed is about things the app doesn't have: calls, WebSocket
 | 11.1.1 and 11.2.2: the main key and its method can't be replaced | After a leak of the key, open old backups and saved keys for good | Medium |
 | 11.4.2: password hashes take less work than current advice | With a stolen database, guess weak passwords faster | Medium |
 | 11.4.4: the main key takes less work than current advice | Matters only if the secret is short and easy to guess | Low |
+| 11.2.3: Google's service account keys are RSA with 2,048 bits | Nothing known today. Google makes these keys, and one can be replaced at any time | Low |
 | 6.5.2: backup codes are encrypted, not hashed | With the database and the main key, read them. The phone's key is then readable too | Low |
 | 6.5.5: a code from the phone is taken for about 90 seconds | Use one that they saw, if its owner didn't use it yet | Low |
 | 2.4.1: no limit on how fast a signed-in person reads pages | Copy all they may see quickly, or slow the app down | Low |
@@ -90,6 +91,6 @@ Two more thoughts beyond level 2: an owner's open screen can still invite anothe
 
 - **It isn't an outside test.** Someone who attacks the running app finds things that reading doesn't. That test is still planned before the public release.
 - **Nothing ran on a live install.** We looked at the code and at a copy on one computer. What Cloudflare does in front of the app, such as its TLS settings, ciphers, how it reads requests, how it encrypts disks and how long it keeps logs, is taken on trust.
-- **The connection platform is a separate company.** We checked what we send it and what we believe from it, not how it works inside.
+- **Connections changed after the check.** Groundroot now asks HubSpot, Google and Slack directly. That change updated its points in the list, which opened 11.2.3, and it has its own tests. Nobody else has checked it yet.
 - **Packages:** we didn't look inside them. A scan for known problems runs on every pull request, and it wasn't run in this check.
 - **"Yes" means on that day.** A new route, source or package needs a new look at its points.

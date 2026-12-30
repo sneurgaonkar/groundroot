@@ -1,5 +1,7 @@
 # 2. One connection platform, behind our own switch
 
+**Replaced** in December 2026 by [decision 9](0009-our-own-connections.md), before the first release. Kept as a record.
+
 **Decided:** December 2026. **Costly to undo:** no, by design.
 
 Corsair, in its hosted form, handles "sign in with..." for other tools. It is the only platform of its kind we use. Two other ways in stay open for every source: a pasted key, and a CSV file.

@@ -102,7 +102,7 @@ Setup says that this Groundroot is still being deleted. It takes a few minutes, 
 ## I want to stop using Groundroot
 
 1. Make an export under **Settings, Your data** and download it, if you want a copy.
-2. On the same page, choose **Delete everything**. This also ends the access to your tools where the tool allows it. Do what the last page says for the others: for a HubSpot key, delete the private app in HubSpot. If you have an account at the connection platform, delete it there.
+2. On the same page, choose **Delete everything**. The last page names the tools whose key still works. [Delete each key](connect.md#disconnect-and-delete) where you made it.
 3. In Cloudflare, open **Workers & Pages**, choose your Worker, then **Settings**, and delete it.
 4. Under **D1**, delete both databases. One has your Worker's name, and the other ends in `-search`. Cloudflare can bring them back for 7 days.
 5. Under **R2**, delete the bucket that ends in `-files`. Under **Queues**, delete the two that end in `-jobs` and `-jobs-failed`.

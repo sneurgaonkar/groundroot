@@ -2,11 +2,13 @@ import type { Connection, ToolShown } from "./output.ts";
 
 export const isRunning = (connection: Connection | null): boolean => connection?.sync?.status === "running";
 
-/** What the owner picks for this tool. */
-export function siteWord(tool: ToolShown, atStart = false): string {
-  const word = tool.uploads.length === 0 ? "channel" : "website";
-  return atStart ? word.charAt(0).toUpperCase() + word.slice(1) : word;
-}
+/** Where the owner deletes a key for good, after Groundroot has forgotten it. */
+export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
+  hubspot: "The key itself keeps working until you delete it in HubSpot, under Service keys.",
+  google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
+  search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
+  slack: "The address itself keeps working until you remove the webhook in your Slack app.",
+};
 
 export function asRunning(tool: ToolShown): string {
   if (tool.connection!.state === "disconnected") return `Deleting the data from ${tool.title}.`;

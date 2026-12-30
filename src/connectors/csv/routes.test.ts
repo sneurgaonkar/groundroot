@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { API } from "../../core/contract.ts";
 import { user, auditEvents, sources } from "../../db/schema.ts";
 import { as, db, request } from "../../ops/test-helpers.ts";
-import { openSettings, sealSettings } from "../settings.ts";
+import { openSettings, RETIRED_ROUTE, sealSettings } from "../settings.ts";
 import type { SourceRow } from "../types.ts";
 import { addSource } from "./fixture.ts";
 import { openCsv } from "./index.ts";
@@ -74,11 +74,11 @@ test("the match is remembered for next time, for each kind of record", async () 
 });
 
 test("the key, the choice and the brand words of a source survive an import", async () => {
-  const { id } = await addSource("search_console", { route: "corsair", status: "connected" });
+  const { id } = await addSource("search_console", { route: RETIRED_ROUTE, status: "connected" });
   const settings = { choice: { id: "site", label: "quillmere.example" }, brandWords: ["quillmere"] };
   await db.update(sources).set({ secretEncrypted: await sealSettings(env, id, settings) }).where(eq(sources.id, id));
   const { body } = await upload(id, "Date,Clicks\n2026-03-01,3\n", "days");
-  expect(await row(id)).toMatchObject({ route: "corsair" }); // the working connection stays until the import
+  expect(await row(id)).toMatchObject({ route: RETIRED_ROUTE }); // the old connection stays until the import
   expect((await importIt(id, body.fileId, { day: "Date", clicks: "Clicks" }, "days")).code).toBe("ok");
   const after = await row(id);
   expect(after.route).toBe("csv");

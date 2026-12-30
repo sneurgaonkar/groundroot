@@ -101,7 +101,7 @@ test("a page with no tool's data on it never shows a tool's age", async () => {
   expect((await ask([one], "GET", "one", "reader")).body).toMatchObject({ state: "ready", asOf: null });
 });
 
-test("Slack, the platform's key and an unfinished sign-in bring no data, so they never make a page late", async () => {
+test("Slack, the old key's own row and an unfinished connection bring no data, so they never make a page late", async () => {
   const none = { lastOkAt: null, createdAt: new Date(0) };
   await addSource("slack", { kind: "slack", ...none }, false);
   await addSource("key", { kind: "platform", ...none }, false);

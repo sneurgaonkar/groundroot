@@ -6,8 +6,8 @@ import type { sources } from "../db/schema.ts";
 
 export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
-/** "platform": the hosted connection service. "direct": a key pasted here. "csv": an uploaded file. */
-export type RouteName = "platform" | "direct" | "csv";
+/** "direct": a key pasted here. "csv": an uploaded file. */
+export type RouteName = "direct" | "csv";
 export type SourceRow = typeof sources.$inferSelect;
 
 // --- What a connector may be asked to do. Anything else is refused. ---
@@ -67,25 +67,24 @@ export type Reads = {
   "days.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
   /** How many records the tool itself says it has. null when it can't say. */
   count: { params: { object: ObjectName }; gives: number | null };
-  /** What the owner can pick from after signing in, such as a web property or a channel. */
+  /** What the owner can pick from once the key works, such as a web property. */
   choices: { params: Record<never, never>; gives: Choice[] };
 };
 
 // --- The five functions ---
 
-/** Where the owner goes next. "ready" needs nothing more. */
-export type ConnectResult = { next: "sign_in"; url: string } | { next: "ready" };
 export type Status = { state: "connected" } | { state: "waiting" } | { state: "broken"; code: string };
 export type AccessNote = {
   /** What Groundroot reads, in plain words. */
   reads: string[];
-  /** What the tool's permission page allows beyond that, or null if nothing. */
+  /** What the key itself would allow beyond that, or null if nothing. */
   wider: string | null;
   /** Every company the data passes through, and what each one sees. */
   passesThrough: { name: string; sees: string }[];
 };
 export type Connector = {
-  connect(): Promise<ConnectResult>;
+  /** Tries the key. It throws when the key can't be used. */
+  connect(): Promise<void>;
   status(): Promise<Status>;
   read<A extends Action>(action: A, params: Reads[A]["params"]): Promise<Reads[A]["gives"]>;
   describeAccess(): AccessNote;
@@ -98,20 +97,25 @@ export type Connector = {
  * owner chose: never a customer's data.
  */
 export const connectionSettings = z.object({
+  /** A key as text. For Google it is a small piece of JSON, and for Slack it is the address that notes go to. */
   key: z.string().optional(),
-  /** The web property, site or channel. */
+  /** The web property or site. */
   choice: z.object({ id: z.string(), label: z.string() }).optional(),
   brandWords: z.array(z.string()).optional(),
-  /** The connection's name on the platform. It never holds a person's or company's name. */
-  tenant: z.string().optional(),
   /** For uploads: which column goes where, by kind of record. */
   matches: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
   /** For uploads: what the owner said is the same in every row, by kind of record. */
   fixed: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
   /** Uploads waiting to be read, or last read. */
   file: z.object({ id: z.string(), object: z.enum(OBJECTS) }).optional(),
-  /** A new way of connecting that isn't confirmed yet. Until it is, the source keeps working the old way. */
-  pending: z.object({ route: z.enum(["platform", "csv"]), startedAt: z.iso.datetime(), signedIn: z.boolean() }).optional(),
+  /**
+   * A file that was asked for and isn't read yet. Until it is, the source keeps
+   * working the old way. An earlier version could also keep a sign-in here, which
+   * counts as nothing now. That version expects `signedIn`, so it stays.
+   */
+  pending: z.object({ route: z.literal("csv"), startedAt: z.iso.datetime(), signedIn: z.boolean() }).optional().catch(undefined),
+  /** A key that works, for which no website is picked yet. Until one is, the source keeps working the old way. */
+  waiting: z.object({ key: z.string(), startedAt: z.iso.datetime() }).optional(),
 });
 export type ConnectionSettings = z.output<typeof connectionSettings>;
 

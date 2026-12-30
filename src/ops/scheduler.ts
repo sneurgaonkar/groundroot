@@ -9,6 +9,7 @@ import { newId } from "../core/ids.ts";
 import type { LoadedModule, ModuleJob, Workspace } from "../core/module.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
+import { retireOldConnections } from "../connectors/index.ts";
 import { modules } from "../modules/index.gen.ts";
 import { handleDeadRuns, syncAll } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
@@ -97,6 +98,7 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
   }
   // On every call: a night is too long to wait to hear about a break-in attempt. Each one works without the others.
   const always: [string, () => Promise<void>][] = [
+    ["old_connections", () => retireOldConnections({ env, db })],
     ["old_exports", () => tidyExports(env, db, now)],
     ["dead_syncs", () => handleDeadRuns(env, db, now)],
     ["check_alerts", () => checkAlerts(env, db, now)],
