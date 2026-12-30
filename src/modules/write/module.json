@@ -9,6 +9,7 @@
   "order": 200,
   "menu": { "group": "work", "note": "Drafts from your facts" },
   "pages": [
-    { "name": "library", "title": "Library", "section": "Shared with the team", "description": "AI skills, prompts and recipes that your team shares. An owner approves each one, and anyone can copy it." }
+    { "name": "library", "title": "Library", "section": "Shared with the team", "description": "AI skills, prompts and recipes that your team shares. An owner approves each one, and anyone can copy it." },
+    { "name": "links", "title": "Internal links", "section": "Your website", "description": "Places on your own pages where a link to another of your pages would help, with the words that are already there.", "needs": [] }
   ]
 }

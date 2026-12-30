@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { accountsApi } from "./api/accounts.ts";
 import { answersApi } from "./api/answers.ts";
+import { linksApi } from "./api/links.ts";
 import { askApi } from "./api/ask.ts";
 import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
@@ -352,6 +353,7 @@ export const API = {
   ...campaignsApi,
   ...groupsApi,
   ...answersApi,
+  ...linksApi,
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,

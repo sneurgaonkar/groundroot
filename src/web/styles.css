@@ -716,4 +716,5 @@ summary { cursor: pointer; min-height: 1.75rem; }
 
 /* --- AI answers --- */
 .model-text { white-space: pre-wrap; max-width: 42rem; padding-inline-start: 0.875rem; border-inline-start: 3px solid var(--line); }
+.link-words { color: inherit; background: none; font-weight: 600; text-decoration: underline 2px var(--accent); text-underline-offset: 0.2em; }
 .cited { margin: 0.75rem 0; padding-inline-start: 1.5rem; list-style: decimal; font-size: var(--small); }

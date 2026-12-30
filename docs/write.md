@@ -37,9 +37,30 @@ Owners and editors see all drafts. Readers see a draft only after someone presse
 
 Sending a business email in the US? It needs an honest subject line, your postal address and a way to opt out that works. The [CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) has the details.
 
+## Internal links
+
+A page under Write. It finds places on your own website where a link to another of your pages would help.
+
+1. Groundroot has to know your website: see [Your website's address](brain.md#your-websites-address). It reads the list of pages at night.
+2. An owner or editor presses **Look for links**. It reads your pages one after another. You can leave: what is left is looked at in the mornings.
+3. Say **Approve** or **No** to each place. A no is never suggested again.
+4. Add the approved links on your website yourself, or press **Download as CSV** for whoever does it. Groundroot can't change your website.
+
+The words are always there already. Code compares the page's sentences with the titles of your other pages, the AI picks a few words from a sentence or none, and code checks that they stand there word for word, once, outside headings and other links. It never writes or changes a word.
+
+| Limit | Number |
+| --- | --- |
+| Links on one page | 3, open and approved together |
+| Links to one page | 5 |
+| Pages in one round | 200. The rest come first in the next one |
+
+After your first look, a new round starts by itself every four weeks. Then you also see which approved links are on your website, and where the page changed so that the words are gone. Pages about privacy, terms or signing in, tag pages and the home page are never suggested. A page needs a title that Groundroot has read, and up to 100 are read a night.
+
+It works on what your server sends. If a page builds its text only in the visitor's browser, there is little to read, and the page counts as one that couldn't be read.
+
 ## Without AI
 
-If the AI is switched off, or this month's limit is used up, each recipe opens as an outline. Its facts and quotes are listed beside it, ready to put in, and the check for claims works as always.
+If the AI is switched off, or this month's limit is used up, each recipe opens as an outline. Its facts and quotes are listed beside it, ready to put in, and the check for claims works as always. The look for internal links waits until the AI is back.
 
 ## Change a recipe
 

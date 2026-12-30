@@ -194,3 +194,6 @@ export const AI_KEY = {
   names: [["Brindlecrew", 9], ["Quillmere Shifts", 6], ["Ovelshift", 4], ["Pellorota", 2]],
   falseClaim: { sentence: "Quillmere Shifts takes about three months to set up.", factKey: "proof.setup_time" },
 } as const;
+
+/** What the page "Internal links" shows of the sample. */
+export const LINKS_KEY = { open: ["on-call schedule", "small float pool", "overtime rules"], approved: ["let nurses pick their own shifts"], rejected: ["price of a second shift"] } as const;

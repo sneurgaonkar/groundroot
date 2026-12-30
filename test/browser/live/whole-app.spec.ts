@@ -399,7 +399,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
@@ -417,10 +417,15 @@ test("the Playbook follows the facts, and a reader has no way to Keep current", 
   await expect(owner.getByRole("alert")).toHaveCount(0);
 });
 
-test("AI answers and the AI assistants report show what the sample holds", async () => {
+test("AI answers, internal links and the AI assistants report show what the sample holds", async () => {
   await owner.goto(`${HUB}/m/signals/answers`);
   await expect(owner.getByRole("group", { name: "Who comes up" }).getByRole("row", { name: /Brindlecrew/ })).toContainText("9 of 12");
   await expect(owner.locator("blockquote")).toHaveText("Quillmere Shifts takes about three months to set up.");
+  await owner.goto(`${HUB}/m/write/links`);
+  await expect(owner.locator("mark").first()).toBeVisible();
+  const file = owner.waitForEvent("download");
+  await owner.getByRole("button", { name: /^Download as CSV/ }).click();
+  expect((await file).suggestedFilename()).toBe("groundroot-internal-links.csv");
   await owner.goto(`${HUB}/m/reports/assistants`);
   await expect(owner.getByRole("group", { name: "Which assistant" }).getByRole("row", { name: /ChatGPT/ })).toBeVisible();
 });

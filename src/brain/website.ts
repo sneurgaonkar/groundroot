@@ -121,8 +121,8 @@ export const plain = (text: string): string => text
   });
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-const HIDDEN = "script, style, noscript, template, svg, iframe, object, canvas, select, textarea, [hidden], [aria-hidden=true]";
-const BLOCKS = "p, div, section, article, header, footer, main, nav, aside, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, table, tr, td, th, blockquote, pre, figure, figcaption, form, button, br, hr, title, option";
+export const HIDDEN = "script, style, noscript, template, svg, iframe, object, canvas, select, textarea, [hidden], [aria-hidden=true]";
+export const BLOCKS = "p, div, section, article, header, footer, main, nav, aside, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, table, tr, td, th, blockquote, pre, figure, figcaption, form, button, br, hr, title, option";
 
 /** The words a visitor would read, and where the page links to. */
 export async function readHtml(html: Uint8Array<ArrayBuffer>, letters = LIMITS.textLetters): Promise<{ title: string; text: string; links: string[] }> {

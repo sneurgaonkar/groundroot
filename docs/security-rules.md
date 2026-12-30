@@ -105,6 +105,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
 | The library under Write | Yes, and approve, refuse, take out of use, change or delete any file | Yes, add files, and change or delete their own | Only approved files, to read and copy |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
+| Internal links: look for them, decide, download | Yes | Yes | Read the approved ones |
 | AI answers: the questions, and deciding about a sentence | Yes, and switch each AI company on or off | Yes, and change them | Read |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |

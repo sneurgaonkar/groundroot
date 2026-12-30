@@ -2,10 +2,11 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, linkSuggestions, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addArticles } from "./articles.ts";
 import { answersFor } from "./answers.ts";
+import { linksFor } from "./links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
@@ -29,7 +30,7 @@ export type SampleRows = {
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
   searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
-  aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[];
+  aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[]; linkSuggestions: Row<typeof linkSuggestions>[];
 };
 
 // --- Chance, always the same ---
@@ -575,6 +576,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", title: "Brindlecrew pricing", lastHash: null, lastSeenAt: time(LAST_DAY, 6 * 60 + 45), misses: 0, lastState: "ok", addedBy: null }],
     // No program can visit a made-up page, so what it changed is written down here.
     outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
+    linkSuggestions: linksFor(at(today, 6 * 60)),
     ...answersFor(today, (day) => at(day, 6 * 60 + 45), (key) => factRows.find((row) => row.key === key)!.id!),
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
     owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,

@@ -538,6 +538,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Weekly review | Monday, 6 AM | Fall back to the template |
 | Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
 | Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
+| Look for places for internal links, up to 200 pages a round | Daily until the round is done, a new one each month after someone started the first | The page waits for the next morning, and says what wasn't read |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
 | Ask AI models the buyer questions that this month still lacks | Daily, each question once a month | Try tomorrow, at most 40 calls a month for each company. Stop on a wrong key or no credit, and say so |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |

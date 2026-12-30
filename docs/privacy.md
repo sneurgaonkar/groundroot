@@ -59,6 +59,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Files in the library under Write: the text, what it is for, who added it and who approved it. Keys and personal data that we recognize are refused before anything is saved | Main database | Until the author or an owner deletes them. Forgetting a person takes their name out |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
+| Suggested links on your own website: both addresses, the sentence, the words, and who decided. When each page was looked at | Main database | A suggestion nobody decided about goes when it no longer fits its page. The others stay until you delete everything |
 | Questions your buyers ask, that you type in for AI models, and who added each | Main database | Until you delete the question |
 | What AI models answered, once a month, with the pages they cite, the companies they name and the sentences about you that a person looked at | Main database | Until you delete the question, or the data of that connection |
 | Companies you hid from the list of active ones | Main database | 30 days |
@@ -84,6 +85,8 @@ Each night, Groundroot reads your own website's public list of its pages (its si
 
 If you follow a page group, Groundroot asks Google Search Console each night about up to 500 of its pages. Google sees the addresses, which are public, and nothing else.
 
+When an owner or editor looks for internal links, and once a month after that, up to 200 of those pages are opened again. Only the suggested sentences are kept.
+
 Pages you watch under Signals are opened once a day, and when you press "Check now". Each website sees the same kind of request from "Groundroot", and nothing about you. We read its rules for automated visits first, and leave the page alone if it says no.
 
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
@@ -105,7 +108,7 @@ No other company stands in between. Groundroot only reads with a key, and an add
 
 ## What the AI sees
 
-Thirteen things use AI on Cloudflare. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Nine work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; one line about what changed on a page you watch; and comparing what AI models say about you with your facts. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
+Fourteen things use AI on Cloudflare. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Ten work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; one line about what changed on a page you watch; comparing what AI models say about you with your facts; and, once somebody has looked for internal links, your own public pages every four weeks. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -123,6 +126,7 @@ Thirteen things use AI on Cloudflare. Four only when you start them: a question 
 | Comparing calls with your facts | Your approved facts, and up to 200 quotes of the last 30 days, without the company |
 | Looking for what may have to change in the Brain | What both sides said on new calls, each line with "customer", "sales", "team" or "product" in place of the speaker. Lines with an email, a phone number or a link are left out. Also the changes you logged, the names of new stages, pipelines and forms, new lines on your own web pages, and your facts and drafts, internal ones too. No company and no speaker's name goes with it |
 | Comparing what AI models say about you | Your approved public facts, and the sentences about your company from those answers. Sentences with a link or a contact detail are left out |
+| Internal links | Titles of your own public pages, and sentences from them |
 | Search by meaning | Each quote and customer line once, and the words you search for |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line, and the AI points at it so that code can take it out of the quote.

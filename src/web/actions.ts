@@ -9,6 +9,7 @@ import { writeActions } from "../core/api/write.ts";
 import { campaignsActions } from "../core/api/campaigns.ts";
 import { groupsActions } from "../core/api/groups.ts";
 import { answersActions } from "../core/api/answers.ts";
+import { linksActions } from "../core/api/links.ts";
 import { signalsActions } from "../core/api/signals.ts";
 import { cleanupActions } from "../core/api/cleanup.ts";
 import { automationsActions } from "../core/api/automations.ts";
@@ -28,6 +29,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   ...campaignsActions,
   ...groupsActions,
   ...answersActions,
+  ...linksActions,
   ...signalsActions,
   ...cleanupActions,
   ...automationsActions,
