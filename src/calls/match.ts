@@ -17,6 +17,7 @@ export const CONFIDENCE = { person: 1, companyAndDeal: 0.9, company: 0.8, severa
 /** A first call often takes place before anyone opens the deal. */
 const DAYS_BEFORE_DEAL = 14;
 const DAY = 86_400_000;
+export const SOON_AFTER_MS = DAYS_BEFORE_DEAL * DAY;
 
 /** Records of the made-up sample company never mix with real calls. */
 export const OWN_SOURCES = "NOT EXISTS (SELECT 1 FROM sources s WHERE s.id = t.source_id AND s.route = 'sample')";

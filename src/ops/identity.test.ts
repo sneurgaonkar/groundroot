@@ -118,6 +118,8 @@ test("a week of everything that ships runs inside its lists, with data in every 
     { id: "old", sourceId: "files", externalId: "2", title: "Call", startedAt: new Date(0), companyId: "c1", consentConfirmed: true },
   ]);
   await db.insert(utterances).values(["new", "old"].map((callId) => ({ id: `u-${callId}`, callId, position: 1, speakerRef: "a", isCustomer: true, text: "Building the rota is too pricey for us." })));
+  // Two speakers and enough words, or it would be left out.
+  await db.insert(utterances).values({ id: "u-us", callId: "new", position: 2, speakerRef: "b", isCustomer: false, text: "I hear that a lot. Let me show you how other teams of your size plan their shifts in an hour." });
   await db.insert(watchedPages).values({ id: "w", url: "https://prices.example/", title: "Prices", kind: "competitor" } as never);
   await db.insert(proposals).values({ id: "p", targetTool: "hubspot", recordRef: "d", why: "Test", kind: "stale_deal", connectionId: "crm", recordKind: "deal", externalId: "1", field: "closedate", status: "open" } as never);
   await db.insert(syncRuns).values({ id: "r", sourceId: "crm", started: new Date(0), status: "running" } as never);

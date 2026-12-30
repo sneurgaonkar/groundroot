@@ -104,9 +104,9 @@ function List({ again, onChanged }: { again: number; onChanged: () => Promise<vo
                 <li key={item.id}>
                   <div className="row-main">
                     <span className="row-title">{item.title}</span>
-                    <span className="muted">{[dayOf(item.startedAt, workspace.timeZone), item.company?.name ?? "No company", item.deal?.name].filter(Boolean).join(" · ")}{item.noCustomer && ". No speaker is marked as a customer."}</span>
+                    <span className="muted">{[dayOf(item.startedAt, workspace.timeZone), item.company?.name ?? "No company", item.deal?.name].filter(Boolean).join(" · ")}{item.noCustomer ? ". No speaker is marked as a customer." : item.leftOut === "one_speaker" && ". Its transcript doesn't tell the speakers apart."}</span>
                   </div>
-                  <div className="row-aside"><Tag tone={STATES[item.transcript].tone}>{STATES[item.transcript].word}</Tag><Button kind="quiet" label={`Open: ${item.title}`} onClick={() => setOpen(item)}>Open</Button></div>
+                  <div className="row-aside">{item.leftOut && item.transcript === "read" ? <Tag>Left out</Tag> : <Tag tone={STATES[item.transcript].tone}>{STATES[item.transcript].word}</Tag>}<Button kind="quiet" label={`Open: ${item.title}`} onClick={() => setOpen(item)}>Open</Button></div>
                 </li>
               ))}
             </ul>

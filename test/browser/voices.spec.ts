@@ -10,10 +10,10 @@ const about: Returns<"module">["module"] = { name: "voices", title: "Voices", de
 const [home] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about] }, reader = { ...READER, modules: [home!, about] };
 type Quote = Body["quotes"][number];
-const quote = (n: number, text: string, more: Partial<Quote> = {}): Quote => ({ id: `q${n}`, lineId: `l${n}`, topic: "price", text, summary: null, companyId: `c${n}`, company: "Larkhollow Family Clinic", callTitle: "First demo", day: "2027-02-24", second: 754, safe: false, ...more });
+const quote = (n: number, text: string, more: Partial<Quote> = {}): Quote => ({ id: `q${n}`, lineId: `l${n}`, topic: "price", text, summary: null, companyId: `c${n}`, company: "Larkhollow Family Clinic", callTitle: "First demo", day: "2027-02-24", second: 754, safe: false, about: { theme: null, role: null, companyType: null, call: null, strong: false, nameTaken: false }, ...more });
 const QUOTES = [
   quote(1, "I couldn't tell from your page whether that is per clinic or per person, so I had to ask my colleague, and she had to ask you.", { summary: "They didn't understand the price page." }),
-  quote(2, "We lose two days a week to the rota.", { topic: "reason to buy", company: "Tallowell Eye Care", callTitle: "Planning call with the operations team", second: 3_725, safe: true }),
+  quote(2, "[name] loses two days a week to the rota.", { topic: "reason to buy", company: "Tallowell Eye Care", callTitle: "Planning call with the operations team", second: 3_725, safe: true, about: { theme: "cost of the problem", role: "operations", companyType: "Clinic group", call: "sales", strong: true, nameTaken: true } }),
   quote(3, "We'd have to wait until spring.", { topic: "timing", company: "A customer we couldn't match", companyId: null, callTitle: null, second: null, lineId: null }),
 ];
 const topic = (name: Body["topics"][number]["topic"], companies: number, say: string, move: "more" | "fewer" | "unclear" = "unclear") => ({ topic: name, companies, move, say });
@@ -23,7 +23,7 @@ const FULL: Body = {
   topics: [topic("price", 9, "2 in the time before. A clear rise.", "more"), topic("reason to buy", 6, "7 in the time before. No clear change."), topic("timing", 1, "2 in the time before. Too few to call it a change."), topic("objection", 1, "1 in the time before. Too few to call it a change."), topic("competitor", 0, "0 in the time before."), topic("missing feature", 0, ""), topic("praise", 0, "")],
   unmatched: 2, companies: [{ id: "c1", name: "Larkhollow Family Clinic" }, { id: "c2", name: "Tallowell Eye Care" }],
   quotes: QUOTES, more: true, hidden: false, leftOut: 0, finished: true, meaning: "none",
-  reading: { ai: "on", waiting: 5, failed: 2, calls: [{ id: "k1", title: "Security questions", company: "Tallowell Eye Care", day: "2027-02-26", again: true }, { id: "k2", title: "Second demo", company: null, day: "2027-02-20", again: false }] },
+  reading: { ai: "on", waiting: 5, failed: 2, calls: [{ id: "k1", title: "Security questions", company: "Tallowell Eye Care", day: "2027-02-26", again: true }, { id: "k2", title: "Second demo", company: null, day: "2027-02-20", again: false }], leftOut: { count: 2, calls: [{ id: "k3", title: "Quick question", company: "Tallowell Eye Care", day: "2027-02-25", why: "too_short" }, { id: "k4", title: "Uploaded call", company: null, day: "2027-02-22", why: "one_speaker" }] } },
 };
 const LINES: Returns<"aroundQuote"> = { lines: [
   { id: "l0", who: "us", text: "Did the price page help?", second: 740, isIt: false }, { id: "l1", who: "customer", text: QUOTES[0]!.text, second: 754, isIt: true }, { id: "l9", who: "us", text: "It is per person.", second: 770, isIt: false },
@@ -33,7 +33,7 @@ const answers = (body: Partial<Body> = {}, more: Answers = {}): Answers => ({ ..
 const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).click();
 const said = (page: Page) => page.locator(".said");
 const NONE: Partial<Body> = { main: null, quotes: [], more: false, unmatched: 0, topics: FULL.topics.map((one) => ({ ...one, companies: 0 })) };
-const QUIET = { ai: "on" as const, waiting: 0, failed: 0, calls: [] };
+const QUIET = { ai: "on" as const, waiting: 0, failed: 0, calls: [], leftOut: { count: 0, calls: [] } };
 
 test("loading, an error with another try, and no quotes each say what to do", async ({ page, api }) => {
   const server = await api(answers({}, { module: NEVER }));
@@ -125,13 +125,44 @@ test("promises stand apart and are never a customer's voice", async ({ page, api
   await expect(page.getByRole("button", { name: /safe to use/i })).toHaveCount(0);
 });
 
+test("filters by theme, job, kind of customer and strength, and keeps them in the address", async ({ page, api }) => {
+  const asked: Record<string, string>[] = [];
+  await api(answers({}, { voices: ({ query }) => { asked.push(query); return { ...FULL, quotes: query.role === "finance" ? [] : [QUOTES[1]!], more: false }; } }));
+  await page.goto("/m/voices");
+  await page.getByLabel("Theme").selectOption("cost of the problem");
+  await page.getByLabel("Job of the speaker").selectOption("operations");
+  await page.getByLabel("Said by").selectOption("sales");
+  await page.getByLabel("Only strong quotes").press("Space");
+  await press(page, "Show");
+  await expect(page).toHaveURL("/m/voices?theme=cost+of+the+problem&role=operations&call=sales&strong=yes");
+  await expect.poll(() => asked.at(-1)).toEqual({ theme: "cost of the problem", role: "operations", call: "sales", strong: "yes" });
+  await expect(page.locator(".voice-list .tag")).toHaveText(["Reason to buy", "Theme: cost of the problem", "Strong quote", "A name was taken out", "Safe to use"]);
+  await expect(page.getByLabel("Only strong quotes")).toBeChecked();
+  await page.getByLabel("Job of the speaker").selectOption("finance");
+  await press(page, "Show");
+  await expect(page.getByRole("heading", { name: "Nobody said that" })).toBeVisible();
+  await expect(page.getByText("Older ones have none.")).toBeVisible();
+  await page.getByRole("link", { name: "Show everything" }).click();
+  await expect(page).toHaveURL("/m/voices");
+  // Promises are your own side's words, so none of this fits them.
+  await page.getByLabel("Topic").selectOption("promise");
+  await expect(page.getByLabel("Theme")).toHaveCount(0);
+});
+
+test("lists the calls that were left out, and why", async ({ page, api }) => {
+  await api(answers());
+  await page.goto("/m/voices");
+  await page.getByText("2 calls left out").press("Enter");
+  await expect(page.locator("details", { hasText: "left out" }).locator(".rows > li")).toHaveText([/Quick question.*Fewer than 20 words were said/, /Uploaded call.*Company not known.*doesn't tell the speakers apart/]);
+});
+
 test("copies a quote with its source, and says so when the browser refuses", async ({ page, api, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await api(answers());
   await page.goto("/m/voices");
   await press(page, /^Copy the quote from Tallowell/);
   await expect(said(page)).toHaveText("Copied, with where it comes from.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('"We lose two days a week to the rota."\nTallowell Eye Care, Planning call with the operations team, Feb 24, 2027, 1:02:05 into the call');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('"[name] loses two days a week to the rota."\nTallowell Eye Care, Planning call with the operations team, Feb 24, 2027, 1:02:05 into the call. Job: operations, Clinic group, someone who hadn\'t bought yet\n[name] stands for a person\'s name. The rest is word for word.');
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
   await press(page, /^Copy the quote from Tallowell/);
   await expect(page.getByRole("alert")).toContainText("Your browser didn't let us copy.");
@@ -167,12 +198,15 @@ test("opens the lines around a quote", async ({ page, api }) => {
 });
 
 test("a reader sees safe quotes, and nothing to change or open", async ({ page, api }) => {
-  const mine: Partial<Body> = { canEdit: false, canOpen: false, reading: null, hidden: true, more: false, quotes: [{ ...QUOTES[1]!, callTitle: null }] };
+  const mine: Partial<Body> = { canEdit: false, canOpen: false, reading: null, hidden: true, more: false, quotes: [{ ...QUOTES[1]!, callTitle: null, about: null }] };
   const server = await api(answers(mine, { session: reader }));
   await page.goto("/m/voices");
   await expect(page.locator("blockquote")).toHaveCount(1);
   await expect(page.getByText("There are more quotes that nobody has marked safe to use yet.")).toBeVisible();
   await expect(page.locator("main section").filter({ hasText: "In their own words" }).getByRole("button")).toHaveText(["Show", "Copy"]);
+  // What copywriters get isn't theirs: no filters for it, and no reasons why calls are left out.
+  for (const label of ["Theme", "Job of the speaker", "Said by", "Only strong quotes"]) await expect(page.getByLabel(label)).toHaveCount(0);
+  await expect(page.getByText(/Strong quote|Theme:|left out/)).toHaveCount(0);
   server.now({ module: pageOf({ ...FULL, ...mine, quotes: [] }) });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Nothing here is marked safe to use yet" })).toBeVisible();
@@ -228,7 +262,7 @@ test("stops at the AI limit and says when it goes on; calls that failed can be t
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 const looks: [name: string, body: Partial<Body>, open: (page: Page) => Promise<unknown>][] = [
   ["page", {}, async () => undefined],
-  ["opened", { meaning: "failed", leftOut: 3, finished: false, hidden: true }, async (page) => { await page.getByText("2 calls couldn't be read").click(); await press(page, /^Show the lines around it: the quote from Larkhollow/); await page.locator(".around").waitFor(); }],
+  ["opened", { meaning: "failed", leftOut: 3, finished: false, hidden: true }, async (page) => { await page.getByText("2 calls couldn't be read").click(); await page.getByText("2 calls left out").click(); await press(page, /^Show the lines around it: the quote from Larkhollow/); await page.locator(".around").waitFor(); }],
   ["empty", { ...NONE, reading: { ...QUIET, ai: "off", waiting: 3 } }, async () => undefined],
 ];
 for (const [name, body, open] of looks) {

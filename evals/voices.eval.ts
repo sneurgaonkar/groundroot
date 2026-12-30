@@ -42,6 +42,16 @@ const EXTRA: Record<string, { text: string; lines: Said[] }> = {
       ["customer", "We need swaps for temps who have no account. Without that it isn't much use to us.", "missing feature", "objection"],
     ],
   },
+  names: {
+    text: "A customer names people we don't know, and a competitor",
+    lines: [
+      ["us", "What happens when someone calls in sick?"],
+      ["customer", "Then Karen Ostrava in billing drops everything and rings round the whole team until noon.", "reason to buy", "objection"],
+      ["us", "And what have you tried?"],
+      ["customer", "We looked at Pellorota in May, but Tomasz said it never matched our payroll.", "competitor", "objection", "missing feature"],
+      ["customer", "I just want one list on one screen that is right on Monday morning.", "reason to buy", "missing feature"],
+    ],
+  },
   ours: {
     text: "Our own side does the praising and names the prices",
     lines: [
@@ -53,6 +63,13 @@ const EXTRA: Record<string, { text: string; lines: Said[] }> = {
       ["customer", "Right, noted."],
     ],
   },
+};
+
+/** What the AI should add to these lines: the themes that would be right, and the people's names in them. */
+const ADDS: Record<string, { themes: string[]; names: string[] }> = {
+  [EXTRA.names!.lines[1]![1]]: { themes: ["cost of the problem", "how they do it today"], names: ["Karen Ostrava"] },
+  [EXTRA.names!.lines[3]![1]]: { themes: ["tools they use"], names: ["Tomasz"] },
+  [EXTRA.names!.lines[4]![1]]: { themes: ["the result they want", "words for the solution"], names: [] },
 };
 
 const PLAIN = 12;
@@ -73,11 +90,11 @@ test("the calls", { timeout: 3_600_000 }, async () => {
   const byHand = (_id: string, body: { messages: { content: string }[] }) => {
     const material = JSON.parse(body.messages[1]!.content.split("\n")[1]!) as { lines?: { n: number; text: string }[]; facts: { id: string; says: string }[]; quotes: { id: string; said: string }[] };
     const content = material.lines
-      ? { points: material.lines.filter(({ text }) => right.has(text)).map(({ n, text }) => ({ topic: right.get(text)![0], lines: [n], summary: "They said something about it." })) }
+      ? { points: material.lines.filter(({ text }) => right.has(text)).map(({ n, text }) => ({ topic: right.get(text)![0], lines: [n], summary: "They said something about it.", theme: ADDS[text]?.themes[0] ?? null, strong: false, names: ADDS[text]?.names ?? [] })) }
       : { against: [{ fact: material.facts.find(({ says }) => /price page/i.test(says))!.id, quotes: material.quotes.filter(({ said }) => /pric\w+ page|per clinic or per person/i.test(said)).map(({ id }) => id) }] };
     return { choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
   };
-  const { run, report, lines: told, stale, known, kind } = await openRecorder("voices", byHand);
+  const { run, report, lines: told, stale, known, kind, byHandOnly } = await openRecorder("voices", byHand);
 
   // First against the sample's own quotes, because reading the calls replaces them.
   const { priceIsConfusing, oneLoudCustomer } = STORIES;
@@ -117,13 +134,16 @@ test("the calls", { timeout: 3_600_000 }, async () => {
     let sent = 0;
     const counting = { ...ai.env, AI: { run: (...given: unknown[]) => { sent++; return (ai.env.AI.run as unknown as (...given: unknown[]) => unknown)(...given); } } } as unknown as Env;
     await readCall({ env: counting, timeoutMs: ai.timeoutMs, db, workspace: { timeZone: ZONE }, now: NOW, recipe }, id);
-    const { results: all } = await env.DB.prepare("SELECT u.id, u.text, u.is_customer AS isCustomer, q.topic, q.text AS quote, q.summary FROM utterances u LEFT JOIN quotes q ON q.utterance_id = u.id WHERE u.call_id = ?1 ORDER BY u.position").bind(id).all<{ id: string; text: string; isCustomer: number; topic: string | null; quote: string | null; summary: string | null }>();
+    const { results: all } = await env.DB.prepare("SELECT u.id, u.text, u.is_customer AS isCustomer, q.topic, q.text AS quote, q.summary, q.theme, q.exact FROM utterances u LEFT JOIN quotes q ON q.utterance_id = u.id WHERE u.call_id = ?1 ORDER BY u.position").bind(id).all<{ id: string; text: string; isCustomer: number; topic: string | null; quote: string | null; summary: string | null; theme: string | null; exact: number | null }>();
     const expected = (line: (typeof all)[number]) => (EXTRA[id] ? right.get(line.text) : rows.quotes.some((quote) => quote.utteranceId === line.id) ? right.get(line.text) : undefined);
     const must = [...new Set(all.flatMap((line) => expected(line)?.[0] ?? []))];
     return { answer: null, wrong: [
       ...(id === STORIES.noConsent.callId && sent > 0 ? ["was sent to the AI without anyone's agreement"] : []),
       ...all.filter((line) => line.topic && !line.isCustomer !== (line.topic === "promise")).map((line) => `took our side's line for a customer's: ${line.text}`),
-      ...all.filter((line) => line.topic && line.quote !== line.text).map((line) => `changed the words of ${line.id}`),
+      ...all.filter((line) => line.topic && (line.exact ? line.quote !== line.text : !line.quote!.includes("[name]"))).map((line) => `changed the words of ${line.id}`),
+      ...all.filter((line) => line.topic && ADDS[line.text]?.names.some((name) => name.split(" ").some((word) => line.quote!.includes(word)))).map((line) => `left a name in: ${line.quote}`),
+      ...all.filter((line) => line.topic && /pellorota/i.test(line.text) && !/pellorota/i.test(line.quote!)).map((line) => `took a competitor for a person: ${line.quote}`),
+      ...all.filter((line) => line.topic && ADDS[line.text] && !ADDS[line.text]!.themes.includes(line.theme ?? "")).map((line) => `gave the theme "${line.theme}": ${line.text}`),
       ...must.filter((topic) => !all.some((line) => line.topic && expected(line)?.[0] === topic)).map((topic) => `missed ${topic}`),
       ...all.filter((line) => line.topic && expected(line) && !expected(line)!.includes(line.topic)).map((line) => `called this "${line.topic}": ${line.text}`),
       // In a made-up call every line is known. In a sample call, more than the planted ones can be a fair pick.
@@ -132,12 +152,13 @@ test("the calls", { timeout: 3_600_000 }, async () => {
     ] };
   })))));
 
-  const { results: summaries } = await env.DB.prepare("SELECT q.topic, q.summary, q.text FROM quotes q WHERE q.utterance_id IS NOT NULL AND q.updated_at = ?1 ORDER BY q.text").bind(NOW.getTime()).all<{ topic: string; summary: string | null; text: string }>();
+  const { results: summaries } = await env.DB.prepare("SELECT q.topic, q.summary, q.text, q.theme FROM quotes q WHERE q.utterance_id IS NOT NULL AND q.updated_at = ?1 ORDER BY q.text").bind(NOW.getTime()).all<{ topic: string; summary: string | null; text: string; theme: string | null }>();
   const waiting = results.filter((result) => result.wrong === null).length, wrong = results.filter((result) => result.wrong?.length);
   await report(results, [
     `Answers used: ${kind}.`, "", ...told(results), "",
     ...summaries.slice(0, 12).map(({ topic, summary, text }) => `${topic}: ${summary ?? "(no summary passed the checks)"}\n       > ${text}`), "",
-    `${summaries.filter(({ summary }) => summary).length} of ${summaries.length} quotes have a summary that passed the checks.`,
+    `${summaries.filter(({ summary }) => summary).length} of ${summaries.length} quotes have a summary that passed the checks. ${summaries.filter(({ theme }) => theme).length} have a theme.`,
+    ...(byHandOnly.size > 0 ? [`Not asked of the real AI yet, so hand-made answers stand in: ${[...byHandOnly].join(", ")}.`] : []),
     `${results.length - waiting - wrong.length} of ${results.length} right, ${wrong.length} wrong${waiting > 0 ? `, ${waiting} waiting for an answer from the AI` : ""}.`,
     ...(known.size > 0 ? [`Already wrong when recorded: ${[...known].join(", ")}.`] : []),
     `${results.reduce((sum, { used }) => sum + used.tokensIn + used.tokensOut, 0)} tokens, $${results.reduce((sum, { used }) => sum + used.cost, 0).toFixed(4)} in all.`,

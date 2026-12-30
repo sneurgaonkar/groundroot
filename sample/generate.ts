@@ -5,7 +5,7 @@
 import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, people, pipelines, quotes, settingsSnapshots, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
-import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, LAST_NAMES, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
+import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
@@ -377,13 +377,21 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const callId = id("call", callRows.length + 1);
     const company = companyRows[deal]!;
     let second = 4;
-    script?.forEach(([isCustomer, text, topic], n) => {
+    const startedAt = time(day, minutes);
+    /** The customer's job, if one of their lines in this call says it. */
+    const job = JOBS.find(({ says }) => script?.some(([isCustomer, text]) => isCustomer && text === says))?.group ?? null;
+    const { closedAt, isWon } = dealRows[deal]!;
+    script?.forEach(([isCustomer, text, topic, from], n) => {
       const lineId = `${callId}_${String(n + 1).padStart(2, "0")}`;
       lines.push({ id: lineId, callId, position: n + 1, speakerRef: isCustomer ? contacts[deal]!.id : reps[deal % reps.length]!.id, isCustomer, startSecond: second, text });
-      if (topic) quoteRows.push({ id: id("quote", quoteRows.length + 1), utteranceId: lineId, companyId: company.id, topic, text, startSecond: second, approvedForUse: false });
+      if (topic) quoteRows.push({
+        id: id("quote", quoteRows.length + 1), utteranceId: lineId, companyId: company.id, topic, text, startSecond: second, approvedForUse: false,
+        theme: LIBRARY[from ?? text]?.theme ?? null, isStrong: LIBRARY[from ?? text]?.strong ?? false, exact: true, speakerRoleGroup: job,
+        companyType: company.segment, callType: isWon && closedAt! <= startedAt ? "customer" : "sales",
+      });
       second += 3 + Math.round(text.split(" ").length / 2.4);
     });
-    callRows.push({ ...synced(callId), companyId: company.id, dealId: dealRows[deal]!.id, title: `${title} with ${company.name}`, startedAt: time(day, minutes), minutes: Math.ceil((script ? second : seconds) / 60), readState: script ? "read" : null, consentConfirmed: script !== null, matchConfidence: 1, fileKey: null });
+    callRows.push({ ...synced(callId), companyId: company.id, dealId: dealRows[deal]!.id, title: `${title} with ${company.name}`, startedAt, minutes: Math.ceil((script ? second : seconds) / 60), readState: script ? "read" : null, consentConfirmed: script !== null, matchConfidence: 1, fileKey: null });
   };
   /** Deals a call could be about on that day, leaving out the planted ones. */
   const alive = (day: number) => plans.flatMap((plan, i) => (plan.kind === "usual" && plan.created < day && (!plan.closed || plan.closed.day > day) ? [i] : []));
@@ -407,7 +415,10 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const week = (n % WEEKS) + 1;
     const day = monday(week) + callDice.int(0, 4);
     const deal = callDice.pick(alive(day).filter((i) => !stillOpen.slice(0, 6).includes(i)));
-    const say = (topic: Topic): Line => [true, fromList(CUSTOMER.topics[topic]).replace("{n}", String(companyRows[deal]!.employees)).replace("{rival}", COMPETITORS[1 + (n % 2)]!), topic];
+    const say = (topic: Topic): Line => {
+      const from = fromList(CUSTOMER.topics[topic]);
+      return [true, from.replace("{n}", String(companyRows[deal]!.employees)).replace("{rival}", COMPETITORS[1 + (n % 2)]!), topic, from];
+    };
     const rep = (list: string[]): Line => [false, callDice.pick(list)];
     const first = topics[n % topics.length]!;
     const second = topics[(n + 1 + (n % 5)) % topics.length]!;
@@ -415,6 +426,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       rep(REP.open), [true, fromList(CUSTOMER.now).replace("{n}", String(companyRows[deal]!.employees))], rep(REP.dig), say(first), rep(REP.react),
       ...(second === first ? [] : [say(second), rep(REP.dig), [true, callDice.pick(["That's most of it.", "Honestly, it depends on the week.", "I'd have to ask the rest of the team.", "More than I'd like."])] as Line]),
       rep(REP.close), [true, callDice.pick(CUSTOMER.end)],
+      // By company, so that the same person never has two jobs.
+      ...(deal % 5 < JOBS.length ? [[false, "One more thing for my notes. What is your role there?"], [true, JOBS[deal % 5]!.says]] as Line[] : []),
     ]);
   }
   // A few kind words were cleared for use in public. The overtime number was not.
@@ -424,6 +437,25 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   // Only who they work for is changed, so that no number moves.
   const busy = callRows.findLast((call) => call.startedAt >= time(monday(WEEKS), 0))!.companyId!;
   leadRows.filter((lead) => lead.day >= monday(WEEKS) && lead.companyId === null).slice(0, 5).forEach((lead) => { lead.companyId = busy; });
+
+  // The customer who cut overtime also praises one of our people by name. Last in line, so that no other quote gets another ID.
+  const praised = callRows.find((call) => call.title.startsWith("Check-in"))!;
+  const theirs = lines.filter((line) => line.callId === praised.id);
+  const first = quoteRows.find((quote) => quote.utteranceId === theirs[1]!.id)!;
+  WITH_A_NAME.forEach(([isCustomer, words, topic], n) => {
+    const [who, by] = [theirs[isCustomer ? 1 : 0]!, reps.find((rep) => rep.id === theirs[0]!.speakerRef)!.name!.split(" ")[0]!];
+    const line = { ...who, id: `${praised.id}_${String(theirs.length + n + 1).padStart(2, "0")}`, position: theirs.length + n + 1, startSecond: 58 + n * 5, text: words.replace("{rep}", by) };
+    lines.push(line);
+    if (topic) quoteRows.push({ ...first, id: id("quote", quoteRows.length + 1), utteranceId: line.id, topic, text: words.replace("{rep}", "[name]"), startSecond: line.startSecond, theme: null, isStrong: false, exact: false });
+  });
+  // Four calls that no quote comes from, each for its own reason. The other calls were read as usual.
+  LEFT_OUT.forEach(({ why, title, script }, n) => {
+    const deal = stillOpen[6 + n]!;
+    addCall(deal, monday(25) + n, 16 * 60, title, script.map(([who, words]) => [who === "customer" || who === "nobody knows", words]));
+    const call = callRows.at(-1)!;
+    call.leftOut = why;
+    lines.filter((line) => line.callId === call.id).forEach((line, i) => { if (script[i]![0] === "other rep") line.speakerRef = reps[(deal + 1) % reps.length]!.id; else if (script[i]![0] === "nobody knows") line.speakerRef = "Unknown speaker"; });
+  });
 
   // Meetings: two on each of the next ten business days
   const meetingRows: MeetingRow[] = [];
@@ -447,7 +479,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const note = (kind: (typeof found)[number]["kind"], direction: "in" | "out" | null, happenedAt: Date, outcome: string | null, subject: string | null) => found.push({ kind, direction, happenedAt, outcome, subject });
     for (const call of callRows.filter((one) => one.dealId === deal.id)) {
       note("call", "out", call.startedAt, "Connected", call.title);
-      if (dice.next() < 0.6) note("note", null, new Date(call.startedAt.getTime() + 45 * 60_000), null, null);
+      if (!call.leftOut && dice.next() < 0.6) note("note", null, new Date(call.startedAt.getTime() + 45 * 60_000), null, null);
     }
     for (const event of events.filter((one) => one.dealId === deal.id && one.field === "stage" && one.oldValue !== null && one.happenedAt >= time(0, 0) && !one.newValue!.startsWith("Closed"))) {
       note("meeting", null, new Date(event.happenedAt.getTime() - 60 * 60_000), "Completed", `${event.newValue === "Demo" ? "Demo" : `${event.newValue} review`} with ${companyRows[i]!.name}`);

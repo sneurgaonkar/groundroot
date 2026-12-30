@@ -13,7 +13,7 @@ const NIGHT = { most: 60, seconds: 8 * 60, again: true };
 export const job = defineJob<Body>({
   // After the nightly syncs, and a quarter of an hour before the search takes in what is new.
   schedule: { at: "5:00" },
-  tables: ["jobs", "calls", "utterances", "quotes", "companies", "facts", "decisions", "module_settings", "ai_runs", "workspace", "vectors"],
+  tables: ["jobs", "calls", "utterances", "quotes", "companies", "deals", "people", "user", "owners", "facts", "decisions", "module_settings", "ai_runs", "workspace", "vectors"],
   read(ctx) {
     // Anyone can type behind the "?", so what makes no sense there is left out.
     const asked = voiceQuery.safeParse(ctx.query ?? {});

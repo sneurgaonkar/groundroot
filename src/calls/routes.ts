@@ -17,6 +17,8 @@ import { previewCall, saveUpload } from "./upload.ts";
 const FILES_PER_QUARTER = 120;
 const ok = { ok: true } as const;
 const mayRead = (actor: Actor, readersSeeTranscripts: boolean) => actor.role !== "reader" || readersSeeTranscripts;
+/** Why a call gives no quotes is for whoever works with them. */
+const forRole = <T extends { leftOut: unknown }>(actor: Actor, one: T): T => (actor.role === "reader" ? { ...one, leftOut: null } : one);
 
 export const callsRoutes: Route[] = [
   route({ ...API.callsState, handler: async ({ env, db }) => stateOfCalls({ env, workspace: await getWorkspace(db) }) }),
@@ -51,8 +53,14 @@ export const callsRoutes: Route[] = [
   }),
   route({ ...API.findCompanies, handler: async ({ env, body }) => findCompanies(env, body.search) }),
 
-  route({ ...API.calls, handler: async ({ env, db, actor, query }) => listCalls(env, query, mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts)) }),
-  route({ ...API.callDetail, handler: async ({ env, db, actor, params, query }) => showCall(env, params.id, Number(query.after ?? 0), mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts)) }),
+  route({ ...API.calls, handler: async ({ env, db, actor, query }) => {
+    const list = await listCalls(env, query, mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts));
+    return { ...list, calls: list.calls.map((one) => forRole(actor, one)) };
+  } }),
+  route({ ...API.callDetail, handler: async ({ env, db, actor, params, query }) => {
+    const shown = await showCall(env, params.id, Number(query.after ?? 0), mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts));
+    return { ...shown, call: forRole(actor, shown.call) };
+  } }),
   route({ ...API.callChoices, handler: async ({ env, params, query }) => choicesFor(env, params.id, query.company) }),
   route({ ...API.matchCall, handler: async (ctx) => { await matchCall(ctx, ctx.params.id, ctx.body); return ok; } }),
   route({ ...API.setCustomers, handler: async (ctx) => { await setCustomers(ctx, ctx.params.id, ctx.body.customers); return ok; } }),

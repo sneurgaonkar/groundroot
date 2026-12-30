@@ -36,7 +36,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Uploaded transcripts, as they came. Encrypted | Your file storage (R2) | As long as the words of that call |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
-| Quotes from calls, with a one-line summary that the AI wrote | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
+| Quotes from calls, with a one-line summary that the AI wrote, a theme, the kind of job the speaker said they have, and what kind of company it was. Names of people in them become [name] | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
 | For the search by meaning, if your install has it: a list of numbers for each quote and customer line, and its ID. No text, name or company | Search index (Vectorize), and the IDs in the search database | Until the line or quote is deleted. If the index doesn't answer at that moment, that night |
 | Chats in Ask: each question and answer, with any customer quotes in it, and what was looked up for it | Main database | Until 90 days after the last question in that chat, or the number of days an owner sets. Sooner if you delete the chat, or when your account is removed. An answer keeps its quotes when a transcript expires. It goes when the call it quotes is deleted or the person is forgotten |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when a transcript expires. They go when the call they quote is deleted, or an owner removes your account or forgets the person they quote |
@@ -102,7 +102,7 @@ Ten things use AI. Four only when you start them: a question you type or pick as
 | Looking for what may have to change in the Brain | What both sides said on new calls, each line with "customer", "sales", "team" or "product" in place of the speaker. Lines with an email, a phone number or a link are left out. Also the changes you logged, the names of new stages, pipelines and forms, new lines on your own web pages, and your facts and drafts, internal ones too. No company and no speaker's name goes with it |
 | Search by meaning | Each quote and customer line once, and the words you search for |
 
-Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line.
+Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line, and the AI points at it so that code can take it out of the quote.
 
 The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek, OpenAI and Google, but Cloudflare runs them, and your text doesn't go to any of them. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
 
@@ -114,7 +114,7 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
 An owner can let people connect an assistant of their own, such as Claude or Cursor. It's off until then. The company behind that assistant, such as Anthropic, then sees everything the person asks it for: numbers, approved facts, customer quotes with the company's name, a company's deals, logged changes, and the approved weekly review. The person's own agreement with that company applies, not Cloudflare's.
 
-Never sent: contact records, emails and phone numbers, whole transcripts, drafts, keys, or data that the person's role can't see. If a customer says a person's name inside a quote, that name is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
+Never sent: contact records, emails and phone numbers, whole transcripts, drafts, keys, or data that the person's role can't see. Names of people that we know are taken out of a quote when it is made. One that we missed, or that stands in an older quote, is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
 
 Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistant.md) says how to turn it on and off.
 

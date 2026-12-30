@@ -11,12 +11,19 @@ import type { Body } from "./output.ts";
 
 type Quote = Body["quotes"][number];
 
+/** Goes with a copied quote that isn't word for word. */
+const NAME_NOTE = "[name] stands for a person's name. The rest is word for word.";
+
 /** Seconds into a call, as a player shows them: 754 becomes 12:34. */
 const clockOf = (second: number): string => {
   const [hours, minutes, seconds] = [Math.floor(second / 3600), Math.floor(second / 60) % 60, Math.floor(second % 60)];
   const two = (value: number) => String(value).padStart(2, "0");
   return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
 };
+/** Where the company stood on the day of the call. */
+export const CALLED = { sales: "someone who hadn't bought yet", customer: "already a customer" } as const;
+/** What else is known about who said it: "Job: operations", and what the CRM says about the company. */
+const aboutOf = ({ about }: Quote): string => (about ? [about.role && `Job: ${about.role}`, about.companyType, about.call && CALLED[about.call]].filter(Boolean).join(", ") : "");
 const sourceOf = ({ company, callTitle, day: on, second }: Quote): string => [company, callTitle, on && day(on), second !== null && `${clockOf(second)} into the call`].filter(Boolean).join(", ");
 
 export function Quotes({ view, asked }: { view: Body; asked: NonNullable<Input<"voices">["query"]> }) {
@@ -37,7 +44,7 @@ export function Quotes({ view, asked }: { view: Body; asked: NonNullable<Input<"
 }
 
 function One({ quote, canEdit, canOpen }: { quote: Quote; canEdit: boolean; canOpen: boolean }) {
-  const { id, lineId, topic, text, summary } = quote;
+  const { id, lineId, topic, text, summary, about } = quote;
   const { say } = useSignedIn();
   const [safe, setSafe] = useState(quote.safe);
   const [open, setOpen] = useState(false);
@@ -48,7 +55,7 @@ function One({ quote, canEdit, canOpen }: { quote: Quote; canEdit: boolean; canO
   const its = `quote from ${sourceOf(quote)}`;
   const copy = () => void run(async () => {
     try {
-      await navigator.clipboard.writeText(`"${text}"\n${ours ? "Said by our team to " : ""}${sourceOf(quote)}`);
+      await navigator.clipboard.writeText(`"${text}"\n${ours ? "Said by our team to " : ""}${[sourceOf(quote), !ours && aboutOf(quote)].filter(Boolean).join(". ")}${about?.nameTaken ? `\n${NAME_NOTE}` : ""}`);
     } catch {
       throw new ApiFailure("copy_blocked", "Your browser didn't let us copy.", "Select the text and copy it yourself.");
     }
@@ -62,9 +69,9 @@ function One({ quote, canEdit, canOpen }: { quote: Quote; canEdit: boolean; canO
   return (
     <li>
       <blockquote aria-describedby={source}>{text}</blockquote>
-      <p id={source} className="muted">{ours && "Your team, to "}{sourceOf(quote)}</p>
+      <p id={source} className="muted">{ours && "Your team, to "}{sourceOf(quote)}{!ours && aboutOf(quote) && <><br />{aboutOf(quote)}</>}</p>
       {summary && <p className="by-ai"><span className="muted">Written by AI:</span> {summary}</p>}
-      <p className="tags">{topic && !ours && <Tag>{words(topic)}</Tag>}{id === null && <Tag>A line from a call, not a picked quote</Tag>}{safe && <Tag tone="good">Safe to use</Tag>}</p>
+      <p className="tags">{topic && !ours && <Tag>{words(topic)}</Tag>}{about?.theme && <Tag>Theme: {about.theme}</Tag>}{about?.strong && <Tag tone="strong">Strong quote</Tag>}{about?.nameTaken && <Tag>A name was taken out</Tag>}{id === null && <Tag>A line from a call, not a picked quote</Tag>}{safe && <Tag tone="good">Safe to use</Tag>}</p>
       <div className="actions">
         <Button kind="quiet" label={`Copy the ${its}`} onClick={copy}>Copy</Button>
         {canOpen && lineId && <Button kind="quiet" label={`${open ? "Hide" : "Show"} the lines around it: the ${its}`} expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the lines around it" : "Show the lines around it"}</Button>}

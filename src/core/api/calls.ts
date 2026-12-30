@@ -1,6 +1,7 @@
 // Call transcripts: consent, uploads, which deal, expiry and deleting. Part of
 // the agreement in ../contract.ts. What the AI finds in them is in voices.ts.
 import { z } from "zod";
+import { LEFT_OUT } from "../../voices/topics.ts";
 
 const id = z.string().min(1).max(100);
 const instant = z.iso.datetime();
@@ -27,6 +28,8 @@ export const callItem = z.object({
   asks: z.enum(["deal", "company"]).nullable(),
   /** No speaker is marked as a customer, so nothing can be learned from it yet. */
   noCustomer: z.boolean(),
+  /** Why no quotes come from it. Always null for a reader. */
+  leftOut: z.enum(LEFT_OUT).nullable(),
 });
 const deal = z.object({ id: z.string(), name: z.string(), stage: z.string(), /** It was open when the call took place. */ fits: z.boolean() });
 
