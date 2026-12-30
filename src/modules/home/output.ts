@@ -20,6 +20,10 @@ export const output = z.object({
     meetings: z.object({ day: z.iso.date(), meetings: z.number() }).nullable(),
     questions: z.object({ total: z.number(), newest: z.string().nullable() }),
     connections: z.array(z.object({ id: z.string(), label: z.string() })),
+    /** Changes on watched pages that nobody has shared or dismissed. */
+    signals: z.number(),
+    /** Planned campaigns whose first day is within a week, or already past. */
+    campaigns: z.number(),
     /** Only owners may see problems and the first steps. */
     problems: z.number().nullable(),
   }),

@@ -1,5 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { STORIES, totalsBetween } from "../../sample/answer-key.ts";
 import { generateSample } from "../../sample/generate.ts";
@@ -426,7 +427,7 @@ describe("saving", () => {
     expect(await saveAnswer(env, db, actor("editor"), "ip", sealed)).toBe(id);
     expect(await listAnswers(db, actor("editor"), space)).toEqual([{ id, answer }]);
     expect(await listAnswers(db, actor("owner"), space)).toEqual([]);
-    expect(await db.select().from(outputs)).toMatchObject([{ module: "ask", kind: "answer", status: "draft" }]);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "ask"))).toMatchObject([{ module: "ask", kind: "answer", status: "draft" }]);
     expect((await db.select().from(auditEvents)).filter((event) => event.action === "answer.save")).toHaveLength(1);
     // Nobody else can save it as theirs, change it or delete it.
     await expect(saveAnswer(env, db, actor("owner"), "ip", sealed)).rejects.toMatchObject({ code: "answer_changed" });
@@ -434,7 +435,7 @@ describe("saving", () => {
     await expect(saveAnswer(env, db, actor("editor"), "ip", "nonsense")).rejects.toMatchObject({ code: "answer_changed" });
     await expect(deleteAnswer(db, actor("owner"), "ip", id)).rejects.toMatchObject({ code: "not_found" });
     await deleteAnswer(db, actor("editor"), "ip", id);
-    expect(await db.select().from(outputs)).toEqual([]);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "ask"))).toEqual([]);
   });
   test("a quote goes out of sight when its owner becomes a reader", async () => {
     const answer = await looked(READY.customers_price.lookups[0]!);
@@ -460,7 +461,7 @@ describe("over HTTP", () => {
   test("without AI it says so, and saves nothing", async () => {
     const { status, body } = await request("editor", "POST", "/api/ask", { question: "How many leads?" });
     expect([status, body.error?.code ?? body.code]).toEqual([409, "ai_off"]);
-    expect(await db.select().from(outputs)).toEqual([]);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "ask"))).toEqual([]);
   });
   describe("in parts", () => {
     /** Asks like the page does, with a model whose second answer waits until the test lets it go. */

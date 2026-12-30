@@ -18,6 +18,7 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
 /** After "then". */
 export const THEN: Record<Reaction, string> = {
   slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Company brain", add_change: "write it down in the list of changes",
+  start_draft: "start a draft under Write",
 };
 export const sentence = ({ when, then, amount, names }: AutomationInput, currency: string): string =>
   `When ${WHEN[when](amount ?? 0, currency)}, ${THEN[then]}${names && then === "slack_note" ? ", with the deal's name" : ""}.`;
@@ -26,8 +27,12 @@ export const sentence = ({ when, then, amount, names }: AutomationInput, currenc
 export type Happened = { key: string; at: Date; say: string; name: string | null; next: string };
 
 export const noteFor = ({ say, name, next }: Happened, names: boolean): string => [say, names && name !== null && `The deal is "${name}".`, next].filter(Boolean).join(" ");
-/** What the test run shows: the exact note, question or line. */
+/** What the test run shows: the exact note, question or line, or why there is a draft. */
 export const wouldDo = (then: Reaction, event: Happened, names: boolean): string =>
-  then === "slack_note" ? noteFor(event, names) : then === "open_decision" ? questionFor(event) : changeTitle(event);
+  then === "start_draft" ? `A new draft under Write. ${draftNote(event)}` : then === "slack_note" ? noteFor(event, names) : then === "open_decision" ? questionFor(event) : changeTitle(event);
 export const questionFor = ({ say, name }: Happened): string => `${say}${name === null ? "" : ` The deal is "${name}".`} Should someone look into it?`;
+/** Drafts stay inside Groundroot, so the deal is named there. */
+export const draftNote = ({ say, name }: Happened): string => `An automation started this: ${say}${name === null ? "" : ` The deal is "${name}".`}`;
+/** Which of our recipes fits. A page that changed most often is a competitor's, and a quiet deal needs a message. */
+export const recipeFor = (when: Trigger): string => (when === "page_changed" ? "battlecard" : "call-follow-up");
 export const changeTitle = ({ say }: Happened): string => say.replace(/\.$/, "");

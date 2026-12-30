@@ -2,9 +2,10 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, people, quotes, sources, utterances, watchedPages } from "../src/db/schema.ts";
+import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, outputs, people, quotes, sources, utterances, watchedPages } from "../src/db/schema.ts";
+import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
-import { CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, LAST_NAMES, PLANTED, REP, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
+import { CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, LAST_NAMES, PAGE_CHANGE, PLANTED, REP, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
 
 export const SOURCE_ID = "smp_source";
 export const WEEKS = 26;
@@ -18,7 +19,7 @@ export type SampleRows = {
   sources: Row<typeof sources>[]; companies: Row<typeof companies>[]; people: PersonRow[]; campaigns: Row<typeof campaigns>[];
   leads: Row<typeof leads>[]; deals: Row<typeof deals>[]; dealEvents: Row<typeof dealEvents>[]; dailyMetrics: Row<typeof dailyMetrics>[];
   calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
-  watchedPages: Row<typeof watchedPages>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
+  watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
 };
 
@@ -148,12 +149,14 @@ function planDeals(): Deal[] {
 // --- Everything else ---
 
 export const CAMPAIGNS = [
-  { id: "smp_campaign_1", name: "LinkedIn: clinic managers", goal: "Demo requests from clinic managers", channel: "LinkedIn", linkTag: "linkedin-clinic-managers", budget: 9_600_000, starts: 0, ends: null, status: "running" },
-  { id: "smp_campaign_2", name: "Google: our own name", goal: "Catch people who already search for us", channel: "Google Ads", linkTag: "google-brand", budget: 1_400_000, starts: 0, ends: null, status: "running" },
-  { id: "smp_campaign_3", name: "Google: staff scheduling", goal: "Demo requests from people comparing tools", channel: "Google Ads", linkTag: "google-scheduling", budget: 4_600_000, starts: 0, ends: null, status: "running" },
-  { id: "smp_campaign_4", name: "Monthly newsletter", goal: "Bring back clinics that went quiet", channel: "Email", linkTag: "newsletter", budget: 0, starts: 0, ends: null, status: "running" },
-  { id: "smp_campaign_5", name: "Webinar: covering sick days", goal: "80 sign-ups from office managers", channel: "Events", linkTag: "webinar-sick-days", budget: 350_000, starts: 56, ends: 97, status: "ended" },
-  { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned" },
+  { id: "smp_campaign_1", name: "LinkedIn: clinic managers", goal: "Demo requests from clinic managers", channel: "LinkedIn", linkTag: "linkedin-clinic-managers", budget: 9_600_000, starts: 0, ends: null, status: "running", audience: "Clinic managers with 20 to 200 people", steps: null, page: { place: "linkedin_ad", path: "clinics" } },
+  { id: "smp_campaign_2", name: "Google: our own name", goal: "Catch people who already search for us", channel: "Google Ads", linkTag: "google-brand", budget: 1_400_000, starts: 0, ends: null, status: "running", audience: null, steps: null, page: null },
+  { id: "smp_campaign_3", name: "Google: staff scheduling", goal: "Demo requests from people comparing tools", channel: "Google Ads", linkTag: "google-scheduling", budget: 4_600_000, starts: 0, ends: null, status: "running", audience: "People who compare scheduling tools", steps: null, page: { place: "google_ad", path: "scheduling" } },
+  { id: "smp_campaign_4", name: "Monthly newsletter", goal: "Bring back clinics that went quiet", channel: "Email", linkTag: "newsletter", budget: 0, starts: 0, ends: null, status: "running", audience: "Clinics that asked once and went quiet", steps: null, page: { place: "email", path: "whats-new" } },
+  { id: "smp_campaign_5", name: "Webinar: covering sick days", goal: "80 sign-ups from office managers", channel: "Events", linkTag: "webinar-sick-days", budget: 350_000, starts: 56, ends: 97, status: "ended", audience: null, steps: null, page: null },
+  { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned", audience: "Clinic managers near Columbus",
+    steps: [["Book the room", true], ["Invite the clinics on our list", true], ["The sign-up form works, and a test lead shows up in the CRM", false], ["Sales knows it's coming and what to say", false]] as [string, boolean][],
+    page: { place: "partner", path: "open-house" } },
 ] as const;
 
 /** Leads per week by channel. The small changes stay well inside the noise rules. */
@@ -370,6 +373,11 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   // A few kind words were cleared for use in public. The overtime number was not.
   quoteRows.filter((quote) => quote.topic === "praise" && !/\d/.test(quote.text)).slice(0, 6).forEach((quote) => { quote.approvedForUse = true; });
 
+  // Five colleagues at one company ask for a demo in the last week, days around a call. The list of accounts that got active finds it.
+  // Only who they work for is changed, so that no number moves.
+  const busy = callRows.findLast((call) => call.startedAt >= time(monday(WEEKS), 0))!.companyId!;
+  leadRows.filter((lead) => lead.day >= monday(WEEKS) && lead.companyId === null).slice(0, 5).forEach((lead) => { lead.companyId = busy; });
+
   // Meetings: two on each of the next ten business days
   const meetingRows: MeetingRow[] = [];
   const openDeals = [0, 1, ...plans.flatMap((plan, i) => (plan.kind === "usual" && !plan.closed ? [i] : []))];
@@ -424,10 +432,16 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   return {
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
     companies: companyRows, people: [...staff, ...contacts, ...duplicates],
-    campaigns: CAMPAIGNS.map(({ starts, ends, ...campaign }) => ({ ...campaign, currency: "USD", startsOn: dayText(starts), endsOn: ends === null ? null : dayText(ends) })),
+    campaigns: CAMPAIGNS.map(({ starts, ends, steps, page, ...campaign }) => ({
+      ...campaign, currency: "USD", startsOn: dayText(starts), endsOn: ends === null ? null : dayText(ends),
+      checklistJson: steps && steps.map(([text, done], i) => ({ id: `step_${i + 1}`, text, done })),
+      linksJson: page && [{ id: "link_1", label: PLACES[page.place].label, url: `https://quillmere.example/${page.path}?utm_source=${PLACES[page.place].source}&utm_medium=${PLACES[page.place].medium}&utm_campaign=${campaign.linkTag}` }],
+    })),
     leads: [...leadRows.map(({ day: _day, ...lead }) => lead), ...imported], deals: dealRows, dealEvents: events, dailyMetrics: metrics,
     calls: callRows, utterances: lines, meetings: meetingRows, changes: changeRows,
-    watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", lastHash: null, lastSeenAt: time(monday(24), 9 * 60) }],
+    watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", title: "Brindlecrew pricing", lastHash: null, lastSeenAt: time(LAST_DAY, 6 * 60 + 45), misses: 0, lastState: "ok", addedBy: null }],
+    // No program can visit a made-up page, so what it changed is written down here.
+    outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
   };
 }

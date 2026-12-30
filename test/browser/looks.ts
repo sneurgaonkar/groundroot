@@ -1,0 +1,27 @@
+// One look at a page or dialog: accessibility in light and dark, on a phone, and nothing sticking out.
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect } from "./mock.ts";
+
+type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
+/** With SHOTS=<folder> it also leaves pictures there, to look at. */
+export async function looksRight(page: Page, name: string, fullPage: boolean): Promise<void> {
+  const shoot = async (how: string) => {
+    const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+    expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage });
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await shoot("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shoot("dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot("phone");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const out = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
+    return document.documentElement.scrollWidth > width ? ["the whole page"] : wide.map((element) => `${element.tagName}.${element.className}`);
+  });
+  expect(out).toEqual([]);
+}

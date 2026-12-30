@@ -33,6 +33,10 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
+| Campaigns: plans, budgets, tagged links and launch lists that you type in | Main database | Until you delete them |
+| Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
+| What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
+| Companies you hid from the list of active ones | Main database | 30 days |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | An export you asked for, encrypted while it waits | Your file storage (R2) | One day. It is also deleted when you forget someone |
 | The list of forgotten people: one-way fingerprints of an email and of a tool's own record ID. Nobody can read a name or email out of it | Main database | Until you delete everything |
@@ -51,6 +55,8 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 
 When you ask for facts from your website, Groundroot opens up to five of its public pages, like any visitor. The website sees a request from "Groundroot", and nothing about you or your company. The text of those pages then goes to the AI described below. If AI is off, it goes nowhere.
 
+Pages you watch under Signals are opened once a day, and when you press "Check now". Each website sees the same kind of request from "Groundroot", and nothing about you. We read its rules for automated visits first, and leave the page alone if it says no.
+
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
 
 | If you connect | It sees |
@@ -66,7 +72,7 @@ No other company stands in between. A key can only read, and an address from Sla
 
 ## What the AI sees
 
-Six things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Two work by themselves: the wording of the weekly review, once a week, and the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on. The questions marked "No AI" don't use it.
+Seven things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Three work by themselves: the wording of the weekly review, once a week, the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on, and one line about what changed on a page you watch. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |
@@ -75,6 +81,7 @@ Six things use AI. Four only when you start them: a question you type or pick as
 | Writing a meeting brief | The company's name, its deal's stage, value and dates, its size, the last call's date, and up to three customer quotes. Not who is coming, and not the meeting's title |
 | Suggesting facts from your website | The text of up to five of its public pages |
 | Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. A saved answer goes along if you start from it |
+| Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 
@@ -108,7 +115,7 @@ After something is deleted, it can still be in backups you downloaded, in older 
 
 ### Take it with you
 
-An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, and the uploaded files that are still stored. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. Transcript files of calls aren't in it. Groundroot doesn't store any yet, and the lines of each call are in a table.
+An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded files that are still stored, and the last text of the pages you watch. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. Transcript files of calls aren't in it. Groundroot doesn't store any yet, and the lines of each call are in a table.
 
 ### Forget a person
 
@@ -123,6 +130,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their full name, email and copied words in any other text: facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
 | A fact or document whose short name is the person's name | Deleted | It is about them |
 | Their rows in uploaded files | Deleted. | |
+| Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |
 | Meetings | Kept, without them as a guest | The time and company are your own calendar |
 | Meeting briefs that used their contact record or a quote of theirs | Deleted | A new one can be made without them |
@@ -139,6 +147,7 @@ What it can't do:
 - **Everyone with the same full name** loses it in texts. Their own contact records stay.
 - **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
+- A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
 - **Quotes whose call was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.
 - Someone who **signs in to Groundroot** has to be removed under People first.
 

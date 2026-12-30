@@ -10,7 +10,7 @@ export type PageResult = { url: string; read: boolean; note: string | null };
 
 export const LIMITS = { pages: 5, pageBytes: 1_000_000, robotsBytes: 200_000, textLetters: 12_000, redirects: 4, pageMs: 10_000, allMs: 45_000 };
 const AGENT = "Groundroot";
-const HEADERS = { "user-agent": `${AGENT} (reads public pages when a person asks)`, accept: "text/html,application/xhtml+xml", "accept-language": "en-US,en" };
+const HEADERS = { "user-agent": `${AGENT} (reads public pages that a person picked)`, accept: "text/html,application/xhtml+xml", "accept-language": "en-US,en" };
 /** Endings that never belong to a public website. */
 const PRIVATE = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|private|arpa|onion|test|invalid|localdomain)$/;
 
@@ -30,7 +30,7 @@ export function publicAddress(typed: string, own?: string): URL | null {
 
 type Opened = { url: URL; response: Response };
 /** Follows redirects by hand, because each stop needs the same check. */
-async function open(fetcher: Fetch, start: URL, own: string, allowed: (url: URL) => Promise<boolean>, deadline: number): Promise<Opened | "refused" | "robots" | "failed"> {
+async function open(fetcher: Fetch, start: URL, own: string | undefined, allowed: (url: URL) => Promise<boolean>, deadline: number): Promise<Opened | "refused" | "robots" | "failed"> {
   let url = start;
   for (let hop = 0; hop <= LIMITS.redirects; hop++) {
     if (!(await allowed(url))) return "robots";
@@ -125,22 +125,23 @@ const HIDDEN = "script, style, noscript, template, svg, iframe, object, canvas, 
 const BLOCKS = "p, div, section, article, header, footer, main, nav, aside, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, table, tr, td, th, blockquote, pre, figure, figcaption, form, button, br, hr, title, option";
 
 /** The words a visitor would read, and where the page links to. */
-export async function readHtml(html: Uint8Array<ArrayBuffer>): Promise<{ text: string; links: string[] }> {
+export async function readHtml(html: Uint8Array<ArrayBuffer>, letters = LIMITS.textLetters): Promise<{ title: string; text: string; links: string[] }> {
   // First take out what isn't text and put a line break around each block, then collect what is left.
   const cleaned = new HTMLRewriter()
     .on(HIDDEN, { element: (element) => { element.remove(); } })
     .on(BLOCKS, { element: (element) => { element.before("\n"); element.after("\n"); } })
     .transform(new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
-  let text = "";
+  let text = "", title = "";
   const links: string[] = [];
   const read = new HTMLRewriter()
+    .on("title", { text: (piece) => { if (title.length < 1_000) title += piece.text; } })
     .on("a[href]", { element: (element) => { if (links.length < 500) links.push(plain(element.getAttribute("href") ?? "")); } })
-    .onDocument({ text: (piece) => { if (text.length < LIMITS.textLetters * 4) text += piece.text; } })
+    .onDocument({ text: (piece) => { if (text.length < letters * 4) text += piece.text; } })
     .transform(cleaned);
   await read.arrayBuffer();
   const lines = plain(text).split("\n").map(oneLine).filter((line) => line !== "");
   // Menus come first on most pages, and repeat. Each line counts once.
-  return { text: [...new Set(lines)].join("\n").slice(0, LIMITS.textLetters), links };
+  return { title: oneLine(plain(title)).slice(0, 200), text: [...new Set(lines)].join("\n").slice(0, letters), links };
 }
 
 const USEFUL = ["pricing", "plans", "product", "platform", "features", "solutions", "about", "company", "customers", "why", "who-we-help", "industries"];
@@ -148,11 +149,8 @@ const rank = (path: string): number => { const found = USEFUL.findIndex((word) =
 /** "www." is the same website. */
 const site = (url: URL): string => url.hostname.replace(/^www\./, "");
 
-/** The given page and the few it links to that most often say what a company does. */
-export async function readWebsite(fetcher: Fetch, typed: string, own: string, { pages: most, allMs } = { pages: LIMITS.pages, allMs: LIMITS.allMs }): Promise<{ pages: WebPage[]; results: PageResult[] }> {
-  const start = publicAddress(typed, own);
-  if (!start) throw new AppError("website_address");
-  const deadline = Date.now() + allMs;
+/** Asks each website's robots.txt once, before any of its pages. */
+function gate(fetcher: Fetch, own: string | undefined, deadline: number) {
   const rules = new Map<string, Promise<Rule[] | null>>();
   /** No robots.txt means yes. One that can't be read means no, as the standard says. */
   const loadRules = async (host: string): Promise<Rule[] | null> => {
@@ -168,6 +166,15 @@ export async function readWebsite(fetcher: Fetch, typed: string, own: string, { 
     const found = await rules.get(url.hostname);
     return found !== null && found !== undefined && robotsAllow(found, url.pathname + url.search);
   };
+  return { allowed, rules };
+}
+
+/** The given page and the few it links to that most often say what a company does. */
+export async function readWebsite(fetcher: Fetch, typed: string, own: string, { pages: most, allMs } = { pages: LIMITS.pages, allMs: LIMITS.allMs }): Promise<{ pages: WebPage[]; results: PageResult[] }> {
+  const start = publicAddress(typed, own);
+  if (!start) throw new AppError("website_address");
+  const deadline = Date.now() + allMs;
+  const { allowed, rules } = gate(fetcher, own, deadline);
 
   const pages: WebPage[] = [];
   const results: PageResult[] = [];
@@ -210,4 +217,40 @@ export async function readWebsite(fetcher: Fetch, typed: string, own: string, { 
   }
   if (pages.length === 0) throw new AppError(results.some((page) => page.note?.startsWith("There is almost")) ? "website_no_text" : "website_unreachable");
   return { pages, results };
+}
+
+/** What a website answers to say that programs aren't welcome, that a page needs a sign-in, or that it wants money. */
+const KEEP_OUT = [401, 402, 403, 451];
+export type OnePage =
+  | { state: "ok"; title: string; text: string; /** Longer than we read, so its end is missing. */ cut: boolean }
+  /** The website doesn't want programs on this page. */
+  | { state: "refused" }
+  | { state: "failed" };
+
+/** Reads one page, for comparing it with itself later. A page that sends visitors to another website counts as failed. */
+export async function readPage(fetcher: Fetch, address: string, own?: string, { letters, allMs } = { letters: 200_000, allMs: 20_000 }): Promise<OnePage> {
+  const start = publicAddress(address, own);
+  if (!start) return { state: "failed" };
+  const deadline = Date.now() + allMs;
+  const { allowed, rules } = gate(fetcher, own, deadline);
+  let last = start;
+  const opened = await open(fetcher, start, own, async (url) => { last = url; return site(url) === site(start) && allowed(url); }, deadline);
+  // Without a readable robots.txt nobody has said no yet, so tomorrow it is asked again.
+  if (opened === "robots") return { state: site(last) === site(start) && (await rules.get(last.hostname)) !== null ? "refused" : "failed" };
+  if (typeof opened === "string") return { state: "failed" };
+  const { response } = opened;
+  if (!response.ok || !/^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get("content-type") ?? "")) {
+    await response.body?.cancel();
+    return { state: KEEP_OUT.includes(response.status) ? "refused" : "failed" };
+  }
+  try {
+    const bytes = await takeBytes(response, LIMITS.pageBytes);
+    const { title, text } = await readHtml(bytes, letters);
+    const cut = bytes.length >= LIMITS.pageBytes || text.length >= letters;
+    if (text.length < 40) return { state: "failed" };
+    // The last line may have lost its end.
+    return { state: "ok", title, text: cut ? text.slice(0, Math.max(text.lastIndexOf("\n"), 0)) : text, cut };
+  } catch {
+    return { state: "failed" }; // It stopped partway.
+  }
 }

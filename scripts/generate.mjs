@@ -27,6 +27,7 @@ export function checkManifest(manifest, name) {
     ![1, 2, 3, 4].includes(manifest.release) && `"release" must be 1, 2, 3 or 4.`,
     !(only(ROLES, manifest.roles) && manifest.roles.length > 0) && `"roles" must list at least one of: ${ROLES.join(", ")}.`,
     !only(DATA_KINDS, manifest.needs) && `"needs" may only list: ${DATA_KINDS.join(", ")}. Use [] if it needs nothing.`,
+    manifest.showsWith !== undefined && !(only(DATA_KINDS, manifest.showsWith) && manifest.showsWith.length > 0) && `"showsWith" may only list: ${DATA_KINDS.join(", ")}. Leave it out if the page doesn't wait for data.`,
     typeof manifest.enabledByDefault !== "boolean" && `"enabledByDefault" must be true or false.`,
     typeof manifest.order !== "number" && `"order" must be a number. Smaller ones come first in the menu.`,
     !isMenu && `"menu" may only have "group" and "note". Leave it out if the page needs neither.`,

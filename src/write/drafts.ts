@@ -121,6 +121,18 @@ export async function createDraft(ctx: DraftContext, { id, how, answers, campaig
   return readDraft(ctx, id);
 }
 
+/** An outline that no person asked for, so without AI and without a name. The same id again changes nothing. */
+export async function startDraft({ db, now }: { db: Db; now: Date }, { id, recipe: name, note }: { id: string; recipe: string; note: string }): Promise<void> {
+  const { recipe } = await findRecipe(db, name);
+  const body: Stored = {
+    ...outline(recipe), recipe: recipe.title, email: recipe.email, check: recipe.check, typed: "", reads: { facts: recipe.facts, quotes: recipe.quotes },
+    notes: [note], savedAt: now.toISOString(), savedBy: "", versions: [],
+  };
+  await changeIf(db, { drafts_full: sql`(select count(*) from ${outputs} where ${isDraft}) < ${MOST}` }, [
+    db.insert(outputs).values({ id, module: MODULE, kind: KIND, subjectRef: `recipe:${name}`, bodyJson: body as Json, sourcesJson: { extras: [], quotes: [] }, status: "draft" }).onConflictDoNothing(),
+  ]);
+}
+
 /** The row must still be what the person saw, checked in the same step as the change. */
 const unchanged = (db: Db, id: string, seen: string) => exists(db.select({ id: outputs.id }).from(outputs).where(and(oneOf(id), sql`${raw} = ${seen}`)));
 

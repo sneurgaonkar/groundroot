@@ -108,7 +108,7 @@ describe("making one", () => {
     const review = await makeWeek(21, { ask: good, returned });
     expect(review.body).toMatchObject({ written: "ai", writtenCode: null, version: 1, rev: 0 });
     expect(read(review.body.summary, review.body)).toBe("The week's largest move is 21.");
-    expect(await db.select().from(outputs)).toHaveLength(1);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "weekly-review"))).toHaveLength(1);
     expect(await db.select().from(findings)).toHaveLength(4);
     // Cloudflare keeps what steps return: IDs and codes, and nothing anyone wrote.
     expect(returned).toEqual([true, review.id, "ai", true]);
@@ -295,7 +295,7 @@ describe("before approval, nobody but owners and editors sees anything", () => {
     // Deleted words are gone from old reviews too.
     await db.delete(quotes).where(eq(quotes.id, one!));
     expect(await said("owner")).toMatchObject({ hidden: 1 });
-    expect(JSON.stringify(await db.select().from(outputs))).not.toContain("budget");
+    expect(JSON.stringify(await db.select().from(outputs).where(eq(outputs.module, "weekly-review")))).not.toContain("budget");
   });
 });
 

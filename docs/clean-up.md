@@ -62,13 +62,14 @@ An automation is one sentence: when something happens, do one small thing. **Tes
 | --- | --- |
 | A number is well above or below its usual level last week | Post to Slack, ask your team |
 | A tool stops syncing | Post to Slack, write it down in the list of changes |
-| A deal over an amount had no change for 60 days, or moves to a later month | Post to Slack, ask your team |
-| A page you watch in Signals changes | Post to Slack, ask your team, write it down |
+| A deal over an amount had no change for 60 days, or moves to a later month | Post to Slack, ask your team, start a follow-up email |
+| A page you watch in Signals changes | Post to Slack, ask your team, write it down, start a battlecard |
 | A weekly review is approved | Post to Slack |
 | A new question or new suggestions are waiting | Post to Slack |
 
 - Each acts once for each event, and only on what happens after you turn it on. It checks every 15 minutes, so one started by a tool's data acts after the night's sync.
 - Each acts 10 times a day at most. The rest is listed as left out.
+- A draft it starts under Write is the outline of a recipe, made without AI, with your facts beside it. It never sends anything.
 - Notes to Slack have fixed wording. A deal's name is in one only if you choose that. Everyone in the channel sees it.
 - **What it did** shows each time, and why if it didn't work. A note that fails isn't sent again, so that nobody gets it twice.
 - An automation can't change anything in your CRM, and can't set off another one.
