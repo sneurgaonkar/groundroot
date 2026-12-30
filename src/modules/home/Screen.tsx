@@ -58,12 +58,13 @@ function useCanOpen() {
   return (name: string) => modules.some((module) => module.name === name && module.enabled && module.roles.includes(person.role));
 }
 
-function Waiting({ waiting: { draftFacts, review, questions, connections, problems } }: Pick<Body, "waiting">) {
+function Waiting({ waiting: { draftFacts, review, meetings, questions, connections, problems } }: Pick<Body, "waiting">) {
   const canOpen = useCanOpen();
   const brain = canOpen("brain") ? "/m/brain" : null;
   const items: { id: string; text: string; detail?: string | null; to: string | null }[] = [
     ...(problems ? [{ id: "problems", text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
     ...(review && canOpen("weekly-review") ? [{ id: "review", text: `The weekly review of ${days(review)} is ready to check`, detail: "Others see it once you approve it.", to: `/m/weekly-review?review=${review.id}` }] : []),
+    ...(meetings && canOpen("accounts") ? [{ id: "meetings", text: `${plural(meetings.meetings, "meeting")} to prepare for tomorrow`, detail: "Each gets a half-page brief at 6 PM.", to: `/m/accounts?day=${meetings.day}` }] : []),
     ...connections.map(({ id, label }) => ({ id, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
     ...(questions.total > 0 ? [{ id: "questions", text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
     ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),

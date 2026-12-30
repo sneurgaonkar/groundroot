@@ -5,11 +5,19 @@ import { send, throwIfBusy } from "../send.ts";
 import { TryAgain, type ConnectionSettings } from "../types.ts";
 import { getToken } from "./key.ts";
 
-export type GoogleKind = "google_analytics" | "search_console";
+export type GoogleKind = "google_analytics" | "search_console" | "google_calendar";
 /** Reading only. Google itself refuses anything else that comes with such a token. */
 const SCOPE: Record<GoogleKind, string> = {
   google_analytics: "https://www.googleapis.com/auth/analytics.readonly",
   search_console: "https://www.googleapis.com/auth/webmasters.readonly",
+  // Narrower than calendar.readonly, which also shows the list of calendars and their settings.
+  google_calendar: "https://www.googleapis.com/auth/calendar.events.readonly",
+};
+/** What to tell the owner when Google's service is off, and when the account isn't let in. */
+const REFUSED: Record<GoogleKind, { off: string; noAccess: string }> = {
+  google_analytics: { off: "google_api_off_analytics", noAccess: "google_no_access_analytics" },
+  search_console: { off: "google_api_off_search", noAccess: "google_no_access_search" },
+  google_calendar: { off: "google_api_off_calendar", noAccess: "google_no_access_calendar" },
 };
 /** A token lasts an hour. */
 const REUSE_MS = 50 * 60_000;
@@ -37,13 +45,12 @@ function refuse(kind: GoogleKind, status: number, body: unknown, wait: number | 
   const text = JSON.stringify(body ?? "").toLowerCase();
   // Google counts by the hour and by the day, and only the text tells which one ran out.
   if (status === 429 && /per ?day|daily/.test(text)) throw new AppError("tool_daily_limit");
-  // Search Console says 403 for "too many requests" too.
+  // Search Console and Calendar say 403 for "too many requests" too.
   if (status === 403 && /quotaexceeded|ratelimitexceeded/.test(text)) throw new TryAgain("tool_slow_down", wait);
   throwIfBusy(status, wait);
-  const analytics = kind === "google_analytics";
-  if (status === 403 && /service_disabled|accessnotconfigured|has not been used in project/.test(text)) throw new AppError(analytics ? "google_api_off_analytics" : "google_api_off_search");
+  if (status === 403 && /service_disabled|accessnotconfigured|has not been used in project/.test(text)) throw new AppError(REFUSED[kind].off);
   if (status === 401) throw new AppError("google_key_revoked");
-  if (status === 403) throw new AppError(analytics ? "google_no_access_analytics" : "google_no_access_search");
+  if (status === 403) throw new AppError(REFUSED[kind].noAccess);
   if (status === 404) throw new AppError("tool_choice_gone");
   throw new AppError("tool_refused");
 }

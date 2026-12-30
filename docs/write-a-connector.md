@@ -66,6 +66,8 @@ npm run test:unit -- src/connectors
 
 Cover all of these: paging, carrying on from a saved place, a bad record, slow down, time-out, wrong key, missing permission, a refused action, and disconnecting twice.
 
+A tool that brings meetings or calls finds their company with `src/connectors/company-match.ts`. Don't write a second way to match.
+
 ## 7. Write down what it touches
 
 - In [privacy.md](privacy.md), add the company and what it sees.

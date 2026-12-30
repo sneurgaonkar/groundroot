@@ -23,6 +23,8 @@ const ALLOWED = {
     ["GET", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites$/],
     ["POST", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites\/[^/]{1,2000}\/searchAnalytics\/query$/],
   ],
+  /** Only the list of events of one calendar. */
+  google_calendar: [["GET", /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/[^/]{1,300}\/events$/]],
   slack: [["POST", /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/]],
   /** For the connector in _template. No real address can end in ".example". */
   example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],

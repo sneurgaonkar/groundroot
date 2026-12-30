@@ -2,11 +2,17 @@ import type { Connection, ToolShown } from "./output.ts";
 
 export const isRunning = (connection: Connection | null): boolean => connection?.sync?.status === "running";
 
+/** What someone picks once a key works, in this tool's words. */
+export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "calendars"
+  ? { label: "Calendars", pick: "Add the calendars", change: "Change calendars", left: "The key works. Add the calendars, and loading starts." }
+  : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
+
 /** Where the owner deletes a key for good, after Groundroot has forgotten it. */
 export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   hubspot: "The key itself keeps working until you delete it in HubSpot, under Service keys.",
   google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
+  google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
 };
 

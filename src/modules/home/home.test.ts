@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { loadSample } from "../../../sample/load.ts";
 import { openDb } from "../../db/index.ts";
-import { alerts, changes, decisions, facts, moduleRuns, outputs, sources, user, workspace } from "../../db/schema.ts";
+import { alerts, changes, companies, decisions, facts, meetings, moduleRuns, outputs, sources, user, workspace } from "../../db/schema.ts";
 import { addSample, makeWeek, startOf } from "../../review/test-kit.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
@@ -50,9 +50,9 @@ test("what is waiting is counted for those who can act on it, and only an owner 
     db.insert(alerts).values([{ id: "a1", kind: "source_failed", subject: "s1", openedAt: now }, { id: "a2", kind: "source_failed", subject: "s2", openedAt: now, closedAt: now }]),
     db.insert(user).values({ id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", createdAt: now, updatedAt: now } as typeof user.$inferInsert),
   ]);
-  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, review: null, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
+  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, review: null, meetings: null, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
   // A reader can't open drafts or Connections, so nothing waits for them.
-  expect((await read()).waiting).toEqual({ draftFacts: 0, review: null, connections: [], problems: null, questions: { total: 0, newest: null } });
+  expect((await read()).waiting).toEqual({ draftFacts: 0, review: null, meetings: null, connections: [], problems: null, questions: { total: 0, newest: null } });
   // A CRM that has to be connected again doesn't count as done, nor does a fact about something else.
   expect(await read("owner")).toMatchObject({ waiting: { problems: 1 }, firstSteps: { crm: false, definitions: false, people: false } });
   await db.batch([db.update(sources).set({ status: "connected" }), db.update(facts).set({ status: "approved" }).where(eq(facts.id, "f1"))]);
@@ -91,4 +91,14 @@ test("it counts as empty until something brings data: not Slack, the old key's o
     expect((await read()).empty, one.id).toBe(false);
     await db.delete(sources).where(eq(sources.id, one.id));
   }
+});
+
+test("tomorrow's meetings with a known company are counted, but not for a reader, who sees no briefs", async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software", timeZone: "UTC" });
+  await db.insert(sources).values({ id: "s1", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
+  await db.insert(companies).values({ id: "c1", sourceId: "s1", externalId: "c1", name: "Harborlane Clinic" });
+  const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  await db.insert(meetings).values(["c1", null].map((companyId, i) => ({ id: `m${i}`, sourceId: "s1", externalId: `m${i}`, companyId, startsAt: new Date(`${day}T12:00:00Z`), title: "Demo", guestsHashJson: ["g1"] })));
+  expect((await read("editor")).waiting.meetings).toEqual({ day, meetings: 1 });
+  expect((await read("reader")).waiting.meetings).toBeNull();
 });

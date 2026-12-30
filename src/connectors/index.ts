@@ -8,6 +8,7 @@ import { accessFor } from "./access.ts";
 import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
 import { googleConnector } from "./google/index.ts";
+import type { GoogleKind } from "./google/call.ts";
 import { accountEmail, tidyGoogleKey } from "./google/key.ts";
 import { directApi, directLine } from "./hubspot/direct.ts";
 import { hubspotReads } from "./hubspot/read.ts";
@@ -41,17 +42,17 @@ export const openConnector: OpenConnector = async (context, source) => {
 
 function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSettings): Omit<Connector, "describeAccess"> {
   if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
-  if (kind === "google_analytics" || kind === "search_console") return googleConnector(kind, settings);
+  if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "slack") return slackConnector(settings);
   throw new AppError("not_found");
 }
 
-const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console"];
+const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar"] satisfies GoogleKind[];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string): string =>
   GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : pasted.trim();
-/** The tool that may already have a key which works here too: one Google key can serve both Google tools. */
-export const sharesKeyWith = (kind: ToolKind): ToolKind | null => (GOOGLE.includes(kind) ? GOOGLE.find((other) => other !== kind)! : null);
+/** The tools that may already have a key which works here too: one Google key can serve every Google tool. */
+export const sharesKeyWith = (kind: ToolKind): ToolKind[] => (GOOGLE.includes(kind) ? GOOGLE.filter((other) => other !== kind) : []);
 /** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */
 export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) ? accountEmail(waiting?.key ?? key) : null);
 

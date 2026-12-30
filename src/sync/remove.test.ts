@@ -2,7 +2,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { alerts, appErrors, auditEvents, calls, companies, deals, jobs, leads, metricSnapshots, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { alerts, appErrors, auditEvents, calls, companies, deals, jobs, leads, metricSnapshots, outputs, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
@@ -53,6 +53,13 @@ test("another source's rows stay and lose only their link, and a customer's quot
   expect(await db.select().from(leads)).toMatchObject([{ id: "lead", companyId: null }]);
   expect(await db.select().from(calls)).toMatchObject([{ id: "theirs", companyId: null, dealId: null }]);
   expect(await db.select().from(quotes)).toMatchObject([{ id: "q2", companyId: null }]);
+});
+
+test("meeting briefs go with any source, because each one mixes several", async () => {
+  await addSource("a");
+  await db.insert(outputs).values([{ id: "m1-brief", module: "accounts", kind: "brief", subjectRef: "m1", bodyJson: {}, sourcesJson: [], status: "draft" }, { id: "o1", module: "ask", kind: "answer", bodyJson: {}, sourcesJson: [], status: "draft" }]);
+  await remove("a");
+  expect((await db.select().from(outputs)).map((row) => row.id)).toEqual(["o1"]);
 });
 
 test("the weeks that a source's records were counted into go with it, and no others do", async () => {

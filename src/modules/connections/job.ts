@@ -25,12 +25,12 @@ export const job = defineJob<Body>({
       const { title, description, brings, routes, choice, uploads } = TOOLS[kind];
       const at = own.findIndex((row) => row.kind === kind);
       const source = own[at];
-      const partner = sharesKeyWith(kind);
-      const sharedBy = partner && own.some((row) => row.kind === partner && row.route === "direct" && row.status === "connected") ? TOOLS[partner].title : null;
+      const partner = sharesKeyWith(kind).find((other) => own.some((row) => row.kind === other && row.route === "direct" && row.status === "connected"));
+      const sharedBy = partner ? TOOLS[partner].title : null;
       return {
         kind, title, description, brings, choice,
         routes: routes.map((route) => ({
-          ...(route === "direct" ? keyWay(kind, title, sharedBy) : fileWay),
+          ...(route === "direct" ? keyWay(kind, title, sharedBy) : fileWay(kind)),
           access: accessFor(kind, route),
         })),
         uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required, perFile }) => ({ name, label, help, required, ...(perFile && { perFile: [...perFile] }) })) })),

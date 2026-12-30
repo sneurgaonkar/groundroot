@@ -23,6 +23,9 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Automations, and when each one acted | Main database | Until someone removes the automation. What it did is kept for 90 days. A question it asked can hold a deal's name, and goes with the connection's data |
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
+| From a calendar: the title, start time and guests of meetings with someone from outside your company. Guests only as one-way fingerprints of their emails. Never descriptions, places or links. A calendar file isn't kept | Main database | Until you delete the connection's data. A coming meeting goes when it's canceled or its calendar isn't shared any more |
+| The addresses of the calendars you picked, encrypted with the key | Main database | Until you disconnect the tool |
+| Meeting briefs: the AI's summary and questions with IDs in place of facts, names and quotes, and which records were used. The page reads the rest fresh each time | Main database | 30 days after the meeting. Sooner if the meeting or a record it used is deleted |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
@@ -54,6 +57,8 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | --- | --- |
 | HubSpot or Google, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
+| Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
+| A calendar file you upload | Only Cloudflare |
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
 | A CSV file you upload | Only Cloudflare. It goes straight to your own account |
 
@@ -61,12 +66,13 @@ No other company stands in between. A key can only read, and an address from Sla
 
 ## What the AI sees
 
-Four things use AI. Three only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. The fourth is the wording of the weekly review, each Monday. The questions marked "No AI" don't use it.
+Five things use AI. Three only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. Two work by themselves: the wording of the weekly review, once a week, and the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |
 | Understanding your question | Your question, today's date, and how your weeks and fiscal year run |
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
+| Writing a meeting brief | The company's name, its deal's stage, value and dates, its size, the last call's date, and up to three customer quotes. Not who is coming, and not the meeting's title |
 | Suggesting facts from your website | The text of up to five of its public pages |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
@@ -117,6 +123,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their rows in uploaded files | Deleted. | |
 | Exports that are waiting | Deleted | |
 | Meetings | Kept, without them as a guest | The time and company are your own calendar |
+| Meeting briefs that used their contact record or a quote of theirs | Deleted | A new one can be made without them |
 | Their leads | Kept as a number: no record ID, no company, and the day in place of the exact time | Past totals don't change, and nothing leads to the person |
 | Saved weeks and other totals | Kept unchanged | They hold only numbers |
 | Deals and companies | Kept. If one was named after them, its name is taken out for good | They are your business with a company |

@@ -1,6 +1,6 @@
 // Connecting, choosing, syncing and disconnecting, for owners only. A working
 // connection is never touched until the new one is known to work.
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
@@ -11,9 +11,11 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import { route, type Route, type SignedIn } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
+import type { Db } from "../db/index.ts";
 import { sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { startDelete, startSync } from "../sync/index.ts";
+import { calendarChoice, calendarsOf } from "./google/calendar.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
@@ -34,8 +36,9 @@ export type ConnectionHelpers = {
 
 defineErrors({
   tool_no_answer: { status: 503, what: "The tool didn't answer just now.", next: "Nothing was changed. Wait a minute, then try again." },
-  key_not_shared: { status: 409, what: "There is no key from the other Google tool to use here.", next: "Reload the page, then paste the key." },
+  key_not_shared: { status: 409, what: "There is no key from another Google tool to use here.", next: "Reload the page, then paste the key." },
   choice_gone: { status: 409, what: "That website isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
+  calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
   not_connected: { status: 409, what: "This tool isn't connected right now.", next: "Press Connect first." },
   load_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
@@ -50,6 +53,12 @@ async function ask<T>(work: () => Promise<T>): Promise<T> {
     if (error instanceof TryAgain) throw new AppError("tool_no_answer");
     throw error;
   }
+}
+
+async function findCalendar(db: Db, id: string | undefined): Promise<Known> {
+  const source = await findSource(db, id);
+  if (source.kind !== "google_calendar") throw new AppError("not_found");
+  return source;
 }
 
 /** Small letters, no doubles. */
@@ -75,10 +84,10 @@ async function mustWork(connector: Connector): Promise<void> {
   if (status.state !== "connected") throw new AppError(status.state === "broken" ? status.code : "not_connected");
 }
 
-/** The key that the other Google tool already uses. It never goes to the browser and back. */
+/** The key that another Google tool already uses, first of all one that works. It never goes to the browser and back. */
 async function sharedKey({ env, db }: Ctx, kind: ToolKind): Promise<string> {
-  const other = sharesKeyWith(kind);
-  const [source] = other ? await db.select().from(sources).where(and(eq(sources.kind, other), eq(sources.route, "direct"), ne(sources.status, "disconnected"))) : [];
+  const others = sharesKeyWith(kind);
+  const [source] = others.length > 0 ? await db.select().from(sources).where(and(inArray(sources.kind, others), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).orderBy(sources.status) : [];
   const key = source && (await openSettings(env, source)).key;
   if (!key) throw new AppError("key_not_shared");
   return key;
@@ -102,13 +111,20 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   }
 
   /** What can be picked with a key: the new one if it still waits for a choice, or the one in use. */
-  async function choicesFor(ctx: Ctx, source: Known): Promise<{ settings: ConnectionSettings; choices: Choice[] }> {
-    const saved = await openSettings(ctx.env, source);
+  async function choicesFor(ctx: Ctx, source: Known, wanted?: ConnectionSettings): Promise<{ settings: ConnectionSettings; choices: Choice[] }> {
+    const saved = wanted ?? (await openSettings(ctx.env, source));
     const inUse = routeOf(source) === "direct" && source.status !== "disconnected";
     const key = saved.waiting?.key ?? (inUse ? saved.key : undefined);
     if (!TOOLS[source.kind].choice || !key) throw new AppError("not_connected");
     const settings = { ...saved, key };
     return { settings, choices: await ask(async () => (await open(ctx, source, settings)).read("choices", {})) };
+  }
+
+  /** Tries the choice, then makes it the one in use and starts loading. */
+  async function useChoice(ctx: Ctx, source: Known, next: ConnectionSettings, changed: { otherSite: boolean; otherWords: boolean }): Promise<Next> {
+    await checked(ctx, "connection.choose", source.id, async () => mustWork(await open(ctx, source, next)));
+    await switchRoute(ctx, source, { route: "direct", settings: next }, { openConnector, ...changed, checks: byOwner(ctx), alongside: [audit(ctx, "connection.choose", source.id)] });
+    return load(ctx, source);
   }
 
   return [
@@ -145,7 +161,9 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           const connector = await open(ctx, source, tried);
           await connector.connect();
           // Someone may have made the new key for another account, which can't see the old website.
-          const same = picks && choice && (await connector.read("choices", {})).some((one) => one.id === choice.id);
+          const seen = picks && choice ? await (await open(ctx, source, { ...tried, choice })).read("choices", {}) : [];
+          // Of several calendars, one is enough: a sync then says which others are missing.
+          const same = choice && (TOOLS[kind].choice?.what === "calendars" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
           const whole = same ? { ...tried, choice } : tried;
           if (same || !picks) await mustWork(await open(ctx, source, whole));
           return whole;
@@ -190,6 +208,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       handler: async (ctx): Promise<Next> => {
         const { body } = ctx;
         const source = await findSource(ctx.db, ctx.params.id);
+        if (TOOLS[source.kind].choice?.what === "calendars") throw new AppError("not_found"); // they are typed, in the route below
         const { settings, choices } = await choicesFor(ctx, source);
         const picked = choices.find((choice) => choice.id === body.choiceId);
         if (!picked) throw new AppError("choice_gone");
@@ -203,11 +222,38 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
 
         const { id, label } = picked;
         const next: ConnectionSettings = { ...settings, choice: { id, label }, ...(brandWords && { brandWords }) };
-        await checked(ctx, "connection.choose", source.id, async () => mustWork(await open(ctx, source, next)));
-        await switchRoute(ctx, source, { route: "direct", settings: next }, {
-          openConnector, otherSite, otherWords, checks: byOwner(ctx), alongside: [audit(ctx, "connection.choose", source.id)],
-        });
-        return load(ctx, source);
+        return useChoice(ctx, source, next, { otherSite, otherWords });
+      },
+    }),
+
+    route({
+      ...API.calendars,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findCalendar(ctx.db, ctx.params.id);
+        const { settings, choices } = await choicesFor(ctx, source);
+        const shared = new Set(choices.map((one) => one.id));
+        return { email: keyEmail(source.kind, settings), calendars: calendarsOf(settings).map((address) => ({ address, shared: shared.has(address) })) };
+      },
+    }),
+
+    route({
+      ...API.saveCalendars,
+      handler: async (ctx): Promise<Next> => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findCalendar(ctx.db, ctx.params.id);
+        const addresses = [...new Set(ctx.body.calendars)];
+        const saved = await openSettings(ctx.env, source);
+        const next = { ...saved, choice: calendarChoice(addresses) };
+        const { settings, choices } = await checked(ctx, "connection.choose", source.id, () => choicesFor(ctx, source, next));
+        const shared = new Set(choices.map((one) => one.id));
+        // By its place in the list. An error never repeats an address.
+        const missing = addresses.flatMap((address, i) => (shared.has(address) ? [] : [i + 1]));
+        if (missing.length > 0) {
+          await audit(ctx, "connection.choose", source.id, "failed").run();
+          throw new AppError("calendar_not_shared", { calendars: `Not shared yet: ${missing.length === 1 ? "number" : "numbers"} ${missing.join(", ")} in your list.` });
+        }
+        return useChoice(ctx, source, settings, { otherSite: saved.choice !== undefined && saved.choice.id !== next.choice.id, otherWords: false });
       },
     }),
 

@@ -48,9 +48,9 @@ export const modulePage = z.object({ module: moduleView, state: z.enum(["ready",
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "ad_spend", "other_crm", "slack"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "slack"]);
 export const routeName = z.enum(["direct", "csv"]);
-export const recordKind = z.enum(["companies", "contacts", "deals", "days"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
 export const syncView = z.object({
@@ -85,7 +85,7 @@ export const toolView = z.object({
   kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
   /** Every way to connect it, best first. */
   routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: keyHelp.nullable(), access: accessNote })),
-  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean() }).nullable(),
+  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites are picked from a list. Calendars are typed. */ what: z.enum(["website", "calendars"]) }).nullable(),
   uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });

@@ -3,6 +3,7 @@
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
 import { runAutomations } from "../automations/run.ts";
+import { morningBriefs } from "../accounts/briefs.ts";
 import { checkBrain } from "../brain/checks.ts";
 import { resumeWork } from "../cleanup/work.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
@@ -44,6 +45,9 @@ export const coreJobs: Job[] = [
   { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },
   { name: "check_facts", schedule: { at: "05:30" }, run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
+  { name: "morning_briefs", schedule: { at: "06:15" }, run: morningBriefs },
+  // Half an hour before the evening's briefs, so that they know today's new meetings.
+  { name: "sync_calendars", schedule: { at: "17:30" }, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 

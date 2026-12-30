@@ -15,7 +15,7 @@ export type Tool = {
   /** What a sync reads, in this order. Contacts and deals point to companies, so companies come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
-  choice: { title: string; help: string; asksBrandWords: boolean } | null;
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "calendars" } | null;
   uploads: readonly Upload[];
 };
 
@@ -73,7 +73,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
     brings: "Visits and key actions by channel, one total a day.",
     routes: ["direct", "csv"], objects: ["days"],
-    choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false },
+    choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false, what: "website" },
     uploads: [{ object: "days", title: "Daily visits", columns: [
       DAY, need("channel", "Channel", "Such as Organic search or Email.", ["session default channel group", "session primary channel group (default channel group)", "default channel group", "channel"]),
       need("sessions", "Visits", "", ["sessions", "visits"]), column("keyEvents", "Key actions", "", ["key events", "conversions"]),
@@ -83,11 +83,19 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
     brings: "Search clicks and views, split into searches with your name in them and all the others.",
     routes: ["direct", "csv"], objects: ["days"],
-    choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true },
+    choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true, what: "website" },
     uploads: [{ object: "days", title: "Daily searches", columns: [
       DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
       column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as not split.", ["brand", "branded"]),
     ] }],
+  },
+  google_calendar: {
+    kind: "google_calendar", title: "Google Calendar", description: "Who your team meets, and when.",
+    brings: "Meetings with people from outside, matched to your companies, and a short brief the evening before.",
+    routes: ["direct", "csv"], objects: ["meetings"],
+    choice: { title: "Whose calendars?", help: "Each person shares their own calendar with the address below. Then you add their calendar here.", asksBrandWords: false, what: "calendars" },
+    // An .ics file has a fixed form, so there are no columns to match. See ics/routes.ts.
+    uploads: [{ object: "meetings", title: "Calendar", columns: [] }],
   },
   ad_spend: {
     kind: "ad_spend", title: "Ad spend", description: "What you spend on ads, from any ad platform.",

@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray, isNull, like, ne, sql } from "drizzle-orm";
+import { comingDays } from "../../accounts/briefs.ts";
 import { syncs } from "../../connectors/tools.ts";
 import { defineJob } from "../../core/module.ts";
 import { METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
@@ -34,6 +35,7 @@ export const job = defineJob<Body>({
     // Slack brings no data, and a connection that was never finished hasn't either.
     const feeding = sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null)));
     const canAct = role !== "reader";
+    const tomorrow = canAct ? (await comingDays(db, workspace, now)).tomorrow : null;
     return {
       empty: feeding.length === 0 && changeRows.length === 0 && questions!.rows === 0 && drafts!.rows === 0,
       standouts,
@@ -41,6 +43,7 @@ export const job = defineJob<Body>({
       waiting: {
         review: review ? { id: review.id, from: review.week, to: review.to } : null,
         draftFacts: canAct ? drafts!.rows : 0,
+        meetings: tomorrow && tomorrow.meetings > 0 ? tomorrow : null,
         questions: canAct ? { total: questions!.rows, newest: newest?.question ?? null } : { total: 0, newest: null },
         connections: canAct ? sourceRows.filter((row) => row.status === "needs_attention").map(({ id, label }) => ({ id, label })) : [],
         problems: role === "owner" ? problems!.rows : null,

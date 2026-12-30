@@ -52,6 +52,8 @@ Measured on December 30, 2026, on a shared computer with 4 processors and a load
 | Filter: two years | 1 | 1.70 | 0.87 | Pass |
 | Rows behind a number | 1 | 0.94 | 0.65 | Pass |
 | Rows behind the bridge | 1 | 0.85 | 0.67 | Pass |
+| Accounts, measured 20 times | 1.5 | | 0.37 | Pass |
+| Accounts: a far page, a search, one company, measured 20 times | 1 | | 0.16 | Pass |
 | Activity log | 1 | 0.02 | 0.02 | Pass |
 | Look up a person who was on calls | 1 | 2.19 * | 0.99 | Pass, just |
 | Look up anyone else, by email or name | 1 | 1.07 * | 0.57 | Pass |

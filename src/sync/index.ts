@@ -75,11 +75,11 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
   }
 }
 
-/** Starts a sync for every tool that syncs by itself. One that can't start doesn't stop the others. */
-export async function syncAll(env: Env, db: Db, now: Date): Promise<void> {
+/** Starts a sync for every tool that syncs by itself. One that can't start doesn't stop the others. `only` picks one kind of tool. */
+export async function syncAll(env: Env, db: Db, now: Date, only?: ToolKind): Promise<void> {
   const connected = await db.select().from(sources).where(eq(sources.status, "connected"));
   let failed: unknown = null;
-  for (const source of connected.filter((one) => syncs(one.kind) && routeOf(one) === "direct")) {
+  for (const source of connected.filter((one) => syncs(one.kind) && routeOf(one) === "direct" && (!only || one.kind === only))) {
     try {
       await startSync(env, db, source.id, now);
     } catch (error) {

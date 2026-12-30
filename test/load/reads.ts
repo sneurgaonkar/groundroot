@@ -4,7 +4,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { BEST_MATCHES, matchText } from "../../src/ask/words.ts";
 import type { Person } from "./app.ts";
-import { personEmail, personName } from "./company.ts";
+import { idOf, personEmail, personName } from "./company.ts";
 import { timed, within, type Line } from "./report.ts";
 
 const TARGET_MS = 1_000;
@@ -40,6 +40,10 @@ async function listReads(owner: Person, calls: number): Promise<Read[]> {
     { name: "Rows: visits of two years", path: `/api/numbers/sessions/rows?${two}` },
     { name: "Rows: ad spend of two years", path: `/api/numbers/ad_spend/rows?${two}` },
     ...["new", "raised", "lowered", "won", "lost", "pushed"].map((part) => ({ name: `Bridge: ${part}, two years`, path: `/api/bridge/${part}/rows?${two}` })),
+    { name: "Accounts: a page far down", path: "/api/accounts?page=200" },
+    { name: "Accounts: search", path: "/api/accounts?search=clinics" },
+    { name: "Accounts: search without a match", path: "/api/accounts?search=zzzz" },
+    { name: "Accounts: one company", path: `/api/accounts/${idOf("company", 1)}` },
     { name: "Activity log, newest", path: "/api/audit" },
     { name: "Activity log, a year back", path: `/api/audit?before=${middle}` },
     { name: "Look up: an email with calls", method: "POST", path: "/api/your-data/look-up", who: "owners", body: (turn) => ({ email: personEmail(turn * 37 % calls), name: "", picked: [] }) },

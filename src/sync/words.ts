@@ -13,12 +13,14 @@ defineErrors({
 });
 
 export const EXAMPLES = 20;
-export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers" };
-const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"] };
-const amount = (n: number, object: ObjectName) => `${n.toLocaleString("en-US")} ${NOUNS[object][n === 1 ? 0 : 1]}`;
+export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings" };
+const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"] };
+/** What a calendar leaves out can be a whole calendar. */
+const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"] };
+const amount = (n: number, object: ObjectName, nouns = NOUNS) => `${n.toLocaleString("en-US")} ${nouns[object][n === 1 ? 0 : 1]}`;
 
 /** Ids and row numbers only. Someone's file may use an email address as the id. */
-export const safeRef = (ref: string): string => (/^(Row \d{1,9}|[\w.:#-]{1,64})$/.test(ref) ? ref : "A record whose ID we can't show");
+export const safeRef = (ref: string): string => (/^((Row|Calendar|Entry) \d{1,9}|[\w.:#-]{1,64})$/.test(ref) ? ref : "A record whose ID we can't show");
 
 /** How reading one kind of record ended. */
 export type Outcome = {
@@ -57,7 +59,7 @@ export function missingText(kind: ToolKind, outcomes: readonly Outcome[]): strin
     if (skipped > 0) {
       const shown = examples.slice(0, room);
       room -= shown.length;
-      lines.push(`${amount(skipped, object)} ${skipped === 1 ? "was" : "were"} left out.`, ...shown.map(({ ref, why }) => `- ${ref}: ${why}`));
+      lines.push(`${amount(skipped, object, LEFT_OUT)} ${skipped === 1 ? "was" : "were"} left out.`, ...shown.map(({ ref, why }) => `- ${ref}: ${why}`));
       if (skipped > shown.length && shown.length > 0) lines.push(`- and ${(skipped - shown.length).toLocaleString("en-US")} more`);
     }
     if (kept) lines.push(`${kept.missing.toLocaleString("en-US")} of ${amount(kept.total, object)} are no longer in ${tool}. That is a lot at once, so we kept them here. Check that the account you connected can still see all your records.`);

@@ -6,6 +6,7 @@ import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
+import { ownDomainsOf } from "../connectors/company-match.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import { TryAgain, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { addDays, localDay, localParts, weekStart } from "../core/dates.ts";
@@ -19,7 +20,7 @@ import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
 import { closeCursor, countSaved, findGone, removeGone, routeRow } from "./gone.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
-import { ownDomainsOf, savePage } from "./save.ts";
+import { savePage } from "./save.ts";
 import { leaveOutForgotten } from "../your-data/forgotten.ts";
 import { EXAMPLES, missingText, safeRef, type Outcome } from "./words.ts";
 
@@ -106,7 +107,8 @@ async function readAll(job: Job): Promise<SyncResult> {
     const { outcome } = read;
     if (outcome.code === null) {
       try {
-        outcome.kept = await dropGone(job, object, plan.listsEverything && outcome.skipped === 0);
+        // A calendar that is no longer shared takes its meetings along. Of other records, a bad one could still be there.
+        outcome.kept = await dropGone(job, object, plan.listsEverything && (object === "meetings" || outcome.skipped === 0));
       } catch (error) {
         outcome.code = codeOf(error);
         if (outcome.code === "sync_lost_lock") throw error;
@@ -219,14 +221,15 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const saved = readPosition(cursor?.position ?? null, route, file);
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
   let connector: Connector | null = null;
   try {
     connector = await job.open({ env, db }, source);
-    page = object === "days" ? await connector.read("days.page", { position: here.at, from: here.from, to: here.to }) : await connector.read(`${object}.page`, { position: here.at });
+    const range = { position: here.at, from: here.from, to: here.to };
+    page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range) : await connector.read(`${object}.page`, { position: here.at });
     if (page.next !== null && page.next === here.at) throw new AppError("sync_same_page");
   } catch (error) {
     if (error instanceof TryAgain) throw new Waits(error, resumed && countsOf(resumed));
@@ -274,8 +277,12 @@ const stillMine = (env: Env, { sourceId, runId }: SyncParams, object: ObjectName
   env.DB.prepare(`SELECT json(CASE WHEN EXISTS (SELECT 1 FROM jobs WHERE name = ?1 AND lock_token = ?2)
     AND (SELECT position FROM sync_cursors WHERE source_id = ?3 AND object = ?4) IS ?5 THEN '1' ELSE 'stop' END)`).bind(syncLock(sourceId), runId, sourceId, object, before);
 
+/** The part of a calendar that is read. */
+export const meetingDays = (today: string) => ({ from: addDays(today, -7), to: addDays(today, 14) });
+
 /** Whole days only, up to yesterday. After nights without a sync it goes back further, so no day is left half counted. */
-function daysToRead(upload: boolean, today: string, lastRead: string | null, weekStartsOn: number): { from: string; to: string } {
+function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number): { from: string; to: string } {
+  if (object === "meetings") return meetingDays(today);
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
   const to = addDays(today, -1);
   if (lastRead === null) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to };

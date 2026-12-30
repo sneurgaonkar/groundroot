@@ -6,7 +6,7 @@ import { AppError } from "../core/errors.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
-import { alerts, auditEvents, jobs, proposals, sources } from "../db/schema.ts";
+import { alerts, auditEvents, jobs, outputs, proposals, sources } from "../db/schema.ts";
 import { REPLACED } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { keepLock } from "../ops/locks.ts";
@@ -38,6 +38,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         db.run(sql`delete from decisions where kind = 'automation' and evidence_json ->> '$.about' like 'automation:deal_%' and not exists (select 1 from deals where deals.id = ('["' || replace(evidence_json ->> '$.about', ':', '","') || '"]') ->> '$[2]')`),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
+        // A brief holds names, deals and quotes of several sources at once. The ones that are still due are made again.
+        db.delete(outputs).where(and(eq(outputs.module, "accounts"), eq(outputs.kind, "brief"))),
         db.update(alerts).set({ closedAt: now(), sentTo: REPLACED }).where(and(eq(alerts.subject, sourceId), isNull(alerts.closedAt))),
         db.delete(jobs).where(inArray(jobs.name, [syncLock(sourceId), deleteLock(sourceId)])),
         db.insert(auditEvents).values({ id: `${runId}-delete`, happenedAt: now(), actorId: null, action: "source.delete", targetKind: "source", targetId: sourceId, result: "ok" }),

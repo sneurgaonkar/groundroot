@@ -72,7 +72,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "syncNow", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "syncNow", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -396,4 +396,39 @@ test("tries with keys are limited", async () => {
   const codes: string[] = [];
   for (let i = 0; i < 21; i++) codes.push(await codeOf(connect("hubspot", "direct", "guess")));
   expect(codes.at(-1)).toBe("too_many_tries");
+});
+
+const MAYA = "maya@harborlane.example", DEV = "dev@harborlane.example";
+const saveCalendars = (...calendars: string[]) => send("POST", "/api/connections/s1/calendars", { calendars });
+const shared = (...addresses: string[]) => { outside.choices = addresses.map((id) => ({ id, label: id })); };
+
+test("calendars are added by address, and only once each one is shared", async () => {
+  const file = tidyGoogleKey(FILE);
+  await existing("google_calendar", "direct", { waiting: { key: file, startedAt: new Date().toISOString() } }, { status: "disconnected" });
+  expect((await send("GET", "/api/connections/s1/calendars")).body).toEqual({ email: GOOGLE_EMAIL, calendars: [] });
+  shared(MAYA);
+  const refused = await saveCalendars(MAYA, DEV);
+  expect(refused.body.error).toMatchObject({ code: "calendar_not_shared", fields: { calendars: "Not shared yet: number 2 in your list." } });
+  expect(JSON.stringify(refused.body)).not.toContain(DEV);
+  expect((await only()).row.status).toBe("disconnected");
+  shared(MAYA, DEV);
+  expect((await saveCalendars("Maya@Harborlane.example", DEV, MAYA)).body).toEqual({ next: "syncing", id: "s1" });
+  const { row, settings } = await only();
+  expect([row.status, row.route, settings.choice, settings.key]).toEqual(["connected", "direct", { id: `${MAYA} ${DEV}`, label: "2 calendars" }, file]);
+  expect(startSync).toHaveBeenCalledOnce();
+  expect(await actions()).toEqual(["connection.choose failed", "connection.choose"]);
+  // Someone who stops sharing shows as such, and the page never shows the addresses.
+  shared(MAYA);
+  expect((await send("GET", "/api/connections/s1/calendars")).body.calendars).toEqual([{ address: MAYA, shared: true }, { address: DEV, shared: false }]);
+  expect(JSON.stringify(await shown("google_calendar"))).not.toContain("harborlane");
+});
+
+test("a new key for the same calendars keeps the list, and no other tool can use this way in", async () => {
+  await existing("google_calendar", "direct", { key: "old", choice: { id: `${MAYA} ${DEV}`, label: "2 calendars" } });
+  shared(MAYA);
+  expect((await connect("google_calendar", "direct", FILE)).body.next).toBe("syncing");
+  expect((await only()).settings.choice?.label).toBe("2 calendars");
+  expect(await codeOf(choose("s1", MAYA))).toBe("not_found");
+  await db.update(sources).set({ kind: "search_console" });
+  expect(await codeOf(saveCalendars(MAYA))).toBe("not_found");
 });
