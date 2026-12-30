@@ -61,6 +61,7 @@ week.
 ## More
 
 - [The plan](docs/plan.md) and [what's new](CHANGELOG.md)
+- [Connect your tools](docs/connect.md): what each one shares, and how to stop it
 - [Install](docs/install.md), [upgrade](docs/upgrade.md), [restore](docs/restore.md) and [what to do when it's broken](docs/runbook.md)
 - [What the numbers mean](docs/numbers.md)
 - [What is stored and who touches it](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
