@@ -44,3 +44,16 @@ Everyone sees their own list: the customers of the CRM owner with their email ad
 Owners can open anyone's list, or everyone's. There is no count per person anywhere, and no ranking. Editors see their own. Readers see their own without the titles of emails and meetings and without contacts' names, and can't press **Done**.
 
 Your own count is on Home and above the briefs.
+
+## Your activity
+
+**Your activity** shows what you did with customers in each of the last 12 weeks, and so far in this one: emails sent, calls, meetings and deals won. It is a look back for yourself. **Nobody else sees it,** also not an owner.
+
+Owners also see **The whole team**: one total for each finished week and kind, without names. Where fewer than four people did something in a week, there is no total, because it would point at one of them. Someone with two names in the CRM counts as one person. There is no ranking, no average per person and no sum over several weeks.
+
+- Calendar notices and automatic replies aren't counted as emails. A meeting counts once, and not if it was canceled.
+- A kind that isn't copied from the CRM is missing and not zero.
+- An owner's own weeks show only if the email in the CRM is the one they sign in with. They can't link themselves to a colleague's name and look at that person's weeks.
+- The export lists activities without who did them. Ask and assistants can't read them.
+
+Someone who can open the CRM itself may still see there who did what.

@@ -93,6 +93,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Accounts: companies, deals, what happened | Yes | Yes | Yes, without contacts' names or the titles of meetings and calls |
 | Meeting briefs | Yes | Yes | No |
 | Follow-ups | Everyone's, and can mark them, set the rules and say who is who in the CRM | Their own, and can mark them | Their own, without titles and contacts' names. They can't mark them |
+| Activity by week: emails, calls, meetings, deals won | Their own, and the team's totals without names where at least four people had some | Their own | Their own |
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
@@ -109,7 +110,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Problems and waiting work on Home | Yes | Some | No |
 | People, activity log, health, backups, settings, your data | Yes | No | No |
 
-Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Ask and assistants can't read follow-ups.
+Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity, and an export leaves out who did an activity.
 
 An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 

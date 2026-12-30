@@ -8,17 +8,19 @@ import { Tag } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
 type Card = Body["cards"][number];
-export const shown = (card: Pick<Card, "definition" | "currency">, value: number | null): string => (value === null ? "Not known" : formatValue(value, card.definition.unit, card.currency));
+/** What a line of weeks needs. Follow-ups draws one from its own weeks. */
+export type Trend = Pick<Card, "currency"> & { definition: Pick<Card["definition"], "unit">; trend: Pick<Card["trend"][number], "weekStart" | "value" | "complete">[] };
+export const shown = (card: Omit<Trend, "trend">, value: number | null): string => (value === null ? "Not known" : formatValue(value, card.definition.unit, card.currency));
 
 /** In words what the small line shows. */
-export function trendInWords(card: Card): string {
+export function trendInWords(card: Trend): string {
   const known = card.trend.filter((point) => point.value !== null);
   if (known.length < 2) return "Not enough weeks for a trend yet.";
   const values = known.map((point) => point.value!);
   return `The last ${known.length} weeks, from ${shown(card, values[0]!)} to ${shown(card, values.at(-1)!)}. Lowest ${shown(card, Math.min(...values))}, highest ${shown(card, Math.max(...values))}.`;
 }
 
-export function TrendLine({ card }: { card: Card }) {
+export function TrendLine({ card }: { card: Trend }) {
   const { trend } = card;
   const known = trend.flatMap((point, i) => (point.value === null ? [] : [{ i, value: point.value }]));
   if (known.length < 2) return null;

@@ -45,6 +45,17 @@ export const setupView = z.object({
   people: z.array(z.object({ id, name: z.string() })),
 });
 
+const counts = { email: z.number().nullable(), call: z.number().nullable(), meeting: z.number().nullable() };
+const seen = { sample: z.boolean(), late: z.boolean(), through: z.iso.datetime().nullable(), kinds: z.array(z.object({ kind: z.enum(["email", "call", "meeting"]), state })) };
+/** One's own weeks, whoever asks. A value is null when that kind can't be known. */
+export const ownActivity = z.object({
+  /** "chosen": an owner of the workspace whom somebody linked by hand. Then the email has to match first, or an owner could look at a colleague's weeks. */
+  linked: z.enum(["yes", "no", "chosen"]),
+  ...seen, weeks: z.array(z.object({ weekStart: z.iso.date(), complete: z.boolean(), won: z.number(), ...counts })),
+});
+/** Finished weeks of everyone together. A value is null when too few people did it. No names, and no sums of these. */
+export const teamActivity = z.object({ least: z.number(), ...seen, weeks: z.array(z.object({ weekStart: z.iso.date(), ...counts })) });
+
 export const followupsApi = {
   followups: { method: "GET", path: "/api/followups", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: followupsView },
   /** For Home and the briefs. `all` is null unless an owner asks who has no list of their own. */
@@ -52,6 +63,9 @@ export const followupsApi = {
   /** `until` is a day, not a number of days, so that asking twice puts nothing off twice. */
   markFollowup: { method: "POST", path: "/api/followups/mark", access: ["owner", "editor"], body: z.object({ item, action: z.enum(["done", "snooze"]), until: z.iso.date("Pick a day.").nullable() }).refine((body) => body.action === "done" || body.until !== null, { path: ["until"], error: "Pick a day." }), returns: ok },
   unmarkFollowup: { method: "POST", path: "/api/followups/unmark", access: ["owner", "editor"], body: z.object({ item }), returns: ok },
+  /** There is no way to ask for someone else's: the address takes nothing. */
+  ownActivity: { method: "GET", path: "/api/followups/activity", access: everyone, returns: ownActivity },
+  teamActivity: { method: "GET", path: "/api/followups/activity/team", access: ["owner"], returns: teamActivity },
   followupSetup: { method: "GET", path: "/api/followups/setup", access: ["owner"], returns: setupView },
   /** null goes back to the email. */
   linkOwner: { method: "POST", path: "/api/followups/people/:id", access: ["owner"], body: z.object({ personId: id.nullable() }), returns: ok },

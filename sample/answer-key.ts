@@ -75,6 +75,13 @@ export function activityBetween(rows: SampleRows, timeZone: string, start: strin
   return found;
 }
 
+/** Emails sent, calls and meetings of one owner in the seven days from `from`. The sample has no calendar notices and no canceled meetings. */
+export const doneBy = (rows: SampleRows, ownerId: string, timeZone: string, from: string) => {
+  const own = rows.activities.filter((one) => one.ownerId === ownerId && one.direction !== "in" && localDay(one.happenedAt, timeZone) >= from && localDay(one.happenedAt, timeZone) <= addDays(from, 6));
+  const count = (kind: string) => own.filter((one) => one.kind === kind).length;
+  return { email: count("email"), call: count("call"), meeting: count("meeting") };
+};
+
 export type Waiting = { dealId: string; kind: "answer" | "meeting" | "deal"; owner: string; /** Of the last contact. null if there was none. */ day: string | null };
 /**
  * Who waits to hear from us on a day, by the standard rules: one business day for an answer, three after a meeting, and seven days

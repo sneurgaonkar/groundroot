@@ -7,6 +7,7 @@ import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
 import { facts } from "../db/schema.ts";
 import { FOLLOWUP_KEY, onlySample, readFollowupRules } from "../metrics/index.ts";
+import { showOwnActivity, showTeamActivity } from "./activity.ts";
 import { countFollowups, listFollowups, markFollowup, unmarkFollowup, type ListContext } from "./list.ts";
 import { linkOwner, showOwners } from "./people.ts";
 
@@ -15,6 +16,8 @@ const open = async ({ env, db, actor, ipHash }: { env: Env; db: Db; actor: Actor
 export const followupsRoutes: Route[] = [
   route({ ...API.followups, handler: async (ctx) => listFollowups(await open(ctx), ctx.query.who) }),
   route({ ...API.followupCount, handler: async (ctx) => countFollowups(await open(ctx)) }),
+  route({ ...API.ownActivity, handler: async (ctx) => showOwnActivity(await open(ctx)) }),
+  route({ ...API.teamActivity, handler: async (ctx) => showTeamActivity(await open(ctx)) }),
   route({ ...API.markFollowup, handler: async (ctx) => { await markFollowup(await open(ctx), ctx.body.item, ctx.body.action, ctx.body.until); return { ok: true }; } }),
   route({ ...API.unmarkFollowup, handler: async (ctx) => { await unmarkFollowup(await open(ctx), ctx.body.item); return { ok: true }; } }),
   route({

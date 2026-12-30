@@ -5,8 +5,9 @@ import { EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal,
 
 type List = Returns<"followups">;
 const setupPage = { name: "setup", title: "Who is who", description: "Which person here is which owner in the CRM.", section: "Set up", needs: [], reads: [], dataReady: true };
-const followUps = { ...OWNER.modules[0]!, name: "follow-ups", title: "Follow-ups", description: "Which customers wait to hear from you.", menu: { group: "work" as const, note: "Who waits to hear from you" }, release: 3, needs: ["deals"], pages: [setupPage] };
-const withFollowUps = (session: Returns<"session">): Returns<"session"> => ({ ...session, sampleLoaded: false, modules: [...session.modules, { ...followUps, pages: session.person!.role === "owner" ? [setupPage] : [] }] });
+const activityPage = { name: "activity", title: "Your activity", description: "Your own emails, calls, meetings and won deals, week by week. Nobody else sees them.", section: "Look back", needs: [], reads: [], dataReady: true };
+const followUps = { ...OWNER.modules[0]!, name: "follow-ups", title: "Follow-ups", description: "Which customers wait to hear from you.", menu: { group: "work" as const, note: "Who waits to hear from you" }, release: 3, needs: ["deals"], pages: [activityPage, setupPage] };
+const withFollowUps = (session: Returns<"session">): Returns<"session"> => ({ ...session, sampleLoaded: false, modules: [...session.modules, { ...followUps, pages: session.person!.role === "owner" ? [activityPage, setupPage] : [activityPage] }] });
 
 const item = (n: number, more: Partial<List["items"][number]> = {}): List["items"][number] => ({ item: `deal:d${n}`, kind: "deal", company: { id: `c${n}`, name: `Aspenfield Clinic ${n}` }, deal: { id: `d${n}`, name: `Aspenfield ${n}: all sites`, stage: "Proposal" }, person: null, title: null, since: "2027-02-18", owners: null, ...more });
 const LIST: List = {
@@ -19,8 +20,12 @@ const SETUP: Returns<"followupSetup"> = {
   rules: LIST.rules, rulesFrom: "standard", ruleFact: null, people: [{ id: "u1", name: "Maya Ortiz" }, { id: "u2", name: "Dev Kowalczyk" }],
   owners: [{ id: "o1", name: "Ari Falk", isActive: true, personId: null, how: null }, { id: "o2", name: "Dev K.", isActive: true, personId: "u2", how: "email" }],
 };
-const page_ = (name?: string): Returns<"module"> => ({ module: followUps, page: name ? setupPage : undefined, state: "ready", asOf: null, sample: false, body: {} });
-const answers: Answers = { session: withFollowUps(EDITOR), module: ({ params }) => (params.name === "home" ? homePage() : page_()), subPage: page_("setup"), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null } };
+const starts = Array.from({ length: 13 }, (_, i) => new Date(Date.parse("2026-12-07") + i * 7 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+const seen = { sample: false, late: false, through: "2027-03-01T14:10:00.000Z", kinds: (["email", "call", "meeting"] as const).map((kind) => ({ kind, state: "ok" as const })) };
+const OWN: Returns<"ownActivity"> = { linked: "yes", ...seen, weeks: starts.map((weekStart, i) => ({ weekStart, complete: i < 12, email: 10 + i, call: i % 4, meeting: 2, won: i === 11 ? 1 : 0 })) };
+const TOTALS: Returns<"teamActivity"> = { least: 4, ...seen, weeks: starts.slice(0, 12).map((weekStart, i) => ({ weekStart, email: 90 + i, call: i === 11 ? null : 40, meeting: null })) };
+const page_ = (name?: string): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: {} });
+const answers: Answers = { session: withFollowUps(EDITOR), module: ({ params }) => (params.name === "home" ? homePage() : page_()), subPage: ({ params }) => page_(params.page), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null }, ownActivity: OWN, teamActivity: TOTALS };
 const ok = { ok: true } as const;
 
 test("three reasons, in words that blame nobody, and Done takes someone off with the keyboard", async ({ page, api }) => {
@@ -126,6 +131,43 @@ test("an owner sees everyone's, picks one person, and says who is who", async ({
   expect(server.sent.find((one) => one.key === "saveFact")!.body).toMatchObject({ key: "definition.follow_up", approve: true, basedOn: null, value: { reply_business_days: 1, meeting_business_days: 3, quiet_days: 10 } });
 });
 
+test("your activity: your own weeks, and the team only for an owner", async ({ page, api }) => {
+  const server = await api(answers);
+  await page.goto("/m/follow-ups/activity");
+  const emails = page.getByRole("article").filter({ hasText: "Emails sent" });
+  await expect(emails).toContainText("21");
+  await expect(emails).toContainText("20 the week before");
+  await expect(page.getByRole("region", { name: "Your weeks" }).getByRole("row")).toHaveCount(14);
+  await expect(page.getByText("The whole team")).toHaveCount(0);
+  expect(server.sent.map((one) => one.key)).not.toContain("teamActivity");
+  server.now({ session: withFollowUps(WITH_CONNECTIONS) });
+  await page.reload();
+  const team = page.getByRole("region", { name: "The team's weeks" });
+  await expect(team.getByRole("row").nth(1)).toContainText("101Too few peopleToo few people");
+  await expect(page.locator("main")).toContainText("no total where fewer than 4 people did something");
+});
+
+test("your activity while it loads, when it fails, and when something can't be known", async ({ page, api }) => {
+  const server = await api({ ...answers, ownActivity: NEVER });
+  await page.goto("/m/follow-ups/activity");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ ownActivity: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ ownActivity: { ...OWN, late: true, kinds: [{ kind: "email", state: "off" }, { kind: "call", state: "ok" }, { kind: "meeting", state: "reading" }], weeks: OWN.weeks.map((week) => ({ ...week, email: null, meeting: null })) } });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Your CRM doesn't share emails with Groundroot")).toBeVisible();
+  await expect(page.getByText("Your meetings are still coming in")).toBeVisible();
+  await expect(page.getByText("Some of this may be out of date.")).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: "Emails sent" })).toHaveCount(0);
+  for (const [linked, words] of [["no", "We don't know yet who you are in the CRM"], ["chosen", "Your email in the CRM is a different one"]] as const) {
+    server.now({ ownActivity: { ...OWN, linked } });
+    await page.reload();
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(0);
+  }
+});
+
 test("Home counts them, and says so when it couldn't", async ({ page, api }) => {
   const server = await api(answers);
   await page.goto("/");
@@ -139,11 +181,11 @@ test("Home counts them, and says so when it couldn't", async ({ page, api }) => 
   await expect(page.getByText("We couldn't count your follow-ups just now")).toBeVisible();
 });
 
-for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup", "/m/follow-ups/setup"]] as const) {
+for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup", "/m/follow-ups/setup"], ["follow-ups-activity", "/m/follow-ups/activity"]] as const) {
   test(`${name} is accessible in light and dark, and fits a phone`, async ({ page, api }) => {
     await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: TEAM });
     await page.goto(path);
-    await expect(page.locator(".rows > li").first()).toBeVisible();
+    await expect(page.locator(".rows > li, .card").first()).toBeVisible();
     await looksRight(page, name, true);
   });
 }

@@ -38,7 +38,7 @@ function People({ data: { owners, people }, reload }: { data: Data; reload: () =
             await reload();
             setOpen(null);
           }}>
-            <SelectField name="person" label="The person in Groundroot" value={open.how === "chosen" ? open.personId! : BY_EMAIL} options={[{ value: BY_EMAIL, label: "Whoever has the same email address" }, ...people.map(({ id, name }) => ({ value: id, label: name }))]} hint="This person will see the follow-ups and the activity of this name." />
+            <SelectField name="person" label="The person in Groundroot" value={open.how === "chosen" ? open.personId! : BY_EMAIL} options={[{ value: BY_EMAIL, label: "Whoever has the same email address" }, ...people.map(({ id, name }) => ({ value: id, label: name }))]} hint="This person will see the follow-ups of this name, and its activity too, unless they are an owner of the workspace. Owners see only the activity that has their own email." />
           </Form>
         </Dialog>
       )}
