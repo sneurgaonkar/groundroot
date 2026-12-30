@@ -1,0 +1,177 @@
+// Turns one row of a file into our own record, or says which column stopped it.
+import { z } from "zod";
+import { addDays } from "../../core/dates.ts";
+import { adSourceOf, channelOf } from "../channels.ts";
+import type { Upload } from "../tools.ts";
+import { companyRecord, contactRecord, dealRecord, type ObjectName, type ToolKind } from "../types.ts";
+import type { Row } from "./table.ts";
+import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readYesNo, stageOutcome, type Reading } from "./values.ts";
+
+export type Setting = {
+  kind: ToolKind; upload: Upload; dates: DateReader; currency: string; today: string;
+  /** A currency in the heading itself, such as "Amount spent (EUR)", by our column name. */
+  headingCurrency: Record<string, string>;
+};
+/** `column` is our own name for it. null when the whole row is at fault. */
+export type Problem = { column: string | null; why: string };
+export type DayNumber = { day: string; source: string; metric: string; dimensions: Record<string, string>; value: number };
+export type Converted = { record: unknown } | { days: DayNumber[] } | { problem: Problem } | { note: Problem };
+
+const EMPTY = "this is empty";
+const FAULTS: Record<NonNullable<Row["fault"]>, string> = {
+  quotes: "A quotation mark is in the wrong place, so this row, and perhaps the one after it, couldn't be read.",
+  extra: "This row has more cells than there are column names, so we can't tell which value belongs where.",
+  second_table: "Another table starts here. Only the first table in a file is read.",
+};
+
+class Stop extends Error {
+  constructor(readonly problem: Problem) {
+    super("row");
+  }
+}
+
+/** The matched cells of one row, by our column names. */
+class Cells {
+  readonly notes: Problem[] = [];
+  constructor(private readonly values: Record<string, string>) {}
+  text = (name: string): string => (Object.hasOwn(this.values, name) ? this.values[name]! : "");
+  has = (name: string): boolean => this.text(name) !== "";
+  stop(column: string, why: string): never {
+    throw new Stop({ column, why });
+  }
+  /** An empty cell is null. One that can't be read stops the row. */
+  maybe<T>(name: string, read: (text: string) => Reading<T>): T | null {
+    if (!this.has(name)) return null;
+    const result = read(this.text(name));
+    return "why" in result ? this.stop(name, result.why) : result.value;
+  }
+  need<T>(name: string, read: (text: string) => Reading<T>): T {
+    return this.maybe(name, read) ?? this.stop(name, EMPTY);
+  }
+  /** For details that no number depends on: the row still counts without them. */
+  extra<T>(name: string, read: (text: string) => Reading<T>): T | null {
+    if (!this.has(name)) return null;
+    const result = read(this.text(name));
+    if ("value" in result) return result.value;
+    this.notes.push({ column: name, why: `${result.why}, so the row came in without it` });
+    return null;
+  }
+}
+
+const text = (value: string): Reading<string> => (value.length > 500 ? { why: "this is longer than 500 characters" } : { value });
+export function readId(value: string): Reading<string> {
+  if (isShortenedNumber(value)) return { why: "a spreadsheet program shortened this ID, so its last digits are lost. Export the file again and upload it without opening it first" };
+  return value.length > 200 ? { why: "this is longer than an ID can be" } : { value };
+}
+/** An export lists every linked company in one cell, with the main one first or in a column of its own. */
+const readLink = (value: string): Reading<string> => readId(value.split(";").map((part) => part.trim()).find(Boolean) ?? value);
+const readEmail = (value: string): Reading<string> => (value.length <= 254 && z.email().safeParse(value).success ? { value: value.toLowerCase() } : { why: "this isn't a full email address" });
+function readDomain(value: string): Reading<string> {
+  const domain = value.toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
+  return domain.length <= 253 && /^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u.test(domain) ? { value: domain } : { why: "this isn't a website address" };
+}
+/** Yes or no, or HubSpot's "Record source", which says "Import" or names something else. */
+function readImported(value: string): Reading<boolean> {
+  const answer = readYesNo(value);
+  return "value" in answer ? answer : { value: /\bimport/i.test(value) };
+}
+function readBrand(value: string): Reading<string> {
+  const word = value.toLowerCase().replaceAll(/[\s-]/g, "");
+  if (["brand", "branded"].includes(word)) return { value: "yes" };
+  if (["nonbrand", "nonbranded", "generic"].includes(word)) return { value: "no" };
+  const answer = readYesNo(value);
+  return "why" in answer ? answer : { value: answer.value ? "yes" : "no" };
+}
+
+function company(cells: Cells) {
+  return {
+    externalId: cells.need("externalId", readId), name: cells.need("name", text), domain: cells.extra("domain", readDomain),
+    employees: cells.extra("employees", (value) => readCount(value)), segment: cells.extra("segment", text),
+  };
+}
+
+function contact(cells: Cells, { dates }: Setting) {
+  const parts = [cells.extra("firstName", text), cells.extra("lastName", text)].filter(Boolean).join(" ");
+  return {
+    externalId: cells.need("externalId", readId), name: cells.extra("name", text) || (parts.slice(0, 500) || null), email: cells.extra("email", readEmail),
+    companyExternalId: cells.maybe("companyExternalId", readLink), createdAt: cells.need("createdAt", dates.instant), qualifiedAt: cells.maybe("qualifiedAt", dates.instant),
+    source: channelOf(cells.text("source")), campaign: cells.extra("campaign", text), createdByImport: cells.maybe("createdByImport", readImported) ?? false,
+  };
+}
+
+/** The Won and Closed columns decide where they are filled in. The stage's own words fill the gap. */
+function outcome(cells: Cells, stage: string): "open" | "won" | "lost" {
+  const won = cells.maybe("isWon", readYesNo);
+  const closed = cells.maybe("isClosed", readYesNo);
+  const said = stageOutcome(stage);
+  if (won && closed === false) cells.stop("isClosed", "this says no, but the deal is marked as won");
+  if (won) return "won";
+  if (closed === false) return "open";
+  if (won === false && said === "won") cells.stop("isWon", "this says no, but the stage says won");
+  if (said === "won" || said === "lost") return said;
+  if (closed === null && said === "open") return "open";
+  return won === false ? "lost" : cells.stop("stage", "this deal is closed, but nothing says whether it was won or lost. Match the Won column");
+}
+
+function deal(cells: Cells, { dates, currency, headingCurrency }: Setting) {
+  const stage = cells.need("stage", text);
+  const result = outcome(cells, stage);
+  const code = cells.maybe("currency", readCurrency);
+  const money = isNoNumber(cells.text("amount")) ? null : cells.maybe("amount", (value) => readMoney(value, code ?? headingCurrency.amount ?? currency));
+  if (code && money && money.currency !== code) cells.stop("currency", "this names another currency than the amount does");
+  const closedAt = cells.maybe("closeDate", dates.instant);
+  if (result !== "open" && !closedAt) cells.notes.push({ column: "closeDate", why: "this closed deal has no close date, so it can't be counted in any week" });
+  return {
+    externalId: cells.need("externalId", readId), name: cells.need("name", text), companyExternalId: cells.maybe("companyExternalId", readLink), ownerRef: cells.extra("ownerRef", text), stage,
+    amount: money?.amount ?? null, currency: money?.currency ?? code ?? currency, createdAt: cells.need("createdAt", dates.instant),
+    closedAt: result === "open" ? null : closedAt, closeDate: cells.maybe("closeDate", dates.day), source: channelOf(cells.text("source")),
+    isOpen: result === "open", isWon: result === "won", history: null,
+  };
+}
+
+function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: Setting): DayNumber[] {
+  const day = cells.need("day", dates.day);
+  if (day > addDays(today, 1)) cells.stop("day", "this day is in the future"); // a report in UTC can be a day ahead
+  const list: DayNumber[] = [];
+  const add = (source: string, metric: string, dimensions: Record<string, string>, value: number | null) => {
+    if (value !== null) list.push({ day, source, metric, dimensions, value });
+  };
+  const count = (name: string, whole = true) => (isNoNumber(cells.text(name)) ? null : cells.maybe(name, (value) => readCount(value, whole)));
+  if (kind === "google_analytics") {
+    const channel = channelOf(cells.need("channel", text))!;
+    add(kind, "sessions", { channel }, count("sessions") ?? cells.stop("sessions", EMPTY));
+    add(kind, "key_events", { channel }, count("keyEvents", false)); // Google splits one key event between channels
+  } else if (kind === "search_console") {
+    const brand = cells.maybe("brand", readBrand) ?? "unknown";
+    add(kind, "search_clicks", { brand }, count("clicks") ?? cells.stop("clicks", EMPTY));
+    add(kind, "search_impressions", { brand }, count("impressions"));
+  } else {
+    const source = adSourceOf(cells.need("platform", text)) ?? cells.stop("platform", "this has no letters or numbers in it");
+    const campaign = cells.need("campaign", text);
+    const code = cells.maybe("currency", readCurrency);
+    if (isNoNumber(cells.text("spend"))) cells.stop("spend", EMPTY);
+    const spend = cells.need("spend", (value) => readMoney(value, code ?? headingCurrency.spend ?? currency));
+    if (code && spend.currency !== code) cells.stop("currency", "this names another currency than the spend does");
+    add(source, "ad_spend", { campaign, currency: spend.currency }, spend.amount);
+    add(source, "ad_clicks", { campaign }, count("clicks"));
+  }
+  return list;
+}
+
+const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
+
+export function convertRow(object: ObjectName, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
+  if (row.fault) return { result: { [row.fault === "second_table" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
+  const cells = new Cells(row.values);
+  if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
+  try {
+    if (object === "days") return { result: { days: days(cells, setting) }, notes: cells.notes };
+    const record = object === "companies" ? company(cells) : object === "contacts" ? contact(cells, setting) : deal(cells, setting);
+    const checked = SCHEMAS[object].safeParse(record);
+    if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };
+    return { result: { record: checked.data }, notes: cells.notes };
+  } catch (error) {
+    if (error instanceof Stop) return { result: { problem: error.problem }, notes: [] };
+    throw error;
+  }
+}
