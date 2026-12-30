@@ -309,6 +309,7 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `watched_pages` | url, kind, last_hash, last_seen_at |
 | `metric_snapshots` | week_start, metric, dimensions_json, value, definition_version, complete |
 | `report_cache` | report, built_at, data_through, body_json |
+| `followup_marks` | item, action (done, snooze), until, user_id |
 | `chats`, `chat_turns` | user_id, title, last_at. A turn has position, question, answer_json, looked_at_json |
 
 Rules:
@@ -322,7 +323,8 @@ Rules:
 
 | Table | Key columns |
 | --- | --- |
-| `facts` | key, type, statement, value_json, status, owner_id, approved_by, approved_at, review_by, supersedes_id |
+| `facts` | key, type, statement, value_json, status, owner_id, approved_by, approved_at, review_by, supersedes_id, audience, say_line, last_confirmed_at |
+| `proposed_changes` | fact_id, kind (new, edit, retire), change_json, evidence_json, said_by_role, fingerprint, status |
 | `fact_sources` | fact_id, kind, ref, quote, seen_at |
 | `documents` | slug, title, markdown, version, edited_by |
 | `decisions` | kind, question, option_a_json, option_b_json, evidence_json, status, chosen, reason, decided_by |

@@ -207,6 +207,8 @@ export const owners = sqliteTable("owners", {
   name: text("name"),
   emailHash: text("email_hash"),
   isActive: flag("is_active").notNull().default(true),
+  /** The person in Groundroot who this is, if someone linked them. */
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 }, (t) => [uniqueIndex("owners_external").on(t.sourceId, t.externalId)]);
 
 export const pipelines = sqliteTable("pipelines", {
@@ -315,6 +317,8 @@ export const calls = sqliteTable("calls", {
   readState: text("read_state", { enum: ["waiting", "read", "failed"] }),
   readAt: time("read_at"),
   transcriptDeletedAt: time("transcript_deleted_at"),
+  /** Why no quotes are taken from it, such as "internal" or "too_short". */
+  leftOut: text("left_out"),
 }, (t) => [uniqueIndex("calls_external").on(t.sourceId, t.externalId), index("calls_company").on(t.companyId, t.startedAt), index("calls_started").on(t.startedAt), index("calls_deal").on(t.dealId), index("calls_read").on(t.readState)]);
 
 export const utterances = sqliteTable("utterances", {
@@ -350,6 +354,10 @@ export const campaigns = sqliteTable("campaigns", {
   ownerId: text("owner_id"),
   checklistJson: json<{ id: string; text: string; done: boolean }[]>("checklist_json"),
   linksJson: json<{ id: string; label: string; url: string }[]>("links_json"),
+  plannedLeads: integer("planned_leads"),
+  /** Other names that the same campaign goes by in the tools. */
+  matchRules: json<string[]>("match_rules"),
+  formIds: json<string[]>("form_ids"),
 });
 
 export const changes = sqliteTable("changes", {
@@ -410,7 +418,28 @@ export const facts = sqliteTable("facts", {
   approvedAt: time("approved_at"),
   reviewBy: text("review_by"),
   supersedesId: text("supersedes_id"),
+  /** Internal facts never reach a draft, a shared link or anything else that leaves the team. */
+  audience: text("audience", { enum: ["public", "internal"] }).notNull().default("public"),
+  /** The sentence to say to a buyer. Notes for the team stay in the statement. */
+  sayLine: text("say_line"),
+  /** When a person last said that it's still right. Empty means since it was approved. */
+  lastConfirmedAt: time("last_confirmed_at"),
 }, (t) => [index("facts_key").on(t.key, t.status), uniqueIndex("facts_one_approved").on(t.key).where(sql`status = 'approved'`)]);
+
+/** A change to a fact that new evidence points to. Only a person can accept it. Changes to other tools are in `proposals`. */
+export const proposedChanges = sqliteTable("proposed_changes", {
+  ...base(),
+  factId: text("fact_id").references(() => facts.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["new", "edit", "retire"] }).notNull(),
+  changeJson: json<Json>("change_json").notNull(),
+  evidenceJson: json<Json>("evidence_json").notNull(),
+  saidByRole: text("said_by_role"),
+  /** Of the fact and the change, so that a rejected idea doesn't come back. */
+  fingerprint: text("fingerprint").notNull().unique(),
+  status: text("status", { enum: ["open", "accepted", "rejected"] }).notNull(),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  decidedAt: time("decided_at"),
+}, (t) => [index("proposed_changes_status").on(t.status), index("proposed_changes_fact").on(t.factId)]);
 
 export const factSources = sqliteTable("fact_sources", {
   ...base(),
@@ -500,6 +529,14 @@ export const quotes = sqliteTable("quotes", {
   /** Kept when the transcript is deleted, so a quote still knows its call and day. */
   callId: text("call_id").references(() => calls.id, { onDelete: "set null" }),
   saidOn: text("said_on"),
+  /** Finer than `topic`, for copywriters. */
+  theme: text("theme"),
+  speakerRoleGroup: text("speaker_role_group"),
+  companyType: text("company_type"),
+  callType: text("call_type"),
+  isStrong: flag("is_strong"),
+  /** Word for word. False if it was lightly trimmed. */
+  exact: flag("exact"),
 }, (t) => [index("quotes_topic").on(t.topic), index("quotes_company").on(t.companyId), index("quotes_utterance").on(t.utteranceId), index("quotes_call").on(t.callId)]);
 
 export const proposals = sqliteTable("proposals", {
@@ -560,6 +597,15 @@ export const automationRuns = sqliteTable("automation_runs", {
 }, (t) => [uniqueIndex("automation_runs_once").on(t.automationId, t.eventKey), index("automation_runs_time").on(t.happenedAt)]);
 
 /** Personal keys for someone's own AI assistant. They only read, and follow the person's role. */
+/** Someone dealt with a follow-up, or wants it back later. `item` says what it was about, such as the meeting or the deal. */
+export const followupMarks = sqliteTable("followup_marks", {
+  ...base(),
+  item: text("item").notNull().unique(),
+  action: text("action", { enum: ["done", "snooze"] }).notNull(),
+  until: time("until"),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [index("followup_marks_until").on(t.until)]);
+
 /** A conversation with Ask. Only the person who had it can open it. */
 export const chats = sqliteTable("chats", {
   ...base(),

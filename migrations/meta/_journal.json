@@ -43,6 +43,13 @@
       "when": 1798645033798,
       "tag": "0005_reports_and_chats",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798652514679,
+      "tag": "0006_playbook_and_followups",
+      "breakpoints": true
     }
   ]
 }
