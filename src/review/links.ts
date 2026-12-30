@@ -8,7 +8,8 @@ import { fingerprint } from "../core/crypto.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { newId, newToken } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
-import type { Workspace } from "../core/module.ts";
+import type { LoadedModule, Workspace } from "../core/module.ts";
+import { isFor } from "../core/modules.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, sharedLinks } from "../db/schema.ts";
 import { isReview, loadReview } from "./store.ts";
@@ -16,14 +17,19 @@ import { viewShared } from "./view.ts";
 
 defineErrors({
   review_link_dead: { status: 404, what: "This link doesn't work anymore. It ran out, or someone ended it.", next: "Ask whoever sent it to you for a new one." },
+  review_not_for_all: { status: 409, what: "Not every role may open the weekly review here, so it can't be shared by link.", next: "Invite the person under People, with a role that may open it." },
   review_not_approved: { status: 409, what: "Only an approved review can be shared.", next: "Approve it first." },
   review_names_owner: { status: 403, what: "Only an owner can make a link that shows customers' names.", next: "Make a link with the names hidden, or ask an owner." },
 });
 
+/** Someone with a link has no role, so a page that isn't for every role has no links. Older ones stop working too. */
+const hasLinks = (list?: readonly LoadedModule[]) => isFor("reader", "weekly-review", list);
+
 export const LINK_DAYS = 14;
 const hashOf = (env: Env, token: string) => fingerprint(env.ENCRYPTION_SECRET, "review_link", token);
 
-export async function shareReview(env: Env, db: Db, by: Person, reviewId: string, showNames: boolean, origin: string, now: Date): Promise<{ url: string; expiresAt: string }> {
+export async function shareReview(env: Env, db: Db, by: Person, reviewId: string, showNames: boolean, origin: string, now: Date, list?: readonly LoadedModule[]): Promise<{ url: string; expiresAt: string }> {
+  if (!hasLinks(list)) throw new AppError("review_not_for_all");
   await takeTry(db, `review-share:${by.id}`, 20);
   const token = newToken();
   const row = { id: newId(), outputId: reviewId, tokenHash: await hashOf(env, token), showNames, createdBy: by.id, expiresAt: new Date(now.getTime() + LINK_DAYS * 24 * 60 * 60_000) };
@@ -46,10 +52,10 @@ export async function endLink(db: Db, by: Person, id: string, now: Date): Promis
   ]);
 }
 
-export async function openLink(env: Env, db: Db, workspace: Workspace, token: string, ipHash: string, now: Date) {
+export async function openLink(env: Env, db: Db, workspace: Workspace, token: string, ipHash: string, now: Date, list?: readonly LoadedModule[]) {
   await takeTry(db, `review-link:${ipHash}`, 60);
   const [link] = await db.select().from(sharedLinks).where(and(eq(sharedLinks.tokenHash, await hashOf(env, token)), isNull(sharedLinks.revokedAt), gt(sharedLinks.expiresAt, now))).limit(1);
-  const review = link && (await loadReview(db, link.outputId));
+  const review = link && hasLinks(list) && (await loadReview(db, link.outputId));
   if (!review || review.status !== "approved") throw new AppError("review_link_dead");
   // Hiding names reads many rows, so a link that went around widely can't cost much.
   await takeTry(db, `review-link:${link.id}`, 300);

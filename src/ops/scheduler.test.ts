@@ -14,7 +14,7 @@ import { addWorkspace, db } from "./test-helpers.ts";
 const EASTERN = "America/New_York";
 const at = (day: string, clock: string, zone = EASTERN) => instantOf(day, clock, zone);
 const tick = (now: Date, core: Job[], installed: LoadedModule[] = []) => runDueJobs(env, now, { core, modules: installed });
-const jobOf = (run: () => Promise<void>, schedule: Job["schedule"] = { at: "06:00" }, name = "test"): Job => ({ name, schedule, run });
+const jobOf = (run: () => Promise<void>, schedule: Job["schedule"] = { at: "06:00" }, name = "test"): Job => ({ name, schedule, tables: [], run });
 /** Without the one that says no backup was made yet. */
 const jobAlerts = () => db.select().from(alerts).where(eq(alerts.kind, "job_failed"));
 const row = async (name = "test") => (await db.select().from(jobs).where(eq(jobs.name, name)))[0]!;

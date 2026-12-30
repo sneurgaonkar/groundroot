@@ -114,7 +114,7 @@ export const TOOLS: readonly Tool[] = [
     input: z.strictObject({}),
     run: async (ctx) => {
       const sample = await sampleLoaded(ctx.db);
-      const review = await newestApprovedReview(ctx.db);
+      const review = await newestApprovedReview(ctx.db, ctx.role);
       if (!review) return page({ asOf: null, sample, lines: ["No weekly review has been approved yet."], after: ["An owner or editor approves it in Groundroot."] });
       const lines = [...review.notes, ...review.summary.split("\n")].filter((line) => line.trim());
       const safe = lines.filter((line) => !unsafe(line));

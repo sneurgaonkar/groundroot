@@ -44,9 +44,13 @@ test("a page answers with its checked data and what the contract promises", asyn
   expect(answer.body.body).not.toHaveProperty("secret");
 });
 
-test("only the roles in module.json get in, and a refused page reads nothing", async () => {
+test("only the roles in module.json get in, nobody else learns that the page exists, and nothing is read for them", async () => {
   const one = fake("one", { roles: ["owner"] });
-  for (const role of ["editor", "reader"] as const) expect((await ask([one], "GET", "one", role)).body.error.code).toBe("no_access");
+  for (const role of ["editor", "reader"] as const) {
+    const said = async (name: string) => { const { status, body: { error: { ref: _ref, ...error } } } = await ask([one], "GET", name, role); return { status, error }; };
+    expect(await said("one")).toEqual(await said("no-such-page"));
+    expect((await said("one")).status).toBe(404);
+  }
   expect((await ask([one], "GET", "one", null)).body.error.code).toBe("signed_out");
   expect(one.read).not.toHaveBeenCalled();
   expect((await ask([one], "GET", "one", "owner")).status).toBe(200);

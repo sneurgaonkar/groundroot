@@ -7,6 +7,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 The groundwork. It isn't ready for real customer data yet.
 
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
+- Pages can be kept for leaders only. To everyone else they don't exist: not in the menu, the search, Ask or an assistant. Nobody can change their own role, and work that runs by itself at night can touch only the data on its own list.
 - Two-step sign-in with an authenticator app and backup codes. Everyone can turn it on in Settings. Owners and editors need it, and set it up right after their first sign-in.
 - Settings shows where you're signed in, and you can sign out one device or all of them. An owner can sign out someone else. Passwords that are easy to guess, such as your company's name with a year, are refused.
 - Quillmere Shifts, a made-up company, to look around in.

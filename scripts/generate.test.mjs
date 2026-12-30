@@ -64,8 +64,8 @@ test("each mistake in module.json is explained", () => {
   for (const menu of [{}, { group: "setup" }, { note: "Who does what" }, { group: "main", note: "x".repeat(30) }]) assert.deepEqual(checkManifest({ ...manifest, menu }, "team-news"), []);
   const wrong = [{ menu: "setup" }, { menu: null }, { menu: ["setup"] }, { menu: { place: 1 } }, { menu: { group: "bottom" } }, { menu: { note: " " } }, { menu: { note: "x".repeat(31) } }, { name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { showsWith: [] }, { showsWith: ["contacts"] }, { showsWith: "deals" }, { enabledByDefault: "yes" }, { order: "1" }];
   const page = { name: "events", title: "Events", section: "This month", description: "What is coming up." };
-  for (const pages of [[], [page], [page, { ...page, name: "people", needs: [], reads: ["meetings"] }]]) assert.deepEqual(checkManifest({ ...manifest, reads: ["deals"], pages }, "team-news"), []);
-  wrong.push({ reads: ["contacts"] }, { pages: "events" }, { pages: [null] }, { pages: [page, page] }, ...[{ name: "My events" }, { name: undefined }, { title: "" }, { section: undefined }, { description: " " }, { needs: ["contacts"] }, { reads: "deals" }, { order: 1 }].map((change) => ({ pages: [{ ...page, ...change }] })));
+  for (const pages of [[], [page], [page, { ...page, name: "people", needs: [], reads: ["meetings"], min_role: "owner" }]]) assert.deepEqual(checkManifest({ ...manifest, reads: ["deals"], pages }, "team-news"), []);
+  wrong.push({ reads: ["contacts"] }, { pages: "events" }, { pages: [null] }, { pages: [page, page] }, ...[{ name: "My events" }, { name: undefined }, { title: "" }, { section: undefined }, { description: " " }, { needs: ["contacts"] }, { reads: "deals" }, { min_role: "boss" }, { order: 1 }].map((change) => ({ pages: [{ ...page, ...change }] })));
   for (const change of wrong) assert.equal(checkManifest({ ...manifest, ...change }, "team-news").length, 1, JSON.stringify(change));
 });
 

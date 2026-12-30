@@ -13,6 +13,7 @@ export type ModuleManifest = {
   title: string;
   description: string;
   release: 1 | 2 | 3 | 4;
+  /** Who can open it. For anyone else it doesn't exist: no menu, search, Ask or assistant names it. */
   roles: Role[];
   /** Kinds of data it can't work without, such as "deals". Empty if none. */
   needs: DataKind[];
@@ -43,6 +44,8 @@ export type SubPage = {
   /** Both work as they do for the module. Without `needs`, the module's count. */
   needs?: DataKind[];
   reads?: DataKind[];
+  /** The least a person must be, of those in the module's `roles`: "editor" keeps readers out, "owner" everyone but owners. To them the page doesn't exist. */
+  min_role?: Role;
 };
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
 export const MENU_GROUPS = ["main", "work", "setup"] as const;
@@ -66,6 +69,8 @@ export type ModuleJob<Body> = {
   synced?: false;
   /** Reads the rows behind the page. It must not write. */
   read(ctx: ReadContext): Promise<Body>;
+  /** Every table that `run` reads or changes, as the database calls it, in either database. Anything else is refused. Needed with `run`. */
+  tables?: readonly string[];
   /** The scheduled work. Safe to repeat. Returns the ids it used. */
   run?(ctx: JobContext): Promise<{ status: "ok" | "partial"; inputIds: string[] }>;
 };

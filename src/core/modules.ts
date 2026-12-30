@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, sources, workspace } from "../db/schema.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, ROLES, sources, workspace } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
 import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
@@ -26,9 +26,13 @@ defineErrors({
 });
 
 const kindsOf = ({ needs, showsWith = [], pages = [] }: ModuleManifest): DataKind[] => [...needs, ...showsWith, ...pages.flatMap((page) => page.needs ?? [])];
+/** ROLES starts with the one who may do the most. */
+const reaches = (role: Role, { min_role }: SubPage) => !min_role || ROLES.indexOf(role) <= ROLES.indexOf(min_role);
+/** Is a module's own page there for this role at all? Whether it is switched on doesn't matter here. */
+export const isFor = (role: Role, name: string, list: readonly LoadedModule[] = modules): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
 const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
 
-/** An owner gets every module, to switch them. Everyone else gets only those they can open. */
+/** An owner gets every module, to switch them. Everyone else gets only the modules and pages they can open. */
 export async function listModules(db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<View[]> {
   const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
@@ -42,7 +46,7 @@ export async function listModules(db: Db, role: Role, list: readonly LoadedModul
       // A new install shows release 1, plus later modules once their data is there.
       const early = shown.release === 1 || (shown.needs.length > 0 && dataReady) || (dataReady && showsWith.some((kind) => ready.has(kind)));
       return {
-        ...shown, reads, pages: pages.map(({ needs = shown.needs, reads = [], ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
+        ...shown, reads, pages: pages.filter((page) => reaches(role, page)).map(({ needs = shown.needs, reads = [], min_role: _min, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
         menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early),
       };
     })
@@ -85,18 +89,24 @@ const find = (list: readonly LoadedModule[], name: string | undefined): LoadedMo
   return found;
 };
 
+/** An owner's view, without the pages that this role mustn't hear of. A module that is off is only in the owner's list. */
+function viewOf({ name, pages = [] }: ModuleManifest, role: Role, views: View[]): View | undefined {
+  const view = views.find((module) => module.name === name);
+  return view && { ...view, pages: view.pages.filter((page) => pages.some((one) => one.name === page.name && reaches(role, one))) };
+}
+
 export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
   /** The module's own page, or one of its others. Both answer in the same way. */
   const open = async ({ db, env, actor, params, query }: SignedIn<undefined, Record<string, string>>): Promise<z.output<typeof modulePage>> => {
     const { manifest, job, output } = find(list, params.name);
-    if (!manifest.roles.includes(actor.role)) throw new AppError("no_access");
-    const view = (await listModules(db, "owner", list)).find((module) => module.name === manifest.name);
+    // The same answer as for a page that doesn't exist. "You may not" would say that it does.
+    if (!manifest.roles.includes(actor.role) || (params.page !== undefined && !manifest.pages?.some((page) => page.name === params.page && reaches(actor.role, page)))) throw new AppError("not_found");
+    const view = viewOf(manifest, actor.role, await listModules(db, "owner", list));
     const [settings] = await db.select().from(workspace).limit(1);
     if (!view || !settings) throw new AppError("not_found");
     if (!view.enabled) throw new AppError("module_off");
     const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
     const found = params.page === undefined ? undefined : view.pages.find((page) => page.name === params.page);
-    if (params.page !== undefined && !found) throw new AppError("not_found");
     const page = { module: view, ...(found && { page: found }), sample: sample !== undefined };
     const { needs, reads, dataReady } = found ?? view;
     if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };

@@ -110,7 +110,20 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 
 An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 
+A module can be closed to a role, and so can one page inside it, with `min_role` in `module.json`. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. No page is closed in this way yet, apart from Connections and Clean-up, which readers don't have. A private link works only while every role may open the page it comes from. The whole export and the activity log are for owners only.
+
+Nobody can change their own role. Another owner has to do it, and the last owner can't be removed. A new role counts from the person's next request, and for their assistants too.
+
 Three things belong to one person, whatever the role: saved answers, sessions and two-step sign-in. Asking for someone else's says "not found" or does nothing, and never says whether it exists.
+
+## What scheduled work may touch
+
+Each job that runs by itself has a name and a list of tables, in `src/ops/scheduler.ts` or in its module's `job.ts`. Each question is checked against the list before it goes to a database.
+
+- A table that isn't on the list, or a question the check can't read for sure, stops the job. Nothing of that question runs. Health shows the job and a code: `job_table_refused` or `job_sql_unreadable`. The app's log names the table, never the question.
+- A job without a list may touch nothing.
+- A list says which tables, not whether a job may only read them. It covers the two databases, and not files or the AI.
+- Long work that a job only starts, which is syncs, backups, making the weekly review, changes in other tools and deleting everything, runs by itself in a Cloudflare Workflow, with full access.
 
 ## What may come in
 

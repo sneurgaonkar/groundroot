@@ -35,15 +35,23 @@ test("a new role counts on the next request", async () => {
   expect((await owner.call("changeRole", { role: "editor" }, { id: "nobody" })).code).toBe("not_found");
 });
 
-test("the only owner can't step down or be removed, but one of two can", async () => {
+test("nobody can change their own role, whatever it is, and the only owner can't be removed", async () => {
   const owner = await setUp();
   const id = (await owner.who())!.id;
-  expect(await owner.call("changeRole", { role: "reader" }, { id })).toMatchObject({ status: 409, code: "last_owner" });
+  for (const role of ["reader", "owner"]) expect(await owner.call("changeRole", { role }, { id })).toMatchObject({ status: 409, code: "own_role" });
   expect((await owner.call("removePerson", {}, { id })).code).toBe("last_owner");
   expect([await auditCount("role.change"), await auditCount("person.remove"), await owners()]).toEqual([0, 0, 1]);
-  await join(owner, "owner");
-  expect((await owner.call("changeRole", { role: "reader" }, { id })).status).toBe(200);
+  // Not with a second owner either. That one can do it, and it counts at the next request.
+  const second = await join(owner, "owner");
+  expect((await owner.call("changeRole", { role: "reader" }, { id })).code).toBe("own_role");
+  expect((await second.browser.call("changeRole", { role: "reader" }, { id })).status).toBe(200);
   expect((await owner.who())!.role).toBe("reader");
+  // Nobody else gets as far as the question.
+  for (const role of ["editor", "reader"] as const) {
+    const { browser, id: own } = await join(second.browser, role, `${role}3@quillmere.example`);
+    expect((await browser.call("changeRole", { role: "owner" }, { id: own })).code).toBe("no_access");
+    expect((await browser.who())!.role).toBe(role);
+  }
 });
 
 test("two owners leaving at the same moment can't leave nobody in charge", async () => {
@@ -52,8 +60,10 @@ test("two owners leaving at the same moment can't leave nobody in charge", async
     const first = round === 0 ? { browser: owner, id: (await owner.who())!.id } : await join(await ownerNow(), "owner", "third@quillmere.example");
     const second = round === 0 ? await join(owner, "owner") : { browser: await ownerNow(), id: (await (await ownerNow()).who())!.id };
     expect(await owners()).toBe(2);
-    const answers = await Promise.all([first, second].map(({ browser, id }) => browser.call(name, { role: "reader" }, { id })));
-    expect(answers.map((answer) => answer.code).sort()).toEqual(["last_owner", "ok"]);
+    // Each lowers the other's role, or each removes themselves.
+    const answers = await Promise.all([[first, second], [second, first]].map(([by, other]) => by!.browser.call(name, { role: "reader" }, { id: (round === 0 ? other! : by!).id })));
+    expect(answers.filter((answer) => answer.code === "ok")).toHaveLength(1);
+    expect(["last_owner", "no_access"]).toContain(answers.find((answer) => answer.code !== "ok")!.code);
     expect(await owners()).toBe(1);
   }
 });

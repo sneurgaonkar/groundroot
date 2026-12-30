@@ -33,6 +33,9 @@ export function pagesFor(role: Role, modules: readonly View[]): Page[] {
 }
 const both = (needs: string[], reads: string[]) => [...new Set([...needs, ...reads])];
 
+/** A source that leads to a page this person can't open keeps its words and loses its link. */
+export const withoutClosed = <T extends { link: string | null }>(pages: readonly Page[], sources: readonly T[]): T[] => sources.map((source) => (source.link === null || isOpen(pages, source.link) ? source : { ...source, link: null }));
+
 /** Is the page behind a link inside the app in someone's list? */
 export const isOpen = (pages: readonly Page[], link: string): boolean => { const path = link.split(/[?#]/)[0]; return pages.some((page) => page.to === path); };
 

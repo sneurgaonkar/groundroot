@@ -5,6 +5,8 @@ import { answerView } from "../core/contract.ts";
 import { fingerprint, sameText } from "../core/crypto.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
+import { openPages } from "../core/modules.ts";
+import { isOpen, withoutClosed } from "../core/page-list.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, type Json } from "../db/schema.ts";
@@ -51,13 +53,22 @@ export async function saveAnswer(env: Env, db: Db, actor: Actor, ipHash: string,
   return id;
 }
 
-export async function listAnswers(db: Db, actor: Actor, workspace: Workspace): Promise<{ id: string; answer: Answer }[]> {
+export async function listAnswers(db: Db, actor: Actor, workspace: Workspace, pagesOf: typeof openPages = openPages): Promise<{ id: string; answer: Answer }[]> {
   const rows = await db.select().from(outputs).where(mine(actor.id)).orderBy(desc(outputs.createdAt), desc(outputs.id)).limit(MOST);
+  if (rows.length === 0) return [];
+  const pages = await pagesOf(db, actor.role);
   const seesCalls = actor.role !== "reader" || workspace.readersSeeTranscripts;
   return rows.flatMap((row) => {
     const parsed = answerView.safeParse({ ...(row.bodyJson as object), sources: row.sourcesJson });
     if (!parsed.success) return [];
-    const answer = parsed.data;
+    const { page, ...answer } = parsed.data;
+    // A page can have been closed to them since, or their role changed.
+    const closed = new Set(answer.sources.filter((source) => source.kind === "page" && !(source.link !== null && isOpen(pages, source.link))).map((source) => source.id));
+    if (closed.size > 0) {
+      answer.lines = answer.lines.map((line) => (line.some((part) => part.source !== null && closed.has(part.source)) ? [{ kind: "text" as const, text: "[Your role no longer sees this page]", source: null }] : line));
+      answer.sources = answer.sources.filter((source) => !closed.has(source.id));
+    }
+    answer.sources = withoutClosed(pages, answer.sources);
     // Someone who has become a reader since keeps the answer, without the customers' words.
     if (!seesCalls) {
       answer.lines = answer.lines.map((line) => line.map((part) => (part.kind === "quote" ? { kind: "text" as const, text: "[Your role no longer sees this quote]", source: null } : part)));
@@ -65,7 +76,7 @@ export async function listAnswers(db: Db, actor: Actor, workspace: Workspace): P
       const left = new Set(answer.sources.map((source) => source.id));
       answer.lines = answer.lines.map((line) => line.map((part) => (part.source && !left.has(part.source) ? { ...part, source: null } : part)));
     }
-    return [{ id: row.id, answer }];
+    return [{ id: row.id, answer: { ...answer, ...(page && isOpen(pages, page.link) && { page }) } }];
   });
 }
 

@@ -11,7 +11,7 @@ import { localDay, weekdayOf, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
-import { findPages } from "../core/page-list.ts";
+import { findPages, withoutClosed } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
 import { companies, moduleSettings, people, sources } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
@@ -130,6 +130,8 @@ async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[
   const found: Found[] = [];
   for (const lookup of chosen) found.push(await look(inner, lookup));
   const gathered = gather(found);
+  const pages = [...gathered.sources.values()].some((source) => source.link) ? await inner.doors.openPages(ctx.db, ctx.role) : [];
+  gathered.sources = new Map([...gathered.sources].map(([id, source]) => [id, withoutClosed(pages, [source])[0]!]));
   const gaps = found.flatMap((item) => (item.missing ? [item.missing] : []));
   const { facts, quotes, changes } = gathered.packet;
   if (Object.keys(facts).length + Object.keys(quotes).length + Object.keys(changes).length === 0) {

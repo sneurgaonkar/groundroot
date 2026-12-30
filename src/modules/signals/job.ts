@@ -14,6 +14,7 @@ const DAY = 86_400_000;
 export const job = defineJob<Body>({
   // After the morning's syncs, and before people start.
   schedule: { at: "06:45" },
+  tables: ["watched_pages", "outputs", "module_settings", "ai_runs", "workspace"],
   async read({ db, env, now, workspace, role }) {
     const canEdit = role !== "reader";
     const recently = new Date(now.getTime() - HIDDEN_DAYS * DAY);

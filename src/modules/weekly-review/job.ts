@@ -17,6 +17,7 @@ export const job = defineJob<Body>({
   // It makes last week's review on Monday, once the sync and the saved weeks are done. The other
   // days find it there, or make up for a Monday that failed, had no data yet or had only a part of it.
   schedule: { at: "06:00" },
+  tables: ["outputs", "sync_runs", "sources", "deals", "leads", "jobs", "audit_events"],
   read: readPage,
   async run({ db, env, now, workspace }) {
     const { from: week, to } = finishedWeeks({ now, workspace })[0]!;

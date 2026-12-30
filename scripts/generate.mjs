@@ -17,7 +17,7 @@ const LONGEST_NOTE = 30;
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
 const isPart = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const PAGE_KEYS = ["name", "title", "section", "description", "needs", "reads"];
+const PAGE_KEYS = ["name", "title", "section", "description", "needs", "reads", "min_role"];
 
 function checkPage(page, i, all) {
   if (!isPart(page)) return [`page ${i + 1} in "pages" must have "name", "title", "section" and "description".`];
@@ -29,6 +29,7 @@ function checkPage(page, i, all) {
     ...["title", "section"].map((key) => !isText(page[key]) && `${at}: "${key}" must be a few words.`),
     !isText(page.description) && `${at}: "description" must be one sentence.`,
     ...["needs", "reads"].map((key) => page[key] !== undefined && !only(DATA_KINDS, page[key]) && `${at}: "${key}" may only list: ${DATA_KINDS.join(", ")}.`),
+    page.min_role !== undefined && !ROLES.includes(page.min_role) && `${at}: "min_role" must be one of: ${ROLES.join(", ")}. Leave it out if everyone who sees the module may open the page.`,
     unknown.length > 0 && `${at}: "${unknown.join('", "')}" isn't a setting. Use only: ${PAGE_KEYS.join(", ")}.`,
   ];
 }

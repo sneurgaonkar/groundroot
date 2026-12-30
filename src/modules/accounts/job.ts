@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { comingDays, eveningBriefs } from "../../accounts/briefs.ts";
+import { BRIEF_TABLES, comingDays, eveningBriefs } from "../../accounts/briefs.ts";
 import { listAccounts } from "../../accounts/list.ts";
 import { isSyncLate } from "../../connectors/late.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
@@ -22,6 +22,7 @@ async function calendarState({ db, now }: ReadContext): Promise<Body["calendar"]
 export const job = defineJob<Body>({
   // Tomorrow's briefs, once the working day is over.
   schedule: { at: "18:00" },
+  tables: BRIEF_TABLES,
   async read(ctx) {
     const { db, now, workspace, role, query = {} } = ctx;
     const [briefs, calendar, list] = await Promise.all([
