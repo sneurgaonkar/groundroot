@@ -11,6 +11,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../../db/index.ts";
 import { attempts, session, twoFactor, user } from "../../db/schema.ts";
 import { openAlert } from "../../ops/alerts.ts";
+import { endKeysOf } from "../../assistant/keys.ts";
 import { auditInsert } from "../audit.ts";
 import { API, TWO_STEP_ROLES } from "../contract.ts";
 import { decryptText, encryptText } from "../crypto.ts";
@@ -137,6 +138,7 @@ const sessionOpen = ({ db, actor }: SignedIn<unknown>) => exists(db.select({ id:
 const endOthers = ({ db, actor }: SignedIn<unknown>) => [
   db.delete(session).where(and(eq(session.userId, actor.id), ne(session.id, actor.sessionId))),
   endCodeSteps(db, actor.id),
+  endKeysOf(db, actor.id),
 ];
 const done = ({ db, actor, ipHash }: SignedIn<unknown>, action: string) => auditInsert(db, { actorId: actor.id, action, targetKind: "person", targetId: actor.id, result: "ok", ipHash });
 const cookieOf = (ctx: RouteContext<unknown>) => ctx.request.headers.get("cookie") ?? "";
@@ -251,6 +253,7 @@ export const twoStepRoutes: Route[] = [
         ...remove(db, id),
         db.delete(session).where(eq(session.userId, id)),
         endCodeSteps(db, id),
+        endKeysOf(db, id),
         openAlert(db, "two_step_reset", id),
         auditInsert(db, { actorId: actor.id, action: "two_step.reset", targetKind: "person", targetId: id, result: "ok", ipHash }),
       ]);

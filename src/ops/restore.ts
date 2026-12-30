@@ -42,6 +42,8 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
     await run([
       ...counts.workspace,
       asStatement(env, auditInsert(db, { actorId: null, action: "backup.restore", targetKind: "backup", result: "ok", ipHash })),
+      // A key that was ended after the backup was made would work again. Everyone makes a new one.
+      env.DB.prepare("DELETE FROM personal_keys"),
       // Whoever was forgotten after the backup was made is back, and only the owner can know who that was.
       asStatement(env, openAlert(db, "backup_restored", counts.madeAt)),
       env.DB.prepare("DELETE FROM jobs WHERE name = ?").bind(LOCK),

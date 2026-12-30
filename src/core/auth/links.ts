@@ -4,6 +4,7 @@ import { and, eq, exists, isNull, lte, not, or } from "drizzle-orm";
 import type { Db } from "../../db/index.ts";
 import { openAlert } from "../../ops/alerts.ts";
 import { account, invites, session, user } from "../../db/schema.ts";
+import { endKeysOf } from "../../assistant/keys.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { fingerprint } from "../crypto.ts";
@@ -83,6 +84,7 @@ export const linkRoutes: Route[] = [
           db.update(account).set({ password }).where(and(eq(account.userId, userId), eq(account.providerId, "credential"))),
           db.delete(session).where(eq(session.userId, userId)),
           endCodeSteps(db, userId),
+          endKeysOf(db, userId),
           forgetCodeTries(db, userId),
           markUsed,
           auditInsert(db, { actorId: userId, action: "password.reset", targetKind: "person", targetId: userId, result: "ok", ipHash }),

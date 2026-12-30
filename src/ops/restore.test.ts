@@ -43,6 +43,8 @@ test("every table comes back with the same rows and the same content", async () 
     expect(content.count, table).toBeGreaterThan(0);
     // The backup's own row was still marked as running inside the backup.
     if (table === "jobs") expect(after[table]!.count).toBe(jobsBefore);
+    // One that was ended since would work again, so everyone makes a new one.
+    else if (table === "personal_keys") expect(after[table]!.count).toBe(0);
     else expect(after[table], table).toEqual(content);
     if (table !== "audit_events") expect(body.counts[table], table).toBe(content.count);
   }

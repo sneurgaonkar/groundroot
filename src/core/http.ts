@@ -37,7 +37,14 @@ export type RouteContext<B = undefined, Q = undefined> = {
 };
 export type SignedIn<B = undefined, Q = undefined> = RouteContext<B, Q> & { actor: Actor };
 
-type Common = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: `/${string}`; maxBytes?: number };
+type Common = {
+  method: "GET" | "POST" | "PATCH" | "DELETE"; path: `/${string}`; maxBytes?: number;
+  /** Called by a program with a personal key in its header. A cookie counts for nothing there, and a key nowhere else. */
+  by?: "key";
+  /** For a caller that expects errors in another form. `sent` is what came in, if it could be read. */
+  errorBody?: (error: ShownError, sent: unknown) => unknown;
+};
+export type ShownError = { status: number; code: string; what: string; next: string; ref: string };
 export type Route = Common & {
   /** Who may use it. Leaving it out refuses everyone. */
   access?: "public" | readonly Role[];
@@ -79,7 +86,7 @@ export const API_HEADERS = {
   "strict-transport-security": "max-age=31536000",
 };
 
-export type AppOptions = { getActor: (request: Request, env: Env) => Promise<Actor | null> };
+export type AppOptions = { getActor: (request: Request, env: Env, by?: "key") => Promise<Actor | null> };
 
 export function buildApp(routes: readonly Route[], options: AppOptions) {
   const app = new Hono<{ Bindings: Env }>();
@@ -97,25 +104,27 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
       const request = c.req.raw;
       let response: Response;
       let actor: Actor | null = null;
+      let sent: unknown;
       try {
         if (definition.access === undefined) throw new AppError("no_rule");
-        if (definition.method !== "GET") checkOrigin(request);
-        actor = await options.getActor(request, c.env);
+        if (definition.method !== "GET" || definition.by) checkOrigin(request, definition.by);
+        actor = await options.getActor(request, c.env, definition.by);
         if (definition.access !== "public") {
-          if (!actor) throw new AppError("signed_out");
+          if (!actor) throw new AppError(definition.by ? "key_missing" : "signed_out");
           if (!definition.access.includes(actor.role)) throw new AppError("no_access");
           if (needsTwoStep(actor) && !BEFORE_TWO_STEP.has(name)) throw new AppError("two_step_needed");
         }
+        if (definition.body) sent = await readJson(request, definition.maxBytes ?? DEFAULT_MAX_BYTES);
         const ctx: RouteContext<unknown, unknown> = {
           env: c.env,
           db: openDb(c.env),
           request,
           actor,
           params: c.req.param() as Record<string, string>,
-          body: definition.body ? check(definition.body, await readJson(request, definition.maxBytes ?? DEFAULT_MAX_BYTES)) : undefined,
+          body: definition.body ? check(definition.body, sent) : undefined,
           query: definition.query ? check(definition.query, c.req.query()) : undefined,
           ref,
-          ipHash: await fingerprint(c.env.ENCRYPTION_SECRET, "address", request.headers.get("cf-connecting-ip") ?? "unknown"),
+          ipHash: await addressHash(request, c.env),
           headers,
           waitUntil: (work) => c.executionCtx.waitUntil(work),
         };
@@ -130,7 +139,9 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
           response = Response.json(result ?? { ok: true }, { headers });
         }
       } catch (error) {
-        response = await errorResponse(error, { env: c.env, method: definition.method, path: definition.path, ref, actor }, headers);
+        const { status, body } = await errorParts(error, { env: c.env, method: definition.method, path: definition.path, ref, actor });
+        if (status === 401 && definition.by) headers.set("www-authenticate", "Bearer");
+        response = Response.json(definition.errorBody ? definition.errorBody({ status, ...body.error }, sent) : body, { status, headers });
       }
       log("info", "request", { route: definition.path, method: definition.method, status: response.status, ms: Date.now() - started, ref });
       return response;
@@ -179,10 +190,17 @@ export function inParts({ env, ref, actor, waitUntil }: Pick<RouteContext<unknow
   return new Response(readable, { headers: { "content-type": IN_PARTS } });
 }
 
-/** Refuses changes asked for by another website while the person is signed in here. */
-function checkOrigin(request: Request): void {
-  if (request.headers.get("origin") !== new URL(request.url).origin) throw new AppError("wrong_origin");
+/**
+ * Refuses changes asked for by another website while the person is signed in
+ * here. A program sends no origin, so with a key only a wrong one is refused.
+ */
+function checkOrigin(request: Request, by?: "key"): void {
+  const origin = request.headers.get("origin");
+  if (origin !== new URL(request.url).origin && !(by && origin === null)) throw new AppError("wrong_origin");
 }
+
+/** One-way fingerprint of the caller's address, for limits and the activity log. */
+export const addressHash = (request: Request, env: Env) => fingerprint(env.ENCRYPTION_SECRET, "address", request.headers.get("cf-connecting-ip") ?? "unknown");
 
 async function readJson(request: Request, maxBytes: number): Promise<unknown> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new AppError("not_json");

@@ -63,25 +63,29 @@ export type Lookup =
   | { kind: "words"; phrases: string[]; topic: Topic | null; when: When | null }
   | { kind: "fact"; text: string | null; type: (typeof FACT_TYPES)[number] | null }
   | { kind: "company"; text: string }
-  | { kind: "campaign"; text: string | null };
+  | { kind: "campaign"; text: string | null }
+  /** What people logged. The AI can't pick this one: it gets the changes that belong to a number. */
+  | { kind: "changes"; when: When };
 
 const isDay = (day: string | null): day is string => { try { return day !== null && addDays(day, 0) === day; } catch { return false; } };
 
+/** The time that a form names, or the reason why it can't be one. Null if it names none. */
+export function toWhen({ period, from, to }: Pick<LookupForm, "period" | "from" | "to">): When | string | null {
+  if (period === null) return null;
+  if (period !== "dates" && period.includes("week_of")) {
+    if (!isDay(from)) return `With period "${period}", give a day in "from" as YYYY-MM-DD.`;
+    return { week: period === "week_of" ? "of" : WEEKS_OF_MONTH.find((which) => period === `${which}_week_of_month`)!, day: from };
+  }
+  if (period !== "dates") return { named: period as NamedPeriod };
+  if (!isDay(from) || !isDay(to)) return "With period \"dates\", give \"from\" and \"to\" as YYYY-MM-DD.";
+  if (from > to) return "\"from\" must not be after \"to\".";
+  if (daysBetween(from, to) > 730) return "Dates can cover two years at most.";
+  return { from, to };
+}
+
 /** From the form to one exact lookup, or the reason why it can't be one. */
 export function toLookup(form: LookupForm): Lookup | string {
-  const when = (): When | string | null => {
-    if (form.period === null) return null;
-    if (form.period !== "dates" && form.period.includes("week_of")) {
-      if (!isDay(form.from)) return `With period "${form.period}", give a day in "from" as YYYY-MM-DD.`;
-      return { week: form.period === "week_of" ? "of" : WEEKS_OF_MONTH.find((which) => form.period === `${which}_week_of_month`)!, day: form.from };
-    }
-    if (form.period !== "dates") return { named: form.period as NamedPeriod };
-    if (!isDay(form.from) || !isDay(form.to)) return "With period \"dates\", give \"from\" and \"to\" as YYYY-MM-DD.";
-    if (form.from > form.to) return "\"from\" must not be after \"to\".";
-    if (daysBetween(form.from, form.to) > 730) return "Dates can cover two years at most.";
-    return { from: form.from, to: form.to };
-  };
-  const time = when();
+  const time = toWhen(form);
   if (typeof time === "string") return time;
   switch (form.kind) {
     case "metric":
@@ -140,6 +144,7 @@ export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
     case "fact": return lookFact(ctx, lookup);
     case "company": return lookCompany(ctx, lookup.text);
     case "campaign": return lookCampaign(ctx, lookup.text);
+    case "changes": return lookChanges(ctx, lookup.when);
   }
 }
 
@@ -280,9 +285,17 @@ async function usualLevel(ctx: LookupContext, metric: MetricId, period: Span, va
   return compareWithUsual(unit, value, weeks.map((week) => week.value));
 }
 
-async function changesBetween(ctx: LookupContext, from: string, to: string): Promise<Found["changes"]> {
-  const rows = await ctx.db.select().from(changes).where(and(gte(changes.happenedOn, from), lte(changes.happenedOn, to))).orderBy(desc(changes.happenedOn), asc(changes.id)).limit(5);
+async function changesBetween(ctx: LookupContext, from: string, to: string, most = 5): Promise<Found["changes"]> {
+  const rows = await ctx.db.select().from(changes).where(and(gte(changes.happenedOn, from), lte(changes.happenedOn, to))).orderBy(desc(changes.happenedOn), asc(changes.id)).limit(most);
   return rows.map((row) => showChange(ctx, row));
+}
+const MOST_CHANGES = 20;
+async function lookChanges(ctx: LookupContext, when: When): Promise<Found> {
+  const period = spanOf(ctx, when);
+  // One more than is shown tells whether there are more.
+  const found = await changesBetween(ctx, period.from, period.to, MOST_CHANGES + 1);
+  if (found.length === 0) return nothing(`Nobody logged a change for ${title(period)}.`, "Try a longer time.");
+  return { facts: [], quotes: [], changes: found.slice(0, MOST_CHANGES), grades: ["shown"], notes: found.length > MOST_CHANGES ? [`Only the newest ${MOST_CHANGES} changes are here. Ask for a shorter time to see the others.`] : [] };
 }
 const showChange = ({ now, workspace }: Clock, row: typeof changes.$inferSelect): Found["changes"][number] => ({ on: formatDay(row.happenedOn), title: row.title, when: whenOf(span(row.happenedOn, row.happenedOn), now, workspace, { event: true }), source: { kind: "change", label: row.title, detail: `Logged on ${formatDay(row.happenedOn)}`, link: null } });
 
