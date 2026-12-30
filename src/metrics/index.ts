@@ -2,10 +2,10 @@
 import { AppError } from "../core/errors.ts";
 import { withCopyNote } from "./board.ts";
 import { loadDefinitions } from "./definitions.ts";
-import { checkPeriod, daysIn, lastWeekStart, weeksUpTo } from "./periods.ts";
+import { checkPeriod, daysIn, lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
 import { bridgeOf, prepare, readAll } from "./read.ts";
 import { rowsBehind, rowsBehindBridge } from "./rows.ts";
-import { savedWeek, savedWeeks, weekPoints } from "./snapshots.ts";
+import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
 import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, type MetricsContext, type MetricValue, type Period, type RowPage, type WeekPoint } from "./types.ts";
 
 export * from "./types.ts";
@@ -25,7 +25,11 @@ export async function readMetric(ctx: MetricsContext, id: MetricId, period: Peri
 export async function readWeeks(ctx: MetricsContext, id: MetricId, weeks: number): Promise<WeekPoint[]> {
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > 104) throw new AppError("period_not_usable");
   const setup = await prepare(ctx, [id]);
-  return (await weekPoints(ctx, setup, [id], weeksUpTo(lastWeekStart(ctx), weeks).map((week) => week.from))).get(id)!;
+  const starts = weeksUpTo(lastWeekStart(ctx), weeks).map((week) => week.from);
+  const saved = await savedWeeks(ctx, setup, [id], starts);
+  const missing = unsaved(saved, [id], starts);
+  const live = (await readAll(ctx, setup, [id], missing.map(weekFrom))).get(id)!;
+  return starts.map((start) => weekPoint(setup, saved, id, start, live[missing.indexOf(start)]));
 }
 
 /** `part` is the label of one of the number's parts. */

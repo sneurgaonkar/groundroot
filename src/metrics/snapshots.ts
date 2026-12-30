@@ -8,7 +8,7 @@ import { metricSnapshots, SAMPLE_PREFIX } from "../db/schema.ts";
 import { CATALOG } from "./definitions.ts";
 import { lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
 import { prepare, readAll, type Setup } from "./read.ts";
-import { METRICS, type MetricId, type MetricsContext, type WeekPoint } from "./types.ts";
+import { METRICS, type MetricId, type MetricsContext, type MetricValue, type WeekPoint } from "./types.ts";
 
 /** As far back as the first load of a new source goes. */
 const WEEKS_KEPT = 26;
@@ -35,16 +35,13 @@ export async function savedWeeks(ctx: MetricsContext, setup: Setup, ids: readonl
 }
 export const savedWeek = (saved: ReadonlyMap<string, Saved>, weekStart: string, id: MetricId): Saved | undefined => saved.get(key(weekStart, id));
 
-/** Weekly numbers: saved copies where they hold, counted now where they don't. */
-export async function weekPoints(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], weekStarts: readonly string[]): Promise<Map<MetricId, WeekPoint[]>> {
-  const saved = await savedWeeks(ctx, setup, ids, weekStarts);
-  const missing = weekStarts.filter((start) => ids.some((id) => !saved.has(key(start, id))));
-  const live = await readAll(ctx, setup, ids, missing.map(weekFrom));
-  return new Map(ids.map((id) => [id, weekStarts.map((weekStart): WeekPoint => {
-    const copy = savedWeek(saved, weekStart, id);
-    const now = live.get(id)![missing.indexOf(weekStart)];
-    return { weekStart, value: copy ? copy.value : now!.value, complete: copy ? true : now!.complete, definitionVersion: setup.definitions.all[id].definition.version };
-  })]));
+/** The weeks that have to be counted now, because at least one number has no copy that holds. */
+export const unsaved = (saved: ReadonlyMap<string, Saved>, ids: readonly MetricId[], weekStarts: readonly string[]): string[] => weekStarts.filter((start) => ids.some((id) => !saved.has(key(start, id))));
+
+/** A saved copy where it holds, else what was counted now. */
+export function weekPoint(setup: Setup, saved: ReadonlyMap<string, Saved>, id: MetricId, weekStart: string, now: MetricValue | undefined): WeekPoint {
+  const copy = savedWeek(saved, weekStart, id);
+  return { weekStart, value: copy ? copy.value : now!.value, complete: copy ? true : now!.complete, definitionVersion: setup.definitions.all[id].definition.version };
 }
 
 /** The nightly job. Doing it twice changes nothing. */
@@ -52,7 +49,7 @@ export async function saveWeeks(ctx: MetricsContext): Promise<number> {
   const setup = await prepare(ctx, METRICS);
   const weekStarts = weeksUpTo(lastWeekStart(ctx), WEEKS_KEPT).map((week) => week.from);
   const saved = await savedWeeks(ctx, setup, METRICS, weekStarts);
-  const missing = weekStarts.filter((start) => METRICS.some((id) => !saved.has(key(start, id))));
+  const missing = unsaved(saved, METRICS, weekStarts);
   const live = await readAll(ctx, setup, METRICS, missing.map(weekFrom));
   const rows = METRICS.flatMap((id) => missing.flatMap((weekStart, i) => {
     const { value, complete, definition } = live.get(id)![i]!;

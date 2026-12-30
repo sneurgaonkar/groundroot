@@ -81,7 +81,7 @@ describe("the sample company", () => {
   test("only the planted moves stand out from the usual level", async () => {
     const weeks = key();
     for (const week of weeks.slice(19)) {
-      const board = await readBoard(ctx, METRICS, { from: week.start, to: week.end }, false);
+      const board = await readBoard(ctx, METRICS, { from: week.start, to: week.end });
       const moves = Object.fromEntries(board.cards.flatMap((card) => (card.comparison.state === "above" ? [[card.definition.id, "up"]] : card.comparison.state === "below" ? [[card.definition.id, "down"]] : [])));
       expect(moves, `week ${week.week}`).toMatchObject(REAL_MOVES[week.week] ?? {});
       expect(Object.keys(moves).filter((id) => id !== "pushed_deals").sort(), `week ${week.week}`).toEqual(Object.keys(REAL_MOVES[week.week] ?? {}).sort());

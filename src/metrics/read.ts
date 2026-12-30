@@ -154,12 +154,17 @@ function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: n
   }
 }
 
+export type Numbers = Map<MetricId, MetricValue[]>;
 /** Every asked number for every period, in the order asked. */
-export async function readAll(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<Map<MetricId, MetricValue[]>> {
-  if (periods.length === 0) return new Map(ids.map((id) => [id, []]));
+export const readAll = async (ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<Numbers> => (await readWithBridge(ctx, setup, ids, periods)).numbers;
+
+/** The same, with the bridge of the first period from the same pass over the deals. No CRM, no bridge. */
+export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<{ numbers: Numbers; bridge: Bridge | null }> {
+  const [first] = periods;
+  if (!first) return { numbers: new Map(ids.map((id) => [id, []])), bridge: null };
   const spans = periods.map((period) => spanOf(period, ctx.workspace.timeZone));
   const sums = await readSums(ctx, setup, ids, periods, spans);
-  return new Map(ids.map((id) => {
+  const numbers: Numbers = new Map(ids.map((id) => {
     const { definition, notes: aboutDefinition } = setup.definitions.all[id];
     const { families, unit } = CATALOG[id];
     const used = families.map((family) => setup.sources[family]);
@@ -185,6 +190,7 @@ export async function readAll(ctx: MetricsContext, setup: Setup, ids: readonly M
       };
     })];
   }));
+  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup.sources.deals, sums.deals, first, spans[0]!, 0) : null };
 }
 
 /** Before the first contact or deal there is nothing to count, which is not the same as zero. */
@@ -195,24 +201,24 @@ function withStart(ctx: MetricsContext, family: Family, cover: Coverage, sums: S
 }
 
 export async function bridgeOf(ctx: MetricsContext, setup: Setup, periods: readonly Period[]): Promise<Bridge[]> {
-  const { currency, timeZone } = ctx.workspace;
   const source = setup.sources.deals;
   if (!source) throw new AppError("no_deals_yet");
-  const spans = periods.map((period) => spanOf(period, timeZone));
+  const spans = periods.map((period) => spanOf(period, ctx.workspace.timeZone));
   const deals = await dealTotals(ctx, source.id, spans, spans.flatMap(({ from, to }) => [from, to]));
-  return periods.map((period, i) => {
-    const cover = coverage(ctx, "deals", source, period, spans[i]!);
-    const sum = (pick: (flow: DealFlow) => number) => deals.flows[i]!.reduce((all, flow) => all + pick(flow), 0);
-    const open = (which: 0 | 1) => deals.open[2 * i + which]!.reduce((all, stock) => all + stock.value, 0);
-    const reopened = sum((flow) => flow.reopenedDeals), deleted = sum((flow) => flow.deletedDeals);
-    return {
-      period, currency, openAtStart: open(0), new: sum((flow) => flow.new), raised: sum((flow) => flow.raised), lowered: sum((flow) => flow.lowered),
-      won: sum((flow) => flow.won), lost: sum((flow) => flow.lost), openAtEnd: open(1), pushedDeals: sum((flow) => flow.pushedDeals), pushedValue: sum((flow) => flow.pushed),
-      notes: [
-        ...(reopened > 0 ? [`"Raised" includes ${plural(reopened, "deal")} that ${reopened === 1 ? "was" : "were"} closed and opened again.`] : []),
-        ...(deleted > 0 ? [`"Lowered" includes ${plural(deleted, "open deal")} that ${deleted === 1 ? "was" : "were"} deleted or merged in the CRM.`] : []),
-        ...cover.notes, ...dealNotes(ctx, source, deals, period),
-      ],
-    };
-  });
+  return periods.map((period, i) => bridgeFrom(ctx, source, deals, period, spans[i]!, i));
+}
+
+function bridgeFrom(ctx: MetricsContext, source: Picked, deals: DealTotals, period: Period, span: Span, i: number): Bridge {
+  const sum = (pick: (flow: DealFlow) => number) => deals.flows[i]!.reduce((all, flow) => all + pick(flow), 0);
+  const open = (which: 0 | 1) => deals.open[2 * i + which]!.reduce((all, stock) => all + stock.value, 0);
+  const reopened = sum((flow) => flow.reopenedDeals), deleted = sum((flow) => flow.deletedDeals);
+  return {
+    period, currency: ctx.workspace.currency, openAtStart: open(0), new: sum((flow) => flow.new), raised: sum((flow) => flow.raised), lowered: sum((flow) => flow.lowered),
+    won: sum((flow) => flow.won), lost: sum((flow) => flow.lost), openAtEnd: open(1), pushedDeals: sum((flow) => flow.pushedDeals), pushedValue: sum((flow) => flow.pushed),
+    notes: [
+      ...(reopened > 0 ? [`"Raised" includes ${plural(reopened, "deal")} that ${reopened === 1 ? "was" : "were"} closed and opened again.`] : []),
+      ...(deleted > 0 ? [`"Lowered" includes ${plural(deleted, "open deal")} that ${deleted === 1 ? "was" : "were"} deleted or merged in the CRM.`] : []),
+      ...coverage(ctx, "deals", source, period, span).notes, ...dealNotes(ctx, source, deals, period),
+    ],
+  };
 }

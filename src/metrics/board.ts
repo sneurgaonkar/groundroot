@@ -1,8 +1,8 @@
 // Everything the Numbers page shows for one period, and the few numbers on Home.
 import { addDays, formatDay } from "../core/dates.ts";
-import { daysIn, lastWeekStart, spanOf, weeksUpTo } from "./periods.ts";
-import { bridgeOf, prepare, readAll } from "./read.ts";
-import { savedWeek, savedWeeks, weekPoints } from "./snapshots.ts";
+import { daysIn, lastWeekStart, spanOf, weekFrom, weeksUpTo } from "./periods.ts";
+import { prepare, readWithBridge } from "./read.ts";
+import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
 import { formatValue } from "./format.ts";
 import { compare, USUAL_WEEKS, type Move } from "./usual.ts";
 import type { Bridge, MetricId, MetricsContext, MetricValue, Period, WeekPoint } from "./types.ts";
@@ -33,7 +33,7 @@ function compared(card: MetricValue, over: boolean, before: readonly (number | n
   return { state, usual, say: `${word} the usual ${typical}${each}.${average}` };
 }
 
-export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], period: Period, withBridge = true): Promise<Board> {
+export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], period: Period): Promise<Board> {
   const setup = await prepare(ctx, ids);
   const last = lastWeekStart(ctx);
   // The trend ends with the period, or with the last whole week. "Usual" is the whole weeks before the period.
@@ -42,19 +42,19 @@ export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], p
   const before = weeksUpTo(shift(addDays(period.from, -7)), USUAL_WEEKS).map((week) => week.from);
   const starts = [...new Set([...before, ...trend])].sort();
 
-  const [now, points, bridges, saved] = await Promise.all([
-    readAll(ctx, setup, ids, [period]),
-    weekPoints(ctx, setup, ids, starts),
-    withBridge && setup.sources.deals ? bridgeOf(ctx, setup, [period]) : [],
-    daysIn(period) === 7 ? savedWeeks(ctx, setup, ids, [period.from]) : new Map(),
-  ]);
+  // All in one read, with the weeks that have no saved copy yet, because the history of deals is the slow part.
+  const whole = daysIn(period) === 7;
+  const saved = await savedWeeks(ctx, setup, ids, [...new Set([...starts, ...(whole ? [period.from] : [])])]);
+  const missing = unsaved(saved, ids, starts);
+  const { numbers, bridge } = await readWithBridge(ctx, setup, ids, [period, ...missing.map(weekFrom)]);
   const over = spanOf(period, ctx.workspace.timeZone).to <= ctx.now.getTime();
   const cards = ids.map((id): Card => {
-    const card = withCopyNote(now.get(id)![0]!, savedWeek(saved, period.from, id));
-    const weeks = new Map(points.get(id)!.map((point) => [point.weekStart, point]));
+    const [now, ...live] = numbers.get(id)!;
+    const card = withCopyNote(now!, whole ? savedWeek(saved, period.from, id) : undefined);
+    const weeks = new Map(starts.map((start) => [start, weekPoint(setup, saved, id, start, live[missing.indexOf(start)])]));
     return { ...card, comparison: compared(card, over, before.map((start) => weeks.get(start)!.value)), trend: trend.map((start) => weeks.get(start)!) };
   });
-  return { period, cards, bridge: bridges[0] ?? null };
+  return { period, cards, bridge };
 }
 
 /** A record that changed later changes the live number, not the saved copy. The reader should know. */
