@@ -72,7 +72,7 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
 - **A connected tool:** disconnect it under Connections. That deletes its key here and its sign-in on the platform. Also remove Corsair from the connected apps in HubSpot, Google or Slack, or delete the service key in HubSpot. Copies that Corsair kept are deleted on its side: ask them, or delete your account there.
 - **The sample company:** an owner removes it in Settings.
-- **A saved answer:** delete it on the Ask page. Only the person who saved it can see it.
+- **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **Everything:** in Cloudflare, delete the Worker, both databases, the storage bucket and the queues. Then delete your copy on GitHub. Cloudflare can bring back a deleted database for 7 days.
 
 After something is deleted, it can still be in backups you downloaded, in older backups in your storage, and for up to 30 days in Cloudflare's undo.

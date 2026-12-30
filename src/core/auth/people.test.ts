@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { invites, session, user } from "../../db/schema.ts";
+import { invites, outputs, session, user } from "../../db/schema.ts";
 import { API } from "../contract.ts";
 import { auditCount, Browser, db, join, OWNER_EMAIL, setUp, tokenIn } from "./test-client.ts";
 
@@ -104,4 +104,14 @@ test("settings change only the fields sent", async () => {
   expect((await owner.call("settings", {})).body).toEqual(changed.body);
   expect(await auditCount("settings.change")).toBe(1);
   expect((await owner.call("session")).body.person.email).toBe(OWNER_EMAIL);
+});
+
+test("removing someone deletes the answers they saved, and nobody else's", async () => {
+  const owner = await setUp();
+  const mine = (await owner.who())!.id;
+  const { id } = await join(owner, "editor");
+  const saved = (whose: string) => ({ id: `answer-${whose}`, module: "ask", kind: "answer", subjectRef: `user:${whose}`, bodyJson: {}, sourcesJson: [], status: "draft" as const });
+  await db.insert(outputs).values([saved(mine), saved(id)]);
+  expect((await owner.call("removePerson", {}, { id })).status).toBe(200);
+  expect((await db.select().from(outputs)).map((row) => row.subjectRef)).toEqual([`user:${mine}`]);
 });

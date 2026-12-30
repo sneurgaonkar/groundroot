@@ -85,7 +85,7 @@ export default function PeoplePage() {
           await call("removePerson", { params: { id: open.person.id } });
           await doneAndGone(`${open.person.name} was removed.`);
         }}>
-          <p>They're signed out at once and can't come back without a new invite. What they did stays in the activity log.</p>
+          <p>They're signed out at once and can't come back without a new invite. The answers they saved in Ask are deleted. What they did stays in the activity log.</p>
         </Confirm>
       )}
       {open?.kind === "cancel" && (
