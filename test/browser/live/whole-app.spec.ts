@@ -227,7 +227,7 @@ test("the activity log tells the story, and Health is well", async () => {
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/ask", "/m/brain", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/ask", "/m/brain", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
