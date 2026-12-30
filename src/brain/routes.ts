@@ -8,7 +8,8 @@ import { route, type Actor, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
-import { facts } from "../db/schema.ts";
+import { facts, moduleSettings } from "../db/schema.ts";
+import { modules } from "../modules/index.gen.ts";
 import { answerDecision, approveFact, importBrain, retireFact, saveFact } from "./approval.ts";
 import { readDocument, saveDocument } from "./documents.ts";
 import { viewFacts } from "./facts.ts";
@@ -19,6 +20,12 @@ import type { Fetch } from "./website.ts";
 
 const today = async (db: Db, now: Date): Promise<string> => localDay(now, (await getWorkspace(db)).timeZone);
 const note = (db: Db, { actor, ipHash }: { actor: Actor; ipHash: string }, action: string) => auditInsert(db, { actorId: actor.id, action, targetKind: "brain", targetId: "brain", result: "ok", ipHash });
+
+/** The owner's edited copy wins over the one that ships. */
+async function loadRecipe(db: Db): Promise<string> {
+  const [own] = await db.select({ recipe: moduleSettings.recipe }).from(moduleSettings).where(eq(moduleSettings.id, "brain")).limit(1);
+  return own?.recipe ?? modules.find((module) => module.manifest.name === "brain")!.recipe;
+}
 
 /** Tests pass their own AI and website. */
 export function buildBrainRoutes({ ask, fetcher }: { ask: AskModel; fetcher: Fetch }): Route[] {
@@ -58,7 +65,7 @@ export function buildBrainRoutes({ ask, fetcher }: { ask: AskModel; fetcher: Fet
       handler: async (ctx) => {
         await takeTry(ctx.db, `brain-website:${ctx.actor.id}`, 6);
         await note(ctx.db, ctx, "brain.website");
-        return suggestFacts({ env: ctx.env, db: ctx.db, ask, fetcher }, ctx.body.address, new URL(ctx.request.url).hostname);
+        return suggestFacts({ env: ctx.env, db: ctx.db, ask, fetcher, recipe: await loadRecipe(ctx.db) }, ctx.body.address, new URL(ctx.request.url).hostname);
       },
     }),
   ];

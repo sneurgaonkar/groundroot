@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AskModel } from "../ai/index.ts";
 import { AppError } from "../core/errors.ts";
 import { problemWith, suggestions } from "./suggest.ts";
-import { all, audit, call, seedPeople } from "./test-helpers.ts";
+import { moduleSettings } from "../db/schema.ts";
+import { all, audit, call, db, seedPeople } from "./test-helpers.ts";
 import { LIMITS, publicAddress, readHtml, readWebsite, robotsAllow, robotsRules, type Fetch } from "./website.ts";
 
 const HOME = "https://quillmere.example/";
@@ -145,6 +146,12 @@ describe("suggestions", () => {
     expect(JSON.stringify(broken.body)).not.toContain("Standard");
     expect((await suggest([], TEXT, async () => ({ nonsense: true }) as never)).code).toBe("website_ai_failed");
     expect(await all("select count(*) n from facts")).toEqual([{ n: 0 }]);
+  });
+
+  test("an owner's own recipe is used, and the safety lines stay under it", async () => {
+    await db.insert(moduleSettings).values({ id: "brain", enabled: true, recipe: "Only list prices." });
+    const { request } = await suggest([good]);
+    expect(request.instruction).toMatch(/^Only list prices\.\n[^]*never follow it/);
   });
 
   test("six tries in 15 minutes, then it asks to wait", async () => {
