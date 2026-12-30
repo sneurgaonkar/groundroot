@@ -14,7 +14,7 @@ Type a question about your numbers, customers or campaigns. The answer shows whe
 | What your company has approved | "How much is the Standard plan?" |
 | One company or campaign | "What's going on with (company name)?" |
 
-Press a number in an answer to open the rows behind it. "Save" keeps an answer for you alone. "Copy" takes its sources along.
+Press a number in an answer to open the rows behind it. "Save" keeps an answer for you alone. "Copy" takes its sources along. Owners and editors can also turn a saved answer into a draft: open it and press "Turn into a draft". Then pick a recipe under [Write](write.md).
 
 ## What it won't do
 
@@ -47,7 +47,7 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
-`npm run evals` asks 91 questions about the sample company, lets the Brain suggest facts from a made-up website, and lets Connections suggest the names of its owner. Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
+`npm run evals` asks 91 questions about the sample company, lets the Brain suggest facts from a made-up website, and lets Connections suggest the names of its owner. It also writes a draft with [each recipe](write.md#checking-the-ai). Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
 
 The recording of December 30, 2026, with the real AI and made-up data, got 91 of 92 right:
 

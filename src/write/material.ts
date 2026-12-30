@@ -1,0 +1,138 @@
+// What a draft may be written from and checked against: approved facts, quotes
+// marked safe to use, and a few numbers from src/metrics. Code picks it. The
+// recipe says which kinds, and can't open anything else.
+import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { findClaims, type Claim, type ClaimSources, type Evidence } from "../ai/claims.ts";
+import { namesIn } from "../ask/answer.ts";
+import { look, realDoors } from "../ask/lookups.ts";
+import { dates } from "../ask/periods.ts";
+import { listAnswers } from "../ask/saved.ts";
+import { unsafe } from "../ask/words.ts";
+import { readFacts, type Fact } from "../brain/index.ts";
+import { addDays, formatDay, localDay } from "../core/dates.ts";
+import { AppError } from "../core/errors.ts";
+import type { Actor } from "../core/http.ts";
+import type { Workspace } from "../core/module.ts";
+import type { Db } from "../db/index.ts";
+import { calls, campaigns, changes, companies, facts, quotes, utterances } from "../db/schema.ts";
+import { formatValue } from "../metrics/index.ts";
+import type { Recipe } from "../recipes/format.ts";
+
+/** A line of material that isn't in the Brain. It is saved with the draft, because a number is another one next month. */
+export type Extra = { label: string; text: string; link: string | null };
+export type ClearedQuote = { id: string; company: string; topic: string; text: string };
+export type MaterialContext = { env: Env; db: Db; workspace: Workspace; actor: Actor; now: Date };
+
+const MOST_FACTS = 100;
+const MOST_QUOTES = 24;
+const DAYS_OF_CHANGES = 30;
+
+export const factLabel = (key: string): string => `Approved fact: ${key.replace(/[._]/g, " ")}`;
+export const factLink = (key: string): string => `/m/brain?${new URLSearchParams({ fact: key })}`;
+
+/** Only quotes a person marked safe to use, only from calls whose recording was agreed to, and none that holds a contact detail or an order to an AI. */
+export async function readCleared(db: Db, { topics, inText }: { topics?: readonly string[]; inText?: string }): Promise<ClearedQuote[]> {
+  const rows = await db.select({ id: quotes.id, topic: quotes.topic, text: quotes.text, company: companies.name })
+    .from(quotes).leftJoin(utterances, eq(utterances.id, quotes.utteranceId)).leftJoin(calls, eq(calls.id, sql`coalesce(${utterances.callId}, ${quotes.callId})`)).leftJoin(companies, eq(companies.id, quotes.companyId))
+    .where(and(
+      eq(quotes.approvedForUse, true), or(isNull(calls.id), eq(calls.consentConfirmed, true)), or(isNull(utterances.id), eq(utterances.isCustomer, true)),
+      topics && sql`${quotes.topic} in (select value from json_each(${JSON.stringify(topics)}))`,
+      inText === undefined ? undefined : sql`instr(${inText}, ${quotes.text}) > 0`,
+    )).orderBy(desc(sql`coalesce(${calls.startedAt}, ${quotes.createdAt})`), quotes.id).limit(300);
+  return rows.flatMap((row) => (unsafe(row.text) || unsafe(row.company ?? "") ? [] : [{ ...row, company: row.company ?? "A customer" }]));
+}
+
+/** What the recipe asks for beyond facts and quotes. `notes` says what isn't there. */
+export async function readExtras(ctx: MaterialContext, recipe: Recipe, picked: { campaign: string | null; company: string | null; answer: string | null }): Promise<{ extras: Extra[]; notes: string[]; quoted: string[] }> {
+  const { env, db, workspace, actor, now } = ctx;
+  const today = localDay(now, workspace.timeZone);
+  const extras: Extra[] = [], notes: string[] = [], quoted: string[] = [];
+  for (const { metric, period } of recipe.numbers) {
+    const found = await look({ env, db, workspace, now, role: actor.role, doors: realDoors }, { kind: "metric", metric, when: { named: period }, compare: null, part: null });
+    extras.push(...found.facts.map((fact) => ({ label: fact.label, text: `${fact.label}: ${fact.shown}`, link: fact.source.link })));
+    notes.push(...found.notes, ...(found.missing ? [`${found.missing.what} ${found.missing.next}`] : []));
+  }
+  if (recipe.also.includes("campaign") && picked.campaign) {
+    const [campaign] = await db.select().from(campaigns).where(eq(campaigns.id, picked.campaign)).limit(1);
+    if (!campaign) throw new AppError("not_found");
+    const { name, startsOn, endsOn } = campaign;
+    const details: [string, string | null][] = [
+      ["goal", campaign.goal], ["channel", campaign.channel], ["audience", campaign.audience],
+      ["dates", startsOn ? (endsOn ? dates(startsOn, endsOn) : `since ${formatDay(startsOn)}`) : null],
+      // What we spend is for texts that stay inside. Those are the ones that read our numbers.
+      ["budget", recipe.numbers.length > 0 && campaign.budget !== null ? formatValue(campaign.budget, "money", campaign.currency) : null],
+    ];
+    extras.push(...details.flatMap(([what, value]) => (value ? [{ label: `Campaign: ${name}`, text: `${name}, ${what}: ${value}`, link: null }] : [])));
+  }
+  if (recipe.also.includes("company") && picked.company) {
+    const [company] = await db.select({ id: companies.id, name: companies.name }).from(companies).where(sql`lower(${companies.name}) = ${picked.company.toLowerCase()}`).limit(1);
+    if (!company) notes.push("No company in your CRM has exactly that name, so only what you typed is used.");
+    else {
+      const [call] = await db.select({ startedAt: calls.startedAt }).from(calls).where(eq(calls.companyId, company.id)).orderBy(desc(calls.startedAt)).limit(1);
+      extras.push({ label: `Company: ${company.name}`, text: call ? `${company.name}, last call: ${formatDay(localDay(call.startedAt, workspace.timeZone))}` : company.name, link: null });
+    }
+  }
+  if (recipe.also.includes("changes")) {
+    const rows = await db.select().from(changes).where(gte(changes.happenedOn, addDays(today, -DAYS_OF_CHANGES))).orderBy(desc(changes.happenedOn), changes.id).limit(10);
+    extras.push(...rows.map((row) => ({ label: "Change you logged", text: `${formatDay(row.happenedOn)}: ${row.title}`, link: null })));
+  }
+  if (picked.answer) {
+    const saved = (await listAnswers(db, actor, workspace)).find((item) => item.id === picked.answer);
+    if (!saved) throw new AppError("not_found");
+    const links = new Map(saved.answer.sources.map((source) => [source.id, source.link]));
+    for (const line of saved.answer.lines) {
+      const said = line.filter((part) => part.kind === "quote").map((part) => part.text);
+      // A quote comes along only if it is cleared, and then as a quote. The words around it go with it.
+      if (said.length > 0) { quoted.push(...said); continue; }
+      const source = line.find((part) => part.source !== null)?.source;
+      extras.push({ label: `Your saved answer: ${saved.answer.question}`.slice(0, 200), text: line.map((part) => part.text).join(""), link: source ? links.get(source) ?? null : null });
+    }
+  }
+  const safe = extras.filter((extra) => !unsafe(extra.text));
+  if (safe.length < extras.length) notes.push("Something was left out, because it held a link, a contact detail or instructions for an AI.");
+  return { extras: safe, notes: [...new Set(notes)], quoted };
+}
+
+export type Material = { facts: (Fact & { questioned: boolean })[]; quotes: ClearedQuote[] };
+/** The facts and quotes a recipe reads. The ones closest to what the person typed come first. */
+export async function readMaterial(db: Db, reads: Pick<Recipe, "facts" | "quotes">, about: string, quoted: readonly string[] = []): Promise<Material> {
+  const [found, cleared, asked] = await Promise.all([
+    readFacts(db, { types: [...new Set([...reads.facts, "tone" as const])] }),
+    reads.quotes.length > 0 ? readCleared(db, { topics: reads.quotes }) : [],
+    quoted.length > 0 ? readCleared(db, { inText: quoted.join("\n") }) : [],
+  ]);
+  const words = [...new Set(about.toLowerCase().match(/[a-z]{4,}/g) ?? [])];
+  const near = (text: string) => { const low = text.toLowerCase(); return words.filter((word) => low.includes(word)).length; };
+  const byNear = <T,>(items: readonly T[], text: (item: T) => string) => items.map((item) => ({ item, score: near(text(item)) })).sort((a, b) => b.score - a.score).map(({ item }) => item);
+  const all = [...asked, ...byNear(cleared, (quote) => quote.text)];
+  return { facts: byNear(found, (fact) => `${fact.key} ${fact.statement}`).slice(0, MOST_FACTS), quotes: all.filter((quote, i) => all.findIndex((other) => other.text === quote.text) === i).slice(0, MOST_QUOTES) };
+}
+
+const nameOf = (value: unknown): string | undefined => { const name = (value as { name?: unknown } | null)?.name; return typeof name === "string" && name.trim() !== "" ? name.trim() : undefined; };
+/** A competitor's name: the detail "name" of the fact, or else the short name if the fact says it. */
+function rivalOf(fact: Pick<Fact, "type" | "key" | "statement" | "valueJson">): string | undefined {
+  if (fact.type !== "competitor") return undefined;
+  const short = fact.key.slice(fact.key.indexOf(".") + 1).replaceAll("_", " ");
+  const at = fact.statement.toLowerCase().indexOf(short);
+  // Without either, its first word is the best guess: "Brindlecrew has a large calendar view."
+  return nameOf(fact.valueJson) ?? (at >= 0 ? fact.statement.slice(at, at + short.length) : fact.statement.split(/\s+/)[0]!.replace(/[^\p{L}\p{N}-]+$/u, ""));
+}
+const evidence = (fact: Pick<Fact, "id" | "type" | "key" | "statement" | "valueJson">): Evidence => ({ id: fact.id, text: fact.statement, also: fact.key, about: rivalOf(fact) });
+
+/** Every sentence that states something, with what backs it today: a fact that was retired since backs nothing. */
+export async function checkText(db: Db, workspace: Workspace, text: string, { extras, typed }: { extras: readonly Extra[]; typed: string }): Promise<(Omit<Claim, "from"> & { sources: { label: string; link: string | null }[] })[]> {
+  const [approved, waiting, used, retold, knownNames] = await Promise.all([
+    readFacts(db, {}), db.select().from(facts).where(eq(facts.status, "draft")).limit(1000), readCleared(db, { inText: text }), readCleared(db, {}), namesIn(db, text),
+  ]);
+  const sources: ClaimSources = {
+    us: workspace.name,
+    facts: [...approved.map(evidence), ...extras.map((extra, i) => ({ id: `extra-${i}`, text: extra.text, also: extra.label }))],
+    waiting: waiting.map(evidence), quotes: [...used, ...retold.filter((quote) => !used.some((one) => one.id === quote.id))], typed, knownNames,
+  };
+  const named = new Map<string, { label: string; link: string | null }>([
+    ...approved.map((fact) => [fact.id, { label: factLabel(fact.key), link: factLink(fact.key) }] as const),
+    ...extras.map((extra, i) => [`extra-${i}`, { label: extra.label, link: extra.link }] as const),
+    ...sources.quotes.map((quote) => [quote.id, { label: `Quote marked safe to use: ${quote.company}`, link: null }] as const),
+  ]);
+  return findClaims(text, sources).map(({ from, ...claim }) => ({ ...claim, sources: from.map((id) => named.get(id)!) }));
+}

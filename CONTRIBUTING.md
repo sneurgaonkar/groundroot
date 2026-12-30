@@ -10,7 +10,7 @@ Thank you for helping. You don't need to write code to be useful here.
 | --- | --- | --- |
 | Ideas and setup stories | An issue | None needed |
 | Docs and wording | Any page | None needed |
-| Recipe, no code (opens later, with the AI parts) | One text file | A guide that comes with it |
+| Recipe, no code | One text file in `src/recipes/` | `docs/write-a-recipe.md` |
 | CSV column match for a new tool | The `also` lists in `src/connectors/tools.ts`, and one made-up example | `docs/connect-files.md` shows what a file needs |
 | Connector | One folder copied from `src/connectors/_template/` | `docs/write-a-connector.md` |
 | Module | One folder copied from `src/modules/_template/` | `docs/write-a-module.md` |

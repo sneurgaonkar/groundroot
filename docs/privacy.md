@@ -66,7 +66,7 @@ No other company stands in between. A key can only read, and an address from Sla
 
 ## What the AI sees
 
-Five things use AI. Three only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, and your own names, suggested when you pick a website for Search Console. Two work by themselves: the wording of the weekly review, once a week, and the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on. The questions marked "No AI" don't use it.
+Six things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Two work by themselves: the wording of the weekly review, once a week, and the briefs for tomorrow's meetings, each evening while a calendar is connected and Accounts is on. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |
@@ -74,6 +74,7 @@ Five things use AI. Three only when you start them: a question you type or pick 
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
 | Writing a meeting brief | The company's name, its deal's stage, value and dates, its size, the last call's date, and up to three customer quotes. Not who is coming, and not the meeting's title |
 | Suggesting facts from your website | The text of up to five of its public pages |
+| Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. A saved answer goes along if you start from it |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 
@@ -81,7 +82,7 @@ Never sent: emails and phone numbers from your contacts, the names of contacts, 
 
 The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek and OpenAI, but Cloudflare runs them, and your text doesn't go to either company. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
 
-Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save".
+Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save". A draft under Write is kept from the start, until someone deletes it.
 
 To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
@@ -97,8 +98,9 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
 - **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
-- **The sample company:** an owner removes it in Settings.
+- **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
+- **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
 - **One customer or lead:** see [Forget a person](#forget-a-person).
 - **Everything:** see [Delete everything](#delete-everything).
 

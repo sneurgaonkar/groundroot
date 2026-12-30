@@ -1,0 +1,62 @@
+# Write
+
+Get a first draft from what your company has approved. You edit it, copy it, and use it where you need it. Write never publishes or sends anything.
+
+## Make a draft
+
+1. Open **Write** and pick a recipe, such as "Battlecard" or "Cold email". A recipe says what to read, what to write and what to check.
+2. Answer up to three short questions. A few words are enough, and you can leave out what you don't know.
+3. Press **Write a draft**. It can take a minute or two.
+
+You can also start from an answer that you saved under [Ask](ask.md): open it there and press "Turn into a draft".
+
+## What goes in
+
+- Facts that someone approved in the [Brain](brain.md). Drafts of facts stay out.
+- Customer quotes that someone marked safe to use, word for word.
+- Numbers from the Numbers page, and one campaign, if the recipe asks for them.
+- What you typed.
+
+What is missing becomes a blank in square brackets, such as [Your name].
+
+## Claims that need a source
+
+Each sentence with a number, a customer, a result or a comparison is compared with your approved facts and cleared quotes. If none of them says it, the sentence is underlined, and the list beside the text says why. You can:
+
+- **Show** it in the text and change it,
+- **Delete** the sentence, or
+- **Add as a fact**, if you can prove it. It goes to the Brain as a draft. The sentence stays marked until someone approves it there.
+
+The check runs again as you edit, and uses no AI. It warns you, and you decide. It compares words, not meaning, so it can miss a claim in unusual words, and mark one that is fine. Read each draft before you use it.
+
+## Save, copy and share
+
+"Copy" keeps headings, lists and bold words. "Copy as plain text" leaves them out. Each draft keeps its last ten versions.
+
+Owners and editors see all drafts. Readers see a draft only after someone presses "Mark it ready for readers". When you change it later, it's hidden from them again.
+
+Sending a business email in the US? It needs an honest subject line, your postal address and a way to opt out that works. The [CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) has the details.
+
+## Without AI
+
+If the AI is switched off, or this month's limit is used up, each recipe opens as an outline. Its facts and quotes are listed beside it, ready to put in, and the check for claims works as always.
+
+## Change a recipe
+
+Owners can open a recipe and press "Change this recipe", and "Go back to the original" brings ours back. "Add your own recipe" starts from a blank one. A recipe can only read, think and draft. It can't send, spend or change anything, and it can't switch off the check.
+
+To add a recipe that ships with Groundroot, see [Write a recipe](write-a-recipe.md).
+
+## Checking the AI
+
+`npm run evals` checks a draft from each recipe, made with the sample company. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.
+
+The recording of December 30, 2026, with the real AI and made-up data:
+
+| What | Result |
+| --- | --- |
+| Drafts with the right parts and length, only cleared quotes, and no customer who didn't agree | 16 of 16 |
+| Planted claims that were found | 160 of 160 |
+| Sentences marked although a fact says it | 1 of 343 |
+
+Recipes and the check were improved after earlier runs of the same 16 requests, so new ones will do a little worse. A draft took about 40 seconds. When the first AI model thinks for too long, the second one takes over, and its drafts are plainer.

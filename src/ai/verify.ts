@@ -2,6 +2,8 @@
 // quotes and changes, each with an ID, and writes sentences with the IDs in
 // place of numbers and quotes: "Qualified leads fell to {{f1}}." Anything that
 // states a number, a name, a quote or a cause by itself is refused.
+// Drafts in Write are free text, so claims.ts looks at them with the same lists
+// and marks what has no source, in place of refusing it.
 
 import { forTimes, isTime, timesFit, type When } from "./times.ts";
 
@@ -47,7 +49,7 @@ const NUMBER_WORDS = [
   "fourths|fifths|sixths|sevenths|eighths|ninths|tenths|hundredths|thousandths|thirds",
   "twice|thrice|half|halfway|halves|halve|halved|halving|double|doubles|doubled|doubling|triple|triples|tripled|tripling|treble|trebled|quadruple|quadrupled|quintuple|quintupled|sextuple|duo|trio|handful|majority|minority|percent|percents|pct|bps",
 ].join("|");
-const NUMBERS: RegExp[] = [
+export const NUMBERS: RegExp[] = [
   new RegExp(`\\b(?:${NUMBER_WORDS})\\b`),
   /\bthird\b(?![ -]part(?:y|ies)\b)/,
   // "One" is a count unless it stands for a person or a thing already named.
@@ -70,17 +72,17 @@ const NEEDS: [Grade, RegExp, string][] = [
 const LINK = /\b(?:https?|ftp|www|mailto|javascript|data|tel)\s*[:/.]|\b[a-z0-9-]+\.[a-z]{2,}\b|\/\/|\b(?:dot|at) (?:com|net|org|io|example)\b/i;
 
 // Words that may start with a capital letter without being a name.
-const CAPITALS = new Set("i i'm i'd i'll i've us u.s crm ai ok et ct mt pt est edt cst cdt mst mdt pst pdt utc ceo cfo cto cmo hr it roi january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun english american q".split(" "));
+export const CAPITALS = new Set("i i'm i'd i'll i've us u.s crm ai ok et ct mt pt est edt cst cdt mst mdt pst pdt utc ceo cfo cto cmo hr it roi january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun english american q".split(" "));
 // Words that may start a sentence. Another word there could be a name, and an
 // honest writer loses little by starting with one of these.
 const STARTERS = new Set(`a about above according across active actual ad ads after again against all almost along already also although altogether always among an and another any approved are around as at average based
 be before behind below between beyond both brand brands but buyers by calls campaign campaigns canceled changes clicks close closed closing combined companies company compared comparing competitor competitors contacts cost costs counting created current currently customer customers daily data deal deals demo demos despite did do does down during each earlier either email even events every everything excluding expect finally first following for from further given go going google's good growth had has have her here here's highest his how however if in including instead is it it's its just key largest last late lately later leads least less let like looking lost lower lowest mainly many marketing meanwhile meetings mentions money month monthly more moreover most mostly much my nearly neither new newest next no nobody non non-brand none nor not note nothing now of on once one only open opened opening organic other others otherwise our out over overall paid part people per pipeline plus prices pricing pushed qualified quarter quarterly quotes raised recent recently revenue sales same search searches separately sessions several she since smaller so social some spend spending spent still such than that that's the their them then there there's these they third-party this those though through throughout to today together top total totals traffic under unfortunately until up usually value versus views visitors visits was we we've web website week weekly weeks well were what what's when where whether which while who whole why win winning with within without won year yearly yes yesterday yet you you've your`.split(/\s+/));
 
-const plain = (text: string): string => text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’‘`´]/g, "'").toLowerCase();
+export const plain = (text: string): string => text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’‘`´]/g, "'").toLowerCase();
 const wordsOf = (text: string): string[] => plain(text).match(/[a-z][a-z'.-]*[a-z]|[a-z]/g) ?? [];
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A phrase on its own, not inside a longer word. */
-const phrase = (text: string, flags = "giu"): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])${escape(text)}(?![\\p{L}\\p{N}])`, flags);
+export const phrase = (text: string, flags = "giu"): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])${escape(text)}(?![\\p{L}\\p{N}])`, flags);
 export const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?]["”')]?)\s+|\n+/).filter((part) => part.trim() !== "");
 export const idsIn = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((match) => match[1]!);
 
