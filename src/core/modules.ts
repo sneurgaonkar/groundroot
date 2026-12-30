@@ -88,7 +88,7 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
         if (!view.dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
 
         const now = new Date();
-        const { asOf, late } = await freshness(db, manifest.needs, now);
+        const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, manifest.needs, now);
         const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role }));
         if (!body.success) throw new AppError("module_output");
         return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
