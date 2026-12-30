@@ -1,7 +1,7 @@
 // Runs the real built app on this computer, with its own port and its own
 // databases, and signs made-up people in over HTTP the way the screens do.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { cpSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { closeSync, cpSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { codeFor, stepAt } from "../../src/core/auth/totp.ts";
@@ -43,16 +43,28 @@ export function prepareState(): { main: string; search: string } {
 }
 
 export async function startApp(): Promise<void> {
-  const log = openSync(LOG, "a");
+  const log = openSync(LOG, "a+");
   // Its own process group, so that stopping it also stops the runtime it starts.
   server = spawn(process.execPath, [WRANGLER, "dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--var", `SETUP_CODE:${SETUP_CODE}`, "--var", `ENCRYPTION_SECRET:${SECRET}`, "--show-interactive-dev-session=false"], { cwd: APP, env, stdio: ["ignore", log, log], detached: true });
-  for (let tries = 0; tries < 240; tries++) {
-    if (server.exitCode !== null) break;
-    const up = await fetch(`${HUB}/healthz`).then((response) => response.ok, () => false);
-    if (up) return;
-    await sleep(500);
+  try {
+    for (let tries = 0; tries < 240; tries++) {
+      if (server.exitCode !== null) break;
+      const up = await fetch(`${HUB}/healthz`).then((response) => response.ok, () => false);
+      if (up) return;
+      await sleep(500);
+    }
+    throw new Error(`The app didn't start. The last lines of ${LOG}:\n${endOf(log)}`);
+  } finally {
+    closeSync(log); // The app keeps its own.
   }
-  throw new Error(`The app didn't start. The last lines of ${LOG}:\n${readFileSync(LOG, "utf8").slice(-2000)}`);
+}
+
+/** Reads the open file and not its path, so it is surely the one the app wrote to. */
+function endOf(file: number): string {
+  const { size } = fstatSync(file);
+  const text = Buffer.alloc(Math.min(size, 2_000));
+  readSync(file, text, 0, text.length, size - text.length);
+  return text.toString("utf8");
 }
 
 export async function stopApp(): Promise<void> {
