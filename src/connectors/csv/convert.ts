@@ -154,12 +154,15 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
   } else {
     const source = adSourceOf(cells.need("platform", text)) ?? cells.stop("platform", "this has no letters or numbers in it");
     const campaign = cells.need("campaign", text);
+    // One row for a whole month would put all of its spend on the first day.
+    if ((cells.maybe("lastDay", dates.day) ?? day) !== day) cells.stop("lastDay", "this row covers more than one day. In Meta Ads Manager, open Breakdown, By time, pick Day, and export again");
     const code = cells.maybe("currency", readCurrency);
     if (isNoNumber(cells.text("spend"))) cells.stop("spend", EMPTY);
     const spend = cells.need("spend", (value) => readMoney(value, code ?? headingCurrency.spend ?? currency));
     if (code && spend.currency !== code) cells.stop("currency", "this names another currency than the spend does");
     add(source, "ad_spend", { campaign, currency: spend.currency }, spend.amount);
     add(source, "ad_clicks", { campaign }, count("clicks"));
+    add(source, "ad_leads", { campaign }, count("leads", false)); // a platform may share one lead between two campaigns
     const status = cells.extra("status", readStatus);
     const budget = isNoNumber(cells.text("budget")) ? null : cells.extra("budget", (value) => readMoney(value, code ?? headingCurrency.budget ?? currency));
     if (status || budget) setting = { source, campaign, day, status, budget };

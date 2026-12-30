@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, BEHIND, FUNNEL, NO_WEBSITE, PIPELINE, reportPage, WEBSITE, withReports } from "./report-answers.ts";
+import { allReports, BEHIND, FUNNEL, NO_WEBSITE, PAID, PIPELINE, reportPage, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -49,6 +49,19 @@ test("a number opens what it means and its rows by keyboard, and the way back", 
   await expect(page.locator(".report-main")).toBeVisible();
 });
 
+test("paid media: the platform's own leads beside ours, and a platform opens its rows by name", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(PAID), reportRows: { ...BEHIND, number: { ...BEHIND.number, id: "paid_people", title: "Leads from ads", text: "Each person counts once." }, total: 2 } });
+  await page.goto("/m/reports/paid");
+  const platforms = page.getByRole("group", { name: "Platforms" });
+  await expect(page.getByText(/it differs: a platform counts each form again/)).toBeVisible();
+  await expect(platforms.getByRole("row", { name: /^LinkedIn Ads/ })).toContainText("$6,000");
+  await expect(page.getByText("different currencies can't be added up")).toBeVisible();
+  await platforms.getByRole("link", { name: "18, LinkedIn Ads, Leads" }).click();
+  await expect(page).toHaveURL(/show=paid_people&part=platform%3ALinkedIn/);
+  await expect(page.locator(".card-value")).toHaveText("18");
+  await expect(page.getByText("LinkedIn Ads").first()).toBeVisible();
+});
+
 test("the old copy stays while a new one is made, and also when that fails", async ({ page, api }) => {
   const old = { ...WEBSITE, old: true, report: { ...WEBSITE.report, main: "The old main point." } };
   const server = await api({ session, subPage: reportPage(old), refreshReport: NEVER });
@@ -91,6 +104,7 @@ test("loading, error, late, and nothing to report", async ({ page, api }) => {
 for (const [name, path, answers] of [
   ["reports", "/m/reports", { module: allReports }],
   ["website", "/m/reports/website", { subPage: reportPage(WEBSITE) }],
+  ["paid media", "/m/reports/paid", { subPage: reportPage(PAID) }],
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["rows", "/m/reports/website?show=sessions&part=LinkedIn&from=2027-02-01&to=2027-02-28", { subPage: reportPage(WEBSITE), reportRows: BEHIND }],

@@ -10,7 +10,7 @@ beforeEach(async () => void await db.insert(sources).values(["s", "other"].map((
 let n = 0;
 const add = (day: string, values: Partial<typeof settingsSnapshots.$inferInsert> = {}) =>
   db.insert(settingsSnapshots).values({ id: `x${++n}`, sourceId: "s", externalId: `x${n}`, day, campaignRef: "linkedin_ads|Spring", name: "Spring", status: "running", budget: 30_000, currency: "USD", ...values });
-const changes = async () => (await settingChanges({ db }, "s", WEEK)).map(({ after, day, title, direction }) => [after, day, title, direction]);
+const changes = async () => (await settingChanges({ db }, { id: "s" }, WEEK)).map(({ after, day, title, direction }) => [after, day, title, direction]);
 
 test("a campaign that was paused and started again, and a budget that changed", async () => {
   await add("2027-03-01"); await add("2027-03-02", { status: "paused" }); await add("2027-03-05", { budget: 45_050 });

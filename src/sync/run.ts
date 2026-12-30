@@ -7,7 +7,7 @@ import { CONFIDENCE } from "../calls/match.ts";
 import { saveCalls } from "../calls/save.ts";
 import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
-import { newestDays, RELOAD_DAYS } from "../connectors/late.ts";
+import { newestDays, RELOAD_DAYS, standardReload } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { TOOLS } from "../connectors/tools.ts";
@@ -262,7 +262,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;

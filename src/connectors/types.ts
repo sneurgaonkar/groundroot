@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { sources } from "../db/schema.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";

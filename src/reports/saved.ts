@@ -72,7 +72,7 @@ export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<
 /** Which reports a tool's records are in. */
 const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
-  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : objects.includes("deals") || objects.includes("contacts")));
+  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : id === "paid" && ["google_ads", "ad_spend"].includes(kind) ? true : objects.includes("deals") || objects.includes("contacts")));
 };
 
 /** After a sync. A report that can't be made is noted, and never makes the sync look failed: its records are all here. */

@@ -15,7 +15,7 @@ export type Tool = {
   /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
-  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "calendars" } | null;
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" } | null;
   uploads: readonly Upload[];
   /**
    * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
@@ -68,7 +68,7 @@ const CRM_UPLOADS: readonly Upload[] = [
   ] },
 ];
 
-const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)"]);
+const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
 
 export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
@@ -104,14 +104,24 @@ export const TOOLS: Record<ToolKind, Tool> = {
     // An .ics file has a fixed form, so there are no columns to match. See ics/routes.ts.
     uploads: [{ object: "meetings", title: "Calendar", columns: [] }],
   },
+  google_ads: {
+    kind: "google_ads", title: "Google Ads", description: "What you spend on Google Ads, and what Google says it brought.",
+    brings: "Spend, clicks and conversions by campaign, keyword, search term and landing page, one total a day.",
+    // No daysBehind: no row comes while every campaign is paused, and that is nothing to worry about.
+    routes: ["direct"], objects: ["days"],
+    choice: { title: "Which ad account?", help: "Pick the account your ads run in. Its numbers then come from here, and the ones for Google Ads in a file are left out.", asksBrandWords: false, what: "account" },
+    uploads: [],
+  },
   ad_spend: {
     kind: "ad_spend", title: "Ad spend", description: "What you spend on ads, from any ad platform.",
-    brings: "Spend and clicks by platform and campaign.",
+    brings: "Spend, clicks and leads by platform and campaign.",
     routes: ["csv"], objects: ["days"], choice: null,
     uploads: [{ object: "days", title: "Daily ad spend", columns: [
       DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
-      column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
+      column("lastDay", "Last day of the row", "Only Meta Ads has it. A row that covers more than one day is turned away.", ["reporting ends"]),
+      column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks", "link clicks", "clicks (all)"]),
+      column("leads", "Leads the platform counts", "Such as Conversions in Google Ads, or Leads in Meta Ads. It is shown beside the leads in your CRM, and never added to them.", ["leads", "conversions"]),
       column("status", "Campaign status", "Such as Enabled or Paused. It tells the weekly review when a campaign was switched on or off.", ["campaign status", "campaign state", "campaign delivery", "status"]),
       column("budget", "Campaign budget", "Such as 300 or $300.00. It tells the weekly review when a budget changed.", ["campaign budget", "campaign daily budget", "budget", "daily budget"]),
     ] }],
@@ -153,17 +163,21 @@ export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TO
  * The daily numbers, with the same names from every route. `sessions` and
  * `key_events` have the dimension `channel`. `search_clicks` and
  * `search_impressions` have `brand`: "yes", "no" or "unknown". `ad_spend` is in
- * minor units (cents) and has `campaign` and `currency`. `ad_clicks` has `campaign`.
+ * minor units (cents) and has `campaign` and `currency`. `ad_clicks` and
+ * `ad_leads`, which is what the platform itself counts as a lead, have `campaign`.
  *
  * The next ones split the same visits another way, so they have names of their
  * own and are never added to `sessions`: `page_sessions` and `page_key_events`
- * have `page`, `device_sessions` has `device`. `visitors_7_days` and
+ * have `page`, `device_sessions` has `device`. The same goes for ads: `ad_keyword_*` has
+ * `keyword`, `ad_term_*` has `search` and `ad_page_*` has `page`, and they are
+ * never added to `ad_spend`, `ad_clicks` or `ad_leads`. `visitors_7_days` and
  * `visitors_28_days` count different people over the days that end on that day.
  * They are never added up over days.
  */
 export const DAY_METRICS = [
-  "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks",
+  "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",
   "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
+  "ad_keyword_spend", "ad_keyword_clicks", "ad_keyword_leads", "ad_term_spend", "ad_term_clicks", "ad_term_leads", "ad_page_spend", "ad_page_clicks", "ad_page_leads",
 ] as const;
 /** The part of a day that belongs to none of the named pages or devices. */
 export const REST = "All others";

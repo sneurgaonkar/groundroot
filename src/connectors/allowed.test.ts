@@ -11,6 +11,7 @@ const HUB = "https://api.hubapi.com/crm/objects/2026-09";
 const LINKS = "https://api.hubapi.com/crm/associations/2026-09";
 const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA = "https://analyticsdata.googleapis.com/v1beta";
+const ADS = "https://googleads.googleapis.com/v26";
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
@@ -33,11 +34,15 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     ...["POST", "PUT", "PATCH", "DELETE"].flatMap((method) => [`${method} ${CALENDAR}/events`, `${method} ${CALENDAR}/events/1`]), `POST ${CALENDAR}/events/quickAdd`, `POST ${CALENDAR}/events/import`, `POST ${CALENDAR}/events/watch`, `POST ${CALENDAR}/events/1/move`, `POST ${CALENDAR}/clear`,
     `GET ${CALENDAR}/events/1`, `GET ${CALENDAR}/events/1/instances`, `GET ${CALENDAR}/acl`, `POST ${CALENDAR}/acl`, `GET ${CALENDAR}`, "GET https://www.googleapis.com/calendar/v3/users/me/calendarList", "POST https://www.googleapis.com/calendar/v3/users/me/calendarList", "GET https://www.googleapis.com/calendar/v3/users/me/settings", "POST https://www.googleapis.com/calendar/v3/freeBusy", "POST https://www.googleapis.com/calendar/v3/calendars",
   ],
+  google_ads: [
+    ...["campaigns", "adGroups", "campaignBudgets", "adGroupAds", "customerUserAccesses", "googleAds"].map((what) => `POST ${ADS}/customers/1/${what}:mutate`), `POST ${ADS}/customers/1:mutate`, `POST ${ADS}/customers/1:createCustomerClient`, `POST ${ADS}/customers/1:uploadClickConversions`, `POST ${ADS}/customers/1/googleAds:searchStream`,
+    `POST ${ADS}/customers/x/googleAds:search`, `GET ${ADS}/customers/1/googleAds:search`, `POST ${ADS}/customers/1/offlineUserDataJobs:create`, `DELETE ${ADS}/customers/1`,
+  ],
   fireflies: ["GET https://api.fireflies.ai/graphql", "DELETE https://api.fireflies.ai/graphql", "POST https://api.fireflies.ai/upload", "POST https://app.fireflies.ai/graphql"],
   fathom: ["POST https://api.fathom.ai/external/v1/webhooks", "DELETE https://api.fathom.ai/external/v1/webhooks/1", "POST https://api.fathom.ai/external/v1/meetings", "GET https://api.fathom.ai/external/v1/teams", "GET https://api.fathom.ai/external/v1/team_members", "GET https://api.fathom.ai/external/v1/recordings/1/transcript"],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}` };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}` };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
 const attempt = (service: Service, line: string) => {

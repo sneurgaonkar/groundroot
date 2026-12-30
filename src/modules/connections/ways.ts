@@ -138,6 +138,26 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       links: [],
     }],
   ),
+  // https://developers.google.com/google-ads/api/docs/oauth/service-accounts and https://developers.google.com/google-ads/api/docs/api-policy/access-levels
+  google_ads: google(
+    "Google Ads",
+    [api("Google Ads API", "googleads")],
+    "the Google Ads API",
+    {
+      steps: [
+        "First, your Google Cloud project needs access to real ad accounts. Open the overview of the Google Ads API with the link below and check that your project is picked at the top. Press Upgrade access level, then Apply for access. The first level, Explorer, is enough. Google usually gives it at once.",
+        "In Google Ads, open the account your ads run in, not a manager account. Open Admin, then Access and security. You need admin access.",
+        "Press +, paste the address above, choose the access level Read only, and press Add account. In some accounts a second admin has to confirm it.",
+      ],
+      links: [{ title: "Open the overview of the Google Ads API", url: `${CLOUD}/google/ads-apis/overview` }, { title: "Open Google Ads", url: "https://ads.google.com/" }, { title: "Read Google's guide", url: "https://developers.google.com/google-ads/api/docs/oauth/service-accounts" }],
+    },
+    "It may say that the email address isn't valid.",
+    [{
+      title: "Google doesn't give my project access",
+      text: "Then it looks at your request first. You can use a file under Ad spend for as long as that takes. Your numbers stay when you change to the key.",
+      links: [{ title: "Read about the levels of access", url: "https://developers.google.com/google-ads/api/docs/api-policy/access-levels" }],
+    }],
+  ),
   // https://guide.fireflies.ai/articles/3737786777-fireflies-api-overview-get-api-key and https://docs.fireflies.ai/fundamentals/authorization
   fireflies: {
     label: "Fireflies API key", heading: "Copy your key, then paste it", submit: "Connect", isFile: false, letIn: null,

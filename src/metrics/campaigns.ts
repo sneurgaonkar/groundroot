@@ -9,10 +9,10 @@ import { tagOf } from "../campaigns/links.ts";
 import { SAMPLE_PREFIX } from "../db/schema.ts";
 import { LONGEST_DAYS, spanOf, today } from "./periods.ts";
 import { prepare } from "./read.ts";
-import { coverage, halfSample, type Picked } from "./sources.ts";
+import { allOf, comesFrom, coverage, halfSample, type Picked } from "./sources.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
-export type PlannedCampaign = { id: string; name: string; linkTag: string | null; startsOn: string | null; endsOn: string | null };
+export type PlannedCampaign = { id: string; name: string; linkTag: string | null; matchRules?: readonly string[] | null; startsOn: string | null; endsOn: string | null };
 export type CampaignResult = {
   leads: number | null; qualified: number | null;
   /** In minor units of the workspace's currency. null when no ad report names the campaign. */
@@ -34,16 +34,18 @@ type SpendRow = { label: string; platform: string; currency: string; spend: numb
 /**
  * Finds the campaign a tool's own label belongs to. The tag comes first, as
  * typed; then the tag or the name with only letters and digits compared,
- * because an ad platform writes "Clinics: Spring" where a link says "clinics-spring".
+ * because an ad platform writes "Clinics: Spring" where a link says "clinics-spring". Last come the other names that
+ * someone gave it here.
  */
-function finder(campaigns: readonly PlannedCampaign[]): (label: string) => PlannedCampaign | undefined {
-  const exact = new Map<string, PlannedCampaign>(), tags = new Map<string, PlannedCampaign>(), names = new Map<string, PlannedCampaign>();
-  const add = (map: Map<string, PlannedCampaign>, key: string, campaign: PlannedCampaign) => { if (key && !map.has(key)) map.set(key, campaign); };
+export function finder<T extends Pick<PlannedCampaign, "name" | "linkTag" | "matchRules">>(campaigns: readonly T[]): (label: string) => T | undefined {
+  const exact = new Map<string, T>(), tags = new Map<string, T>(), names = new Map<string, T>(), others = new Map<string, T>();
+  const add = (map: Map<string, T>, key: string, campaign: T) => { if (key && !map.has(key)) map.set(key, campaign); };
   for (const campaign of campaigns) {
     if (campaign.linkTag) { add(exact, campaign.linkTag.toLowerCase(), campaign); add(tags, tagOf(campaign.linkTag), campaign); }
     add(names, tagOf(campaign.name), campaign);
+    for (const name of campaign.matchRules ?? []) add(others, tagOf(name), campaign);
   }
-  return (label) => exact.get(label.trim().toLowerCase()) ?? tags.get(tagOf(label)) ?? names.get(tagOf(label));
+  return (label) => exact.get(label.trim().toLowerCase()) ?? tags.get(tagOf(label)) ?? names.get(tagOf(label)) ?? others.get(tagOf(label));
 }
 
 const leadsByLabel = ({ db }: MetricsContext, sourceId: string, from: number, to: number) => db.all<LeadRow>(sql`
@@ -52,10 +54,11 @@ const leadsByLabel = ({ db }: MetricsContext, sourceId: string, from: number, to
     sum(coalesce(qualified_on >= ${from} and qualified_on < ${to}, 0)) as qualified
   from leads where source_id = ${sourceId} and ((created_on >= ${from} and created_on < ${to}) or (qualified_on >= ${from} and qualified_on < ${to})) group by 1`);
 
+const newestOf = (source: Picked): string | null => allOf(source).map((one) => one.lastDay ?? "").sort().at(-1) || null;
 const spendByLabel = ({ db, workspace }: MetricsContext, source: Picked, period: Period) => db.all<SpendRow>(sql`
   select coalesce(dimensions_json ->> 'campaign', '') as label, source as platform, coalesce(dimensions_json ->> 'currency', ${workspace.currency}) as currency,
-    sum(value) as spend, sum(iif(day > ${addDays(source.lastDay ?? period.to, -CURRENT_DAYS)}, value, 0)) as recent, min(day) as firstDay, max(day) as lastDay
-  from daily_metrics where metric = 'ad_spend' and source_id = ${source.id} and day >= ${period.from} and day <= ${period.to} and value <> 0 group by 1, 2, 3`);
+    sum(value) as spend, sum(iif(day > ${addDays(newestOf(source) ?? period.to, -CURRENT_DAYS)}, value, 0)) as recent, min(day) as firstDay, max(day) as lastDay
+  from daily_metrics where metric = 'ad_spend' and ${comesFrom(source)} and day >= ${period.from} and day <= ${period.to} and value <> 0 group by 1, 2, 3`);
 
 /** Everything with the campaign's tag so far, up to two years back. */
 export async function readCampaignResults(ctx: MetricsContext, campaigns: readonly PlannedCampaign[]): Promise<CampaignResults> {
@@ -108,7 +111,7 @@ export async function readCampaignResults(ctx: MetricsContext, campaigns: readon
     if (same.length > 0) {
       spend = Math.round(same.reduce((sum, row) => sum + row.spend, 0));
       notes.push(...coverage(ctx, "spend", ads, days, upTo).notes);
-    } else if (paid.length === 0) notes.push(fits(campaign, ads) ? `${ads!.label} has no ad spend under this campaign's tag or name.` : "No ad spend is connected, so there is no cost per lead.");
+    } else if (paid.length === 0) notes.push(fits(campaign, ads) ? `${new Intl.ListFormat("en-US").format(allOf(ads).map((one) => one.label))} ${ads!.also ? "have" : "has"} no ad spend under this campaign's tag or name.` : "No ad spend is connected, so there is no cost per lead.");
     const others = [...new Set(paid.filter((row) => row.currency !== currency).map((row) => row.currency))].sort();
     if (others.length > 0) notes.push(`Spend in ${new Intl.ListFormat("en-US").format(others)} is left out, because amounts in different currencies can't be added up.`);
     // Part of the money over all of the leads would look too cheap.

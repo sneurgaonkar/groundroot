@@ -34,6 +34,15 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whoever has the key can see every calendar that is shared with the service account, descriptions included. It can change nothing. Each person can stop sharing in their own calendar settings at any time. To end the access for good, also delete the key in Google Cloud.",
   },
+  google_ads: {
+    company: "Google",
+    reads: [
+      "Spend, clicks and conversions per day and campaign, and each campaign's status and budget. Totals only, nothing about single people",
+      "The same for the 25 keywords, search terms and landing pages with the most spend. The others are one row a day. A search with an email or a long number in it, or an address with an email, is never kept by name",
+      "The names of the ad accounts that let the service account in, so that you can pick one",
+    ],
+    wider: "Whoever has the key can see every ad account that you let the service account into. With the access level Read only it can change nothing, so pick that one: Google has no key that can only read. To end the access for good, also delete the key in Google Cloud.",
+  },
   fireflies: {
     company: "Fireflies",
     reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],

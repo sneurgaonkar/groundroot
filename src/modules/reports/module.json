@@ -1,7 +1,7 @@
 {
   "name": "reports",
   "title": "Reports",
-  "description": "How your website, your pipeline and your funnel did in the last four weeks.",
+  "description": "How your website, your ads, your pipeline and your funnel did in the last four weeks.",
   "release": 2,
   "roles": ["owner", "editor", "reader"],
   "needs": [],
@@ -9,7 +9,7 @@
   "showsWith": ["leads", "deals", "daily_metrics"],
   "enabledByDefault": true,
   "order": 8,
-  "menu": { "group": "main", "note": "Website, pipeline, funnel" },
+  "menu": { "group": "main", "note": "Website, ads, pipeline, funnel" },
   "pages": [
     {
       "name": "website",
@@ -17,6 +17,14 @@
       "section": "Marketing",
       "description": "Visitors, channels, landing pages, devices and key actions on your website.",
       "needs": ["daily_metrics"]
+    },
+    {
+      "name": "paid",
+      "title": "Paid media",
+      "section": "Marketing",
+      "description": "Ad spend, clicks, leads and cost per lead by platform, campaign and week, with keywords, search terms and landing pages.",
+      "needs": ["daily_metrics"],
+      "reads": ["leads"]
     },
     {
       "name": "pipeline",

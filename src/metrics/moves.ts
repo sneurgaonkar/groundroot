@@ -11,7 +11,7 @@ import { formatValue } from "./format.ts";
 import { lastWeekStart, spanOf, weekFrom, weeksUpTo, type Span } from "./periods.ts";
 import { prepare, readAll, type Setup } from "./read.ts";
 import { rowsBehind } from "./rows.ts";
-import { isLate, type Picked } from "./sources.ts";
+import { allOf, isLate, type Picked } from "./sources.ts";
 import { partMoves, sizeOf, STANDOUT_ORDER, usualParts, type PartMove } from "./standouts.ts";
 import { USUAL_WEEKS } from "./usual.ts";
 import { METRICS, type MetricId, type MetricsContext, type Period, type SplitKind } from "./types.ts";
@@ -56,7 +56,7 @@ export type WeekMoves = {
   /** Everything here comes from the sample company. */
   sample: boolean;
   /** Where ad spend comes from, if it is of the same kind as the rest: the sample or a real tool. */
-  spendFrom: string | null;
+  spendFrom: Pick<Picked, "id" | "skips">[];
   moves: RealMove[];
   /** Unusual too, and left out because five is the most. */
   more: string[];
@@ -91,10 +91,10 @@ export async function readMoves(ctx: MetricsContext, weekStart: string): Promise
   const sample = Object.values(setup.sources).length > 0 && Object.values(setup.sources).every((source) => source.route === "sample");
   const { spend } = setup.sources;
   return {
-    week, sample, spendFrom: spend && (spend.route === "sample") === sample ? spend.id : null,
+    week, sample, spendFrom: spend && (spend.route === "sample") === sample ? allOf(spend).map(({ id, skips }) => ({ id, ...(skips && { skips }) })) : [],
     moves: await withSplits(ctx, setup, week, shown), more: real.slice(MOST_MOVES).map((card) => card.definition.title), problems,
     notFinal: cards.filter((card) => card.value !== null && (card.late || !card.complete)).map((card) => card.definition.title),
-    late: [...new Set(Object.values(setup.sources).filter((source) => isLate(source, ctx.now)).map((source) => source.label))],
+    late: [...new Set(Object.values(setup.sources).flatMap(allOf).filter((source) => isLate(source, ctx.now)).map((source) => source.label))],
     ordinary: settled.length - unusual.length,
     early: cards.filter((card) => card.comparison.state === "too_early").map((card) => card.definition.title),
     compared: settled.length, known: cards.filter((card) => card.value !== null).length,
@@ -140,11 +140,11 @@ async function problemsOf(ctx: MetricsContext, setup: Setup, span: Span, week: P
   const problems: DataProblem[] = [];
 
   // Its last run failed, and nothing has come in since the week ended.
-  const sources = [...new Map(Object.values(setup.sources).map((source) => [source.id, source])).values()];
+  const sources = [...new Map(Object.values(setup.sources).flatMap(allOf).map((source) => [source.id, source])).values()];
   const failed = new Set((await ctx.db.all<{ id: string }>(sql`
     select source_id as id from sync_runs r where status = 'failed' and started >= ${span.from}
       and started = (select max(started) from sync_runs later where later.source_id = r.source_id and later.status <> 'running')`)).map((row) => row.id));
-  const uses = (card: Card, source: Picked) => CATALOG[card.definition.id].families.some((family) => setup.sources[family]?.id === source.id);
+  const uses = (card: Card, source: Picked) => CATALOG[card.definition.id].families.some((family) => allOf(setup.sources[family]).some((one) => one.id === source.id));
   for (const source of sources.filter((one) => failed.has(one.id) && (one.lastOkAt ?? 0) < span.to)) {
     const touched = cards.filter((card) => uses(card, source));
     if (touched.length > 0) problems.push({ kind: "sync", ...about(touched), source: source.label, on: source.lastOkAt === null ? null : localDay(new Date(source.lastOkAt), ctx.workspace.timeZone), count: null, counted: false });

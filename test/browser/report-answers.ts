@@ -45,6 +45,20 @@ export const PIPELINE: Saved = {
     ],
   },
 };
+const AD_COLUMNS = [{ title: "Spend", ...money }, { title: "Clicks", unit: "count" as const }, { title: "Leads", unit: "count" as const }, { title: "Cost per lead", ...money }, { title: "Leads the platform counts", unit: "count" as const }].map(({ title, unit }) => ({ title, unit }));
+const ads = (label: string, values: (number | null)[], part: string) => row(label, values, ["paid_spend", "paid_clicks", "paid_people", null, "paid_platform_leads"].map((show) => (show ? opens(show, part) : null)));
+export const PAID: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "paid", main: "Nothing is out of the ordinary. Leads from ads: 31 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("paid_people", "Leads from ads", 31, 29), number("paid_cost", "Cost per lead", 29_032, 30_100, money), number("paid_spend", "Ad spend", 900_000, 873_000, money), number("paid_clicks", "Ad clicks", 1_420, 1_390), number("paid_platform_leads", "Leads the platforms count", 37, 35)],
+    standouts: PIPELINE.report.standouts, notes: ["Spend in EUR is left out, because amounts in different currencies can't be added up."],
+    tables: [
+      { id: "platforms", title: "Platforms", note: "Leads are people in your CRM. The last column is what each platform counts itself, and it differs: a platform counts each form again, on the day of the click, and also people who only saw an ad.", rowTitle: "Platform", bars: true, columns: AD_COLUMNS, rows: [ads("LinkedIn Ads", [600_000, 610, 18, 33_333, 21], "platform:LinkedIn"), ads("Google Ads", [300_000, 810, 13, 23_077, 16], "platform:Google Ads")] },
+      { id: "terms", title: "Search terms", note: "In Google Ads.", rowTitle: "What people typed", bars: true, columns: AD_COLUMNS.filter((_, i) => i !== 2 && i !== 3), rows: [row("clinic scheduling software for more than one site", [120_000, 300, 4], [opens("ad_term_spend", "clinic scheduling software for more than one site"), null, null]), row("All others", [180_000, 510, 12], [null, null, null])] },
+    ],
+  },
+};
 export const FUNNEL: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
@@ -57,14 +71,14 @@ export const FUNNEL: Saved = {
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your website, your pipeline and your funnel did in the last four weeks.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step.")] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your website, your pipeline and your funnel did in the last four weeks.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step.")] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {
   const name = saved.report.report;
   return { module: reportsModule, page: reportsModule.pages.find((one) => one.name === name)!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: name, ...saved }, ...more } as Returns<"subPage">;
 };
-export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PIPELINE, FUNNEL].map(({ report: { report, main } }) => ({ report, main, period })) } };
+export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, PIPELINE, FUNNEL].map(({ report: { report, main } }) => ({ report, main, period })) } };
 export const BEHIND: Returns<"reportRows"> = {
   number: { id: "sessions", title: "Visits", unit: "count", text: "Visits to your website, as your analytics tool counts them.", version: 1, factKey: null }, period, currency: "USD", total: 29, next: "2027-02-27~m2",
   rows: [{ id: "m1", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-28", value: 61 }, { id: "m2", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-27", value: 58 }],

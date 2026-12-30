@@ -144,7 +144,7 @@ function Tool({ tool, act, refresh }: ToolProps) {
       {isOwner && !deleting && (isUploadedCalls(tool)
         ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
         : <Actions tool={tool} act={act} refresh={refresh} />)}
-      {isOwner && !deleting && connection.reloadDays !== null && <ReadAgain title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
+      {isOwner && !deleting && connection.reloadDays !== null && <ReadAgain kind={tool.kind} title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
       {shared}
     </Section>
   );
@@ -200,9 +200,9 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
 const CHOICES = [5, 14, 30, 60, 90];
 
 /** Tools add to days that are over. How far back that goes differs from company to company. */
-function ReadAgain({ title, id, days, refresh }: { title: string; id: string; days: number; refresh: () => Promise<void> }) {
+function ReadAgain({ kind, title, id, days, refresh }: { kind: string; title: string; id: string; days: number; refresh: () => Promise<void> }) {
   const { say } = useSignedIn();
-  const options = [...new Set([...CHOICES, days])].sort((a, b) => a - b).map((one) => ({ value: String(one), label: one === CHOICES[0] ? `${one} days (standard)` : `${one} days` }));
+  const options = [...new Set([...CHOICES, days])].sort((a, b) => a - b).map((one) => ({ value: String(one), label: one === (kind === "google_ads" ? 30 : CHOICES[0]) ? `${one} days (standard)` : `${one} days` }));
   return (
     <details className="more">
       <summary>Data that arrives late: the last {days} days are read again</summary>

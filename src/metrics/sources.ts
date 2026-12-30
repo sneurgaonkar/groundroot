@@ -1,7 +1,8 @@
 // Which source fills each kind of number. Two tools can hold the same deals or
 // visits, so one is picked and never added to another: the CRM for leads and
-// deals, the analytics tool for visits, the ad platform's report for spend.
-import { sql } from "drizzle-orm";
+// deals, the analytics tool for visits. Ad spend is the exception: each ad
+// platform has one source, and the platforms are added together.
+import { sql, type SQL } from "drizzle-orm";
 import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import { addDays, formatDateTime, formatDay, instantOf, localDay } from "../core/dates.ts";
@@ -18,12 +19,12 @@ export const ENOUGH_ROWS = 20;
 
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["ad_spend"],
+  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"],
 };
 export const DAY_METRICS: Record<Exclude<Family, "leads" | "deals">, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {
   leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
-  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "your ad spend" },
+  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" },
 };
 
 type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };
@@ -37,10 +38,22 @@ export type Picked = {
   firstDay: string | null; lastDay: string | null;
   /** It syncs, and yet no new days come in. See connectors/late.ts. */
   stopped: boolean;
+  /** Ad spend only: a second source, for the platforms that this one doesn't bring. */
+  also?: Picked;
+  /** Ad spend only: a platform that is left out of this source, because the other one brings it. */
+  skips?: string;
 };
 export type Sources = Partial<Record<Family, Picked>>;
 /** A connected tool that could hold this kind of rows and has none, by its label. */
 export type Without = Partial<Record<Family, string>>;
+
+/** A source and the one that adds to it. Everything read for the family comes from these. */
+export const allOf = (source: Picked | undefined): Picked[] => (source ? [source, ...(source.also ? [source.also] : [])] : []);
+/** Which rows of `daily_metrics` count for a picked source. `table` is the name it has in the question. */
+export const comesFrom = (source: Picked, table = "daily_metrics"): SQL =>
+  sql`(${sql.join(allOf(source).map(({ id, skips }) => sql`(${sql.raw(table)}.source_id = ${id}${skips ? sql` and ${sql.raw(table)}.source <> ${skips}` : sql``})`), sql` or `)})`;
+/** The last good sync of the one that is furthest behind. null while one of them has had none. */
+export const lastOkOf = (sources: readonly Picked[]): number | null => (sources.length === 0 || sources.some((one) => one.lastOkAt === null) ? null : Math.min(...sources.map((one) => one.lastOkAt!)));
 
 const isSample = (row: Pick<Row, "route">) => row.route === "sample";
 
@@ -61,19 +74,41 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
     if (waiting) without[family] = waiting.label;
     // A real tool beats the sample, a connected one beats one that was disconnected, then the order above.
     const rank = (row: Row) => [Number(isSample(row)), Number(row.status === "disconnected"), kinds.indexOf(row.kind), row.createdAt];
-    const [best, ...others] = rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
-    if (!best) return [family, undefined];
-    let firstDay: string | null = null, lastDay: string | null = null;
-    if (metrics !== null) {
-      const edge = (order: "asc" | "desc") => sql`(select day from daily_metrics where metric = m.value and source_id = ${best.id} order by day ${sql.raw(order)} limit 1)`;
-      const [edges] = await db.all<{ first: string | null; last: string | null }>(sql`select min(${edge("asc")}) as first, max(${edge("desc")}) as last from json_each(${metrics}) m`);
-      firstDay = edges?.first ?? null;
-      lastDay = edges?.last ?? null;
-    }
-    const { id, kind, label, route, status, lastOkAt, createdAt } = best;
-    return [family, { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: others.map((row) => row.label), rows: metrics === null ? best.has : null, firstDay, lastDay }];
+    rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
+    if (rows.length === 0) return [family, undefined];
+    const { used, others } = family === "spend" ? await shareAds(db, rows) : { used: [{ row: rows[0]!, skips: undefined }], others: rows.slice(1) };
+    const [first, second] = await Promise.all(used.map(async ({ row: best, skips }): Promise<Picked> => {
+      let firstDay: string | null = null, lastDay: string | null = null;
+      if (metrics !== null) {
+        const edge = (order: "asc" | "desc") => sql`(select day from daily_metrics where metric = m.value and source_id = ${best.id} ${skips ? sql`and source <> ${skips}` : sql``} order by day ${sql.raw(order)} limit 1)`;
+        const [edges] = await db.all<{ first: string | null; last: string | null }>(sql`select min(${edge("asc")}) as first, max(${edge("desc")}) as last from json_each(${metrics}) m`);
+        firstDay = edges?.first ?? null;
+        lastDay = edges?.last ?? null;
+      }
+      const { id, kind, label, route, status, lastOkAt, createdAt } = best;
+      return { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: [], rows: metrics === null ? best.has : null, firstDay, lastDay, ...(skips && { skips }) };
+    }));
+    return [family, { ...first!, others: others.map((row) => row.label), ...(second && { also: second }) }];
   }));
   return { sources: Object.fromEntries(found.filter(([, picked]) => picked)), without };
+}
+
+type Share = { used: { row: Row; skips?: string }[]; others: Row[] };
+/**
+ * A connection to Google Ads brings one platform, and a file any of them. So both count, each for its own
+ * platforms, and Google Ads is read from one of them only. `rows` has the best first.
+ */
+async function shareAds(db: MetricsContext["db"], rows: readonly Row[]): Promise<Share> {
+  const best = rows[0]!;
+  const direct = rows.find((row) => row.kind === "google_ads"), file = rows.find((row) => row.kind === "ad_spend");
+  if (isSample(best) || !direct || !file) return { used: [{ row: best }], others: rows.slice(1) };
+  const has = await db.get<{ google: number; more: number }>(sql`
+    select exists(select 1 from daily_metrics where metric = 'ad_spend' and source_id = ${file.id} and source = 'google_ads') as google, exists(select 1 from daily_metrics where metric = 'ad_spend' and source_id = ${file.id} and source <> 'google_ads') as more`);
+  const others = rows.filter(isSample);
+  if (!has?.google) return { used: [{ row: direct }, { row: file }], others };
+  // A connection that was ended has no new days, so a file with the same platform goes on where it stopped.
+  if (best === file) return { used: [{ row: file }], others: [direct, ...others] };
+  return has.more ? { used: [{ row: direct }, { row: file, skips: "google_ads" }], others } : { used: [{ row: direct }], others: [file, ...others] };
 }
 
 /** A real tool for one half of a number and the sample for the other. Such a number would mean nothing. */
@@ -90,13 +125,19 @@ export function tooFew(sources: Sources, families: readonly Family[]): string | 
   return null;
 }
 
-export const isLate = (source: Picked, now: Date): boolean => isSyncLate(source, now) || source.stopped;
+export const isLate = (source: Picked, now: Date): boolean => allOf(source).some((one) => isSyncLate(one, now) || one.stopped);
 
 export type Coverage = { /** Is there anything to count at all? */ known: boolean; complete: boolean; notes: string[] };
 
 /** How much of a period a source has brought in so far. */
 export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span, without?: string): Coverage {
   const { rows, tool } = WORDS[family];
+  if (source?.also) {
+    // Two sources for different platforms: what one of them doesn't know leaves the sum open, and doesn't take the other away.
+    const { also, ...first } = source;
+    const both = [first, also].map((one) => coverage(ctx, family, one, period, span));
+    return { known: both.some((one) => one.known), complete: both.every((one) => one.complete), notes: [...(also.skips ? [`${also.label} has Google Ads too. That part comes from ${source.label} only, so that nothing counts twice.`] : []), ...both.flatMap((one) => one.notes)] };
+  }
   if (!source) return { known: false, complete: false, notes: [without ? `${without} is connected and has brought no ${rows} yet.` : `No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
   const zone = ctx.workspace.timeZone;
   const notes: string[] = [];

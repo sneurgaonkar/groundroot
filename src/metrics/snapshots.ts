@@ -9,7 +9,7 @@ import { metricSnapshots, SAMPLE_PREFIX } from "../db/schema.ts";
 import { CATALOG } from "./definitions.ts";
 import { lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
 import { prepare, readAll, type Setup } from "./read.ts";
-import { halfSample } from "./sources.ts";
+import { allOf, halfSample } from "./sources.ts";
 import { METRICS, type MetricId, type MetricsContext, type MetricValue, type WeekPoint } from "./types.ts";
 
 /** As far back as the first load of a new source goes. */
@@ -17,7 +17,7 @@ const WEEKS_KEPT = 26;
 
 /** A copy holds only for the same currency, time zone and source. After a change of any of them it is counted anew. */
 function madeWith(ctx: MetricsContext, { sources }: Setup, id: MetricId): Record<string, string> {
-  return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => sources[family]?.id ?? "none").join("+"), zone: ctx.workspace.timeZone };
+  return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => allOf(sources[family]).map((one) => one.id).join("+") || "none").join("+"), zone: ctx.workspace.timeZone };
 }
 /** Drops the copies that a source had a part in: its data is removed, or it now stands for another website. Returns a statement that hasn't run. */
 export const forgetWeeks = (db: Db, sourceId: string) => db.delete(metricSnapshots).where(sql`${sourceId} in (select value from json_each('["' || replace(${metricSnapshots.dimensionsJson} ->> 'source', '+', '","') || '"]'))`);

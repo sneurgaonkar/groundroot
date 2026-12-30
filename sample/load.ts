@@ -18,7 +18,7 @@ type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 export type By = { actorId: string; ipHash?: string };
 
 /** Raise it when the sample's words or numbers change, so that an old copy is replaced. */
-const VERSION = 6;
+const VERSION = 7;
 const ROWS_AT_ONCE = 500;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 

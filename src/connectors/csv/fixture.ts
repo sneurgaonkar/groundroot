@@ -21,14 +21,14 @@ export async function addSource(kind: ToolKind, values: Partial<typeof sources.$
   return row!;
 }
 
-export async function csvFixture(kind: ToolKind, object: TableObject, content: string | Uint8Array, now = new Date()): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
+export async function csvFixture(kind: ToolKind, object: TableObject, content: string | Uint8Array, now = new Date(), fixed?: Record<string, string>): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
   const db = openDb(env);
   const source = await addSource(kind);
   const upload = TOOLS[kind].uploads.find((one) => one.object === object)!;
   const fileId = newId();
   const { columns } = await takeUpload(env, source.id, fileId, upload, streamOf(content));
   const [home] = await db.select().from(workspace);
-  const { match } = await importUpload(env, { id: source.id, kind }, { fileId, object, upload, match: guessMatch(upload, columns), workspace: home!, now });
+  const { match } = await importUpload(env, { id: source.id, kind }, { fileId, object, upload, match: guessMatch(upload, columns), fixed, workspace: home!, now });
   const secretEncrypted = await sealSettings(env, source.id, { file: { id: fileId, object }, matches: { [object]: match } });
   const saved = { ...source, status: "connected" as const, secretEncrypted };
   await db.insert(sources).values(saved).onConflictDoUpdate({ target: sources.id, set: { status: "connected", secretEncrypted } });

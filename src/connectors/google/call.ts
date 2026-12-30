@@ -5,19 +5,22 @@ import { send, throwIfBusy } from "../send.ts";
 import { TryAgain, type ConnectionSettings } from "../types.ts";
 import { getToken } from "./key.ts";
 
-export type GoogleKind = "google_analytics" | "search_console" | "google_calendar";
-/** Reading only. Google itself refuses anything else that comes with such a token. */
+export type GoogleKind = "google_analytics" | "search_console" | "google_calendar" | "google_ads";
+/** Reading only. Google itself refuses anything else that comes with such a token, except for Google Ads. */
 const SCOPE: Record<GoogleKind, string> = {
   google_analytics: "https://www.googleapis.com/auth/analytics.readonly",
   search_console: "https://www.googleapis.com/auth/webmasters.readonly",
   // Narrower than calendar.readonly, which also shows the list of calendars and their settings.
   google_calendar: "https://www.googleapis.com/auth/calendar.events.readonly",
+  // Google has no narrower one. The account's own access level there is "Read only", and allowed.ts lets only questions out.
+  google_ads: "https://www.googleapis.com/auth/adwords",
 };
 /** What to tell the owner when Google's service is off, and when the account isn't let in. */
 const REFUSED: Record<GoogleKind, { off: string; noAccess: string }> = {
   google_analytics: { off: "google_api_off_analytics", noAccess: "google_no_access_analytics" },
   search_console: { off: "google_api_off_search", noAccess: "google_no_access_search" },
   google_calendar: { off: "google_api_off_calendar", noAccess: "google_no_access_calendar" },
+  google_ads: { off: "google_api_off_ads", noAccess: "google_no_access_ads" },
 };
 /** A token lasts an hour. */
 const REUSE_MS = 50 * 60_000;
@@ -43,6 +46,13 @@ export function askGoogle(kind: GoogleKind, { key }: ConnectionSettings): AskGoo
 
 function refuse(kind: GoogleKind, status: number, body: unknown, wait: number | null): never {
   const text = JSON.stringify(body ?? "").toLowerCase();
+  if (kind === "google_ads") {
+    // Since September 2026 the Google Cloud project itself needs a level of access, and a new one has none.
+    if (/cloud_project_not_approved|developer_token_not_approved|developer_token_prohibited/.test(text)) throw new AppError("google_ads_not_approved");
+    // It says 401 for an address that is in no account, although the key is fine.
+    if (/not_ads_user/.test(text)) throw new AppError(REFUSED[kind].noAccess);
+    if (status === 429 && /number of operations/.test(text)) throw new AppError("tool_daily_limit");
+  }
   // Google counts by the hour and by the day, and only the text tells which one ran out.
   if (status === 429 && /per ?day|daily/.test(text)) throw new AppError("tool_daily_limit");
   // Search Console and Calendar say 403 for "too many requests" too.

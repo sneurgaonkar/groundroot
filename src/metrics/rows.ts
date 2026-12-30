@@ -73,7 +73,7 @@ export async function rowsBehind(ctx: MetricsContext, id: MetricId, period: Peri
     return page<Row>(found, (row) => row.at, (row) => ({ id: row.id, kind: "lead", title: row.title, detail: row.detail, on: localDay(new Date(row.at), zone), value: row.value }));
   }
   const metric = family === "spend" ? "ad_spend" : family === "search" ? "search_clicks" : id;
-  const found = await dayRows(ctx, metric, source.id, period, {
+  const found = await dayRows(ctx, metric, source, period, {
     label, terms: definitions.settings.brandTerms, brand: id === "brand_clicks" ? "yes" : id === "non_brand_clicks" ? "no" : undefined,
     currency: family === "spend" ? ctx.workspace.currency : undefined, after: readCursor(after), size: ROWS_AT_ONCE + 1,
   });

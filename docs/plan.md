@@ -261,9 +261,10 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
-| Google Ads | CSV first. Our own connector needs a developer token | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
+| Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
+| Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
 | Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
-| Salesforce, Meta Ads | CSV first, then our own connector | Add when a pilot team asks |
+| Salesforce | CSV first, then our own connector | Add when a pilot team asks |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 

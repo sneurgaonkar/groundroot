@@ -47,6 +47,9 @@ const PLATFORMS: [RegExp, string][] = [
   [/^(x|twitter)( ads)?$/, "x_ads"],
 ];
 
+/** What people call a platform, from its name in the daily numbers: "Meta Ads" for "meta_ads". */
+export const adName = (source: string): string => ({ linkedin_ads: "LinkedIn Ads", tiktok_ads: "TikTok Ads" })[source] ?? source.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
 /** The name an ad platform has in the daily numbers. null if the text holds no letters or digits. */
 export function adSourceOf(name: string): string | null {
   const text = words(name);

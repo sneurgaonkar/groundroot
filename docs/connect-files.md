@@ -24,9 +24,23 @@ To add newer data, upload a new file the same way. A record that is already ther
 
 **Google Search Console.** Open Performance, choose the dates, and press Export, then Download CSV. Open the zip and upload the file with the dates.
 
+**Meta Ads.** In Ads Manager, open **Campaigns** and pick the dates, at most 37 months. Press **Breakdown**, **By time**, **Day**, so that each day has a row of its own. Then press **Export** and choose CSV. Under **Ad spend**, press **Upload a file**, and at **Platform** choose **The whole file is from Meta Ads**. The headings that Meta writes are matched for you. A row that covers more than one day is turned down, because all of its spend would land on one day. "Results" isn't matched, because Meta fills it with whatever each campaign aims for, such as clicks. Choose the column **Leads** in Ads Manager if you want Meta's own number beside yours. Meta explains [exporting](https://www.facebook.com/business/help/205067636197240) and [the headings](https://www.facebook.com/business/help/393890194130036).
+
 **Ad spend.** Export one row per day and campaign, with the cost. Exports from Google Ads and LinkedIn have no column that names the platform. At **Platform**, choose **The whole file is from…** and pick it, or choose Other and type a name. Groundroot fills it in next time, so check it when you upload a file from another platform. If one file holds several platforms, choose the column that names them. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
 
 If the export has the campaign's status and budget, add them too. A report by day shows what they are on the day you made it, so Groundroot notes them for the day of the upload, unless the report's newest day is more than eight days old. From one upload to the next, it sees which campaign was paused, started or given another budget, and the weekly review can name that. Upload at least once a week, or the review can't tell when it happened.
+
+If Google Ads is connected with a key too, its spend comes from there. The file goes on bringing the other platforms, and nothing counts twice.
+
+### Why Meta Ads has no key
+
+We looked for a key that a company can make for its own ad account, without an app that Meta has to review. As of December 2026 there isn't one we could rely on:
+
+- An app that hasn't been reviewed may read your own ad account, but Meta [calls that access](https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/authorization) heavily limited and "for development only", not for running advertisers.
+- A system user's token doesn't get around it. It needs [an app of your own business](https://developers.facebook.com/docs/business-management-apis/system-users/overview) that has gone through Meta's review and business verification.
+- [Not every business has system users](https://www.facebook.com/business/help/503306463479099).
+
+So Meta Ads comes in as a file. If Meta changes this, a connection like the others can follow.
 
 ## What a file must look like
 

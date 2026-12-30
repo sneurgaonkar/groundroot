@@ -11,6 +11,8 @@ export const LATE_AFTER_HOURS = 26;
 
 /** How many of the last days each sync reads again. A tool's own standard, unless an owner chose more. */
 export const RELOAD_DAYS = { standard: 5, most: 90 };
+/** Google Ads goes on adding leads to the day of the click, by its own standard for 30 days: https://support.google.com/google-ads/answer/3123169 */
+export const standardReload = (kind: string): number => (kind === "google_ads" ? 30 : RELOAD_DAYS.standard);
 /** Can an owner choose it? Only daily numbers are added to later. Files are read whole. */
 export const reloads = ({ kind, route }: Pick<Source, "kind" | "route">): boolean => route === "direct" && Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.includes("days");
 
@@ -29,7 +31,7 @@ export type NewestDay = { day: string; stopped: boolean };
 export type NewestDays = ReadonlyMap<string, NewestDay>;
 
 /** Which numbers show that a day is there. */
-const SHOWN_BY: Partial<Record<ToolKind, readonly string[]>> = { google_analytics: ["sessions", "key_events"], search_console: ["search_clicks", "search_impressions"], ad_spend: ["ad_spend", "ad_clicks"] };
+const SHOWN_BY: Partial<Record<ToolKind, readonly string[]>> = { google_analytics: ["sessions", "key_events"], search_console: ["search_clicks", "search_impressions"], google_ads: ["ad_spend", "ad_clicks"], ad_spend: ["ad_spend", "ad_clicks"] };
 const PAIRS = JSON.stringify(Object.entries(SHOWN_BY).flatMap(([kind, metrics]) => metrics.map((metric) => [kind, metric])));
 
 const HISTORY_WEEKS = 8;

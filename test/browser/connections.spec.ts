@@ -38,7 +38,7 @@ test("with only the sample, tools show as not connected and the page says where 
   await api({ session: { ...session, sampleLoaded: true }, module: connectionsPage({}, { sample: true }) });
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(9);
+  await expect(page.getByText("Not connected")).toHaveCount(10);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {

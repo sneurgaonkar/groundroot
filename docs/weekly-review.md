@@ -14,7 +14,7 @@ It is made every Monday at 6 AM in your time zone. An owner or editor can also m
 | --- | --- |
 | Shown in the numbers | Arithmetic proves where the change sits |
 | Customers said it | At least two of the companies behind the number said so on a call, and at least a third of all of them |
-| Happened at the same time | A change was logged in that week or up to three days before, and the channel it belongs to moved too. It may be a coincidence. If nobody logged anything that fits, an ad campaign that was paused, started or given another budget counts too, as far as your [ad spend file](connect-files.md) says so |
+| Happened at the same time | A change was logged in that week or up to three days before, and the channel it belongs to moved too. It may be a coincidence. If nobody logged anything that fits, an ad campaign that was paused, started or given another budget counts too, as far as Google Ads or your [ad spend file](connect-files.md) says so |
 
 If nothing fits, it says "We don't know why yet" and suggests one check. It never says that one thing caused another.
 

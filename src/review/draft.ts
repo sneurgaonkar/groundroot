@@ -74,7 +74,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
       .where(and(between(changes.happenedOn, addDays(week.from, -DAYS_BEFORE), week.to), sql`(${changes.id} glob ${`${SAMPLE_PREFIX}*`}) = ${sample ? 1 : 0}`)).orderBy(changes.happenedOn, changes.id).limit(50),
     db.select({ id: facts.id, value: facts.valueJson }).from(facts).where(and(eq(facts.type, "competitor"), eq(facts.status, "approved"), eq(facts.audience, "public"))).limit(200),
   ]);
-  const settings = moves.spendFrom === null ? [] : await settingChanges(ctx, moves.spendFrom, { from: addDays(week.from, -DAYS_BEFORE), to: week.to });
+  const settings = (await Promise.all(moves.spendFrom.map((from) => settingChanges(ctx, from, { from: addDays(week.from, -DAYS_BEFORE), to: week.to })))).flat().sort((a, b) => a.day.localeCompare(b.day));
   const names = rivals.filter((row) => row.id.startsWith(SAMPLE_PREFIX) === sample).flatMap(({ value }) => (value && typeof value === "object" && "name" in value && typeof value.name === "string" ? [value.name] : []));
   const heard = await readHeard(ctx, week, names, sample);
 

@@ -1,4 +1,4 @@
-// What the three reports should show for the sample. For tests only. Worked out
+// What the reports should show for the sample. For tests only. Worked out
 // from the finished rows, row by row, and not with the app's own queries.
 import { addDays, localDay, mondayOf } from "./dates.ts";
 import type { SampleRows } from "./generate.ts";
@@ -18,6 +18,25 @@ export function websiteKey(rows: SampleRows, { from, to }: { from: string; to: s
   return {
     visitors: rows.dailyMetrics.find((row) => row.metric === "visitors_28_days" && row.day === to)?.value ?? null,
     channels: by("sessions", "channel"), actions: by("key_events", "channel"), pages: by("page_sessions", "page"), pageActions: by("page_key_events", "page"), devices: by("device_sessions", "device"),
+  };
+}
+
+const CHANNEL_OF: Record<string, string> = { linkedin_ads: "LinkedIn", google_ads: "Google Ads" };
+/** Spend, clicks, people, cost for each and the platforms' own leads, by platform and by the campaign's tag. */
+export function paidKey(rows: SampleRows, timeZone: string, { from, to }: { from: string; to: string }) {
+  type Sum = [spend: number, clicks: number, people: number, cost: number | null, platform: number];
+  const within = rows.dailyMetrics.filter((row) => row.day >= from && row.day <= to);
+  const leads = rows.leads.filter((lead) => { const day = localDay(lead.createdOn, timeZone); return !lead.createdByImport && Object.values(CHANNEL_OF).includes(lead.source ?? "") && day >= from && day <= to; });
+  const sum = (metrics: typeof within, people: number): Sum => {
+    const of = (metric: string) => metrics.filter((row) => row.metric === metric).reduce((all, row) => all + row.value, 0);
+    return [of("ad_spend"), of("ad_clicks"), people, people > 0 ? Math.round(of("ad_spend") / people) : null, of("ad_leads")];
+  };
+  const parts = (metric: string, dimension: string) => { const table: Table = {}; for (const row of within) if (row.metric === metric) add(table, row.dimensionsJson[dimension]!, row.value); return table; };
+  return {
+    all: sum(within, leads.length),
+    platforms: Object.fromEntries(Object.entries(CHANNEL_OF).map(([source, channel]) => [source, sum(within.filter((row) => row.source === source), leads.filter((lead) => lead.source === channel).length)])),
+    campaigns: Object.fromEntries([...new Set(leads.map((lead) => lead.campaign!))].map((tag) => [tag, sum(within.filter((row) => row.dimensionsJson.campaign === tag), leads.filter((lead) => lead.campaign === tag).length)])),
+    keywords: parts("ad_keyword_spend", "keyword"), terms: parts("ad_term_spend", "search"), pages: parts("ad_page_spend", "page"),
   };
 }
 
