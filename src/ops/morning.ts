@@ -18,7 +18,7 @@ import type { JobContext, Workspace } from "../core/module.ts";
 import { getWorkspace } from "../core/settings.ts";
 import { openSuggestions } from "../current/count.ts";
 import type { Db } from "../db/index.ts";
-import { alerts, automationRuns, automations, decisions, moduleRuns, moduleSettings, proposals, proposedChanges, SAMPLE_PREFIX, sources, workspace } from "../db/schema.ts";
+import { alerts, automationRuns, automations, decisions, libraryItems, moduleRuns, moduleSettings, proposals, proposedChanges, SAMPLE_PREFIX, sources, workspace } from "../db/schema.ts";
 import { weekLabel } from "../review/body.ts";
 import { reviewsForMorning, reviewsSaid } from "../review/digest.ts";
 import { CAN_WAIT, notYetSaid, overAndSaid, SENT, SENT_BOTH, wordsOutside } from "./alerts.ts";
@@ -36,7 +36,7 @@ const GIVE_UP_AT = "12:00";
 const DEAD_MINUTES = 20;
 const MOST_LISTED = 5;
 const MOST_LETTERS = 2800;
-export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "alerts", "sources", "decisions", "proposed_changes", "facts", "proposals", "outputs", "automations", "automation_runs"];
+export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "alerts", "sources", "decisions", "proposed_changes", "facts", "proposals", "outputs", "automations", "automation_runs", "library_items"];
 
 /** What an automation's note becomes: how often, and where to look. */
 const NOTICED: Record<Trigger, [what: string, page: string]> = {
@@ -57,7 +57,7 @@ const notSample = (id: { getSQL(): ReturnType<typeof sql> }) => sql`substr(${id}
 export async function buildMorning(db: Db, space: Workspace, origin: string, since: Date, now: Date): Promise<Said | null> {
   const waits = and(eq(decisions.status, "open"), lte(decisions.createdAt, now), notSample(decisions.id));
   const open = and(eq(proposals.status, "open"), lte(proposals.createdAt, now), notSample(proposals.id));
-  const [questions, [asked], problems, over, held, [suggested], [newSuggestion], [cleanUp], switches] = await db.batch([
+  const [questions, [asked], problems, over, held, [suggested], [newSuggestion], [cleanUp], [library], switches] = await db.batch([
     db.select({ id: decisions.id, kind: decisions.kind }).from(decisions).where(waits).orderBy(desc(decisions.createdAt), desc(decisions.id)).limit(MOST_LISTED),
     db.select({ all: count(), fresh: sql<number>`coalesce(sum(${decisions.createdAt} > ${since.getTime()}), 0)` }).from(decisions).where(waits),
     db.select().from(alerts).where(and(inArray(alerts.kind, CAN_WAIT), notYetSaid)).orderBy(desc(alerts.openedAt)).limit(100),
@@ -66,6 +66,7 @@ export async function buildMorning(db: Db, space: Workspace, origin: string, sin
     openSuggestions(db),
     db.select({ n: count() }).from(proposedChanges).where(and(eq(proposedChanges.status, "open"), sql`${proposedChanges.createdAt} > ${since.getTime()}`, lte(proposedChanges.createdAt, now), notSample(proposedChanges.id))),
     db.select({ all: count(), fresh: sql<number>`coalesce(sum(${proposals.createdAt} > ${since.getTime()}), 0)` }).from(proposals).where(open),
+    db.select({ all: count(), fresh: sql<number>`coalesce(sum(${libraryItems.updatedAt} > ${since.getTime()}), 0)` }).from(libraryItems).where(and(eq(libraryItems.status, "waiting"), lte(libraryItems.updatedAt, now))),
     db.select({ id: moduleSettings.id, on: moduleSettings.enabled }).from(moduleSettings),
   ]);
   const isOff = (module: string) => switches.some(({ id, on }) => id === module && !on);
@@ -76,6 +77,7 @@ export async function buildMorning(db: Db, space: Workspace, origin: string, sin
     ...reviews.map(({ id, week }) => `The weekly review of ${weekLabel(week)} is approved. ${origin}/m/weekly-review?review=${encodeURIComponent(id)}`),
     ...(newSuggestion!.n > 0 && !isOff("brain") ? [`${plural(suggested!.rows, "suggested change")} to your facts to decide about. ${origin}/m/brain/keep-current`] : []),
     ...(cleanUp!.fresh > 0 && !isOff("clean-up") ? [`${plural(cleanUp!.all, "clean-up suggestion")} to look at. ${origin}/m/clean-up`] : []),
+    ...(library!.fresh > 0 && !isOff("write") ? [`${plural(library!.all, "file")} for the library to approve. ${origin}/m/write/library`] : []),
   ];
   // What stands in the message already isn't told a second time as an automation's note.
   const told = new Set<string>([...(asked!.all > 0 ? ["decision_opened"] : []), ...(reviews.length > 0 ? ["review_approved"] : []), ...(cleanUp!.fresh > 0 ? ["proposals_waiting"] : []), ...(problems.some(({ kind }) => kind.startsWith("sync_")) ? ["sync_failed"] : [])]);

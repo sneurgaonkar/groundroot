@@ -47,6 +47,19 @@ Owners can open a recipe and press "Change this recipe", and "Go back to the ori
 
 To add a recipe that ships with Groundroot, see [Write a recipe](write-a-recipe.md).
 
+## The library
+
+**Library**, under Write, holds AI skills, prompts and recipes that people on your team want to share. The recipes that ship with Groundroot are there too, as text.
+
+1. An owner or editor presses **Add a file**, says what it is for, which AI tools it works with and what it needs, and pastes the text or picks a text file.
+2. Groundroot looks for keys, passwords, emails, phone numbers, card and account numbers, signs that nobody can see, and names of people in your CRM. If it finds one, nothing is saved. It tells you the line and the kind, and never shows the value.
+3. An owner reads the file and approves or refuses it. Until then, only owners and its author see it.
+4. Everyone can copy an approved file in one click.
+
+A changed file needs a new yes. An owner can take one out of use, and the author or an owner can delete it. The library holds 300 files of up to 40,000 characters.
+
+A file is only ever text. Groundroot doesn't run it, doesn't give it to its own AI, and doesn't let Ask or an assistant search it. The look for keys knows common forms and can miss an unusual one, so read a file before you approve it. If a contact in your CRM has a name that is also a common phrase, a file with that phrase is refused too: write it in small letters. If a key that it found was real, change it where it came from.
+
 ## Checking the AI
 
 `npm run evals` checks a draft from each recipe, made with the sample company. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.

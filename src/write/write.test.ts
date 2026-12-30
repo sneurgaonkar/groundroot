@@ -14,7 +14,7 @@ import type { Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
 import { auditEvents, calls, facts, moduleSettings, outputs, quotes, sources, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/write/job.ts";
-import { output } from "../modules/write/output.ts";
+import { main as output } from "../modules/write/output.ts";
 import { RECIPES } from "../recipes/index.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import { yourDataRoutes } from "../your-data/routes.ts";

@@ -45,6 +45,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Drafts by the AI, and outlines without it | 15, and 60, in 15 minutes | A person |
+| Files saved in the library | 60 in 15 minutes | A person |
 | Searching in Voices, and reading new calls | 200 in 15 minutes each | A person |
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
@@ -102,6 +103,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
 | Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
+| The library under Write | Yes, and approve, refuse, take out of use, change or delete any file | Yes, add files, and change or delete their own | Only approved files, to read and copy |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |

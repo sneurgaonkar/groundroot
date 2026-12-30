@@ -47,6 +47,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Your data, for owners: take everything with you in one .zip file, forget a person everywhere and keep them out of later syncs and uploads, or delete everything.
 - Clean-up finds quiet deals, wrong close dates and records that are there twice. If an owner allows it, it changes close dates in HubSpot after a person approves them, and can undo that exactly. Automations post to Slack, ask your team or note a change when something happens.
 - Alerts on Home, and in Slack if you connect it, when a sync, a backup or an update fails, when someone tries to break in, and when the AI or the database nears its limit.
+- A library under Write for AI skills, prompts and recipes your team shares. An owner approves each file, keys and personal data are refused before anything is saved, and everyone can copy an approved one in one click.
 - A price calculator in the Playbook, for companies that sell by use. Type how much a customer will use, and see which plan costs the least, what a year costs and what the work costs. It follows your approved prices and is marked internal unless an owner says otherwise.
 - A Runs page shows owners what Groundroot did by itself: what ran, when, how much it read and why it failed.
 - One morning message in Slack, if an owner turns it on: at 8 AM, the questions that wait for an answer with a link to each, the problems and what is new. On a quiet day none is sent. A sign of a break-in never waits for it.

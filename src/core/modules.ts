@@ -123,7 +123,7 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
 
     const now = new Date();
     const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now);
-    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, ...(found && { page: found.name }) }));
+    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, personId: actor.id, ...(found && { page: found.name }) }));
     if (!body.success) throw new AppError("module_output");
     return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
   };

@@ -7,6 +7,7 @@ import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
 import { checkDraft, createDraft, deleteDraft, readDraft, readyDraft, saveDraft, type DraftContext } from "./drafts.ts";
+import { decideLibraryFile, deleteLibraryFile, readLibraryFile, saveLibraryFile } from "./library.ts";
 import { resetRecipe, saveRecipe } from "./recipes.ts";
 
 /** In 15 minutes, for one person. */
@@ -15,6 +16,13 @@ const DRAFTS = { ai: 15, hand: 60 } as const;
 const context = async ({ env, db, actor, ipHash }: { env: Env; db: Db; actor: Actor; ipHash: string }): Promise<DraftContext> => ({ env, db, actor, ipHash, workspace: await getWorkspace(db), now: new Date() });
 
 export const writeRoutes: Route[] = [
+  route({ ...API.libraryFile, handler: (ctx) => readLibraryFile(ctx, ctx.params.id!) }),
+  route({ ...API.saveLibraryFile, handler: async (ctx) => {
+    await takeTry(ctx.db, `library:${await fingerprint(ctx.env.ENCRYPTION_SECRET, "library", ctx.actor.id)}`, DRAFTS.hand);
+    return saveLibraryFile(ctx, ctx.params.id!, ctx.body);
+  } }),
+  route({ ...API.decideLibraryFile, handler: (ctx) => decideLibraryFile(ctx, ctx.params.id!, ctx.body.to, ctx.body.mark) }),
+  route({ ...API.deleteLibraryFile, handler: async (ctx) => { await deleteLibraryFile(ctx, ctx.params.id!); return { ok: true as const }; } }),
   route({
     ...API.createDraft,
     handler: async (ctx) => {

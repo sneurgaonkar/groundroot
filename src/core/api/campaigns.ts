@@ -1,7 +1,10 @@
 // Campaigns, tagged links and the launch list. Part of the agreement in ../contract.ts.
 import { z } from "zod";
-import { LONGEST_TAG, PLACE_IDS } from "../../campaigns/links.ts";
 import { CHANNELS } from "../../connectors/channel-names.ts";
+
+/** Where a tagged link can go. src/campaigns/links.ts has the words for each: they aren't here, because sign-in loads this file. */
+export const PLACE_IDS = ["linkedin_ad", "google_ad", "bing_ad", "facebook_ad", "instagram_ad", "email", "linkedin_post", "facebook_post", "instagram_post", "event", "partner", "print"] as const;
+export const LONGEST_TAG = 100;
 
 const EDIT = ["owner", "editor"] as const;
 const id = z.string().min(1).max(64);

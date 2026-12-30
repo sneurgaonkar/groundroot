@@ -49,6 +49,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | The brain: facts, with who may hear them and the line to say, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Ad campaigns from Google Ads or your ad spend file: the name, status and budget of each, for the day of each sync or upload | Main database | Until you delete the connection's data |
 | Campaigns: plans, budgets, other names, forms, tagged links and launch lists that you type in. A campaign's report is counted each time you open it, and not saved | Main database | Until you delete them |
+| Files in the library under Write: the text, what it is for, who added it and who approved it. Keys and personal data that we recognize are refused before anything is saved | Main database | Until the author or an owner deletes them. Forgetting a person takes their name out |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
 | Companies you hid from the list of active ones | Main database | 30 days |
@@ -130,6 +131,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
+- **A file in the library:** its author or an owner opens it and presses "Delete".
 - **One customer or lead:** see [Forget a person](#forget-a-person).
 - **Everything:** see [Delete everything](#delete-everything).
 

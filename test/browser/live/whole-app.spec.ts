@@ -333,8 +333,32 @@ test("the price calculator is there once an owner says that they sell by use, an
   await expect(reader.getByText("Internal: for your team only")).toBeVisible();
 });
 
+test("a planted key is refused by its line, and a clean skill is approved and copied by the reader in one click", async () => {
+  await owner.goto(`${HUB}/m/write/library`);
+  await owner.getByRole("button", { name: "Add a file" }).click();
+  const dialog = owner.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Call notes");
+  await dialog.getByLabel("What it is for, in one line").fill("Turns rough notes into next steps.");
+  const text = dialog.getByLabel("Text", { exact: true });
+  await text.fill(`# Call notes\nUse ${"AKIA" + "ABCDEFGHIJKLMNOP"}`);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Line 2 holds an AWS key.")).toBeVisible();
+  await text.fill("# Call notes\nList the next steps.");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await reader.goto(`${HUB}/m/write/library`);
+  await expect(reader.getByRole("heading", { name: "Nothing shared yet" })).toBeVisible();
+  await owner.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(owner.getByText("Approved: Call notes.")).toBeVisible();
+  await reader.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await reader.reload();
+  await reader.getByRole("button", { name: "Copy Call notes" }).click();
+  await expect(reader.getByText("Copied: Call notes.")).toBeVisible();
+  expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe("# Call notes\nList the next steps.");
+});
+
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

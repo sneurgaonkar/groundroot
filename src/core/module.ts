@@ -63,8 +63,10 @@ export type ReadContext = {
   query?: Readonly<Record<string, string>>;
   /** Which of the pages in module.json was opened. Left out for the module's own page. */
   page?: string;
+  /** Who opened it, for a page that also shows a person what is only theirs. */
+  personId?: string;
 };
-export type JobContext = Omit<ReadContext, "role" | "query" | "page">;
+export type JobContext = Omit<ReadContext, "role" | "query" | "page" | "personId">;
 
 /** job.ts: `export const job = defineJob({...})` */
 export type ModuleJob<Body> = {

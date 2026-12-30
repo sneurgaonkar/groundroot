@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { openDecision } from "../brain/decisions.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
-import { alerts, auditEvents, automationRuns, automations, decisions, moduleRuns, moduleSettings, outputs, sources, user, workspace } from "../db/schema.ts";
+import { alerts, auditEvents, automationRuns, automations, decisions, libraryItems, moduleRuns, moduleSettings, outputs, sources, user, workspace } from "../db/schema.ts";
 import { runAutomations } from "../automations/run.ts";
 import { closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { MORNING, sendMorning } from "./morning.ts";
@@ -76,6 +76,15 @@ test("a quiet day sends nothing, and old questions alone don't make it a loud on
   expect(posted[2]).toContain(`1 earlier problem is over. ${ORIGIN}/health`);
   await run(at("13:00", "2027-01-10"));
   expect(posted).toHaveLength(3);
+});
+
+test("a file that waits for the library is told once, by number and never by name", async () => {
+  await db.insert(libraryItems).values({ id: "file-0001", kind: "skill", title: "Notes for Tern & Co", purpose: "p", worksWith: [], body: "b", status: "waiting", updatedAt: at("10:00") });
+  await run(at("13:00"));
+  await run(at("13:00", "2027-01-06"));
+  expect(posted).toHaveLength(1);
+  expect(posted[0]).toContain(`• 1 file for the library to approve. ${ORIGIN}/m/write/library`);
+  expect(posted[0]).not.toContain("Tern");
 });
 
 test("two at the same moment send one message", async () => {
