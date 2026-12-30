@@ -11,7 +11,8 @@ import { cleanDocument } from "./documents.ts";
 import { listed, sameFact } from "./facts.ts";
 import { readFile, writeDocument, writeFact, type ReadFile } from "./files.ts";
 import { checkValue, cleanText } from "./values.ts";
-import { isZip, LIMITS, readZip, ZipWriter } from "./zip.ts";
+import { ZipWriter } from "./zip-writer.ts";
+import { isZip, LIMITS, readZip } from "./zip.ts";
 
 export type Preview = z.output<typeof importPreview>;
 const PAGE = 500;

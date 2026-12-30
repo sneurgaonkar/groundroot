@@ -1,61 +1,11 @@
-// A plain .zip, written without packing and read with or without it. It covers
-// what a computer makes when someone zips a folder, and refuses the rest.
+// Reads a plain .zip, packed or not. It covers what a computer makes when
+// someone zips a folder, and refuses the rest.
 import { AppError } from "../core/errors.ts";
 import "./errors.ts";
 
-type Bytes = Uint8Array<ArrayBuffer>;
-const LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50;
-const UTF8 = 0x0800;
+import { CENTRAL, crc32, END, join, LOCAL, type Bytes } from "./zip-writer.ts";
+
 export const LIMITS = { files: 2000, fileBytes: 1_000_000, allBytes: 10_000_000 };
-
-const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let i = 0; i < 8; i++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c;
-});
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-/** Hands out the parts of a .zip one file at a time, so that only one is in memory. */
-export class ZipWriter {
-  private readonly index: Bytes[] = [];
-  private offset = 0;
-  private readonly text = new TextEncoder();
-
-  add(path: string, content: string): Bytes {
-    const name = this.text.encode(path), data = this.text.encode(content), crc = crc32(data);
-    // Version 2.0, UTF-8 names, not packed, Jan 1, 1980 (the format has no "unknown").
-    const about = [20, UTF8, 0, 0, 0x21];
-    const local = record(LOCAL, about, [crc, data.length, data.length], [name.length, 0]);
-    this.index.push(join(record(CENTRAL, [20, ...about], [crc, data.length, data.length], [name.length, 0, 0, 0, 0], [0, this.offset]), name));
-    const out = join(local, name, data);
-    this.offset += out.length;
-    return out;
-  }
-  end(): Bytes {
-    const index = join(...this.index);
-    return join(index, record(END, [0, 0, this.index.length, this.index.length], [index.length, this.offset], [0]));
-  }
-}
-/** A signature, then groups of 2-byte and 4-byte numbers in turn. */
-function record(signature: number, ...groups: number[][]): Bytes {
-  const out = new DataView(new ArrayBuffer(4 + groups.reduce((sum, group, i) => sum + group.length * (i % 2 ? 4 : 2), 0)));
-  out.setUint32(0, signature, true);
-  let at = 4;
-  groups.forEach((group, i) => group.forEach((value) => {
-    if (i % 2) { out.setUint32(at, value, true); at += 4; } else { out.setUint16(at, value, true); at += 2; }
-  }));
-  return new Uint8Array(out.buffer);
-}
-function join(...parts: Uint8Array[]): Bytes {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
 
 export const isZip = (file: Uint8Array): boolean => file[0] === 0x50 && file[1] === 0x4b;
 

@@ -24,6 +24,16 @@ This works only on a new install, before its first account exists. It never over
 
 What was added after the backup was made is not in it. Data from connected tools can be synced again. Notes and edits made in Groundroot since then are gone.
 
+### People you had forgotten
+
+A backup holds what was there on its day. If you [forgot someone](privacy.md#forget-a-person) after it was made, restoring it brings them back, and the list that kept them out doesn't know them yet. Groundroot can't tell who they are, because it never keeps a list of names. So:
+
+1. After the restore, every owner sees a note on Health and under **Settings, Your data**, with the time of the backup.
+2. Go through your own record of requests, such as the emails in which people asked you, and forget everyone who asked after that time once more. Do it before you sync a tool again.
+3. Press **That's done**. The note goes away.
+
+Keep that record of requests outside Groundroot, with the date and nothing more than you need. People who were forgotten **before** the backup was made stay forgotten: the list is in the backup.
+
 ## Use Cloudflare's undo
 
 Cloudflare can put the main database back to any minute in the last 30 days on the paid plan, or 7 days on the free plan. **Everything saved since that minute is lost.** Nobody can do half of it.
@@ -41,6 +51,8 @@ npx wrangler d1 time-travel restore DB --timestamp="2027-03-01T15:00:00Z"
 - Every upgrade writes a restore point in its build log. Use it with `--bookmark=` in place of `--timestamp=`.
 - The command prints how to undo the undo. Save that line.
 - Download a backup first, so that you can compare.
+- It also undoes everyone you forgot since that minute, and Groundroot can't notice that. Nobody sees a note. Forget them again, as described [above](#people-you-had-forgotten).
+- After **Delete everything**, this brings the database back, but not the files and backups. Someone who can open your Cloudflare account can do it for 30 days.
 
 ## What hasn't been rehearsed yet
 

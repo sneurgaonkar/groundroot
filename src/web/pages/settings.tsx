@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { call, checkFields, download } from "../api.ts";
 import { currencyChoices, kindsInWords, MONTHS, WEEKDAYS, zoneChoices } from "../choices.ts";
@@ -14,7 +15,7 @@ export default function Settings() {
   return (
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
-      {isOwner && <><Workspace /><Modules /><Sample /><Backups /></>}
+      {isOwner && <><Workspace /><Modules /><Sample /><Backups /><YourData /></>}
       <Password />
       <TwoStepSettings />
       <Devices />
@@ -157,6 +158,14 @@ function Backup({ backup }: { backup: Returns<"backups">["backups"][number] }) {
       <div className="row-aside"><Button kind="quiet" busy={busy} busyLabel="Downloading…" label={`Download the backup from ${made}`} onClick={() => void run(() => download("downloadBackup", backup.key.split("/").at(-1)!, { key: backup.key }))}>Download</Button></div>
       {failure && <ErrorNote failure={failure} />}
     </li>
+  );
+}
+
+function YourData() {
+  return (
+    <Section title="Your data" id="your-data" note="Take all of it with you, forget a person who asks for it, or delete everything.">
+      <div className="actions"><Link className="button plain" to="/your-data">Open Your data</Link></div>
+    </Section>
   );
 }
 

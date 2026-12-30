@@ -8,7 +8,8 @@ import { all, approved, audit, call, db, seedPeople } from "./test-helpers.ts";
 import { loadDefinitions } from "../metrics/definitions.ts";
 import { exportFiles, type Preview } from "./transfer.ts";
 import { cleanText } from "./values.ts";
-import { LIMITS, readZip, ZipWriter } from "./zip.ts";
+import { ZipWriter } from "./zip-writer.ts";
+import { LIMITS, readZip } from "./zip.ts";
 
 const zipOf = async (files: Record<string, string>) => {
   const zip = new ZipWriter();

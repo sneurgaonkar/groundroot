@@ -1,0 +1,264 @@
+// Forgetting one person. One walk through everything does both jobs: without
+// `apply` it only counts, so the owner sees beforehand exactly what will go.
+//
+// It goes through the tables as the database lists them, not as this file knows
+// them, so a new table is covered by itself. docs/privacy.md says, table by
+// table, what goes, what loses its link and what stays.
+import { matchText } from "../ask/words.ts";
+import { cleanUploads } from "../connectors/csv/forget.ts";
+import { decryptText, emailFingerprint } from "../core/crypto.ts";
+import { instantOf, localDay } from "../core/dates.ts";
+import { newId } from "../core/ids.ts";
+import { jsonChunks } from "../db/bulk.ts";
+import { quote, readTables } from "../ops/tables.ts";
+import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
+import { addPrints, emailPrint, onTheList, recordPrint } from "./forgotten.ts";
+
+/** What the owner typed and ticked. */
+export type Who = { email: string; name: string; picked: readonly string[] };
+export type Record_ = { id: string; sourceId: string; externalId: string; tool: string; source: string; name: string | null; company: string | null; hasEmail: boolean; sure: boolean };
+export type Counts = { records: number; leads: number; meetings: number; lines: number; quotes: number; mentions: number; answers: number; uploads: number };
+export type Target = { records: Record_[]; emails: string[]; names: string[] };
+
+const LISTED = 50;
+const PAGE = 1_000;
+/** Rows with long text, such as documents, are read a few at a time. */
+const TEXT_PAGE = 50;
+
+const RECORD = `SELECT p.id, p.source_id AS sourceId, p.external_id AS externalId, s.kind AS tool, s.label AS source, p.name, c.name AS company, p.email_encrypted AS email, p.email_hash AS hash
+  FROM people p JOIN sources s ON s.id = p.source_id LEFT JOIN companies c ON c.id = p.company_id`;
+type Found = Omit<Record_, "hasEmail" | "sure"> & { email: string | null; hash: string | null };
+
+/** The records that may be this person: all with the email, and up to 50 with the name. */
+export async function candidates({ DB, ENCRYPTION_SECRET: secret }: Env, { email, name }: Who): Promise<Record_[]> {
+  const hash = email && (await emailFingerprint(secret, email));
+  const byEmail = hash ? (await DB.prepare(`${RECORD} WHERE p.email_hash = ?1 ORDER BY p.id`).bind(hash).all<Found>()).results : [];
+  const names = [...new Set([name, ...byEmail.map((one) => one.name ?? "")])].filter(isFullName);
+  const { where, values } = mayHold(names, [], 1);
+  const alike = names.length > 0 ? (await DB.prepare(`${RECORD} WHERE ${where("p.name")} ORDER BY p.id LIMIT 1000`).bind(...values).all<Found>()).results : [];
+  const { text } = cleaner({ names });
+  const byName = alike.filter((one) => (hash === "" || one.hash !== hash) && text(one.name ?? "").named).slice(0, LISTED);
+  return [...byEmail, ...byName].map(({ email: sealed, hash: _hash, ...one }) => ({ ...one, hasEmail: sealed !== null, sure: _hash === hash && hash !== "" }));
+}
+
+/** Everything we go by: the records that are theirs, every email on them, and their full names. */
+export async function targetOf(env: Env, who: Who): Promise<Target> {
+  const picked = new Set(who.picked);
+  const chosen = (await candidates(env, who)).filter((one) => one.sure || picked.has(one.id));
+  const { results } = await env.DB.prepare("SELECT id, email_encrypted AS sealed FROM people WHERE email_encrypted IS NOT NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(chosen.map(({ id }) => id))).all<{ id: string; sealed: string }>();
+  const emails = await Promise.all(results.map(({ id, sealed }) => decryptText(env.ENCRYPTION_SECRET, `person:${id}`, sealed)));
+  return {
+    records: chosen,
+    emails: [...new Set([who.email, ...emails].map((email) => email.trim().toLowerCase()).filter(Boolean))],
+    names: [...new Set([who.name, ...chosen.map((one) => one.name ?? "")].map((name) => name.trim()))].filter(isFullName),
+  };
+}
+
+/** For rows that come in whole and not one by one, such as the sample: takes out whoever is on the list, right after. */
+export async function forgetAgain(env: Env, sourceId: string, zone: string): Promise<void> {
+  const { ENCRYPTION_SECRET: secret, DB } = env;
+  const { results } = await DB.prepare(`${RECORD} WHERE p.source_id = ?1`).bind(sourceId).all<Found>();
+  const people = await Promise.all(results.map(async ({ email: sealed, hash: _hash, ...one }) => {
+    const email = sealed && await decryptText(secret, `person:${one.id}`, sealed);
+    return { record: { ...one, hasEmail: email !== null, sure: true }, email, prints: [await recordPrint(secret, one.tool, "contacts", one.externalId), ...(email ? [await emailPrint(secret, email)] : [])] };
+  }));
+  const listed = await onTheList(DB, people.flatMap(({ prints }) => prints));
+  const theirs = people.filter(({ prints }) => prints.some((print) => listed.has(print)));
+  if (theirs.length === 0) return;
+  const names = [...new Set(theirs.map(({ record }) => record.name ?? ""))].filter(isFullName);
+  await sweep(env, { records: theirs.map(({ record }) => record), emails: theirs.flatMap(({ email }) => (email ? [email.toLowerCase()] : [])), names }, zone, true);
+}
+
+export async function printsOf({ ENCRYPTION_SECRET: secret }: Env, { records, emails }: Target): Promise<string[]> {
+  return Promise.all([...emails.map((email) => emailPrint(secret, email)), ...records.map((one) => recordPrint(secret, one.tool, "contacts", one.externalId))]);
+}
+
+/** Tables that are not gone through for names in text. */
+const NOT_SEARCHED = new Set([
+  "people", // their own rows are deleted, and someone else may have the same name
+  "user", "account", "two_factor", "invites", "workspace", // the team's own, see "People"
+  "forgotten", "audit_events", "attempts", // only fingerprints, codes and IDs
+]);
+/** No sentence can end up here, so these are not read for copied words. A table that isn't named is. */
+const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "module_settings", "ai_runs", "app_errors", "jobs", "alerts", "sources"]);
+/** Rows that make no sense without the words they quote, or say them again in other words. */
+const GOES_WITH_QUOTE = new Set(["outputs", "reasons", "quotes", "fact_sources", "proposals"]);
+/** A row whose short name is the person is about the person. */
+const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug" };
+
+type Run = (statements: D1PreparedStatement[]) => Promise<void>;
+
+/**
+ * Walks through both databases and the uploads. Their contact records go last:
+ * they hold the name and the links that a second try needs if this one stops.
+ */
+export async function sweep(env: Env, target: Target, zone: string, apply: boolean): Promise<Counts> {
+  const { DB } = env;
+  const { records, emails, names } = target;
+  const counts: Counts = { records: records.length, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
+  const run: Run = async (statements) => {
+    for (let at = 0; apply && at < statements.length; at += 100) await DB.batch(statements.slice(at, at + 100));
+  };
+  const byIds = (sql: string, ids: Iterable<string>) => [...jsonChunks([...ids])].map((chunk) => DB.prepare(sql).bind(chunk));
+
+  // What they said themselves, and the quotes taken from it.
+  const lines = await linesOf(DB, target);
+  const quotes = (await Promise.all(byIds("SELECT id FROM quotes WHERE utterance_id IN (SELECT value FROM json_each(?1))", lines.keys()).map((one) => one.all<{ id: string }>()))).flatMap(({ results }) => results.map(({ id }) => id));
+  counts.lines = lines.size;
+  const goneIds = new Set([...records.map(({ id }) => id), ...lines.keys(), ...quotes]);
+  const clean = cleaner({ names, emails, said: [...lines.values()].map(({ text }) => text) });
+  /** Calls whose stored transcript would still hold what we take out. */
+  const calls = new Set([...lines.values()].map(({ callId }) => callId));
+
+  counts.meetings = await cleanGuests(env, emails, run);
+  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), lines, calls, run });
+  const found = await searched();
+  counts.quotes = found.quotes;
+  counts.mentions = found.mentions;
+  counts.answers = found.answers;
+
+  const wanted = JSON.stringify([...calls]);
+  const { results: files } = await DB.prepare("SELECT id, file_key AS key FROM calls WHERE file_key IS NOT NULL AND id IN (SELECT value FROM json_each(?1))").bind(wanted).all<{ id: string; key: string }>();
+  counts.uploads += files.length;
+  if (apply && files.length > 0) {
+    await env.FILES.delete(files.map(({ key }) => key));
+    await run(byIds("UPDATE calls SET file_key = NULL WHERE id IN (SELECT value FROM json_each(?1))", files.map(({ id }) => id)));
+  }
+  await run([
+    ...byIds("DELETE FROM quotes WHERE id IN (SELECT value FROM json_each(?1))", quotes),
+    ...byIds("DELETE FROM utterances WHERE id IN (SELECT value FROM json_each(?1))", lines.keys()),
+  ]);
+
+  const { results: sources } = await DB.prepare("SELECT id FROM sources").all<{ id: string }>();
+  for (const { id } of sources) {
+    const externalIds = new Set(records.filter((one) => one.sourceId === id).map((one) => one.externalId));
+    counts.uploads += await cleanUploads(env, id, { emails: new Set(emails), externalIds, clean }, apply);
+  }
+
+  // A sync, or someone's edit, may have added a row behind us. The word search is cleaned after
+  // its lines are gone, so that a search at this moment can't copy one into it again.
+  if (apply) await searched();
+  if (apply) await cleanSearch(env, { names, emails, clean, goneIds });
+  counts.leads = await cutLeads(DB, records, zone, run);
+  await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
+  return counts;
+}
+
+type Line = { text: string; callId: string };
+/** A line is theirs if its speaker is one of their records, or carries their name or email. */
+async function linesOf(db: D1Database, { records, emails, names }: Target): Promise<Map<string, Line>> {
+  const ids = new Set(records.map(({ id }) => id));
+  const { where, values } = mayHold(names, emails, 4);
+  const { text } = cleaner({ names, emails });
+  const found = new Map<string, Line>();
+  for (let after = 0; ;) {
+    const { results } = await db.prepare(`SELECT rowid AS r, id, call_id AS callId, speaker_ref AS speaker, text FROM utterances
+      WHERE rowid > ?1 AND (speaker_ref IN (SELECT value FROM json_each(?2)) OR ${where("speaker_ref")}) ORDER BY rowid LIMIT ?3`)
+      .bind(after, JSON.stringify([...ids]), PAGE, ...values).all<{ r: number; id: string; callId: string; speaker: string; text: string }>();
+    for (const row of results) if (ids.has(row.speaker) || text(row.speaker).named) found.set(row.id, { text: row.text, callId: row.callId });
+    if (results.length < PAGE) return found;
+    after = results.at(-1)!.r;
+  }
+}
+
+/** Meetings keep their time and company, and lose the guest. */
+async function cleanGuests({ DB, ENCRYPTION_SECRET: secret }: Env, emails: string[], run: Run): Promise<number> {
+  const hashes = JSON.stringify(await Promise.all(emails.map((email) => emailFingerprint(secret, email))));
+  const theirs = "EXISTS (SELECT 1 FROM json_each(meetings.guests_hash_json) g WHERE g.value IN (SELECT value FROM json_each(?1)))";
+  const count = await DB.prepare(`SELECT count(*) AS n FROM meetings WHERE ${theirs}`).bind(hashes).first<number>("n");
+  await run([DB.prepare(`UPDATE meetings SET guests_hash_json = (SELECT json_group_array(g.value) FROM json_each(meetings.guests_hash_json) g WHERE g.value NOT IN (SELECT value FROM json_each(?1))) WHERE ${theirs}`).bind(hashes)]);
+  return count!;
+}
+
+type Search = { names: string[]; emails: string[]; clean: Cleaner; goneIds: ReadonlySet<string> };
+type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; calls: Set<string>; run: Run };
+
+async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, lines, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
+  const { DB, ENCRYPTION_SECRET: secret } = env;
+  const counts = { mentions: 0, quotes: quotes.size, answers: 0 };
+  const tools = new Map((await DB.prepare("SELECT id, kind FROM sources").all<{ id: string; kind: string }>()).results.map(({ id, kind }) => [id, kind]));
+  const { where, values } = mayHold(names, emails, 3);
+  const onlyNames = cleaner({ names, emails });
+  for (const { name: table, columns, texts } of (await readTables(DB)).filter(({ name }) => !NOT_SEARCHED.has(name))) {
+    const synced = columns.includes("source_id");
+    // The words themselves can't be searched for in the database, so tables that could quote them are read whole.
+    const whole = lines.size > 0 && !synced && !NO_SENTENCES.has(table);
+    if (!whole && names.length + emails.length === 0) continue;
+    const size = whole || SHORT_NAMES[table] ? TEXT_PAGE : PAGE;
+    const select = `SELECT rowid AS "row number", ${texts.map(quote).join(", ")} FROM ${quote(table)} WHERE rowid > ?1 AND ${whole ? "1" : `(${texts.map((column) => where(quote(column))).join(" OR ")})`} ORDER BY rowid LIMIT ?2`;
+    for (let after = 0; ;) {
+      const { results } = await DB.prepare(select).bind(after, size, ...(whole ? [] : values)).all<Record<string, string | null> & { "row number": number }>();
+      const statements: D1PreparedStatement[] = [];
+      for (const { "row number": rowNumber, ...row } of results) {
+        const id = row.id!;
+        if (goneIds.has(id)) continue; // deleted as a whole
+        // Two customers can say the same thing. A quote that knows its line belongs to whoever said that one.
+        const looking = table === "quotes" && row.utterance_id ? onlyNames : clean;
+        const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
+        const quotesThem = cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds));
+        if (quotesThem && GOES_WITH_QUOTE.has(table)) {
+          counts[table === "quotes" ? "quotes" : table === "outputs" ? "answers" : "mentions"]++;
+          statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
+          continue;
+        }
+        if (cleaned.length === 0) continue;
+        counts.mentions++;
+        if (cleaned.some(({ column }) => column === SHORT_NAMES[table])) {
+          statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
+          continue;
+        }
+        if (table === "calls") calls.add(id);
+        if (table === "utterances") calls.add(row.call_id!);
+        if ((table === "companies" || table === "deals") && cleaned.some(({ column }) => column === "name")) {
+          // Its name comes from the tool, and would come back with the next sync.
+          statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, table, row.external_id!)]));
+        }
+        // A file's address is needed to delete the file. The address goes with it.
+        const changes = cleaned.filter(({ column }) => column !== "file_key").map(({ column, value }) => ({ column, value: column === "external_id" ? `removed-${newId()}` : value }));
+        // "OR REPLACE": two rows that differed only in the name become one.
+        if (changes.length > 0) statements.push(DB.prepare(`UPDATE OR REPLACE ${quote(table)} SET ${changes.map(({ column }, i) => `${quote(column)} = ?${i + 2}`).join(", ")} WHERE id = ?1`).bind(id, ...changes.map(({ value }) => value)));
+      }
+      await run(statements);
+      if (results.length < size) break;
+      after = results.at(-1)!["row number"];
+    }
+  }
+  return counts;
+}
+
+/** True if the row names one of these rows, alone in a column, in a list or in a link. */
+const pointsTo = (row: Record<string, string | null>, ids: ReadonlySet<string>): boolean =>
+  Object.values(row).some((value) => value !== null && (ids.has(value) || [...value.matchAll(/[\w-]{8,64}/g)].some(([word]) => ids.has(word))));
+
+/** The word search holds copies of lines and quotes. They go at once, not with the next tidy-up. */
+async function cleanSearch({ SEARCH }: Env, { names, emails, clean, goneIds }: Search): Promise<void> {
+  for (const chunk of jsonChunks([...goneIds])) await SEARCH.prepare("DELETE FROM search_text WHERE kind IN ('line', 'quote') AND ref IN (SELECT value FROM json_each(?1))").bind(chunk).run();
+  const match = matchText([...names, ...emails]);
+  if (!match) return;
+  for (let after = 0; ;) {
+    const { results } = await SEARCH.prepare("SELECT rowid AS r, kind, ref, body FROM search_text WHERE search_text MATCH ?1 AND rowid > ?2 ORDER BY rowid LIMIT ?3").bind(match, after, PAGE).all<{ r: number; kind: string; ref: string; body: string }>();
+    const dirty = results.flatMap((row) => { const { value, named, quoted } = clean.text(row.body); return named || quoted ? [{ ...row, body: value }] : []; });
+    for (const chunk of jsonChunks(dirty.map(({ r, kind, ref, body }) => [r, kind, ref, body]))) {
+      await SEARCH.batch([
+        SEARCH.prepare("DELETE FROM search_text WHERE rowid IN (SELECT value ->> 0 FROM json_each(?1))").bind(chunk),
+        SEARCH.prepare("INSERT INTO search_text (kind, ref, body) SELECT value ->> 1, value ->> 2, value ->> 3 FROM json_each(?1)").bind(chunk),
+      ]);
+    }
+    if (results.length < PAGE) return;
+    after = results.at(-1)!.r;
+  }
+}
+
+/**
+ * Their leads stay as one of the number in a week and channel: without the
+ * tool's ID, without a company, and with the day in place of the exact time.
+ * So past numbers and saved weeks don't change, and nothing leads to the person.
+ */
+async function cutLeads(db: D1Database, records: Record_[], zone: string, run: Run): Promise<number> {
+  const { results } = await db.prepare(`SELECT l.id, l.created_on AS created, l.qualified_on AS qualified FROM leads l
+    JOIN json_each(?1) j ON l.source_id = j.value ->> 0 AND l.external_id = j.value ->> 1`).bind(JSON.stringify(records.map((one) => [one.sourceId, one.externalId]))).all<{ id: string; created: number; qualified: number | null }>();
+  const day = (at: number) => instantOf(localDay(new Date(at), zone), "00:00", zone).getTime();
+  await run(results.map(({ id, created, qualified }) =>
+    db.prepare("UPDATE leads SET external_id = ?2, company_id = NULL, created_on = ?3, qualified_on = ?4 WHERE id = ?1").bind(id, `removed-${newId()}`, day(created), qualified && day(qualified))));
+  return results.length;
+}

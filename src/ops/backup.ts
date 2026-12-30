@@ -4,7 +4,6 @@
 // It is copied in steps, so a big database fits in a small memory and a hiccup
 // repeats one step instead of everything. Cloudflare stores what each step
 // returns, so steps return only positions and counts, never a customer's words.
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { and, eq, gt } from "drizzle-orm";
 import { auditInsert } from "../core/audit.ts";
 import { API } from "../core/contract.ts";
@@ -19,6 +18,7 @@ import { closeAlert, openAlert } from "./alerts.ts";
 import { fileHeader, readBackup, sealFrame, type Frame, type Row } from "./backup-format.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { finishFailed, finishOk, keepLock, takeLock } from "./locks.ts";
+import { deleteAll, readRows } from "./pages.ts";
 import { quote, readTables } from "./tables.ts";
 
 const DONE = "backups/";
@@ -26,8 +26,6 @@ const UNFINISHED = "backups-unfinished/";
 const KEEP = 8;
 const LOCK = "backup";
 const LOCK_MINUTES = 60;
-const PAGE_ROWS = 500;
-const PAGE_BYTES = 1_000_000;
 /** One step stops after this much plain data, well under the 30 seconds of computing it may use. */
 const STEP_BYTES = 16_000_000;
 const STEP_PAGES = 200;
@@ -42,7 +40,7 @@ type Plan = { tables: PlanTable[]; piece: string };
 type Position = { table: number; after: number };
 type Piece = { next: Position | null; piece: string; frames: number; rows: Record<string, number> };
 /** Runs a step. The Workflow repeats a failed one. */
-type RunStep = <T extends Rpc.Serializable<T>>(name: string, work: () => Promise<T>) => Promise<T>;
+export type RunStep = <T extends Rpc.Serializable<T>>(name: string, work: () => Promise<T>) => Promise<T>;
 
 /** Starts a backup unless one is running. Returns false if it was. */
 export async function startBackup(env: Env, db: Db, by: { actorId: string | null; ipHash: string | null }, now = new Date()): Promise<boolean> {
@@ -160,11 +158,8 @@ async function copyRows(env: Env, id: string, plan: Plan, from: Position, firstF
   return { next: table < plan.tables.length ? { table, after } : null, piece: await putPiece(env, id, sealed), frames: sealed.length, rows };
 }
 
-/** The next rows, in the order they were added: up to 500, or about 1 MB, since one row alone can be 2 MB. */
 async function readPage(db: D1Database, plan: Plan, index: number, after: number): Promise<{ rows: Row[]; last: number; bytes: number } | null> {
   const { name, columns, lastRow, optional } = plan.tables[index]!;
-  const table = quote(name);
-  const size = columns.map((column) => `coalesce(length(CAST(${quote(column)} AS BLOB)), 0)`).join(" + ");
   // An optional link may have been set, since the backup began, to a row that is too new to be in it.
   const values = columns.map((column) => {
     const link = optional.find((parent) => parent.column === column);
@@ -172,13 +167,7 @@ async function readPage(db: D1Database, plan: Plan, index: number, after: number
     const parentLast = plan.tables.find((parent) => parent.name === link.table)?.lastRow ?? 0;
     return `CASE WHEN EXISTS (SELECT 1 FROM ${quote(link.table)} p WHERE p.id = t.${quote(column)} AND p.rowid <= ${parentLast}) THEN t.${quote(column)} END`;
   });
-  const result = await db.prepare(`
-    WITH page AS (SELECT rowid AS r, ${size} AS size FROM ${table} WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ${PAGE_ROWS}),
-         sized AS (SELECT r, sum(size) OVER (ORDER BY r) AS total, size FROM page)
-    SELECT t.rowid, s.total, ${values.join(", ")} FROM sized s JOIN ${table} t ON t.rowid = s.r WHERE s.total - s.size < ${PAGE_BYTES} ORDER BY s.r`)
-    .bind(after, lastRow).raw<[number, number, ...Row]>();
-  const end = result.at(-1);
-  return end ? { rows: result.map((row) => row.slice(2)), last: end[0], bytes: end[1] } : null;
+  return readRows(db, { name, columns, values, lastRow }, after);
 }
 
 /** The random name means that a slow first try can't overwrite the piece of the try that counted. */
@@ -242,39 +231,9 @@ async function removeOld(env: Env, id: string): Promise<number> {
 }
 
 /** Newest first: a key starts with the time it was made. */
-async function listFinished(env: Env): Promise<R2Object[]> {
+export async function listFinished(env: Env): Promise<R2Object[]> {
   const { objects } = await env.FILES.list({ prefix: DONE });
   return objects.filter(({ key }) => ID.test(key.slice(DONE.length, -".backup".length))).sort((a, b) => (a.key < b.key ? 1 : -1));
-}
-
-async function deleteAll(env: Env, prefix: string): Promise<void> {
-  for (;;) {
-    const { objects } = await env.FILES.list({ prefix });
-    if (objects.length === 0) return;
-    await env.FILES.delete(objects.map(({ key }) => key));
-  }
-}
-
-/** A thin wrapper: Cloudflare runs the steps one by one and repeats one that fails. */
-export class BackupWorkflow extends WorkflowEntrypoint<Env> {
-  override async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep): Promise<{ bytes: number }> {
-    return runBackup(this.env, event.instanceId, async (name, work) => {
-      try {
-        return await (step.do(name, { retries: { limit: 4, delay: "10 seconds", backoff: "exponential" }, timeout: "15 minutes" }, async () => {
-          try {
-            return await work();
-          } catch (error) {
-            // Cloudflare stores a failed step's message, so it gets a code and nothing else.
-            throw new Error(codeOf(error));
-          }
-        }) as ReturnType<typeof work>);
-      } catch (error) {
-        // Only the message survives the trip through Cloudflare, so the code is read back from it.
-        const code = /([a-z_]{1,60})$/.exec(error instanceof Error ? error.message : "")?.[1];
-        throw new AppError(code ?? "internal");
-      }
-    });
-  }
 }
 
 /** The id of the backup that is running, if any. */

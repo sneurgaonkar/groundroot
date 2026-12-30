@@ -36,6 +36,21 @@ export async function load<K extends keyof Kinds & string>(env: Env, sourceId: s
   return found;
 }
 
+/** Everything stored for a source: which upload it belongs to, and its own name, such as "part-0". */
+export async function listStored(env: Env, sourceId: string): Promise<{ fileId: string; name: string }[]> {
+  const found: { fileId: string; name: string }[] = [];
+  let cursor: string | undefined;
+  do {
+    const list = await env.FILES.list({ prefix: folder(sourceId), cursor });
+    for (const { key } of list.objects) {
+      const [fileId = "", name = ""] = key.slice(folder(sourceId).length).split("/");
+      found.push({ fileId, name });
+    }
+    cursor = list.truncated ? list.cursor : undefined;
+  } while (cursor);
+  return found;
+}
+
 /** Deletes a source's stored files, apart from the ones in `keep`. Safe to repeat. */
 export async function clear(env: Env, sourceId: string, keep: readonly (string | undefined)[] = []): Promise<void> {
   await remove(env, folder(sourceId), (key) => !keep.some((fileId) => fileId && key.startsWith(folder(sourceId, fileId))));
@@ -48,6 +63,8 @@ export async function clearWaiting(env: Env, sourceId: string, fileId: string): 
   await env.FILES.delete(keyOf(sourceId, fileId, "waiting"));
   await remove(env, keyOf(sourceId, fileId, "part-"), () => true);
 }
+/** Deletes the finished records and leaves what was uploaded. */
+export const clearPages = (env: Env, sourceId: string, fileId: string): Promise<void> => remove(env, keyOf(sourceId, fileId, "page-"), () => true);
 async function remove(env: Env, prefix: string, which: (key: string) => boolean): Promise<void> {
   let cursor: string | undefined;
   do {

@@ -1,0 +1,35 @@
+// The long work Cloudflare runs in the background, step by step: backups, exports
+// and deleting everything. They share one Workflow, so an install needs no new
+// setting in Cloudflare for them. A run without `work` is a backup.
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { AppError } from "../core/errors.ts";
+import { runExport } from "../your-data/export.ts";
+import { runErase } from "../your-data/erase.ts";
+import { runBackup, type RunStep } from "./backup.ts";
+import { codeOf } from "./errors.ts";
+
+export type Work = { work?: "export" | "erase" };
+
+/** A thin wrapper: Cloudflare runs the steps one by one and repeats one that fails. */
+export class BackupWorkflow extends WorkflowEntrypoint<Env, Work> {
+  override async run({ instanceId, payload }: Readonly<WorkflowEvent<Work>>, workflow: WorkflowStep): Promise<{ bytes: number }> {
+    const step: RunStep = async (name, work) => {
+      try {
+        return await (workflow.do(name, { retries: { limit: 4, delay: "10 seconds", backoff: "exponential" }, timeout: "15 minutes" }, async () => {
+          try {
+            return await work();
+          } catch (error) {
+            // Cloudflare stores a failed step's message, so it gets a code and nothing else.
+            throw new Error(codeOf(error));
+          }
+        }) as ReturnType<typeof work>);
+      } catch (error) {
+        // Only the message survives the trip through Cloudflare, so the code is read back from it.
+        const code = /([a-z_]{1,60})$/.exec(error instanceof Error ? error.message : "")?.[1];
+        throw new AppError(code ?? "internal");
+      }
+    };
+    if (payload?.work === "erase") return runErase(this.env, instanceId, step, (name, seconds) => workflow.sleep(name, seconds * 1000));
+    return payload?.work === "export" ? runExport(this.env, instanceId, step) : runBackup(this.env, instanceId, step);
+  }
+}

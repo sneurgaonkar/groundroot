@@ -27,6 +27,8 @@ export type Outcome = {
   started: string | null;
   rowsIn: number;
   skipped: number;
+  /** Left out because the person asked to be forgotten. */
+  forgotten: number;
   examples: Skipped[];
   /** Why it didn't get to the end, or null if it did. */
   code: string | null;

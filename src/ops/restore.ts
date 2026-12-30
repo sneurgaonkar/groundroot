@@ -16,12 +16,14 @@ import { VERSION } from "../core/version.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { jobs } from "../db/schema.ts";
 import { readBackup, type Row, type Start } from "./backup-format.ts";
+import { openAlert } from "./alerts.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { takeLock } from "./locks.ts";
-import { quote, readTables, type Table } from "./tables.ts";
+import { asStatement, quote, readTables, type Table } from "./tables.ts";
 
 const LOCK = "restore";
 const LOCK_MINUTES = 5;
+const RESTORE = { lock: LOCK, minutes: LOCK_MINUTES, taken: "restore_running" };
 const MAX_VALUES = 100; // D1's limit for one statement
 const STATEMENTS = 100;
 const DELETE_ROWS = 5000;
@@ -32,7 +34,7 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
   const db = openDb(env);
   const token = newId();
   if (!(await takeLock(db, LOCK, token, new Date(), LOCK_MINUTES))) throw new AppError("restore_running");
-  const run = guarded(env, db, token);
+  const run = guarded(env, db, RESTORE, token);
   try {
     const tables = await readTables(env.DB);
     await clear(env, tables, run);
@@ -40,6 +42,8 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
     await run([
       ...counts.workspace,
       asStatement(env, auditInsert(db, { actorId: null, action: "backup.restore", targetKind: "backup", result: "ok", ipHash })),
+      // Whoever was forgotten after the backup was made is back, and only the owner can know who that was.
+      asStatement(env, openAlert(db, "backup_restored", counts.madeAt)),
       env.DB.prepare("DELETE FROM jobs WHERE name = ?").bind(LOCK),
     ]);
     return counts.rows;
@@ -59,7 +63,7 @@ export async function clearUnfinishedRestore(env: Env): Promise<void> {
   const db = openDb(env);
   const token = newId();
   if (!(await takeLock(db, LOCK, token, new Date(), LOCK_MINUTES))) throw new AppError("restore_running");
-  const run = guarded(env, db, token);
+  const run = guarded(env, db, RESTORE, token);
   await clear(env, await readTables(env.DB), run);
   await run([env.DB.prepare("DELETE FROM jobs WHERE name = ?").bind(LOCK)]);
 }
@@ -77,34 +81,29 @@ async function cleanUp(env: Env, db: Db, run: Run, ipHash: string | null): Promi
   }
 }
 
-type Run = (statements: D1PreparedStatement[]) => Promise<D1Result[]>;
+export type Run = (statements: D1PreparedStatement[]) => Promise<D1Result[]>;
 
 /**
  * Every write goes through here. The first statement breaks the whole batch if
- * the install has been set up meanwhile or another restore has taken over, so
+ * the install has been set up meanwhile or another run has taken over, so
  * nothing can be added to, or deleted from, an install that is in use.
  */
-function guarded(env: Env, db: Db, token: string): Run {
+export function guarded(env: Env, db: Db, { lock, minutes, taken }: { lock: string; minutes: number; taken: string }, token: string): Run {
   // json() fails on text that isn't JSON. It is the only way to stop a D1 batch from inside.
   const guard = env.DB.prepare(`SELECT CASE WHEN EXISTS (SELECT 1 FROM workspace) OR NOT EXISTS (SELECT 1 FROM jobs WHERE name = ?1 AND lock_token = ?2)
-    THEN json('stop' || (SELECT count(*) FROM workspace)) END`).bind(LOCK, token);
+    THEN json('stop' || (SELECT count(*) FROM workspace)) END`).bind(lock, token);
   return async (statements) => {
-    const keep = env.DB.prepare("UPDATE jobs SET locked_until = ? WHERE name = ? AND lock_token = ?").bind(Date.now() + LOCK_MINUTES * 60_000, LOCK, token);
+    const keep = env.DB.prepare("UPDATE jobs SET locked_until = ? WHERE name = ? AND lock_token = ?").bind(Date.now() + minutes * 60_000, lock, token);
     try {
       return (await env.DB.batch([guard, keep, ...statements])).slice(2);
     } catch (error) {
       if (await isSetUp(db)) throw new AppError("setup_done");
-      const [mine] = await db.select({ id: jobs.id }).from(jobs).where(sql`${jobs.name} = ${LOCK} and ${jobs.lockToken} = ${token}`);
-      if (!mine) throw new AppError("restore_running");
+      const [mine] = await db.select({ id: jobs.id }).from(jobs).where(sql`${jobs.name} = ${lock} and ${jobs.lockToken} = ${token}`);
+      if (!mine) throw new AppError(taken);
       throw error;
     }
   };
 }
-
-const asStatement = (env: Env, query: { toSQL(): { sql: string; params: unknown[] } }): D1PreparedStatement => {
-  const { sql: text, params } = query.toSQL();
-  return env.DB.prepare(text).bind(...params);
-};
 
 /** Empties the tables, children first. Audit rows can't be deleted, so they stay, and a repeat skips the ones already there. */
 async function clear(env: Env, tables: Table[], run: Run): Promise<void> {
@@ -120,15 +119,17 @@ async function clear(env: Env, tables: Table[], run: Run): Promise<void> {
 }
 
 /** Saves every row except the workspace's, which it returns, once the file has proved to be whole. */
-async function insertAll(env: Env, tables: Table[], file: ReadableStream<Uint8Array>, run: Run): Promise<{ rows: Record<string, number>; workspace: D1PreparedStatement[] }> {
+async function insertAll(env: Env, tables: Table[], file: ReadableStream<Uint8Array>, run: Run): Promise<{ rows: Record<string, number>; workspace: D1PreparedStatement[]; madeAt: string }> {
   const here = new Map(tables.map((table) => [table.name, table]));
   const saved = new Map<string, (string | null)[]>();
   let workspace: D1PreparedStatement[] = [];
   let workspaces = 0;
   let owners = 0;
+  let madeAt = "";
   let counts: Record<string, number> = {};
   for await (const frame of readBackup(env.ENCRYPTION_SECRET, file)) {
     if (frame.head.kind === "start") {
+      madeAt = frame.head.createdAt;
       for (const [name, columns] of matchColumns(frame.head, here)) saved.set(name, columns);
     } else if (frame.head.kind === "rows") {
       const { table } = frame.head;
@@ -155,7 +156,7 @@ async function insertAll(env: Env, tables: Table[], file: ReadableStream<Uint8Ar
     const n = (found[i]!.results[0] as { n: number }).n;
     if (ALSO_WRITTEN_HERE.includes(name) ? n < counts[name]! : n !== counts[name]) throw new AppError("restore_failed");
   });
-  return { rows: Object.fromEntries([...saved.keys()].map((name) => [name, counts[name]!])), workspace };
+  return { rows: Object.fromEntries([...saved.keys()].map((name) => [name, counts[name]!])), workspace, madeAt };
 }
 
 /**

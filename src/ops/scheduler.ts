@@ -17,6 +17,8 @@ import { codeOf, recordError } from "./errors.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { tidyUp } from "./tidy.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
+import { resumeErase } from "../your-data/erase.ts";
+import { tidyExports } from "../your-data/export.ts";
 
 export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
 type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
@@ -77,7 +79,7 @@ export async function runDueJobs(env: Env, now: Date, installed: Installed = { c
 
 async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promise<void> {
   const [current] = await db.select().from(workspace).limit(1);
-  if (!current) return;
+  if (!current) return resumeErase(env, db, now);
   const context: Context = { db, env, now, workspace: current };
 
   const switches = new Map((await db.select().from(moduleSettings)).map((row) => [row.id, row.enabled]));
@@ -95,6 +97,7 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
   }
   // On every call: a night is too long to wait to hear about a break-in attempt. Each one works without the others.
   const always: [string, () => Promise<void>][] = [
+    ["old_exports", () => tidyExports(env, db, now)],
     ["dead_syncs", () => handleDeadRuns(env, db, now)],
     ["check_alerts", () => checkAlerts(env, db, now)],
     ["send_alerts", () => sendAlerts(env, db, now)],

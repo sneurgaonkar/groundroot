@@ -5,9 +5,10 @@ import { addDays, localDay } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
 import type { Upload } from "../tools.ts";
-import type { DayRecord, ObjectName, Skipped, ToolKind } from "../types.ts";
-import { convertRow, readId, type Problem, type Setting } from "./convert.ts";
-import { find, load, save, saver, type Waiting } from "./store.ts";
+import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
+import type { ContactRecord, DayRecord, ObjectName, Skipped, ToolKind } from "../types.ts";
+import { convertRow, FORGOTTEN, readId, type Problem, type Setting } from "./convert.ts";
+import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
 import type { Row } from "./table.ts";
 import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
 
@@ -131,17 +132,26 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();
+  const forgotten = await countForgotten(env);
   let pages = 0;
   let used = 0;
   let records: unknown[] = [];
+  /** The row each of these records came from. */
+  let numbersOf: number[] = [];
   let skipped: Skipped[] = [];
   const flush = async () => {
-    const page = { records, skipped };
-    [records, skipped] = [[], []];
+    const [page, numbers] = [{ records, skipped }, numbersOf];
+    [records, skipped, numbersOf] = [[], [], []];
+    if (object === "contacts") {
+      const kept = new Set<unknown>(await leaveOutForgotten(env, source.kind, page.records as ContactRecord[]));
+      page.records.forEach((record, i) => { if (!kept.has(record)) report.note(numbers[i]!, { column: null, why: FORGOTTEN }); });
+      page.records = [...kept];
+    }
     await saving.add(save(env, source.id, fileId, `page-${pages++}`, page));
   };
-  const add = async (record: unknown) => {
+  const add = async (record: unknown, n = 0) => {
     records.push(record);
+    numbersOf.push(n);
     used++;
     if (records.length + skipped.length >= PAGE_RECORDS) await flush();
   };
@@ -155,7 +165,7 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
       }
       const { result, notes } = convertRow(object, row, setting);
       for (const note of notes) report.note(row.n, note);
-      if ("record" in result) await add(result.record);
+      if ("record" in result) await add(result.record, row.n);
       else if ("note" in result) report.note(row.n, result.note);
       else if ("problem" in result) {
         skipped.push(report.reject(row.n, result.problem));
@@ -180,6 +190,10 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
     await saving.settle();
   }
   if (used === 0) throw new AppError("upload_nothing_usable", report.first?.column ? { [report.first.column]: sentence(report.first.why) } : undefined);
+  if ((await countForgotten(env)) !== forgotten) {
+    await clearPages(env, source.id, fileId);
+    throw new AppError("upload_again");
+  }
   await save(env, source.id, fileId, "rejected", report.result());
   await save(env, source.id, fileId, "ready", { object, ...from, pages });
   return from;

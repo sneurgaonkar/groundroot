@@ -6,6 +6,7 @@ import { route, type Actor, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
+import { countForgotten } from "../your-data/forgotten.ts";
 import { answerQuestion, answerReady, type AskContext } from "./answer.ts";
 import { READY } from "./ready.ts";
 import { deleteAnswer, listAnswers, saveAnswer, seal } from "./saved.ts";
@@ -28,8 +29,9 @@ export const askRoutes: Route[] = [
       await takeTry(db, `ask-address:${ctx.ipHash}`, PER_ADDRESS);
       const state = await aiState(env, db);
       if (state !== "on") throw new AppError(state === "off" ? "ai_off" : "ai_limit");
+      const forgotten = await countForgotten(env);
       const answer = await answerQuestion(await context(ctx), body.question);
-      return { answer, sealed: await seal(env, actor.id, answer) };
+      return { answer, sealed: await seal(env, actor.id, answer, forgotten) };
     },
   }),
   route({
@@ -37,8 +39,9 @@ export const askRoutes: Route[] = [
     handler: async (ctx) => {
       await takeTry(ctx.db, await person("ask-ready", ctx), READY_PER_PERSON);
       const { label, lookups } = READY[ctx.body.id];
+      const forgotten = await countForgotten(ctx.env);
       const answer = await answerReady(await context(ctx), label, lookups);
-      return { answer, sealed: await seal(ctx.env, ctx.actor.id, answer) };
+      return { answer, sealed: await seal(ctx.env, ctx.actor.id, answer, forgotten) };
     },
   }),
   route({ ...API.answers, handler: async ({ db, actor }) => ({ answers: await listAnswers(db, actor, await getWorkspace(db)) }) }),

@@ -8,5 +8,6 @@ import type { Route } from "./core/http.ts";
 import { moduleRoutes } from "./core/modules.ts";
 import { metricRoutes } from "./metrics/routes.ts";
 import { opsRoutes } from "./ops/index.ts";
+import { yourDataRoutes } from "./your-data/routes.ts";
 
-export const routes: Route[] = [...authRoutes, ...moduleRoutes, ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...metricRoutes, ...brainRoutes, ...askRoutes, ...sampleRoutes];
+export const routes: Route[] = [...authRoutes, ...moduleRoutes, ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...metricRoutes, ...brainRoutes, ...askRoutes, ...yourDataRoutes, ...sampleRoutes];

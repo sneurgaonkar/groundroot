@@ -1,0 +1,351 @@
+import { env } from "cloudflare:workers";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { loadSample, sampleRoutes } from "../../sample/index.ts";
+import type { Answer } from "../ask/answer.ts";
+import { saveAnswer, seal } from "../ask/saved.ts";
+import { updateIndex } from "../ask/words.ts";
+import { addSource as addCsvSource, streamOf } from "../connectors/csv/fixture.ts";
+import { importUpload } from "../connectors/csv/import.ts";
+import { find } from "../connectors/csv/store.ts";
+import { guessMatch } from "../connectors/csv/table.ts";
+import { takeUpload } from "../connectors/csv/upload.ts";
+import { TOOLS } from "../connectors/tools.ts";
+import type { ObjectName, ToolKind } from "../connectors/types.ts";
+import { decryptText, emailFingerprint, encryptText } from "../core/crypto.ts";
+import { API } from "../core/contract.ts";
+import { newId } from "../core/ids.ts";
+import * as schema from "../db/schema.ts";
+import { addWorkspace, allTables, as, db, fillEveryTable, freshInstall, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
+import { company, contact, deal } from "../sync/fake-connector.ts";
+import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.ts";
+import { countForgotten, isForgotten, leaveOutForgotten } from "./forgotten.ts";
+import { yourDataRoutes } from "./routes.ts";
+import { everything, tableNames, whereIs } from "./test-kit.ts";
+
+const EASTERN = "America/New_York";
+const NAME = "Odalys Vantrell";
+const EMAIL = "odalys@vantrell.example";
+const LINE = "Honestly, we lost two days a week to the old spreadsheet and nobody noticed.";
+const THEM = { email: EMAIL, name: "", picked: [] as string[] };
+
+const lookUp = (who = THEM) => send("/api/your-data/look-up", who);
+const forget = (who = THEM, using: Env = env) => send("/api/your-data/forget", { ...who, confirm: "forget" }, "owner", using);
+async function send(path: string, body: object, role: "owner" | "editor" | "reader" | null = "owner", using: Env = env) {
+  const response = await request("POST", path, role, { body: JSON.stringify(body), headers: { "content-type": "application/json" } }, using, [...yourDataRoutes, ...sampleRoutes]);
+  return { status: response.status, body: (await response.json()) as any };
+}
+
+async function addPerson(id: string, name: string | null, email: string | null, values: Partial<typeof schema.people.$inferInsert> = {}) {
+  await db.insert(schema.people).values({
+    id, sourceId: "s1", externalId: `ext-${id}`, name, ...values,
+    ...(email && { emailHash: await emailFingerprint(env.ENCRYPTION_SECRET, email), emailEncrypted: await encryptText(env.ENCRYPTION_SECRET, `person:${id}`, email) }),
+  });
+}
+
+/** One person with a trace in every kind of place, beside others who must not change. */
+async function addTraces() {
+  const { ENCRYPTION_SECRET: secret } = env;
+  await db.insert(schema.companies).values([{ id: "c1", sourceId: "s1", externalId: "co1", name: "Larkhollow Clinic" }, { id: "c2", sourceId: "s1", externalId: "co2", name: `${NAME} Consulting` }]);
+  await addPerson("p1", NAME, EMAIL, { companyId: "c1" });
+  await addPerson("p2", "Bram Tallowell", "bram@larkhollow.example", { companyId: "c1" });
+  await db.insert(schema.leads).values([
+    { id: "l1", sourceId: "s1", externalId: "ext-p1", companyId: "c1", createdOn: new Date("2027-01-05T03:12:45Z"), qualifiedOn: new Date("2027-01-06T19:00:01Z"), source: "LinkedIn" },
+    { id: "l2", sourceId: "s1", externalId: "ext-p2", companyId: "c1", createdOn: new Date("2027-01-05T03:12:45Z"), source: "LinkedIn" },
+  ]);
+  await db.insert(schema.deals).values({ id: "d1", sourceId: "s1", externalId: "deal1", companyId: "c1", name: `Renewal, ${NAME}`, stage: "Demo", createdOn: new Date("2027-01-05T03:12:45Z"), isOpen: true, isWon: false });
+  await env.FILES.put("calls/call1.txt", `${NAME}: ${LINE}`);
+  await db.insert(schema.calls).values({ id: "call1", sourceId: "s1", externalId: "x1", companyId: "c1", title: `Intro with ${NAME}`, startedAt: TUESDAY, minutes: 30, consentConfirmed: true, fileKey: "calls/call1.txt" } as never);
+  await db.insert(schema.utterances).values([
+    { id: "u1-theirs", callId: "call1", position: 1, speakerRef: "p1", isCustomer: true, startSecond: 1, text: LINE },
+    { id: "u2-theirs", callId: "call1", position: 2, speakerRef: NAME, isCustomer: true, startSecond: 9, text: "Not this quarter." },
+    { id: "u3-others", callId: "call1", position: 3, speakerRef: "p2", isCustomer: true, startSecond: 12, text: `As ${NAME} said, it is slow.` },
+    { id: "u4-others", callId: "call1", position: 4, speakerRef: "p2", isCustomer: true, startSecond: 15, text: "Not this quarter." },
+  ] as never);
+  await db.insert(schema.quotes).values([
+    { id: "q1-theirs", utteranceId: "u1-theirs", topic: "objection", text: LINE },
+    { id: "q2-others", utteranceId: "u4-others", topic: "timing", text: "Not this quarter." },
+  ] as never);
+  await db.insert(schema.meetings).values({ id: "m1", sourceId: "s1", externalId: "m1", companyId: "c1", startsAt: TUESDAY, title: `Demo for ${NAME}`, guestsHashJson: [await emailFingerprint(secret, EMAIL), await emailFingerprint(secret, "bram@larkhollow.example")] } as never);
+  await db.insert(schema.facts).values([
+    { id: "f1", key: "proof.odalys_vantrell", type: "proof", statement: `${NAME} is happy.`, status: "draft" },
+    { id: "f2", key: "proof.time", type: "proof", statement: `One clinic said: "${LINE}"`, status: "draft" },
+  ] as never);
+  await db.insert(schema.outputs).values([
+    { id: "o1", module: "ask", kind: "answer", subjectRef: "user:person-owner", bodyJson: { lines: [[{ kind: "quote", text: LINE, source: "s1" }]] }, sourcesJson: [], status: "draft" },
+    { id: "o2", module: "ask", kind: "answer", subjectRef: "user:person-editor", bodyJson: { lines: [[{ kind: "text", text: `${NAME} is one of 3 leads.`, source: null }]] }, sourcesJson: [], status: "draft" },
+    { id: "o3", module: "ask", kind: "answer", subjectRef: "user:person-editor", bodyJson: { lines: [[{ kind: "text", text: "12 leads last week.", source: null }]] }, sourcesJson: [], status: "draft" },
+  ] as never);
+  await db.insert(schema.invites).values({ id: "i1", email: EMAIL, role: "reader", purpose: "invite", tokenHash: "h", expiresAt: later(3), createdBy: "x" } as never);
+  await env.FILES.put("exports/old/file", "an export");
+}
+
+beforeEach(async () => {
+  await freshInstall();
+  await addWorkspace();
+  await addSource("s1", { label: "Our CRM" });
+});
+
+test("shows what would go without changing anything, and then takes exactly that", async () => {
+  await addTraces();
+  await updateIndex(env);
+  expect((await whereIs([NAME])).length).toBeGreaterThan(8);
+  const before = await everything();
+
+  const seen = await lookUp();
+  expect(seen.status).toBe(200);
+  expect(() => API.lookUpPerson.returns.parse(seen.body)).not.toThrow();
+  expect(seen.body.people).toEqual([{ id: "p1", name: NAME, company: "Larkhollow Clinic", source: "Our CRM", hasEmail: true, sure: true }]);
+  expect(seen.body.names).toEqual([NAME]);
+  expect(seen.body.counts).toMatchObject({ records: 1, leads: 1, meetings: 1, lines: 2, quotes: 1, answers: 1, uploads: 1 });
+  expect((await everything()).filter(([place]) => !place.startsWith("DB attempts"))).toEqual(before);
+
+  const done = await forget();
+  expect(done).toEqual({ status: 200, body: { counts: seen.body.counts } });
+  expect(await whereIs([NAME, "Vantrell", EMAIL, await emailFingerprint(env.ENCRYPTION_SECRET, EMAIL), "two days a week to the old", "u1-theirs", "ext-p1"])).toEqual([]);
+  expect(await env.FILES.get("calls/call1.txt")).toBeNull();
+
+  // Others keep everything of theirs.
+  const row = (table: string, id: string) => env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?1`).bind(id).first<any>();
+  expect(await row("people", "p2")).toMatchObject({ name: "Bram Tallowell" });
+  expect((await row("utterances", "u3-others")).text).toBe("As [removed] said, it is slow.");
+  expect((await row("utterances", "u4-others")).text).toBe("Not this quarter.");
+  expect((await row("quotes", "q2-others")).text).toBe("Not this quarter.");
+  expect(JSON.parse((await row("meetings", "m1")).guests_hash_json)).toEqual([await emailFingerprint(env.ENCRYPTION_SECRET, "bram@larkhollow.example")]);
+  expect([await row("outputs", "o1"), (await row("outputs", "o2")).body_json, (await row("outputs", "o3")).body_json]).toEqual([null, expect.stringContaining("[removed] is one of 3 leads."), expect.stringContaining("12 leads last week.")]);
+  expect(await row("facts", "f1")).toBeNull();
+  expect((await row("facts", "f2")).statement).toBe('One clinic said: "[removed]."');
+  // The lead still counts, on the same day and channel, and leads nowhere.
+  const lead = await row("leads", "l1");
+  expect(lead).toMatchObject({ company_id: null, source: "LinkedIn", created_on: Date.parse("2027-01-04T05:00:00Z"), qualified_on: Date.parse("2027-01-06T05:00:00Z") });
+  expect(lead.external_id).toMatch(/^removed-/);
+  expect(await row("leads", "l2")).toMatchObject({ external_id: "ext-p2", company_id: "c1" });
+  // The word search finds the others' lines and not theirs.
+  expect((await env.SEARCH.prepare("SELECT ref FROM search_text WHERE kind = 'line' ORDER BY ref").all<any>()).results.map(({ ref }) => ref)).toEqual(["u3-others", "u4-others"]);
+  await updateIndex(env);
+  expect(await whereIs([NAME, "two days a week to the old"])).toEqual([]);
+  // The log says who did it and when, and not to whom.
+  expect(await env.DB.prepare("SELECT actor_id, target_id, result FROM audit_events WHERE action = 'person.forget'").first()).toEqual({ actor_id: "person-owner", target_id: null, result: "ok" });
+});
+
+test("a name in any text column of any table goes, also in tables that don't exist yet", async () => {
+  await freshInstall();
+  await fillEveryTable(1);
+  // Accounts and invites are the team's own. The audit log can't be changed, and holds only codes.
+  const teams = new Set(["user", "account", "session", "verification", "two_factor", "invites", "attempts", "workspace", "forgotten", "audit_events", "people", "jobs"]);
+  const spots: string[] = [];
+  for (const table of allTables) {
+    const { name, columns, foreignKeys } = getTableConfig(table);
+    if (teams.has(name)) continue;
+    const links = new Set(foreignKeys.flatMap((key) => key.reference().columns.map((column) => column.name)));
+    for (const column of columns) {
+      if (column.name === "id" || column.name === "secret_encrypted" || column.name === "speaker_ref" /* that would make the words theirs */ || links.has(column.name) || column.getSQLType() !== "text" || column.enumValues?.length) continue;
+      const value = column.dataType === "json" ? JSON.stringify({ deep: [{ text: `with ${NAME}.` }] }) : `with ${NAME}.`;
+      await env.DB.prepare(`UPDATE "${name}" SET "${column.name}" = ?1`).bind(value).run();
+      spots.push(`${name}.${column.name}`);
+    }
+  }
+  await env.DB.prepare("CREATE TABLE later_table (id TEXT PRIMARY KEY, words TEXT)").run();
+  await env.DB.prepare("INSERT INTO later_table VALUES ('t1', ?1)").bind(`with ${NAME}.`).run();
+  expect(spots.length).toBeGreaterThan(50);
+
+  expect((await forget({ email: "", name: NAME, picked: [] })).status).toBe(200);
+  expect(await whereIs([NAME])).toEqual([]);
+  // Rows lose the name, and stay.
+  const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
+  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts"]); // a fact and a document whose short name is the person
+});
+
+test("the sample: forgetting a customer leaves the past numbers alone, and loading it again doesn't bring them back", async () => {
+  const now = new Date();
+  await loadSample(env, { timeZone: EASTERN }, now);
+  await updateIndex(env, 50);
+  const speaker = (await env.DB.prepare("SELECT speaker_ref AS id, p.name, p.email_encrypted AS sealed FROM utterances u JOIN people p ON p.id = u.speaker_ref WHERE is_customer = 1 GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1").first<any>())!;
+  const email = await decryptText(env.ENCRYPTION_SECRET, `person:${speaker.id}`, speaker.sealed);
+  const said = (await env.DB.prepare("SELECT text FROM utterances WHERE speaker_ref = ?1").bind(speaker.id).all<any>()).results.length;
+  const numbers = () => Promise.all(["leads", "deals", "companies", "daily_metrics", "metric_snapshots"].map((table) => count(table)));
+  const before = await numbers();
+  const { body } = await forget({ email: email.toUpperCase(), name: "", picked: [] });
+  expect(body.counts).toMatchObject({ records: 1, lines: said });
+  const left = () => whereIs([speaker.name, email, speaker.id]);
+  expect(await left()).toEqual([]);
+  expect(await numbers()).toEqual(before);
+  await env.DB.prepare("UPDATE sync_cursors SET position = 'old' WHERE id = 'smp_cursor'").run();
+  expect((await send(API.loadSample.path, {})).status).toBe(200);
+  expect((await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position"))).not.toBe("old");
+  expect(await left()).toEqual([]);
+});
+
+describe("what comes in afterwards", () => {
+  const theirs = contact(1, { name: NAME, email: EMAIL });
+  const script = { companies: [company(1), company(9, { name: `${NAME} LLC` })], contacts: [theirs, contact(2)], deals: [deal(1, { name: `For ${NAME}` }), deal(2)], counts: { contacts: 2 } };
+
+  test("a sync leaves them out, by email and by the tool's own ID, whichever way the tool is connected", async () => {
+    await sync(script);
+    await forget();
+    expect(await whereIs([NAME, EMAIL])).toEqual([]);
+    const { runId, status, results } = await sync(script, { now: later(1) });
+    expect(status).toBe("ok");
+    expect(await whereIs([NAME, EMAIL])).toEqual([]);
+    expect(await env.DB.prepare("SELECT name FROM companies WHERE external_id = 'c9'").first("name")).toBe("Name removed");
+    expect(JSON.stringify(results)).not.toMatch(/vantrell/i);
+    expect((await runOf(runId)).errorPlain).toBeNull();
+    expect(await count("alerts", "kind = 'sync_gap' AND closed_at IS NULL")).toBe(0); // two at the tool, one here, and that is right
+    expect([await count("people"), await count("leads", "external_id LIKE 'removed-%'"), await count("leads")]).toEqual([1, 1, 2]);
+
+    // The other way to connect the same tool, and the same record with a new address.
+    await env.DB.prepare("DELETE FROM sync_cursors").run();
+    await addSource("s2", { route: "private_app" as never });
+    await sync({ contacts: [contact(1, { name: NAME, email: "new@vantrell.example" }), contact(77, { name: "O. V.", email: ` ${EMAIL.toUpperCase()}`.trim() })] }, { id: "s2", now: later(1) });
+    expect(await count("people", "source_id = 's2'")).toBe(0);
+    expect(await count("leads", "source_id = 's2'")).toBe(0);
+  });
+
+  test.each([1, 2, 3, 4])("a sync that is reading at that very moment doesn't bring them back (forgotten during contacts read %i)", async (nth) => {
+    const many = { contacts: [contact(5), theirs, contact(2), contact(3)], pageSize: 1 };
+    let forgotten = false;
+    const { status } = await sync({ ...many, before: async (read) => { if (read.action === "contacts.page" && read.nth === nth) { forgotten = true; expect((await forget()).status).toBe(200); } } });
+    expect([forgotten, status]).toEqual([true, "ok"]);
+    expect(await whereIs([NAME, EMAIL])).toEqual([]);
+    expect(await count("people")).toBe(3);
+  });
+
+  test("someone forgotten between the check and the save is taken out by the save itself", async () => {
+    let batches = 0;
+    const racing = { ...env, DB: new Proxy(env.DB, { get: (target, key) => {
+      if (key !== "batch") return (Reflect.get(target, key) as (...args: unknown[]) => unknown).bind(target);
+      return async (list: D1PreparedStatement[]) => {
+        // The batch that saves contacts is the one with the guard in it, so it comes after the list was read.
+        if (batches === 0 && (await count("sync_runs", "status = 'running'")) === 1 && list.length > 8) { batches++; await forget(); }
+        return target.batch(list);
+      };
+    } }) } as Env;
+    await sync({ contacts: [theirs, contact(2)] }, { using: racing });
+    expect(batches).toBe(1);
+    expect(await count("people")).toBe(1);
+    expect(await whereIs([NAME, EMAIL])).toEqual([]);
+  });
+
+  async function upload(kind: ToolKind, object: ObjectName, content: string, during?: () => Promise<unknown>) {
+    const source = await addCsvSource(kind);
+    const wanted = TOOLS[kind].uploads.find((one) => one.object === object)!;
+    const fileId = newId();
+    const taken = await takeUpload(env, source.id, fileId, wanted, streamOf(content));
+    await during?.();
+    const [workspace] = await db.select().from(schema.workspace);
+    await importUpload(env, { id: source.id, kind }, { fileId, object, upload: wanted, match: guessMatch(wanted, taken.columns), workspace: workspace!, now: TUESDAY });
+    return { source, fileId, taken };
+  }
+  const CONTACTS = `Record ID,First Name,Last Name,Email,Create Date\n9001,Odalys,Vantrell,${EMAIL},1/4/2027\n9002,Bram,Tallowell,bram@larkhollow.example,1/4/2027\n`;
+
+  test("an upload leaves them out and says so, and its stored copy never holds them", async () => {
+    await forget();
+    const { source, fileId, taken } = await upload("hubspot", "contacts", CONTACTS);
+    expect(JSON.stringify(taken)).not.toMatch(/vantrell/i);
+    expect(await whereIs([EMAIL, "Vantrell"])).toEqual([]);
+    expect((await find(env, source.id, fileId, "rejected"))!.rows).toEqual([{ ref: "Row 2", why: "This person asked to be forgotten, so the row was left out." }]);
+    expect((await find(env, source.id, fileId, "page-0"))!.records).toHaveLength(1);
+  });
+
+  test("an upload that is already here loses them, before and after the import", async () => {
+    const { source, fileId } = await upload("hubspot", "contacts", CONTACTS, async () => { expect((await forget()).body.counts.uploads).toBe(1); });
+    expect(await whereIs([EMAIL, "Vantrell"])).toEqual([]);
+    expect((await find(env, source.id, fileId, "page-0"))!.records).toHaveLength(1);
+    await env.DB.prepare("DELETE FROM forgotten").run();
+    await db.insert(schema.people).values({ id: "px", sourceId: "s1", externalId: "zz", name: "Bram Tallowell" });
+    await forget({ email: "bram@larkhollow.example", name: "", picked: [] });
+    expect(await whereIs(["bram@larkhollow.example"])).toEqual([]);
+  });
+
+  test("an email in another kind of file loses only the email", async () => {
+    await forget();
+    const { source, fileId } = await upload("hubspot", "deals", `Record ID,Deal Name,Deal Stage,Amount,Create Date,Contact\n1,Renewal,Demo,100,1/4/2027,${EMAIL}\n`);
+    expect(await whereIs([EMAIL])).toEqual([]);
+    expect((await find(env, source.id, fileId, "page-0"))!.records).toHaveLength(1);
+  });
+
+  test("the check that other ways in can use", async () => {
+    await forget();
+    expect([await isForgotten(env, ` ${EMAIL.toUpperCase()} `), await isForgotten(env, "bram@larkhollow.example")]).toEqual([true, false]);
+    expect(await leaveOutForgotten(env, "zoom", [{ externalId: "1", email: EMAIL }, { externalId: "2", email: null }])).toEqual([{ externalId: "2", email: null }]);
+  });
+
+  test("an answer still open on a screen can't be saved any more", async () => {
+    const answer: Answer = { question: "What did they say?", kind: "answer", lines: [[{ kind: "quote", text: LINE, source: null }]], sources: [], asOf: null } as never;
+    const sealed = await seal(env, "person-owner", answer, await countForgotten(env));
+    await forget();
+    await expect(saveAnswer(env, db, as("owner")!, "ip", sealed)).rejects.toMatchObject({ code: "answer_changed" });
+  });
+});
+
+describe("who it is", () => {
+  test("a record without an email is found by name and has to be picked", async () => {
+    await addPerson("p1", NAME, null);
+    await addPerson("p3", "vantrell, odalys", null);
+    await addPerson("p4", "Odalys Vantrellis", null);
+    const who = { email: "", name: NAME, picked: [] as string[] };
+    const seen = await lookUp(who);
+    expect(seen.body.people.map((one: any) => [one.id, one.sure, one.hasEmail])).toEqual([["p1", false, false], ["p3", false, false]]);
+    expect(seen.body.counts.records).toBe(0);
+    expect((await lookUp({ ...who, picked: ["p1", "p4"] })).body.counts.records).toBe(1); // p4 wasn't offered, so it can't be picked
+    await forget({ ...who, picked: ["p1"] });
+    expect((await env.DB.prepare("SELECT id FROM people ORDER BY id").all<any>()).results.map(({ id }) => id)).toEqual(["p3", "p4"]);
+    // It has no email, so its record ID keeps it out.
+    await sync({ contacts: [contact(1, { externalId: "ext-p1", name: NAME, email: null }), contact(2)] });
+    expect(await count("people", "external_id = 'ext-p1'")).toBe(0);
+  });
+
+  test("someone who signs in is refused, by their own email and by a record that has it", async () => {
+    await db.insert(schema.user).values({ id: "u1", name: "Maya", email: "maya@quillmere.example", role: "editor" } as never);
+    await addPerson("p1", "Maya Ashdowne", "maya@quillmere.example");
+    for (const who of [{ email: "Maya@Quillmere.example", name: "", picked: [] }, { email: "", name: "Maya Ashdowne", picked: ["p1"] }]) {
+      for (const answer of [await lookUp(who), await forget(who)]) expect([answer.status, answer.body.error.code, answer.body.error.next]).toEqual([409, "person_is_member", expect.stringContaining("Open People")]);
+    }
+    expect([await count("people"), await count("forgotten"), await count("audit_events")]).toEqual([1, 0, 0]);
+  });
+
+  test("an unknown email is still kept out from now on, and doing it twice changes nothing", async () => {
+    expect((await forget()).body.counts).toEqual({ records: 0, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 });
+    await forget();
+    expect(await count("forgotten")).toBe(1);
+    expect(await whereIs([EMAIL])).toEqual([]);
+  });
+
+  test("only owners, only with the word typed, and not without limit", async () => {
+    for (const role of ROLES_AND_NOBODY) {
+      const status = role === "owner" ? 200 : role ? 403 : 401;
+      expect((await send("/api/your-data/look-up", THEM, role)).status).toBe(status);
+      expect((await send("/api/your-data/forget", { ...THEM, confirm: "forget" }, role)).status).toBe(status);
+    }
+    const refused = await send("/api/your-data/forget", { ...THEM, confirm: "yes" });
+    expect([refused.status, refused.body.error.fields]).toEqual([400, { confirm: "Type the word forget." }]);
+    expect((await send("/api/your-data/look-up", { email: "", name: " ", picked: [] })).body.error.fields).toEqual({ email: "Enter an email address, or a name if there is none." });
+    let last = 200;
+    for (let i = 0; i < 25; i++) last = (await forget()).status;
+    expect(last).toBe(429);
+  });
+});
+
+test("if it stops anywhere partway, the same button finishes it, and nothing typed is logged", async () => {
+  await addTraces();
+  await updateIndex(env);
+  const logged = vi.spyOn(console, "log");
+  const errors = vi.spyOn(console, "error");
+  let tries = 0;
+  for (let allowed = 1; ; allowed += 2) {
+    let left = allowed;
+    const dying = { ...env, DB: new Proxy(env.DB, { get: (target, key) => {
+      const own = (Reflect.get(target, key) as (...args: unknown[]) => unknown).bind(target);
+      return key !== "batch" ? own : async (list: D1PreparedStatement[]) => { if (left-- <= 0) throw new Error(`lost ${EMAIL}`); return own(list); };
+    } }) } as Env;
+    const { status, body } = await forget(THEM, dying);
+    await env.DB.prepare("DELETE FROM attempts").run();
+    if (status === 200) break;
+    tries++;
+    expect(["forget_unfinished", "internal"]).toContain(body.error.code);
+    expect(JSON.stringify(body)).not.toMatch(/vantrell/i);
+  }
+  expect(tries).toBeGreaterThan(2);
+  expect(await whereIs([NAME, EMAIL, "two days a week to the old", "ext-p1"])).toEqual([]);
+  expect(JSON.stringify([...logged.mock.calls, ...errors.mock.calls])).not.toMatch(/vantrell/i);
+});

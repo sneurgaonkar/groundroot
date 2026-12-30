@@ -5,6 +5,8 @@ import type { Upload } from "../tools.ts";
 import { save, saver } from "./store.ts";
 import { knownHeadings, readTable, type Row } from "./table.ts";
 import { MAX_ROW, readText } from "./text.ts";
+import { countForgotten } from "../../your-data/forgotten.ts";
+import { hide } from "./forget.ts";
 
 export const PART_ROWS = 500;
 const PART_LETTERS = MAX_ROW;
@@ -15,6 +17,7 @@ export type Taken = { columns: string[]; rows: number; examples: string[][] };
 export async function takeUpload(env: Env, sourceId: string, fileId: string, upload: Upload, body: ReadableStream<Uint8Array> | null): Promise<Taken> {
   if (!body) throw new AppError("upload_empty");
   const saving = saver();
+  const forgotten = await countForgotten(env);
   const examples: string[][] = [];
   let columns: string[] = [];
   let rows = 0;
@@ -24,6 +27,8 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
   const flush = async () => {
     const full = part;
     [part, letters] = [[], 0];
+    await hide(env, upload.object, full);
+    for (const row of full) if (!row.fault && examples.length < EXAMPLES) examples.push(row.cells.map((cell) => cell.slice(0, 200)));
     await saving.add(save(env, sourceId, fileId, `part-${parts++}`, full));
   };
   try {
@@ -33,7 +38,6 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
         continue;
       }
       for (const row of piece.rows) {
-        if (!row.fault && examples.length < EXAMPLES) examples.push(row.cells.map((cell) => cell.slice(0, 200)));
         const size = row.cells.reduce((sum, cell) => sum + cell.length + 3, 0);
         if (part.length === PART_ROWS || (part.length > 0 && letters + size > PART_LETTERS)) await flush();
         part.push(row);
@@ -45,6 +49,7 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
   } finally {
     await saving.settle();
   }
+  if ((await countForgotten(env)) !== forgotten) throw new AppError("upload_again");
   await save(env, sourceId, fileId, "waiting", { object: upload.object, columns, rows, parts });
   return { columns, rows, examples };
 }

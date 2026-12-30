@@ -6,6 +6,7 @@ import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
 import { syncs } from "../connectors/tools.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { API } from "../core/contract.ts";
+import { formatDay } from "../core/dates.ts";
 import { route } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import type { Db } from "../db/index.ts";
@@ -35,6 +36,7 @@ const KINDS = {
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
   sync_stopped: { what: (s) => `Groundroot can't read ${s} any more, so it stopped syncing it.`, next: "Open Connections to see why and connect it again. Until then, its numbers stay as they are." },
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
+  backup_restored: { what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there." },
 } as const satisfies Record<string, { what: (subject: string) => string; next: string }>;
 export type AlertKind = keyof typeof KINDS;
 /** After a rollback, the database can hold an alert that this version has no words for. */
@@ -117,8 +119,8 @@ const NOTES_AT_ONCE = 20;
 /** Tells the owner's Slack channel about each problem once, and once when it is over. */
 export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postNote = postNote): Promise<void> {
   const waiting = await db.select().from(alerts)
-    // News about a person goes away by itself, which is no news.
-    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, NEWS))))
+    // News about a person goes away by itself, and the note about a backup is closed by hand. Neither is news.
+    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, [...NEWS, "backup_restored"]))))
     .orderBy(asc(alerts.openedAt)).limit(NOTES_AT_ONCE);
   if (waiting.length === 0) return;
   // The tool's own name, not the label someone typed, and no person's name: this text leaves Groundroot.

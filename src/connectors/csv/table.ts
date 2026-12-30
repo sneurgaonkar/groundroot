@@ -12,7 +12,7 @@ const LOOK_AT = 256 * 1024; // enough text to find the headings in
 const HEADING_ROWS = 20;
 
 /** `n` is the row's number as a spreadsheet shows it. `fault` says why the row can't be trusted. `total` marks a line that adds up the others. */
-export type Row = { n: number; cells: string[]; fault?: "quotes" | "extra" | "second_table"; total?: true };
+export type Row = { n: number; cells: string[]; fault?: "quotes" | "extra" | "second_table" | "forgotten"; total?: true };
 export type TablePart = { columns: string[] } | { rows: Row[] };
 
 export const normal = (text: string): string => text.replaceAll(/[\s\u00a0]+/g, " ").trim().toLowerCase();

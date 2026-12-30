@@ -5,11 +5,12 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, PLAIN } from "./answers.ts";
 import { LATE, NO_NUMBERS } from "./board.ts";
-import { ALERT, type Answers, askPage, CODES, EDITOR, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
+import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EDITOR, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
 const click = (...names: string[]) => async (page: Page) => { for (const name of names) await page.getByRole("button", { name, exact: true }).last().click(); };
+const lookUp = async (page: Page) => { await page.getByLabel("Their email address").fill("odalys@vantrell.example"); await page.getByRole("button", { name: "Look them up" }).click(); await page.getByRole("heading", { name: "What we found" }).waitFor(); };
 const password = async (page: Page) => page.getByRole("textbox", { name: "Your password" }).fill("tangerine bicycle parade");
 const scan = async (page: Page) => { await password(page); await click("Continue")(page); await page.getByRole("img", { name: /QR code/ }).waitFor(); };
 const codes = async (page: Page) => { await scan(page); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await click("Turn it on")(page); await page.getByRole("list", { name: "Backup codes" }).waitFor(); };
@@ -54,6 +55,12 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["link dialog", "/people", { resetLink: link }, click("Reset password of Dev Kowalczyk", "Make the link")],
   ["remove dialog", "/people", {}, click("Remove Dev Kowalczyk")],
   ["settings", "/settings"],
+  ["your data", "/your-data"],
+  ["your data after a restore, with an export", "/your-data", { yourData: { ...EXPORT_READY, restored: { madeAt: "2027-02-21T09:00:00.000Z" } } }],
+  ["your data when the export failed", "/your-data", { yourData: { ...EXPORT_READY, export: { state: "failed", readyAt: null, expiresAt: null, bytes: null, problem: { what: "The last export stopped partway.", next: "Start a new one." } } } }],
+  ["a person who was found", "/your-data", {}, async (page) => { await lookUp(page); await page.getByRole("button", { name: "Forget this person" }).click(); }],
+  ["a person who was forgotten", "/your-data", {}, async (page) => { await lookUp(page); await page.getByLabel("Type the word forget").fill("forget"); await page.getByRole("button", { name: "Forget this person" }).click(); await page.getByRole("heading", { name: "They're forgotten here" }).waitFor(); }],
+  ["everything deleted", "/your-data", { deleteEverything: { left: ["HubSpot", "Slack"] } }, async (page) => { await page.getByLabel("Type Harbor Lane Software to confirm").fill("Harbor Lane Software"); await page.getByRole("textbox", { name: "Your password" }).fill("tangerine bicycle parade"); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await page.getByRole("button", { name: "Delete everything" }).click(); await page.getByRole("heading", { name: "Your data is being deleted" }).waitFor(); }],
   ["activity log", "/activity"],
   ["health", "/health", { alerts }],
 ];

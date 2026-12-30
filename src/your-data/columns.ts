@@ -1,0 +1,51 @@
+// What an export holds, column by column. Each column is on one of the two
+// lists, and a test fails for a new one that is on neither: whoever adds a
+// column decides whether it may leave Groundroot.
+
+/** Every table has these. */
+const ALWAYS = "id created_at updated_at";
+const words = (text: string) => text.split(" ").filter(Boolean);
+const table = (out: string, refused = "") => ({ out: words(`${ALWAYS} ${out}`), refused: words(refused) });
+
+export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
+  ai_runs: table("module model tokens_in tokens_out cost_estimate status"),
+  alerts: table("kind subject opened_at closed_at sent_to"),
+  app_errors: table("code route version first_seen last_seen times", "fingerprint"),
+  audit_events: table("happened_at actor_id action target_kind target_id result", "ip_hash"),
+  calls: table("source_id external_id company_id deal_id title started_at minutes consent_confirmed match_confidence file_key"),
+  campaigns: table("name goal channel starts_on ends_on budget currency link_tag status"),
+  changes: table("happened_on kind title channel link origin"),
+  companies: table("source_id external_id name domain employees segment"),
+  daily_metrics: table("source_id external_id day source metric dimensions_json value is_final"),
+  deal_events: table("source_id external_id deal_id field old_value new_value happened_at origin"),
+  deals: table("source_id external_id company_id name owner_ref stage amount currency created_on closed_at close_date source is_open is_won deleted_at"),
+  decisions: table("kind question option_a_json option_b_json evidence_json status chosen reason decided_by"),
+  documents: table("slug title markdown version edited_by"),
+  fact_sources: table("fact_id kind ref quote seen_at"),
+  facts: table("key type statement value_json status owner_id approved_by approved_at review_by supersedes_id"),
+  findings: table("output_id metric direction size noise_check contributors_json"),
+  invites: table("purpose email role user_id created_by expires_at used_at", "token_hash"),
+  jobs: table("name last_due_key last_ok_at last_error_code failures_in_a_row", "locked_until lock_token"),
+  leads: table("source_id external_id company_id created_on qualified_on source campaign created_by_import"),
+  meetings: table("source_id external_id company_id starts_at title", "guests_hash_json"),
+  metric_snapshots: table("week_start metric dimensions_json value definition_version complete"),
+  module_runs: table("module started finished status input_ids_json error_plain"),
+  module_settings: table("enabled recipe"),
+  outputs: table("module kind subject_ref body_json sources_json status approved_by"),
+  /** The address is made readable again. */
+  people: table("source_id external_id company_id name email_encrypted is_internal", "email_hash"),
+  proposals: table("target_tool record_ref field old_value new_value why status decided_by undone_at"),
+  quotes: table("utterance_id company_id topic text start_second approved_for_use"),
+  reasons: table("finding_id grade statement_json evidence_ids_json owner_verdict"),
+  sources: table("kind route label status allowed_actions last_ok_at", "secret_encrypted"),
+  /** A tool's bookmark can hold a key to its next page. */
+  sync_cursors: table("source_id object updated_through", "position"),
+  sync_runs: table("source_id workflow_id started finished rows_in rows_skipped status error_plain"),
+  user: table("name email email_verified image role two_factor_enabled"),
+  utterances: table("call_id position speaker_ref is_customer start_second text"),
+  watched_pages: table("url kind last_seen_at", "last_hash"),
+  workspace: table("name currency time_zone week_starts_on fiscal_year_start_month readers_see_transcripts"),
+};
+
+/** Tables that stay out as a whole: passwords, sign-ins, second steps, codes, counters and fingerprints. */
+export const REFUSED_TABLES = ["account", "session", "two_factor", "verification", "attempts", "forgotten"];

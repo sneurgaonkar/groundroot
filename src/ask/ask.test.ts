@@ -421,7 +421,7 @@ describe("saving", () => {
   const answered = () => looked(READY.leads_week.lookups[0]!);
   test("keeps exactly what was answered, once, for that person only", async () => {
     const answer = await answered();
-    const sealed = await seal(env, "u-editor", answer);
+    const sealed = await seal(env, "u-editor", answer, 0);
     const id = await saveAnswer(env, db, actor("editor"), "ip", sealed);
     expect(await saveAnswer(env, db, actor("editor"), "ip", sealed)).toBe(id);
     expect(await listAnswers(db, actor("editor"), space)).toEqual([{ id, answer }]);
@@ -438,7 +438,7 @@ describe("saving", () => {
   });
   test("a quote goes out of sight when its owner becomes a reader", async () => {
     const answer = await looked(READY.customers_price.lookups[0]!);
-    await saveAnswer(env, db, actor("editor"), "ip", await seal(env, "u-editor", answer));
+    await saveAnswer(env, db, actor("editor"), "ip", await seal(env, "u-editor", answer, 0));
     const [kept] = await listAnswers(db, { ...actor("editor"), role: "reader" }, space);
     expect(kept!.answer.lines.flat().some((part) => part.kind === "quote")).toBe(false);
     for (const part of answer.lines.flat()) if (part.kind === "quote") expect(JSON.stringify(kept)).not.toContain(part.text);

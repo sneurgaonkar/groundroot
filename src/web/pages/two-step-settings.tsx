@@ -66,7 +66,7 @@ function NewCodes({ email, onClose }: { email: string; onClose: () => void }) {
   );
 }
 
-const Both = ({ email }: { email: string }) => (
+export const Both = ({ email }: { email: string }) => (
   <>
     <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
     <PasswordField name="password" label="Your password" />

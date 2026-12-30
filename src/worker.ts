@@ -5,7 +5,7 @@ import { handleQueue } from "./ops/queue.ts";
 import { runDueJobs } from "./ops/scheduler.ts";
 import { routes } from "./routes.ts";
 
-export { BackupWorkflow } from "./ops/backup.ts";
+export { BackupWorkflow } from "./ops/workflow.ts";
 export { SyncWorkflow } from "./sync/workflow.ts";
 
 const app = buildApp(routes, { getActor });
