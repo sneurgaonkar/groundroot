@@ -201,6 +201,16 @@ describe("what comes in afterwards", () => {
     expect(await count("leads", "source_id = 's2'")).toBe(0);
   });
 
+  test("a merge at the tool, which gives a new ID, doesn't bring them back", async () => {
+    await sync({ contacts: [contact(1, { externalId: "gone", email: EMAIL }), contact(2)] });
+    expect((await forget()).status).toBe(200);
+    // Merged into a contact with another email, so only the old ID tells.
+    await sync({ contacts: [contact(2), contact(9, { name: NAME, email: "other@vantrell.example", mergedFrom: ["gone", "p8"] })] }, { now: later(1) });
+    expect(await count("people")).toBe(1);
+    // The lead they once were stays counted, without a name.
+    expect([await count("leads", "external_id LIKE 'removed-%'"), await count("leads")]).toEqual([1, 2]);
+  });
+
   test.each([1, 2, 3, 4])("a sync that is reading at that very moment doesn't bring them back (forgotten during contacts read %i)", async (nth) => {
     const many = { contacts: [contact(5), theirs, contact(2), contact(3)], pageSize: 1 };
     let forgotten = false;

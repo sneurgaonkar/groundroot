@@ -15,6 +15,8 @@ export const CONTACT_FIELDS = [
   // An account can have either or both, so the earliest one counts.
   "hs_lifecyclestage_salesqualifiedlead_date", "hs_v2_date_entered_salesqualifiedlead",
   "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2", "hs_object_source",
+  // A merged contact gets a new ID, and this lists every ID it had before.
+  "hs_merged_object_ids",
 ];
 export const DEAL_FIELDS = [
   "dealname", "dealstage", "amount", "deal_currency_code", "createdate", "closedate", "hs_is_closed", "hs_is_closed_won",
@@ -74,6 +76,7 @@ export function toContact(item: unknown): object | null {
     externalId: id, name: shortText([p.firstname, p.lastname].filter(Boolean).join(" ")), email: shortText(p.email), companyExternalId: shortText(p.associatedcompanyid),
     createdAt: instantText(p.createdate ?? createdAt), qualifiedAt: qualified.sort()[0] ?? null,
     ...sourceOf(p), createdByImport: p.hs_object_source === "IMPORT" || isImport(p),
+    mergedFrom: String(p.hs_merged_object_ids ?? "").split(";").map((old) => old.trim()).filter((old) => /^\d{1,64}$/.test(old) && old !== id),
   };
 }
 

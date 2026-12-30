@@ -20,6 +20,8 @@ Code counts every number, never AI. Each one opens to the rows behind it. Owners
 | Ad spend | What you spent on ads, as the ad platforms report it. |
 | Cost per qualified lead | Ad spend divided by the qualified leads from the same channels. Channels without spend are left out. |
 
+**When a contact is deleted or merged in your CRM.** A deleted contact stays counted as a lead of its day, without its name, so past weeks don't shrink. Merged contacts count as one lead.
+
 ## Days, weeks and quarters
 
 A day starts at midnight in your workspace's time zone, also when the clocks change. Weeks start on the day you picked in Settings, and quarters follow your fiscal year.

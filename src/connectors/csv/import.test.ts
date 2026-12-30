@@ -70,8 +70,8 @@ test("contacts from a HubSpot export", async () => {
     "14,Bo,,,2027-03-01,someday,,,",
   ));
   expect(records).toEqual([
-    { externalId: "11", name: "Ana Bell", email: "ana@quillmere.example", companyExternalId: "8526275800", createdAt: "2027-03-01T19:05:00.000Z", qualifiedAt: "2027-03-03T14:00:00.000Z", source: "Google Ads", campaign: null, createdByImport: false },
-    { externalId: "12", name: null, email: null, companyExternalId: null, createdAt: "2027-03-01T19:05:00.000Z", qualifiedAt: null, source: "Other", campaign: null, createdByImport: true },
+    { externalId: "11", name: "Ana Bell", email: "ana@quillmere.example", companyExternalId: "8526275800", createdAt: "2027-03-01T19:05:00.000Z", qualifiedAt: "2027-03-03T14:00:00.000Z", source: "Google Ads", campaign: null, createdByImport: false, mergedFrom: [] },
+    { externalId: "12", name: null, email: null, companyExternalId: null, createdAt: "2027-03-01T19:05:00.000Z", qualifiedAt: null, source: "Other", campaign: null, createdByImport: true, mergedFrom: [] },
   ]);
   expect(skipped.map(({ why }) => why.split(":")[0])).toEqual(["Created on", "Qualified on"]);
 });

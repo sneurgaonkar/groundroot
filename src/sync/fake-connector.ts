@@ -39,6 +39,6 @@ export function fakeConnector(script: Script): { open: OpenConnector; reads: { a
 
 const at = "2027-01-04T15:00:00.000Z";
 export const company = (n: number, values: Partial<CompanyRecord> = {}): CompanyRecord => ({ externalId: `c${n}`, name: `Company ${n}`, domain: `company${n}.example`, employees: n, segment: "Small", ...values });
-export const contact = (n: number, values: Partial<ContactRecord> = {}): ContactRecord => ({ externalId: `p${n}`, name: `Person ${n}`, email: `person${n}@company${n}.example`, companyExternalId: `c${n}`, createdAt: at, qualifiedAt: null, source: "LinkedIn", campaign: null, createdByImport: false, ...values });
+export const contact = (n: number, values: Partial<ContactRecord> = {}): ContactRecord => ({ externalId: `p${n}`, name: `Person ${n}`, email: `person${n}@company${n}.example`, companyExternalId: `c${n}`, createdAt: at, qualifiedAt: null, source: "LinkedIn", campaign: null, createdByImport: false, mergedFrom: [], ...values });
 export const deal = (n: number, values: Partial<DealRecord> = {}): DealRecord => ({ externalId: `d${n}`, name: `Deal ${n}`, companyExternalId: `c${n}`, ownerRef: "rep-1", stage: "Demo", amount: 1_240_000, currency: "USD", createdAt: at, closedAt: null, closeDate: "2027-04-15", source: null, isOpen: true, isWon: false, history: null, ...values });
 export const day = (date: string, values: Partial<DayRecord> = {}): DayRecord => ({ day: date, source: "google_analytics", metric: "sessions", dimensions: { channel: "Email" }, value: 10, isFinal: true, ...values });
