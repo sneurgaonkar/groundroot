@@ -112,6 +112,12 @@ export const workspace = sqliteTable("workspace", {
   reviewToSlack: flag("review_to_slack").notNull().default(false),
   /** A chat with Ask that nobody has continued for this long is deleted. */
   chatDays: integer("chat_days").notNull().default(90),
+  /** What needs someone goes to Slack once each morning, as one message. */
+  morningNote: flag("morning_note").notNull().default(false),
+  /** Prices depend on how much a customer uses, so the price calculator makes sense. */
+  sellsByUsage: flag("sells_by_usage").notNull().default(false),
+  /** For the signup report: the steps in their order, and who doesn't count, such as staff and testers. */
+  signupRulesJson: json<Json>("signup_rules_json"),
 });
 
 export const moduleSettings = sqliteTable("module_settings", {
@@ -383,6 +389,122 @@ export const watchedPages = sqliteTable("watched_pages", {
   addedBy: text("added_by"),
 });
 
+/** What Google Search showed and how often it was clicked, by week. Only the searches and pages that count most are kept. */
+export const searchRows = sqliteTable("search_rows", {
+  ...base(),
+  sourceId: text("source_id").notNull().references(() => sources.id),
+  weekStart: text("week_start").notNull(),
+  /** Empty for a search over all pages. */
+  page: text("page").notNull().default(""),
+  /** Empty for a page over all searches. */
+  query: text("query").notNull().default(""),
+  isBrand: flag("is_brand").notNull().default(false),
+  clicks: integer("clicks").notNull(),
+  impressions: integer("impressions").notNull(),
+  /** The average place in the results, weighted by how often it was shown. */
+  position: real("position").notNull(),
+  isFinal: flag("is_final").notNull().default(true),
+}, (t) => [uniqueIndex("search_rows_one").on(t.sourceId, t.weekStart, t.page, t.query), index("search_rows_page").on(t.page, t.weekStart)]);
+
+/** The company's own public pages, from its website's list of pages. */
+export const sitePages = sqliteTable("site_pages", {
+  ...base(),
+  url: text("url").notNull().unique(),
+  title: text("title"),
+  /** An article, or any other kind of page. */
+  kind: text("kind"),
+  publishedOn: text("published_on"),
+  changedOn: text("changed_on"),
+  words: integer("words"),
+  firstSeenAt: time("first_seen_at").notNull(),
+  lastSeenAt: time("last_seen_at").notNull(),
+  /** From an uploaded file: how many other websites link to it, and as of which day. */
+  linksIn: integer("links_in"),
+  linksOn: text("links_on"),
+  /** What Google says about it: indexed, not indexed, or not known yet. */
+  indexState: text("index_state"),
+  indexCheckedAt: time("index_checked_at"),
+}, (t) => [index("site_pages_checked").on(t.indexCheckedAt)]);
+
+/** Similar pages that were launched together and are judged together. */
+export const pageGroups = sqliteTable("page_groups", {
+  ...base(),
+  name: text("name").notNull(),
+  /** The start of their addresses, with "*" for any part. Or a list. */
+  pattern: text("pattern"),
+  urlsJson: json<string[]>("urls_json"),
+  launchedOn: text("launched_on").notNull(),
+  /** Set before the launch: after how many days to decide, and what has to be true by then. */
+  ruleJson: json<Json>("rule_json").notNull(),
+  decision: text("decision", { enum: ["continue", "pause", "stop"] }),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  decidedAt: time("decided_at"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+});
+
+/** A place on one of the company's own pages where a link to another one would help. A person adds the link on the website. */
+export const linkSuggestions = sqliteTable("link_suggestions", {
+  ...base(),
+  fromUrl: text("from_url").notNull(),
+  toUrl: text("to_url").notNull(),
+  /** Stands word for word on the page. */
+  phrase: text("phrase").notNull(),
+  sentence: text("sentence").notNull(),
+  status: text("status", { enum: ["open", "approved", "rejected"] }).notNull(),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  decidedAt: time("decided_at"),
+}, (t) => [uniqueIndex("link_suggestions_one").on(t.fromUrl, t.toUrl), index("link_suggestions_status").on(t.status)]);
+
+/** What buyers ask an AI assistant, without the company's name in it. */
+export const aiQuestions = sqliteTable("ai_questions", {
+  ...base(),
+  question: text("question").notNull().unique(),
+  isActive: flag("is_active").notNull().default(true),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+});
+
+/** What an AI model answered, once a month for each question and provider. */
+export const aiAnswers = sqliteTable("ai_answers", {
+  ...base(),
+  questionId: text("question_id").notNull().references(() => aiQuestions.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  model: text("model"),
+  month: text("month").notNull(),
+  askedAt: time("asked_at").notNull(),
+  answer: text("answer").notNull(),
+  /** Which companies it names, in their order. */
+  namedJson: json<Json>("named_json").notNull(),
+  /** Which pages it gives as sources. */
+  citedJson: json<Json>("cited_json").notNull(),
+  /** Sentences about the company that don't fit an approved fact, and what a person said about each. */
+  claimsJson: json<Json>("claims_json").notNull(),
+}, (t) => [uniqueIndex("ai_answers_one").on(t.questionId, t.provider, t.month)]);
+
+/** Someone who signed up for the product. No name or email, only one-way fingerprints. */
+export const signups = sqliteTable("signups", {
+  ...synced(),
+  signedUpAt: time("signed_up_at").notNull(),
+  lastSeenAt: time("last_seen_at"),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  /** Each setup step with the time it was first done. */
+  stepsJson: json<Record<string, number>>("steps_json").notNull(),
+  /** Why this one doesn't count, such as "staff". */
+  leftOut: text("left_out"),
+}, (t) => [uniqueIndex("signups_source").on(t.sourceId, t.externalId), index("signups_at").on(t.signedUpAt), index("signups_company").on(t.companyId), index("signups_lead").on(t.leadId)]);
+
+/** One sentence from a team chat channel that an owner picked, kept because it says something about the product or a buyer. Never the whole channel. */
+export const teamMessages = sqliteTable("team_messages", {
+  ...synced(),
+  channel: text("channel").notNull(),
+  text: text("text").notNull(),
+  link: text("link"),
+  saidAt: time("said_at").notNull(),
+  /** Whoever wrote it, if they have an account here. */
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  roleGroup: text("role_group"),
+}, (t) => [uniqueIndex("team_messages_source").on(t.sourceId, t.externalId), index("team_messages_said").on(t.saidAt), index("team_messages_user").on(t.userId)]);
+
 export const metricSnapshots = sqliteTable("metric_snapshots", {
   ...base(),
   weekStart: text("week_start").notNull(),
@@ -495,7 +617,64 @@ export const outputs = sqliteTable("outputs", {
   approvedBy: text("approved_by"),
   approvedAt: time("approved_at"),
   createdBy: text("created_by"),
+  /** A draft on a legal, tax, medical or money topic needs a person to take responsibility for it. */
+  signedOffBy: text("signed_off_by"),
+  signedOffAt: time("signed_off_at"),
 }, (t) => [index("outputs_module").on(t.module, t.kind, t.createdAt)]);
+
+/** What to write about next. */
+export const topics = sqliteTable("topics", {
+  ...base(),
+  title: text("title").notNull(),
+  brief: text("brief"),
+  status: text("status", { enum: ["idea", "planned", "writing", "done", "dropped"] }).notNull(),
+  /** Where it came from: a search we don't show up for, a buyer's question, or a person. */
+  origin: text("origin", { enum: ["search", "question", "person"] }).notNull(),
+  originRef: text("origin_ref"),
+  /** So that the same idea isn't added twice, also after someone dropped it. */
+  fingerprint: text("fingerprint").notNull().unique(),
+  dueOn: text("due_on"),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  outputId: text("output_id").references(() => outputs.id, { onDelete: "set null" }),
+}, (t) => [index("topics_status").on(t.status), index("topics_owner").on(t.ownerId), index("topics_output").on(t.outputId)]);
+
+/** How someone writes, and the stories that they agreed may be told. Only they can approve it. */
+export const voiceProfiles = sqliteTable("voice_profiles", {
+  ...base(),
+  userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  howJson: json<Json>("how_json").notNull(),
+  storiesJson: json<Json>("stories_json").notNull(),
+  approvedAt: time("approved_at"),
+});
+
+/** What the quality check found in one version of a draft. */
+export const reviewComments = sqliteTable("review_comments", {
+  ...base(),
+  outputId: text("output_id").notNull().references(() => outputs.id, { onDelete: "cascade" }),
+  /** Which version of the text it is about. */
+  textHash: text("text_hash").notNull(),
+  pass: text("pass", { enum: ["filler", "machine", "buyer", "stop"] }).notNull(),
+  grade: text("grade", { enum: ["must", "should", "small"] }).notNull(),
+  quote: text("quote").notNull(),
+  note: text("note").notNull(),
+  status: text("status", { enum: ["open", "fixed", "dismissed"] }).notNull(),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [index("review_comments_output").on(t.outputId, t.textHash)]);
+
+/** An AI skill, prompt or recipe that someone shares with the team. It is only ever text, and never run. */
+export const libraryItems = sqliteTable("library_items", {
+  ...base(),
+  kind: text("kind", { enum: ["skill", "prompt", "recipe"] }).notNull(),
+  title: text("title").notNull(),
+  purpose: text("purpose").notNull(),
+  needs: text("needs"),
+  worksWith: json<string[]>("works_with").notNull(),
+  body: text("body").notNull(),
+  status: text("status", { enum: ["waiting", "approved", "refused", "retired"] }).notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+  approvedAt: time("approved_at"),
+}, (t) => [index("library_items_status").on(t.status)]);
 
 export const findings = sqliteTable("findings", {
   ...base(),
