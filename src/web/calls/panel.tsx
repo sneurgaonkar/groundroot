@@ -79,22 +79,28 @@ const STATES: Record<CallItem["transcript"], { tone: "plain" | "good" | "warn"; 
   refused: { tone: "warn", word: "Refused: no consent" }, gone: { tone: "plain", word: "Transcript deleted" }, none: { tone: "plain", word: "No transcript" },
 };
 
+/** The page is about what customers said, so this list starts short. */
+const FEW = 5;
+
 function List({ again, onChanged }: { again: number; onChanged: () => Promise<void> }) {
   const { workspace } = useSignedIn();
   const first = useLoad("calls", undefined, String(again));
   // The pages below the first belong to one first page. When that one is read again, they are too old.
   const [more, setMore] = useState<{ of: unknown; calls: CallItem[]; before: string | null } | null>(null);
   const [open, setOpen] = useState<CallItem | null>(null);
+  const [few, setFew] = useState(true);
   const { busy, failure, run } = useAction();
   return (
     <Load from={first} name="the calls">
       {(page) => {
         const rest = more?.of === page ? more : null;
         const before = rest ? rest.before : page.before;
+        const all = [...page.calls, ...(rest?.calls ?? [])];
+        const cut = few && all.length > FEW + 2;
         return (
           <>
             <ul className="rows">
-              {[...page.calls, ...(rest?.calls ?? [])].map((item) => (
+              {(cut ? all.slice(0, FEW) : all).map((item) => (
                 <li key={item.id}>
                   <div className="row-main">
                     <span className="row-title">{item.title}</span>
@@ -105,7 +111,8 @@ function List({ again, onChanged }: { again: number; onChanged: () => Promise<vo
               ))}
             </ul>
             {failure && <ErrorNote failure={failure} />}
-            {before && <div className="actions"><Button busy={busy} busyLabel="Loading…" onClick={() => void run(async () => {
+            {cut && <div><Button onClick={() => setFew(false)}>Show more calls</Button></div>}
+            {!cut && before && <div className="actions"><Button busy={busy} busyLabel="Loading…" onClick={() => void run(async () => {
               const next = await call("calls", { query: { before } });
               setMore({ of: page, calls: [...(rest?.calls ?? []), ...next.calls], before: next.before });
             })}>Show older calls</Button></div>}

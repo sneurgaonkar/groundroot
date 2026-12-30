@@ -40,6 +40,14 @@ test("with only the sample, tools show as not connected and the page says where 
   await expect(page.getByText("Not connected")).toHaveCount(9);
 });
 
+test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
+  await api({ session, module: connectionsPage({ slack: connection("slack") }) });
+  await page.goto(PATH);
+  await expect(page.locator("main h2").first()).toHaveText("Slack");
+  await expect(page.getByText("More tools you can connect")).toBeVisible();
+  await expect(page.locator("main h2").nth(1)).toHaveText("HubSpot");
+});
+
 test("Google: a key file, an address to let in, look again, and pick the website", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage(), connect: new Refusal(400, "google_key_form", "That isn't the key of a Google service account.", "Choose the file that Google downloaded."), connectionChoices: NO_SITES, choose: { next: "syncing", id: "src-google_analytics" } });
   await page.goto(PATH);

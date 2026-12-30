@@ -53,6 +53,9 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
 
   const { tools } = body;
   const opened = open && tools.find((tool) => tool.kind === open.kind);
+  // What is in use comes first. One list, so a tool keeps its place in it, and an open dialog, when it moves up.
+  const used = tools.filter((tool) => tool.connection), off = tools.filter((tool) => !tool.connection);
+  const shown = [...used, ...off], firstOff = off[0];
   const close = () => { setOpen(null); setWaiting(false); };
   return (
     <>
@@ -67,7 +70,10 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
       {sample && tools.every((tool) => tool.connection === null) && (
         <p className="page-note">The numbers on other pages come from the sample company, which needs no tools. What you connect here is your own. You can remove the sample at any time.</p>
       )}
-      {tools.map((tool) => <Tool key={tool.kind} tool={tool} act={(what) => setOpen({ kind: tool.kind, what })} refresh={refresh} />)}
+      {shown.map((tool) => [
+        tool === firstOff && used.length > 0 && <p key="more" className="group-label">More tools you can connect</p>,
+        <Tool key={tool.kind} tool={tool} act={(what) => setOpen({ kind: tool.kind, what })} refresh={refresh} />,
+      ])}
       <WhoSees />
 
       {open && opened && (
@@ -107,22 +113,35 @@ function Tool({ tool, act, refresh }: ToolProps) {
   const deleting = connection?.state === "disconnected" && isRunning(connection);
   const [tone, word] = !connection ? ["plain", "Not connected"] as const : deleting ? ["warn", "Deleting its data"] as const
     : connection.state === "connected" && connection.route === "csv" ? ["good", "Uses your file"] as const : STATE[connection.state];
+  const shared = (
+    <details className="more">
+      <summary>What is shared, and who sees it</summary>
+      <Access tool={tool} route={connection?.route ?? tool.routes[0]!.route} />
+    </details>
+  );
+  if (!connection) {
+    return (
+      <Section title={tool.title} id={tool.kind} note={tool.description}>
+        <div className="tool-off">
+          <div><p>{tool.brings}</p><Tag tone={tone}>{word}</Tag></div>
+          {isOwner && <Actions tool={tool} act={act} refresh={refresh} />}
+        </div>
+        {shared}
+      </Section>
+    );
+  }
   return (
     <Section title={tool.title} id={tool.kind} note={tool.description}>
       <div className="tool-state">
         <Tag tone={tone}>{word}</Tag>
-        {connection?.late && <Tag tone="warn">Late</Tag>}
+        {connection.late && <Tag tone="warn">Late</Tag>}
         <Updated tool={tool} />
       </div>
-      {!connection && <p>{tool.brings}</p>}
-      {connection && <State tool={tool} connection={connection} deleting={deleting} act={act} />}
+      <State tool={tool} connection={connection} deleting={deleting} act={act} />
       {isOwner && !deleting && (isUploadedCalls(tool)
         ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
         : <Actions tool={tool} act={act} refresh={refresh} />)}
-      <details className="more">
-        <summary>What is shared, and who sees it</summary>
-        <Access tool={tool} route={connection?.route ?? tool.routes[0]!.route} />
-      </details>
+      {shared}
     </Section>
   );
 }

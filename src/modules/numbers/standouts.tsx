@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Section } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
 /** What is unusual, before anything else. Every sentence comes from src/metrics. Home leads with the same. */
-export function Standouts({ of, days, to }: { of: Body["standouts"]; days?: string; to: (metric: string) => string | null }) {
+export function Standouts({ of, days, to, more }: { of: Body["standouts"]; days?: string; to: (metric: string) => string | null; /** Where to read on. */ more?: ReactNode }) {
   const { found, say, held } = of;
   return (
     <Section title="What stands out" note={`${days ? `${days}, against` : "Against"} the usual level of the eight weeks before.`}>
@@ -22,6 +23,7 @@ export function Standouts({ of, days, to }: { of: Body["standouts"]; days?: stri
       )}
       {say && <p className={found.length > 0 ? "muted" : undefined}>{say}</p>}
       {held.length > 0 && <p className="muted">Not judged, because the data is late or not complete yet: {new Intl.ListFormat("en-US").format(held)}.</p>}
+      {more}
     </Section>
   );
 }
