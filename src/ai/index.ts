@@ -69,15 +69,14 @@ const reply = z.object({
 });
 const MAX_ANSWER = 60_000;
 
-type Tried<T> = { ok: true; value: T } | { ok: false; reason: string; said: string };
+/** Without a reason there is nothing to correct: no answer came, or not a whole one. */
+type Tried<T> = { ok: true; value: T } | { ok: false; reason: string | null; said: string };
 
 async function read<S extends z.ZodType>(schema: S, answer: z.output<typeof reply> | null): Promise<Tried<z.output<S>>> {
   const choice = answer?.choices[0];
   const said = choice?.message.content?.trim() ?? "";
   const no = (reason: string) => ({ ok: false as const, reason, said: said.slice(0, 8_000) });
-  if (choice?.finish_reason === "length") return no("The answer was cut off. Think less and keep it short.");
-  if (said === "") return no("The answer was empty. Think less, then answer.");
-  if (said.length > MAX_ANSWER) return no("The answer was far too long.");
+  if (choice?.finish_reason === "length" || said === "" || said.length > MAX_ANSWER) return { ok: false, reason: null, said: "" };
   let value: unknown;
   try {
     value = JSON.parse(said.replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -129,7 +128,7 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
     const parsed = sent && !sent.late ? reply.safeParse(sent.answer) : null;
     const answer = parsed?.success ? parsed.data : null;
     const down = sent === null || sent.late;
-    const tried: Tried<z.output<typeof schema>> = down ? { ok: false, reason: "", said: "" } : await read(schema, answer);
+    const tried: Tried<z.output<typeof schema>> = down ? { ok: false, reason: null, said: "" } : await read(schema, answer);
 
     // An answer that never came or doesn't say its size may still be charged, so count the most it can be.
     const tokensIn = answer?.usage?.prompt_tokens ?? (sent === null ? 0 : guessIn);
@@ -141,10 +140,10 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
     if (tried.ok) return tried.value;
 
     failure = down ? "ai_unavailable" : "ai_unreadable";
-    if (down) model = fallback;
+    // At temperature 0 the same model would get stuck in the same place again, so the other one starts fresh.
+    if (tried.reason === null) model = fallback;
     else {
-      if (tried.said) messages.push({ role: "assistant", content: tried.said });
-      messages.push({ role: "user", content: `That answer can't be used, for these reasons:\n${tried.reason}\nAnswer again, following all rules.` });
+      messages.push({ role: "assistant", content: tried.said }, { role: "user", content: `That answer can't be used, for these reasons:\n${tried.reason}\nAnswer again, following all rules.` });
     }
   }
   throw new AppError(failure);

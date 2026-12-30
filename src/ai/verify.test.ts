@@ -1,16 +1,23 @@
 import { describe, expect, test } from "vitest";
 import { PLANTED } from "../../sample/text.ts";
+import { span, whenOf } from "../ask/periods.ts";
 import { fill, verify, type Packet, type Problem, type VerifyOptions } from "./verify.ts";
+
+// Today is Wednesday, March 10, 2027. Weeks start on Monday, and the fiscal year in January.
+const NOW = new Date("2027-03-10T15:00:00Z");
+const settings = { timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1 };
+const days = (from: string, to: string, more: Parameters<typeof whenOf>[3] = {}, name?: string) => whenOf(span(from, to, name), NOW, settings, more);
+const lastWeek = days("2027-03-01", "2027-03-07"), eightWeeks = days("2027-01-04", "2027-02-28", {}, "the 8 weeks before");
 
 const packet: Packet = {
   facts: {
-    f1: { label: "Qualified leads, last week", shown: "22", about: ["Qualified leads", "last week"], direction: "down" },
-    f2: { label: "Qualified leads, usual level", shown: "37", about: ["Qualified leads"] },
-    f3: { label: "Change in qualified leads", shown: "41%", about: ["Qualified leads", "last week"], direction: "down" },
-    f4: { label: "Ad spend, last week, LinkedIn", shown: "$3,600", about: ["Ad spend", "last week", "LinkedIn"], direction: "up" },
-    f5: { label: "Ad spend, last week, Google Ads", shown: "$2,230", about: ["Ad spend", "last week", "Google Ads"] },
+    f1: { label: "Qualified leads, last week", shown: "22", about: ["Qualified leads", "last week"], direction: "down", when: lastWeek },
+    f2: { label: "Qualified leads, usual level", shown: "37", about: ["Qualified leads"], when: eightWeeks },
+    f3: { label: "Change in qualified leads", shown: "41%", about: ["Qualified leads", "last week"], direction: "down", when: lastWeek },
+    f4: { label: "Ad spend, last week, LinkedIn", shown: "$3,600", about: ["Ad spend", "last week", "LinkedIn"], direction: "up", when: lastWeek },
+    f5: { label: "Ad spend, last week, Google Ads", shown: "$2,230", about: ["Ad spend", "last week", "Google Ads"], when: lastWeek },
     f6: { label: "Approved fact, price", shown: "The Standard plan is $9 per person per month, billed yearly." },
-    f7: { label: "Open pipeline, last week", shown: "$1,204,000", about: ["Open pipeline", "last week"], direction: "same" },
+    f7: { label: "Open pipeline, last week", shown: "$1,204,000", about: ["Open pipeline", "last week"], direction: "same", when: lastWeek },
   },
   quotes: {
     q1: { company: "Ashkowick Family Clinic", text: "Nothing about the product. Our new budget opens in April, and I can't sign before then." },
@@ -38,9 +45,7 @@ describe("honest sentences pass", () => {
     "One of the changes in the log is {{c1}}.",
     "No one has approved a newer number, so {{f2}} still stands.",
     "First, look at the qualified leads: {{f1}}.",
-    "Last quarter's level was {{f2}}, and this quarter isn't over yet.",
     "It fell; that one is final, though ({{f3}}).",
-    "The week isn't over, so {{f1}} will still change in March or on Monday.",
     "The CRM shows {{f1}} — not the full picture.",
     "Third-party tools aren't counted in {{f1}}.",
     "Every number here is from your CRM, such as {{f1}}!",
@@ -127,7 +132,7 @@ describe("the right number stands next to the right name", () => {
   test("a metric, a channel or a period of another fact", () => {
     expect(codes("Ad spend was {{f1}}.")).toEqual(["wrong_fact"]);
     expect(codes("LinkedIn took {{f5}}.")).toEqual(["wrong_fact"]);
-    expect(codes("The usual level last week was {{f2}}.")).toEqual(["wrong_fact"]);
+    expect(codes("The usual level last week was {{f2}}.")).toEqual(["wrong_fact", "wrong_time"]);
   });
   test("two channels swapped", () => {
     expect(codes("LinkedIn {{f5}} and Google Ads {{f4}}.")).toEqual(["wrong_fact"]);
@@ -138,6 +143,65 @@ describe("the right number stands next to the right name", () => {
     expect(codes("Ad spend fell to {{f4}}.")).toEqual(["wrong_direction"]);
     expect(codes("Open pipeline grew to {{f7}}.")).toEqual(["wrong_direction"]);
     expect(codes("Ad spend rose to {{f4}} while qualified leads fell to {{f1}}.")).toEqual([]);
+  });
+});
+
+describe("a time word has to fit the days of the number beside it", () => {
+  const compared = (from: string, to: string, name: string) => ({ against: span(from, to, name) });
+  const dropped = days("2027-01-23", "2027-01-29", compared("2027-01-16", "2027-01-22", "the week before"));
+  const february = days("2027-02-01", "2027-02-28", compared("2027-01-01", "2027-01-31", "the month before"));
+  const fact = (label: string, when?: typeof dropped) => ({ label, shown: "7", when });
+  const timed: Packet = {
+    facts: {
+      f1: fact("New leads, Jan 23 to Jan 29", dropped), f2: fact("New leads, the week before", days("2027-01-16", "2027-01-22", {}, "the week before")),
+      f3: fact("New leads, last week", days("2027-03-01", "2027-03-07", compared("2027-02-22", "2027-02-28", "the week before"))), f4: fact("New leads, the week before", days("2027-02-22", "2027-02-28", {}, "the week before")),
+      f5: fact("Visits, last month", february), f6: fact("Visits, January", days("2027-01-01", "2027-01-31", {}, "the month before")),
+      f7: fact("Won, this quarter", days("2027-01-01", "2027-03-10")), f8: fact("Open pipeline, today", days("2027-03-10", "2027-03-10")), f9: fact("Open pipeline, Jan 31", days("2027-01-31", "2027-01-31")),
+      f10: { ...fact("Approved fact, price"), shown: "The plan is $9." }, f11: fact("New leads, first week of February", days("2027-02-01", "2027-02-07")), f12: fact("New leads, January 2026", days("2026-01-01", "2026-01-31")),
+      f13: fact("Difference in visits", february),
+    },
+    quotes: { q1: { company: "May Street Clinic", text: "We open in April.", when: days("2027-02-23", "2027-02-23", { event: true }) } },
+    changes: { c1: { on: "Jan 25, 2027", title: "March webinar was paused", when: days("2027-01-25", "2027-01-25", { event: true }) } },
+  };
+  const wrong = (text: string, earlier: string[] = []) => verify(text, timed, { ...ALL, earlier }).some((problem) => problem.code === "wrong_time");
+
+  for (const text of [
+    // The one that got through on the first real run: late January isn't last week.
+    "Your new leads fell from {{f2}} to {{f1}} last week, a drop of {{f3}}.", "Your new leads fell from {{f2}} to {{f1}} last week.",
+    "You had {{f1}} new leads this week.", "You had {{f1}} new leads yesterday.", "Today you have {{f1}} new leads.", "This month brought {{f1}} leads.", "This quarter brought {{f1}} leads.", "You had {{f1}} leads last month.", "You had {{f1}} leads this year.", "You had {{f1}} leads in the past week.", "You had {{f1}} leads over the last few weeks.", "You have {{f1}} leads so far.", "You currently have {{f1}} leads.", "Lately you got {{f1}} leads.",
+    // Disguises and other shapes.
+    "Last-week leads were {{f1}}.", "LAST WEEK you had {{f1}} leads.", "Last\u00A0week you had {{f1}} leads.", "Leads for the last full week: {{f1}}.", "Last week's leads: {{f1}}.", "You had {{f1}} leads a week ago.", "You had {{f1}} leads the previous month.", "You had {{f1}} leads on Monday.", "You had {{f1}} leads over the weekend.", "You had {{f1}} leads last winter.", "You had {{f1}} leads overnight.",
+    // Part of January isn't January, and other months aren't either.
+    "You had {{f1}} new leads in January.", "You had {{f1}} new leads in February.", "You had {{f1}} new leads in Feb.", "You had {{f1}} new leads in may.", "In May you had {{f1}} new leads.", "You had {{f1}} leads in the last week of January.", "You had {{f11}} leads in the last week of February.", "You had {{f11}} leads in February.", "At the end of February you had {{f11}} leads.",
+    // January of a year ago.
+    "In January you had {{f12}} leads.",
+    // Right for one number and wrong for the other.
+    "You had {{f4}} leads last week, up from {{f3}} the week before.", "Last week brought {{f4}} leads and the week before brought {{f3}}.", "Last week you had {{f3}} leads and {{f1}} visits.", "You had {{f3}} leads and {{f1}} visits last week.", "Last week you had {{f3}} leads, and you had {{f5}} visits.", "You had {{f5}} visits last month and {{f3}} leads.",
+    "Visits went from {{f5}} to {{f6}}.", "Last month visits went from {{f5}} to {{f6}}.", "Visits came to {{f6}}, from {{f5}}.", "The same week you saw {{f1}} leads and {{f3}} visits.", "Visits changed by {{f13}} in January.", "In January you won {{f7}}.",
+    // Nothing to check it against.
+    "Last week was slow.", "The price last month was {{f10}}.", "Next week you will have {{f3}} leads.", "Tomorrow it is {{f8}}.",
+    "Last week May Street Clinic said {{q1}}.", "This was logged last week: {{c1}}.",
+  ]) test(`refused: ${JSON.stringify(text)}`, () => expect(wrong(text)).toBe(true));
+
+  for (const text of [
+    "Your new leads fell from {{f2}} to {{f1}} that week.", "You had {{f1}} new leads, down from {{f2}} the week before.", "Compared with the week before, you had {{f1}} leads.", "You had {{f1}} leads late in January.",
+    "You had {{f3}} leads last week, up from {{f4}} the week before.", "Last week leads rose from {{f4}} to {{f3}}.", "Leads rose from {{f4}} the week before to {{f3}} last week.", "Last week's {{f3}} leads beat the {{f4}} of the week before.", "In the last full week you had {{f3}} leads.", "Early in March you had {{f3}} leads.", "Last week you had {{f3}} leads, above {{f1}}.",
+    "You had {{f5}} visits last month.", "February brought {{f5}} visits, against {{f6}} in January.", "Visits went from {{f6}} in January to {{f5}} in February.", "In Feb you had {{f5}} visits.", "Visits changed by {{f13}} from January.", "Visits changed by {{f13}} month over month.",
+    "You have won {{f7}} this quarter so far.", "You have won {{f7}} this year.", "Since January you have won {{f7}}.", "The open pipeline is {{f8}} right now.", "Your current pipeline is {{f8}}.", "As of today it is {{f8}}.", "At the end of January the pipeline was {{f9}}.",
+    "The plan now costs this: {{f10}}", "In February you had {{f5}} visits, and the approved price says {{f10}}", "The first week of February brought {{f11}} leads.", "The first week of last month brought {{f11}} leads.",
+    "Last month May Street Clinic said {{q1}}.", "May Street Clinic said {{q1}}.", "This was logged in January: {{c1}}.", "The \"March webinar was paused\" change is {{c1}}.", "You may have seen {{f3}} already.",
+  ]) test(`fine: ${text}`, () => expect(wrong(text)).toBe(false));
+
+  test("\"that week\" is a week spoken of before", () => {
+    expect(wrong("That same week brought {{f5}} visits.", ["f1"])).toBe(true);
+    expect(wrong("The same week, this was logged: {{c1}}.", ["f1"])).toBe(false);
+    expect(wrong("The same week, this was logged: {{c1}}.", ["f3"])).toBe(true);
+    expect(wrong("That week you had {{f3}} leads.", ["f1"])).toBe(true);
+  });
+  test("the fiscal year decides what last quarter is", () => {
+    const fiscal = (startsIn: number): Packet => ({ facts: { f1: fact("Won", whenOf(span("2026-11-01", "2027-01-31"), NOW, { ...settings, fiscalYearStartMonth: startsIn })) }, quotes: {}, changes: {} });
+    expect(verify("You won {{f1}} last quarter.", fiscal(2))).toEqual([]);
+    expect(verify("You won {{f1}} last quarter.", fiscal(1)).map((problem) => problem.code)).toEqual(["wrong_time"]);
   });
 });
 

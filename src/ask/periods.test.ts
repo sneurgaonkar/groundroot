@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { average, change, share } from "./compare.ts";
-import { before, namedPeriod, span, type NamedPeriod } from "./periods.ts";
+import { before, nameDays, namedPeriod, span, weekOfMonth, whenOf, type NamedPeriod } from "./periods.ts";
 import { hasMoreParts, notMeasured } from "./refuse.ts";
 import { STORIES } from "../../sample/answer-key.ts";
 import { matchText, pickQuotes, unsafe } from "./words.ts";
@@ -39,6 +39,32 @@ test("the period before is the same kind of period", () => {
   expect(before(span("2026-11-03", "2026-11-05"), null)).toMatchObject({ from: "2026-10-31", to: "2026-11-02" });
   expect(span("2026-11-01", "2026-11-30").name).toBe("November");
   expect(span("2026-12-28", "2027-01-03").dates).toBe("Dec 28, 2026 to Jan 3, 2027");
+});
+
+test("the first and last week of a month are whole company weeks inside it", () => {
+  const week = (...args: Parameters<typeof weekOfMonth>) => { const { from, to } = weekOfMonth(...args); return `${from} ${to}`; };
+  expect(week("last", "2027-01-10", 1)).toBe("2027-01-25 2027-01-31");
+  expect(week("last", "2027-01-01", 0)).toBe("2027-01-24 2027-01-30");
+  expect(week("first", "2027-02-28", 1)).toBe("2027-02-01 2027-02-07");
+  // March 2027 ends on a Wednesday, and January began on a Friday.
+  expect(week("last", "2027-03-01", 1)).toBe("2027-03-22 2027-03-28");
+  expect(week("first", "2027-01-01", 1)).toBe("2027-01-04 2027-01-10");
+  expect(week("second", "2027-01-01", 1)).toBe("2027-01-11 2027-01-17");
+  expect(weekOfMonth("last", "2027-01-01", 1).name).toBe("the last week of January");
+  expect(nameDays("2027-02-01", "2027-02-28", NOW, settings)).toMatchObject({ named: "last_month", period: { name: "last month" } });
+  expect(nameDays("2027-01-25", "2027-01-31", NOW, settings)).toMatchObject({ named: null, period: { name: "the last week of January" } });
+  expect(nameDays("2027-01-23", "2027-01-29", NOW, settings).period.name).toBeNull();
+});
+
+test("which names some days have today", () => {
+  const names = (from: string, to = from, more: Parameters<typeof whenOf>[3] = {}) => whenOf(span(from, to), NOW, settings, more).names;
+  expect(names("2027-02-01", "2027-02-28")).toEqual(expect.arrayContaining(["last month", "february", "that month", "part of this quarter"]));
+  for (const other of ["this month", "last week", "last 4 weeks", "january", "that week", "that quarter", "now"]) expect(names("2027-02-01", "2027-02-28")).not.toContain(other);
+  expect(names("2027-01-25", "2027-01-31")).toEqual(expect.arrayContaining(["last week of january", "that week", "part of january", "end of january"]));
+  expect(names("2027-01-25", "2027-01-31")).not.toContain("january");
+  // Something that happened on one day did happen in that month and week.
+  expect(names("2027-02-23", "2027-02-23", { event: true })).toEqual(expect.arrayContaining(["february", "last month", "that week", "tuesday"]));
+  expect(names("2026-02-01", "2026-02-28")).not.toContain("february");
 });
 
 test("differences", () => {

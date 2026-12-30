@@ -133,14 +133,48 @@ describe("refusals", () => {
     expect(answer.notes[0]).toBe("I can't tell you why something happened. I can show what changed, and when.");
     expect(answer.kind).toBe("plain");
     const lines = text(answer).join("\n");
-    expect(lines).toContain("New leads from LinkedIn, Jan 25 to Jan 31, 2027: 1");
+    expect(lines).toContain("New leads from LinkedIn, the last week of January (Jan 25 to Jan 31, 2027): 1");
     expect(lines).toMatch(/was paused/);
     expect(answer.sources.some((source) => source.kind === "change")).toBe(true);
   });
   test("days to come", async () => {
     expect(await run({ metric: "leads", period: "dates", from: "2027-04-01", to: "2027-04-30" })).toMatchObject({ kind: "not_found", lines: [[{ text: expect.stringContaining("can't predict") }]] });
-    expect(text(await run({ metric: "leads", period: "dates", from: "2027-03-01", to: "2027-03-31" }))[0]).toBe(`New leads, Mar 1 to Mar 10, 2027: ${totals("2027-03-01", "2027-03-10").metrics.leads}`);
+    expect(text(await run({ metric: "leads", period: "dates", from: "2027-03-01", to: "2027-03-31" }))[0]).toBe(`New leads, this month (Mar 1 to Mar 10, 2027): ${totals("2027-03-01", "2027-03-10").metrics.leads}`);
   });
+});
+
+test("the form may leave out what doesn't apply, and the AI is told so", async () => {
+  const { ctx, sent } = setUp({ refuse: null, missing: null, lookups: [{ kind: "metric", metric: "leads", period: "last_week" }] }, "x", "x");
+  expect(text(await answerQuestion(ctx(), "leads?"))[0]).toContain(`: ${totals(...LAST).metrics.leads}`);
+  const { items } = (sent[0] as any).response_format.json_schema.schema.properties.lookups;
+  expect(items.required).toEqual(["kind"]);
+  expect(Object.keys(items.properties)).toHaveLength(12);
+  expect(sent[0]!.messages[0]!.content).toContain("leave out the others");
+});
+
+test("a week of a month is a whole company week, worked out by code", async () => {
+  const first = async (period: LookupForm["period"], from: string, more: Partial<AskContext> = {}) => text(await run({ metric: "leads", period, from }, more))[0];
+  const week = totals("2027-01-25", "2027-01-31").metrics.leads;
+  expect(await first("last_week_of_month", "2027-01-01")).toBe(`New leads, the last week of January (Jan 25 to Jan 31, 2027): ${week}`);
+  expect(await first("week_of", "2027-01-27")).toBe(`New leads, the last week of January (Jan 25 to Jan 31, 2027): ${week}`);
+  expect(await first("last_week_of_month", "2027-01-15", { workspace: { ...space, weekStartsOn: 0 } })).toContain("(Jan 24 to Jan 30, 2027)");
+  // The day must be there, or the AI hears about it.
+  const { ctx, sent } = setUp(plan({ metric: "leads", period: "week_of" }), plan({ metric: "leads", period: "last_week" }), "x", "x");
+  await answerQuestion(ctx(), "leads?");
+  expect(sent[1]!.messages.at(-1)!.content).toContain("YYYY-MM-DD");
+  expect(material(sent[0]!)).toMatchObject({ weekday: "Wednesday", weeks_start_on: "Monday" });
+});
+
+test("a time that isn't the number's, or a sentence that only repeats, goes back to the AI", async () => {
+  const drop = { metric: "leads", period: "last_week_of_month", from: "2027-01-01", compare: "before" } as const;
+  const sentence = (words: string) => (packet: any) => ({ sentences: [`New leads fell from {{${idOf(packet, "the week before (")}}} to {{${idOf(packet, "New leads, the last week of January")}}}${words}`] });
+  const late = setUp(plan(drop), sentence(" last week."), sentence(" that week."));
+  expect((await answerQuestion(late.ctx(), "What happened to leads?")).kind).toBe("answer");
+  expect(late.sent[2]!.messages.at(-1)!.content).toContain("time that doesn't fit");
+  const twice = setUp(plan(drop), sentence(". The same week you saw {{f1}} new leads."), sentence("."));
+  const answer = await answerQuestion(twice.ctx(), "What happened to leads?");
+  expect([answer.kind, answer.lines.length]).toEqual(["answer", 1]);
+  expect(twice.sent[2]!.messages.at(-1)!.content).toContain("only repeats");
 });
 
 test("a form that makes no sense goes back to the AI with the reason", async () => {
