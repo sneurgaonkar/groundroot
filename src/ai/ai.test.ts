@@ -39,7 +39,7 @@ test("a good answer comes back checked, with one row for its cost and no text", 
   expect(JSON.stringify(shape)).not.toMatch(/maxLength|\$schema/);
   const [row] = await db.select().from(aiRuns);
   expect(row).toMatchObject({ module: "ask", model: model.id, tokensIn: 1000, tokensOut: 200, status: "ok" });
-  expect(row!.costEstimate).toBeCloseTo((1000 * 0.35 + 200 * 0.75) / 1e6, 10);
+  expect(row!.costEstimate).toBeCloseTo((1000 * 0.3 + 200 * 1.2) / 1e6, 10);
   expect(JSON.stringify(row)).not.toMatch(/Lovely|good|mood/);
 });
 

@@ -3,6 +3,8 @@ import type { Packet } from "../ai/verify.ts";
 
 /** Other words people use for our numbers. Both steps get them, or the second one can't tell that "SQLs" were found. */
 const OTHER_WORDS = `leads (new leads, new contacts), qualified_leads (SQLs, leads that sales accepted), deals_created (how many new deals or opportunities), deals_created_value (their value), open_pipeline (value of open deals at the end of the period), pushed_deals (how many deals moved or slipped to a later month), pushed_value, won_revenue (sales, revenue, value won or closed), win_rate, sessions (website visits, traffic), key_events (key actions: demo requests, form fills, conversions on the site), brand_clicks (search clicks from people looking for the company by name), non_brand_clicks (other search clicks), ad_spend (what ads cost), cost_per_qualified_lead.`;
+/** What each sort of tool would have, for "missing". Both steps need it. */
+const TOOLS = `ad_platform: ads on channels that aren't connected, such as podcasts. billing: cancellations, renewals, invoices, what customers pay each month. help_desk: support. email_tool: opens and unsubscribes. accounting: profit and costs. social: followers and likes. app_store: app installs. public_reports: other companies' results. hiring: applicants.`;
 
 export const PLAN_INSTRUCTION = `You turn a marketer's question into lookups in their company's sales and marketing data. You don't answer it.
 
@@ -24,7 +26,7 @@ Ad spend is split by campaign, whose names start with the ad platform. Search cl
 periods: use a named one when the question does ("last week" is last_week). Without any time, use last_4_weeks, or today for open_pipeline. For one week of a month, such as "the first week of October", use first_week_of_month to last_week_of_month, with the first day of that month in "from". For the week around a day, use week_of with the day the question names in "from": "the week of October 14" is 10-14. Don't work out when a week begins. Code works out the days of those weeks: they are whole weeks that begin on "weeks_start_on". For another time, such as "in November", use "dates" with "from" and "to". Days are YYYY-MM-DD, at the latest such time that has passed. A quarter or year follows the company's fiscal year.
 
 "missing": set it when some of the question asks for something no metric or kind above holds, and name the sort of tool that would have it. Never swap in a number that is merely close: followers aren't visits, newsletter opens aren't clicks, profit isn't revenue, a cancelled customer isn't a lost deal. If nothing else was asked, leave "lookups" empty.
-ad_platform: ads on channels that aren't connected, such as podcasts. billing: cancellations, renewals, invoices. help_desk: support. email_tool: opens and unsubscribes. accounting: profit and costs. social: followers and likes. app_store: app installs. public_reports: other companies' results. hiring: applicants.
+${TOOLS}
 
 "refuse": null for an ordinary question. Otherwise one of:
 - "forecast": it asks what will happen.
@@ -47,10 +49,10 @@ How to write, always:
 - Name only companies and products that are in the packet. Don't name people. Don't put capitals on ordinary words.
 - Never say or hint why something happened: no "because", "caused", "led to", "driven by" or "thanks to". You may say that a change was logged in the same time: "This was logged then: {{c1}}."
 - No advice, guesses or forecasts. No lists, links, symbols or formatting.
-People use other words for our numbers, and those count as the very thing: ${OTHER_WORDS} "meanings" says what each number counts.
+People use other words for our numbers, and those count as the very thing, also when our number is a little wider: ${OTHER_WORDS} "meanings" says what each number counts.
 First decide how much of the question the packet answers, as "answered":
 - "all" or "part": it has the very thing that was asked about, or some of what was asked. A question about why something happened is answered in part by what changed.
-- "none": it only has something close or related, such as a total in place of the one thing asked about, or another kind of number. Then leave "sentences" empty, and name the sort of tool that would have it as "missing". A true number that answers another question misleads people.
+- "none": it only has something close or related, such as a total in place of the one thing asked about, or another kind of number. Then leave "sentences" empty, and name the sort of tool that would have it as "missing": ${TOOLS} A true number that answers another question misleads people.
 Otherwise "missing" is null.
 Answer as {"answered": "all", "missing": null, "sentences": ["...", "..."]}.`;
 
