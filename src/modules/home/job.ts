@@ -29,7 +29,7 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "other_crm"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
     ]);
     const { period, cards, standouts } = await board;
-    // Slack brings no data, and a sign-in that was never finished hasn't either.
+    // Slack brings no data, and a connection that was never finished hasn't either.
     const feeding = sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null)));
     const canAct = role !== "reader";
     return {

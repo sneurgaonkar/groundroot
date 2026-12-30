@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { call } from "../../web/api.ts";
 import { plural, when } from "../../web/format.ts";
@@ -10,7 +9,7 @@ import { Access, Connect, type Start } from "./connect.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, isRunning, siteWord } from "./words.ts";
+import { asRunning, isRunning } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | Start };
@@ -51,20 +50,10 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
   const [open, setOpen] = useState<Open | null>(null);
   const [waiting, setWaiting] = useState(false);
   const { body, failure, busy, refresh } = useFresh(first, waiting);
-  const [query, setQuery] = useSearchParams();
-  const back = query.get("signed-in");
-  useEffect(() => {
-    // The tab that someone lands on after signing in carries on from there.
-    if (!back) return;
-    const tool = body.tools.find((item) => item.connection?.id === back);
-    if (tool && isOwner) setOpen({ kind: tool.kind, what: { step: "sign_in", back: true } });
-    setQuery({}, { replace: true });
-  }, [back, body, isOwner, setQuery]);
 
-  const { platform, tools } = body;
+  const { tools } = body;
   const opened = open && tools.find((tool) => tool.kind === open.kind);
   const close = () => { setOpen(null); setWaiting(false); };
-  const usesPlatform = tools.some((tool) => tool.routes.some((way) => way.route === "platform"));
   return (
     <>
       <Progress tools={tools} />
@@ -79,12 +68,12 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
         <p className="page-note">The numbers on other pages come from the sample company, which needs no tools. What you connect here is your own. You can remove the sample at any time.</p>
       )}
       {tools.map((tool) => <Tool key={tool.kind} tool={tool} act={(what) => setOpen({ kind: tool.kind, what })} refresh={refresh} />)}
-      {usesPlatform && <WhoSees platform={platform} act={() => setOpen({ kind: tools[0]!.kind, what: { step: "key", only: true } })} />}
+      <WhoSees />
 
       {open && opened && (
         open.what === "disconnect" || open.what === "delete" ? <Disconnect tool={opened} startWith={open.what === "delete" ? "delete" : "keep"} onClose={close} refresh={refresh} />
         : open.what === "rejected" ? <Rejected id={opened.connection!.id} onClose={close} />
-        : <Connect tool={opened} platform={platform} start={open.what} onClose={close} refresh={refresh} wait={setWaiting} />
+        : <Connect tool={opened} start={open.what} onClose={close} refresh={refresh} wait={setWaiting} />
       )}
     </>
   );
@@ -107,7 +96,7 @@ function Progress({ tools }: { tools: ToolShown[] }) {
 }
 
 const STATE: Record<Connection["state"], readonly ["good" | "warn" | "bad" | "plain", string]> = {
-  connected: ["good", "Connected"], needs_sign_in: ["warn", "Sign-in not finished"], needs_choice: ["warn", "One step left"],
+  connected: ["good", "Connected"], needs_choice: ["warn", "One step left"],
   needs_file: ["warn", "Waiting for a file"], needs_attention: ["bad", "Needs attention"], disconnected: ["plain", "Disconnected"],
 };
 
@@ -151,15 +140,15 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
-      {connection.choice && (
+      {(connection.choice || connection.email) && (
         <dl className="facts">
-          <div><dt>{siteWord(tool, true)}</dt><dd>{connection.choice}</dd></div>
-          {connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
+          {connection.choice && <div><dt>Website</dt><dd>{connection.choice}</dd></div>}
+          {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
+          {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
         </dl>
       )}
       {problem && <LateNote title={problem.what}>{problem.next}</LateNote>}
-      {state === "needs_sign_in" && <p>The sign-in was started but not finished. Nothing is connected yet.</p>}
-      {state === "needs_choice" && <p>You're signed in. Pick the {siteWord(tool)}, and loading starts.{connection.route === "csv" && " Until then, your file stays in use."}</p>}
+      {state === "needs_choice" && <p>The key works. Pick the website, and loading starts.{connection.route === "csv" && " Until then, your file stays in use."}</p>}
       {state === "needs_file" && <p>No file has been read yet.</p>}
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
@@ -186,7 +175,7 @@ function Loading({ sync, first }: { sync: NonNullable<Connection["sync"]>; first
   );
 }
 
-const INSTEAD = { platform: "Sign in instead", direct: "Paste a key instead", csv: "Use a file instead" } as const;
+const INSTEAD = { direct: "Use a key instead", csv: "Use a file instead" } as const;
 
 function Actions({ tool, act, refresh }: ToolProps) {
   const { say } = useSignedIn();
@@ -194,21 +183,20 @@ function Actions({ tool, act, refresh }: ToolProps) {
   const [stopping, setStopping] = useState(false);
   const { connection, routes, title } = tool;
   const route = connection?.route ?? routes[0]!.route;
-  const begin = (way: typeof route): Start => (way === "platform" ? { step: "explain" } : way === "direct" ? { step: "paste" } : { step: "file" });
+  const begin = (way: typeof route): Start => ({ step: way === "direct" ? "paste" : "file" });
   const id = { id: connection?.id ?? "" };
   const state = connection?.state;
   const loading = isRunning(connection);
-  const change = `Change ${siteWord(tool)}${tool.choice?.asksBrandWords ? " or names" : ""}`;
+  const change = `Change website${tool.choice?.asksBrandWords ? " or names" : ""}`;
 
   const connect = (label: string) => <Button kind="main" label={`${label}: ${title}`} onClick={() => act(begin(route))}>{label}</Button>;
   const main = !connection ? connect(route === "csv" ? "Upload a file" : "Connect")
-    : state === "needs_sign_in" ? <Button kind="main" label={`Finish signing in: ${title}`} onClick={() => act({ step: "sign_in" })}>Finish signing in</Button>
-    : state === "needs_choice" ? <Button kind="main" onClick={() => act({ step: "choose" })}>Pick the {siteWord(tool)}</Button>
+    : state === "needs_choice" ? <Button kind="main" label={`Pick the website: ${title}`} onClick={() => act({ step: "choose" })}>Pick the website</Button>
     : state === "needs_file" ? connect("Upload a file")
     : state === "needs_attention" ? connect(route === "csv" ? "Upload a file" : "Connect again")
-    : state === "disconnected" ? (connection.problem ? <Button kind="main" label={`Disconnect again: ${title}`} onClick={() => act("disconnect")}>Disconnect again</Button> : connect(route === "csv" ? "Upload a file" : "Connect again"))
+    : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : route === "csv" ? <Button label={`Upload a newer file: ${title}`} onClick={() => act({ step: "file" })}>Upload a newer file</Button>
-    : tool.uploads.length === 0 ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say(`Sent. Look in ${connection.choice}.`); })}>Send a test note</Button>
+    : tool.uploads.length === 0 ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say("Sent. Look in the channel you picked in Slack."); })}>Send a test note</Button>
     : <Button busy={busy || loading} busyLabel="Updating…" label={`Sync now: ${title}`} onClick={() => void run(async () => { await call("syncNow", { params: id }); await refresh(); })}>Sync now</Button>;
 
   // Nothing about where the data comes from may change while it is coming in.
@@ -218,9 +206,10 @@ function Actions({ tool, act, refresh }: ToolProps) {
       {failure && <ErrorNote failure={failure} />}
       <div className="actions">
         {main}
-        {state === "connected" && tool.choice && route === "platform" && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+        {(state === "connected" || state === "needs_attention") && connection!.choice && connection!.email && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+        {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
         {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
-        {(state === "needs_sign_in" || state === "needs_file") && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
+        {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
         {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
         {state === "disconnected" && tool.uploads.length > 0 && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}
       </div>
@@ -236,17 +225,15 @@ function Actions({ tool, act, refresh }: ToolProps) {
 }
 
 /** Every company that touches the data, in one place. */
-function WhoSees({ platform, act }: { platform: Body["platform"]; act: () => void }) {
-  const { isOwner } = useSignedIn();
+function WhoSees() {
   return (
     <Section title="Who sees your data" id="who" note="Every company between a tool and this page.">
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
-        <div><dt>{platform.name}</dt><dd>The sign-ins you make here, and the data of those tools on its way to Groundroot. It sees nothing of tools you connect with a pasted key or a file.</dd></div>
+        <div><dt>The tools themselves</dt><dd>HubSpot and Google have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
         <div><dt>AI companies</dt><dd>Nothing from here. Connecting a tool doesn't send its data to an AI.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>
-      {isOwner && platform.saved && <div className="actions"><Button kind="quiet" onClick={act}>Replace the {platform.name} key</Button></div>}
     </Section>
   );
 }

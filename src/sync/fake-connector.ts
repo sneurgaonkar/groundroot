@@ -17,7 +17,7 @@ export type Script = {
 export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string }[] } {
   const reads: { action: Action; position: string | null; from?: string; to?: string }[] = [];
   const connector: Connector = {
-    connect: async () => ({ next: "ready" }),
+    connect: async () => {},
     status: async () => script.status ?? { state: "connected" },
     describeAccess: () => ({ reads: [], wider: null, passesThrough: [] }),
     disconnect: async () => {},

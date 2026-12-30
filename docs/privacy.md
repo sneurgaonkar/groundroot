@@ -47,12 +47,11 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 
 | If you connect | It sees |
 | --- | --- |
-| HubSpot, Google or Slack | It has the data already. It sees that Groundroot asks for it. Slack also gets the notes that Groundroot posts |
-| Corsair, the connection platform that handles sign-ins | Your sign-ins to HubSpot, Google and Slack, and everything Groundroot reads from them on its way through. It may keep a copy of it. Its own [privacy policy](https://corsair.dev/privacy-policy) applies |
-| A HubSpot key instead | Only Cloudflare and HubSpot. Corsair is not involved |
+| HubSpot or Google, with a key | It has the data already. It sees that Groundroot asks for it |
+| Slack, with a webhook address | Only the notes that Groundroot posts. Groundroot can read nothing there |
 | A CSV file you upload | Only Cloudflare. It goes straight to your own account |
 
-Corsair's sign-in pages ask for more than Groundroot uses, such as editing contacts in HubSpot or reading messages in Slack. Groundroot refuses all of that. It only reads, except for its own notes in the one Slack channel you pick.
+No other company stands in between. A key can only read, and an address from Slack can only post to one channel. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
@@ -75,7 +74,7 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
-- **A connected tool:** disconnect it under Connections. That deletes its key here and its sign-in on the platform. Also remove Corsair from the connected apps in HubSpot, Google or Slack, or delete the service key in HubSpot. Copies that Corsair kept are deleted on its side: ask them, or delete your account there.
+- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
 - **The sample company:** an owner removes it in Settings.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **One customer or lead:** see [Forget a person](#forget-a-person).
@@ -125,7 +124,7 @@ What still holds them:
 | Your weekly backups | About eight weeks, until newer ones have replaced them |
 | Cloudflare's undo for the databases | 30 days, or 7 on the free plan |
 | Backups and exports that someone downloaded | Until you delete them |
-| The connected tool itself, and copies that Corsair kept | Until you delete them there |
+| The connected tool itself | Until you delete them there |
 
 [Putting back an older backup](restore.md#people-you-had-forgotten) brings them back.
 

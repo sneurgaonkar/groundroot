@@ -8,7 +8,7 @@ import type { Db } from "../db/index.ts";
 import { dailyMetrics, sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
-import { openSettings, routeInDatabase, routeOf, sealSettings } from "./settings.ts";
+import { openSettings, routeOf, sealSettings } from "./settings.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetPosition, isBusy, isDeleting } from "../sync/index.ts";
 import { TOOLS } from "./tools.ts";
@@ -47,7 +47,7 @@ export async function saveSource({ env, db }: ConnectorContext, source: SourceRo
 /** Adds the one row a tool may have. A second request at the same moment is refused. */
 export async function addSource({ env, db }: ConnectorContext, id: string, kind: ToolKind, route: RouteName, settings: ConnectionSettings, alongside: BatchItem<"sqlite">[], checks: Record<string, SQL> = {}): Promise<SourceRow> {
   const row = {
-    id, kind, route: routeInDatabase(route), label: TOOLS[kind].title, status: "disconnected" as const,
+    id, kind, route, label: TOOLS[kind].title, status: "disconnected" as const,
     secretEncrypted: await sealSettings(env, id, settings), allowedActions: allowedActions(kind),
   };
   await changeIf(db, { ...checks, connection_changed: notExists(db.select({ id: sources.id }).from(sources).where(eq(sources.kind, kind))) }, [db.insert(sources).values(row), ...alongside]);
@@ -60,31 +60,20 @@ const allowedActions = (kind: ToolKind): string[] => {
 
 /** The same source on another route or with other settings, without saving anything. */
 export async function asIf(env: Env, source: SourceRow, route: RouteName, settings: ConnectionSettings): Promise<SourceRow> {
-  return { ...source, route: routeInDatabase(route), secretEncrypted: await sealSettings(env, source.id, settings) };
+  return { ...source, route, secretEncrypted: await sealSettings(env, source.id, settings) };
 }
 
-/** Ends what the platform still holds for a source. Its name there is forgotten only once that worked. */
-export async function endPlatformAccess(context: ConnectorContext, source: SourceRow, openConnector: OpenConnector): Promise<SourceRow> {
-  const { tenant, ...rest } = await openSettings(context.env, source);
-  if (!tenant) return source;
-  await (await openConnector(context, await asIf(context.env, source, "platform", { tenant }))).disconnect();
-  return saveSource(context, source, { settings: rest, evenWhileDeleting: true, alongside: [] });
-}
-
-/** For the end of an install. Returns the tools whose access could not be ended from here, by name. */
-export async function endAllAccess(context: ConnectorContext, openConnector: OpenConnector): Promise<string[]> {
+/** For the end of an install: the tools where a key still works, which only the owner can end, by name. */
+export async function keysLeftBehind({ env, db }: ConnectorContext): Promise<string[]> {
   const left: string[] = [];
-  for (const source of await context.db.select().from(sources)) {
-    if (!Object.hasOwn(TOOLS, source.kind)) continue; // the sample, or the platform itself
-    const { title } = TOOLS[source.kind as ToolKind];
-    try {
-      const { key } = await openSettings(context.env, source);
-      await endPlatformAccess(context, source, openConnector);
-      if (key) left.push(title); // the owner made this key at the tool, and only they can delete it there
-    } catch (error) {
-      await recordError(context.db, "old_access_not_ended", "endAllAccess", codeOf(error));
-      left.push(title);
-    }
+  for (const source of await db.select().from(sources)) {
+    if (!Object.hasOwn(TOOLS, source.kind)) continue; // the sample
+    const settings = await openSettings(env, source).catch(async (error: unknown) => {
+      await recordError(db, codeOf(error), "keysLeftBehind");
+      return null;
+    });
+    // Of a key that can't be opened, or a sign-in at the service of old versions, we can't know that it has ended.
+    if (settings === null || settings.key || settings.waiting || routeOf(source) === "retired") left.push(TOOLS[source.kind as ToolKind].title);
   }
   return left;
 }
@@ -100,8 +89,8 @@ type SwitchOptions = {
 };
 /**
  * Makes a route the one in use, once it is known to work. The data and its
- * history stay. If the old way in can't be ended just now, that is recorded,
- * and disconnecting later tries again.
+ * history stay. If the old file can't be deleted just now, that is recorded,
+ * and the next upload deletes it.
  */
 export async function switchRoute(
   context: ConnectorContext,
@@ -110,14 +99,14 @@ export async function switchRoute(
   { alongside, openConnector, otherSite = false, otherWords = false, checks }: SwitchOptions,
 ): Promise<SourceRow> {
   const { db } = context;
-  const { pending: _pending, key, ...settings } = next.settings;
+  const { pending: _pending, waiting: _waiting, key, ...settings } = next.settings;
   const before = routeOf(source);
   const moves = before !== next.route;
   // A place in one route's pages means nothing to another.
   const startOver = moves || otherSite || otherWords;
   const old = moves && before === "csv" ? await openConnector(context, source) : null;
   const saved = await saveSource(context, source, {
-    values: { route: routeInDatabase(next.route), status: "connected" },
+    values: { route: next.route, status: "connected" },
     settings: next.route === "direct" ? { ...settings, key } : settings,
     mustBeIdle: startOver,
     checks,
@@ -129,14 +118,12 @@ export async function switchRoute(
       ...alongside,
     ],
   });
-  if (!moves) return saved;
   try {
     await old?.disconnect();
-    return next.route === "platform" ? saved : await endPlatformAccess(context, saved, openConnector);
   } catch (error) {
-    await recordError(db, "old_access_not_ended", "switchRoute", codeOf(error));
-    return saved;
+    await recordError(db, "old_file_not_deleted", "switchRoute", codeOf(error));
   }
+  return saved;
 }
 
 export async function findSource(db: Db, id: string | undefined): Promise<SourceRow & { kind: ToolKind }> {

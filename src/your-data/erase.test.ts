@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { loadSample } from "../../sample/index.ts";
 import { updateIndex } from "../ask/words.ts";
 import { csvFixture } from "../connectors/csv/fixture.ts";
-import type { OpenConnector } from "../connectors/index.ts";
-import { TryAgain } from "../connectors/types.ts";
+import { RETIRED_ROUTE } from "../connectors/settings.ts";
 import { Browser, db, freshBackupCode, interrupt, OWNER_EMAIL, PASSWORD, SETUP, setUp as setUpOwner } from "../core/auth/test-client.ts";
 import { getActor } from "../core/auth/index.ts";
 import { buildApp } from "../core/http.ts";
@@ -12,10 +11,9 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import * as schema from "../db/schema.ts";
 import { fillEveryTable, freshInstall, makeBackup } from "../ops/test-helpers.ts";
 import { runDueJobs } from "../ops/scheduler.ts";
-import { fakeConnector } from "../sync/fake-connector.ts";
 import { addSource, count, sync } from "../sync/test-kit.ts";
 import { runErase, startErase } from "./erase.ts";
-import { eraseRoute } from "./routes.ts";
+import { yourDataRoutes } from "./routes.ts";
 import { everything, tableNames } from "./test-kit.ts";
 
 type Started = { id: string; params: { work: string } };
@@ -25,15 +23,14 @@ function noted(fails = false): { env: Env; started: Started[] } {
 }
 const step = <T>(_name: string, work: () => Promise<T>) => work();
 const noSleep = async () => {};
-const nothing: OpenConnector = async () => fakeConnector({}).open(null as never, null as never);
 
 /** The signed-in owner of the test that runs, who types a fresh code unless told otherwise. */
 let owner: Browser;
 const setUp = async () => (owner = await setUpOwner());
-async function press(body: object, { using = noted().env, open = nothing, cookie = owner.cookie } = {}) {
+async function press(body: object, { using = noted().env, cookie = owner.cookie } = {}) {
   const ctx = createExecutionContext();
   const code = "code" in body ? body.code : await freshBackupCode(OWNER_EMAIL);
-  const response = await buildApp([eraseRoute(open)], { getActor }).fetch(new Request("https://hub.example/api/your-data/delete-everything", { method: "POST", headers: { origin: "https://hub.example", "content-type": "application/json", cookie }, body: JSON.stringify({ ...body, code }) }), using, ctx);
+  const response = await buildApp(yourDataRoutes, { getActor }).fetch(new Request("https://hub.example/api/your-data/delete-everything", { method: "POST", headers: { origin: "https://hub.example", "content-type": "application/json", cookie }, body: JSON.stringify({ ...body, code }) }), using, ctx);
   await waitOnExecutionContext(ctx);
   return { status: response.status, body: (await response.json()) as any, cookie: response.headers.get("set-cookie") };
 }
@@ -130,15 +127,17 @@ describe("what it asks for", () => {
   });
 });
 
-test("ends the tools' access first, and names the ones that didn't let go", async () => {
+test("names the tools where a key still works, and leaves out the ones where none is left", async () => {
   await setUp();
-  await addSource("a", { kind: "google_analytics", label: "GA" }, { tenant: "t1" });
-  await addSource("b", { kind: "slack", label: "Slack" }, { tenant: "t2" });
-  await addSource("c", { kind: "hubspot", label: "CRM", route: "private_app" as never }, { key: "pat-made-up" });
-  const ended: string[] = [];
-  const open: OpenConnector = async (_context, source) => ({ ...(await nothing(_context, source)), disconnect: async () => { if (source.kind === "slack") throw new TryAgain("tool_timeout"); ended.push(source.kind); } });
-  const { status, body } = await press(RIGHT, { open });
-  expect([status, body.left, ended, await count("workspace")]).toEqual([200, ["Slack", "HubSpot"], ["google_analytics"], 0]);
+  const started = "2027-01-04T10:00:00.000Z";
+  await addSource("a", { kind: "google_analytics", label: "GA", route: "direct", status: "disconnected" }, { waiting: { key: "made-up", startedAt: started } });
+  await addSource("b", { kind: "slack", label: "Slack", route: RETIRED_ROUTE });
+  await addSource("c", { kind: "hubspot", label: "CRM", route: "direct" }, { key: "made-up" });
+  await addSource("d", { kind: "search_console", label: "GSC", route: "direct", status: "disconnected" }, { choice: { id: "x", label: "x" } });
+  await addSource("e", { kind: "ad_spend", label: "Ads", route: "csv" }, {});
+  await addSource("f", { kind: "other_crm", label: "CRM", route: "csv", secretEncrypted: "sealed-with-another-password" });
+  const { status, body } = await press(RIGHT);
+  expect([status, body.left.sort(), await count("workspace")]).toEqual([200, ["Google Analytics", "Slack", "HubSpot", "Another CRM"].sort(), 0]);
 });
 
 describe("when it stops", () => {

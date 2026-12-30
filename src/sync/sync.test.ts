@@ -3,7 +3,6 @@ import { env } from "cloudflare:workers";
 import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { sealSettings } from "../connectors/index.ts";
-import { PLATFORM_ROUTE } from "../connectors/settings.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { syncView } from "../core/contract.ts";
 import { decryptText, emailFingerprint } from "../core/crypto.ts";
@@ -301,7 +300,7 @@ describe("switching the route", () => {
   test("from a file to the tool puts the real history in place of our guesses", async () => {
     await addSource("s1", { route: "csv" }, { file: { id: "f1", object: "deals" } });
     await sync({ deals: [deal(1)] });
-    await db.batch([db.update(sources).set({ route: PLATFORM_ROUTE }), forgetPosition(db, "s1")]);
+    await db.batch([db.update(sources).set({ route: "direct" }), forgetPosition(db, "s1")]);
     await sync({ deals: [deal(1, { history })] }, { now: later(1) });
     expect((await eventsOf("d1")).filter((one) => one.field === "stage").map((one) => [one.old, one.new, one.origin])).toEqual([[null, "Discovery", "crm"], ["Discovery", "Demo", "crm"]]);
     expect((await eventsOf("d1")).some((one) => one.origin === "upload")).toBe(false);

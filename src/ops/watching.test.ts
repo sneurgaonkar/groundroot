@@ -247,7 +247,7 @@ test("downloads and backup starts are limited per person", async () => {
 
 const tool = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: "direct" as const, label: "Odalys's CRM", status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: NOW, ...values });
 
-test("Slack and the platform's own row are never late or failed, and aren't on the Health page", async () => {
+test("Slack and the old key's own row are never late or failed, and aren't on the Health page", async () => {
   await addWorkspace();
   await db.insert(sources).values([tool("chat", { kind: "slack", lastOkAt: null }), tool("key", { kind: "platform", lastOkAt: null }), tool("crm")]);
   await db.insert(syncRuns).values({ id: "r", sourceId: "chat", started: ago(5), status: "failed" });

@@ -70,7 +70,7 @@ test("it shows last week's few numbers once a tool brings them", async () => {
   expect(page.changes.length).toBeGreaterThan(5);
 });
 
-test("it counts as empty until something brings data: not Slack, the platform's key or an unfinished sign-in", async () => {
+test("it counts as empty until something brings data: not Slack, the old key's own row or an unfinished connection", async () => {
   const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], ...more });
   await db.insert(sources).values([source("chat", "slack"), source("key", "platform"), source("unfinished", "search_console", { status: "disconnected" })]);
   expect((await read()).empty).toBe(true);

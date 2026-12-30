@@ -2,21 +2,28 @@
 import { decryptText, encryptText } from "../core/crypto.ts";
 import { connectionSettings, type ConnectionSettings, type RouteName, type SourceRow, type ToolKind } from "./types.ts";
 
-/** The database keeps the platform's own name, which nothing outside this folder may use. */
-export const PLATFORM_ROUTE = "corsair" satisfies SourceRow["route"];
-/** The row that holds the platform's key. It is not a tool, so lists of tools leave it out. */
-export const PLATFORM_KIND = "platform";
+/**
+ * The label on connections made through the sign-in service that early versions
+ * used. Nothing can be read that way any more. See retired.ts.
+ */
+export const RETIRED_ROUTE = "corsair" satisfies SourceRow["route"];
+/** The row that held the key to that service. It was never a tool. */
+export const RETIRED_KEY_KIND = "platform";
 
-export const routeOf = (source: Pick<SourceRow, "route">): RouteName | "sample" => (source.route === PLATFORM_ROUTE ? "platform" : source.route);
-export const routeInDatabase = (route: RouteName): SourceRow["route"] => (route === "platform" ? PLATFORM_ROUTE : route);
+export const routeOf = (source: Pick<SourceRow, "route">): RouteName | "sample" | "retired" => (source.route === RETIRED_ROUTE ? "retired" : source.route);
 export const kindOf = (source: Pick<SourceRow, "kind">): ToolKind => source.kind as ToolKind;
 
 const context = (sourceId: string) => `source:${sourceId}`;
+type Secrets = Pick<Env, "ENCRYPTION_SECRET">;
 
-export async function openSettings(env: Pick<Env, "ENCRYPTION_SECRET">, source: Pick<SourceRow, "id" | "secretEncrypted">): Promise<ConnectionSettings> {
-  if (!source.secretEncrypted) return {};
-  return connectionSettings.parse(JSON.parse(await decryptText(env.ENCRYPTION_SECRET, context(source.id), source.secretEncrypted)));
+/** Everything this version doesn't know is left out. `outdated` says whether there was any. */
+export async function readSettings(env: Secrets, source: Pick<SourceRow, "id" | "secretEncrypted">): Promise<{ settings: ConnectionSettings; outdated: boolean }> {
+  if (!source.secretEncrypted) return { settings: {}, outdated: false };
+  const text = await decryptText(env.ENCRYPTION_SECRET, context(source.id), source.secretEncrypted);
+  const settings = connectionSettings.parse(JSON.parse(text));
+  return { settings, outdated: JSON.stringify(settings) !== text };
 }
+export const openSettings = async (env: Secrets, source: Pick<SourceRow, "id" | "secretEncrypted">): Promise<ConnectionSettings> => (await readSettings(env, source)).settings;
 
-export const sealSettings = (env: Pick<Env, "ENCRYPTION_SECRET">, sourceId: string, settings: ConnectionSettings): Promise<string> =>
+export const sealSettings = (env: Secrets, sourceId: string, settings: ConnectionSettings): Promise<string> =>
   encryptText(env.ENCRYPTION_SECRET, context(sourceId), JSON.stringify(connectionSettings.parse(settings)));

@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-Every tool in Groundroot except Slack also takes a CSV file. Use one if you can't or don't want to sign in to a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+Every tool in Groundroot except Slack also takes a CSV file. Use one if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 

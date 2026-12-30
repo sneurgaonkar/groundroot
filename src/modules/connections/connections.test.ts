@@ -16,9 +16,9 @@ test("a new install lists every tool, how to connect it, and nothing as connecte
   const { tools } = await read();
   expect(tools.map((tool) => tool.kind)).toEqual(Object.keys(TOOLS));
   expect(tools.every((tool) => tool.connection === null)).toBe(true);
-  expect(tools[0]!.routes.map((way) => way.route)).toEqual(["platform", "direct", "csv"]);
+  expect(tools[0]!.routes.map((way) => way.route)).toEqual(["direct", "csv"]);
   // The steps ask for reading and nothing else.
-  const scopes = tools[0]!.routes[1]!.needsKey!.help.match(/crm\.[\w.]+\w/g)!;
+  const scopes = tools[0]!.routes[0]!.needsKey!.steps.join(" ").match(/crm\.[\w.]+\w/g)!;
   expect(scopes).toHaveLength(3);
   expect(scopes.every((scope) => scope.endsWith(".read"))).toBe(true);
 });
@@ -36,6 +36,36 @@ test("a stopped tool says why, how late it is and what is missing, and never sho
     state: "needs_attention", late: true, problem: { what: "Your role doesn't allow that." }, sync: { id: "r2", status: "partial", missing: "Deals didn't come in.", rowsSkipped: 2 },
   });
   expect(JSON.stringify(page)).not.toContain("very-secret");
+});
+
+test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {
+  for (const { kind, title, routes } of (await read()).tools) {
+    const help = routes.find((way) => way.route === "direct")?.needsKey;
+    expect(Boolean(help), kind).toBe(TOOLS[kind].routes.includes("direct"));
+    if (!help) continue;
+    expect(help.steps.length, kind).toBeGreaterThan(2);
+    for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
+      expect(new URL(url).host, url).toMatch(/^(developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support)\.google\.com)$/);
+    }
+    // What Google adds later, each tool explains with its own name.
+    if (kind === "google_analytics" || kind === "search_console") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
+  }
+});
+
+test("the second Google tool offers the first one's key, while that one works", async () => {
+  const offered = async () => (await read()).tools.find((tool) => tool.kind === "search_console")!.routes[0]!.needsKey!.shared?.tool ?? null;
+  expect(await offered()).toBeNull();
+  await db.insert(sources).values(source("s1", "google_analytics"));
+  expect(await offered()).toBe("Google Analytics");
+  await db.update(sources).set({ status: "disconnected" });
+  expect(await offered()).toBeNull();
+});
+
+test("Slack says that its notes have stopped, and never shows an old channel or its address", async () => {
+  await db.insert(sources).values(source("s1", "slack", { status: "needs_attention", secretEncrypted: await sealSettings(env, "s1", { key: "very-secret", choice: { id: "C1", label: "#growth" } }) }));
+  const shown = (await read()).tools.find((tool) => tool.kind === "slack")!.connection;
+  expect(shown).toMatchObject({ state: "needs_attention", choice: null, problem: { what: expect.stringContaining("Slack") } });
+  expect(JSON.stringify(shown)).not.toContain("very-secret");
 });
 
 test("Slack is never late", async () => {

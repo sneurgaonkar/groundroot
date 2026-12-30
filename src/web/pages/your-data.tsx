@@ -211,12 +211,12 @@ function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }
       <ul className="notes">
         <li>All records, facts, documents, files, backups and saved keys are deleted, for everyone.</li>
         <li>Everyone is signed out at once, and all accounts are deleted, yours too.</li>
-        <li>We end the access to your tools where we can, and tell you where we can't.</li>
+        <li>We then list the tools where the key itself still works, so that you can delete it there too.</li>
         <li>Groundroot itself stays in your Cloudflare account, empty. You can set it up again with your setup code.</li>
         <li>The activity log stays, without any names: it can't be changed by anyone, us included.</li>
       </ul>
       <p>Want a copy? Make an export first and download it.</p>
-      <Form submit="Delete everything" busyLabel="Ending access and deleting…" danger onSubmit={async (read) => {
+      <Form submit="Delete everything" busyLabel="Deleting…" danger onSubmit={async (read) => {
         const { left } = await call("deleteEverything", { body: { workspaceName: read("workspaceName"), password: read("password"), code: read("code") } });
         onDeleted(left);
       }}>
@@ -227,6 +227,7 @@ function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }
   );
 }
 
+const inWords = (names: string[]) => new Intl.ListFormat("en-US").format(names);
 function Goodbye({ left }: { left: string[] }) {
   const { workspace, refresh } = useSignedIn();
   const { busy, run } = useAction();
@@ -234,7 +235,7 @@ function Goodbye({ left }: { left: string[] }) {
   return (
     <>
       <PageHead title="Your data is being deleted" lead="It takes a few minutes and goes on by itself, so you can close this page. Nobody can sign in any more." />
-      {left.length > 0 && <LateNote title={`Look at ${left.join(" and ")} yourself.`}>We couldn't end the access there. Open the tool's own settings, find its connected apps or private apps, and remove Groundroot.</LateNote>}
+      {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Google Cloud under Keys of the service account, and in Slack under Incoming Webhooks of your app. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
       <Section title="What stays, and until when">
         <ul className="notes">
           <li>Cloudflare's own undo for the database, until {dayOf(new Date(today + UNDO_DAYS * DAY).toISOString(), workspace.timeZone)}. Deleting the databases in Cloudflare shortens that to 7 days.</li>

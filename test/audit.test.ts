@@ -22,7 +22,7 @@ const LOGGED: Partial<Record<keyof typeof API, string[]>> = {
   settings: ["settings.change"], switchModule: ["module.switch"],
   startBackup: ["backup.start"], downloadBackup: ["backup.download"], restore: ["backup.restore"], confirmRestored: ["backup.restore_checked"],
   loadSample: ["sample.load"], removeSample: ["sample.remove"],
-  savePlatformKey: ["platform_key.save"], connect: ["connection.connect", "connection.sign_in"], finishSignIn: ["connection.sign_in"], choose: ["connection.choose"],
+  connect: ["connection.connect"], choose: ["connection.choose"],
   syncNow: ["connection.sync"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
@@ -37,10 +37,14 @@ test("every route that changes something or hands out a file says what it logs",
   expect([...Object.keys(LOGGED), ...Object.keys(NOT_LOGGED)].filter((name) => !must.includes(name))).toEqual([]);
 });
 
+/** Nothing does these any more, but the log of an older install still holds them, so the page keeps its words. */
+const PAST = ["platform_key.save", "connection.sign_in"];
+
 test("every action in the code has plain words on the page, and every one listed here exists", () => {
   const files = import.meta.glob<string>(["../src/**/*.ts", "../sample/*.ts", "!../src/**/*.test.ts", "!../src/web/**"], { query: "?raw", import: "default", eager: true });
   const code = Object.values(files).join("\n");
-  for (const action of [...Object.values(LOGGED).flat(), ...Object.keys(ACTIONS)]) expect(code, action).toContain(`"${action}"`);
+  for (const action of [...Object.values(LOGGED).flat(), ...Object.keys(ACTIONS)].filter((name) => !PAST.includes(name))) expect(code, action).toContain(`"${action}"`);
+  for (const action of PAST) expect([code.includes(`"${action}"`), action in ACTIONS], action).toEqual([false, true]);
   const used = [...code.matchAll(/\baction: "([a-z_.]+)"/g), ...code.matchAll(/\b(?:audit|note|done|checkBoth|requirePassword)\([^\n]*?"([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1]!);
   expect(used.length).toBeGreaterThan(40);
   expect([...new Set(used)].filter((action) => !(action in ACTIONS))).toEqual([]);

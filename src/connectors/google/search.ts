@@ -3,11 +3,12 @@
 import { z } from "zod";
 import { daysBetween, localDay } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
-import { callTool } from "../platform/call.ts";
-import type { PlatformLine } from "../platform/index.ts";
 import { reader } from "../reader.ts";
 import { collect, expectShape } from "../records.ts";
 import { dayRecord, type Choice, type Connector, type ConnectionSettings, type DayRecord, type Page, type Reads } from "../types.ts";
+import type { AskGoogle } from "./call.ts";
+
+const SITES = "https://www.googleapis.com/webmasters/v3/sites";
 
 /** Google says which days are still open, but not in every answer. */
 const OPEN_DAYS = 3;
@@ -22,21 +23,21 @@ const rows = z.object({
 });
 const sites = z.object({ siteEntry: z.array(z.object({ siteUrl: z.string().min(1), permissionLevel: z.string().optional() })).optional() });
 
-export function searchReads(line: PlatformLine, settings: ConnectionSettings): Connector["read"] {
-  return reader({ "days.page": (params) => readDays(line, settings, params), choices: () => readSites(line), count: async () => null });
+export function searchReads(ask: AskGoogle, settings: ConnectionSettings): Connector["read"] {
+  return reader({ "days.page": (params) => readDays(ask, settings, params), choices: () => readSites(ask), count: async () => null });
 }
 
-async function readDays(line: PlatformLine, settings: ConnectionSettings, { from, to }: Reads["days.page"]["params"]): Promise<Page<DayRecord>> {
+async function readDays(ask: AskGoogle, settings: ConnectionSettings, { from, to }: Reads["days.page"]["params"]): Promise<Page<DayRecord>> {
   if (!settings.choice) throw new AppError("tool_choice_missing");
   const siteUrl = settings.choice.id;
   const words = (settings.brandWords ?? []).map((word) => word.trim()).filter(Boolean);
-  const ask = async (filter: object) => expectShape(rows, await callTool(await line.open(), "searchanalytics.query", { siteUrl, startDate: from, endDate: to, dimensions: ["DATE"], dataState: "ALL", rowLimit: MAX_ROWS, ...filter }));
+  const query = async (filter: object) => expectShape(rows, await ask(`${SITES}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, { startDate: from, endDate: to, dimensions: ["date"], dataState: "all", rowLimit: MAX_ROWS, ...filter }));
 
-  const all = await ask({});
+  const all = await query({});
   // Google leaves the rarest searches out of any answer about words, but counts
   // them in the total. Total minus brand therefore puts them with the others.
-  const brand = words.length === 0 ? null : new Map((await ask({
-    dimensionFilterGroups: [{ groupType: "AND", filters: [{ dimension: "QUERY", operator: "INCLUDING_REGEX", expression: `(?i)(${words.map(escapeRegex).join("|")})` }] }],
+  const brand = words.length === 0 ? null : new Map((await query({
+    dimensionFilterGroups: [{ groupType: "and", filters: [{ dimension: "query", operator: "includingRegex", expression: `(?i)(${words.map(escapeRegex).join("|")})` }] }],
   })).rows?.map((row) => [row.keys[0], row]));
 
   const today = localDay(new Date(), ZONE);
@@ -57,8 +58,8 @@ async function readDays(line: PlatformLine, settings: ConnectionSettings, { from
 /** Google reads the words as a pattern, so a dot or a plus in a name must stand for itself. */
 const escapeRegex = (word: string) => word.replaceAll(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
-async function readSites(line: PlatformLine): Promise<Choice[]> {
-  const { siteEntry = [] } = expectShape(sites, await callTool(await line.open(), "sites.list", {}));
+async function readSites(ask: AskGoogle): Promise<Choice[]> {
+  const { siteEntry = [] } = expectShape(sites, await ask(SITES));
   // A site that was added but never proven can't be read.
   return siteEntry.filter((site) => site.permissionLevel !== "siteUnverifiedUser").map(({ siteUrl }) => ({
     id: siteUrl, label: siteUrl.startsWith("sc-domain:") ? `${siteUrl.slice("sc-domain:".length)} (whole domain)` : siteUrl,

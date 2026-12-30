@@ -45,7 +45,7 @@ const skippedRecord = z.object({ ref: z.string(), why: z.string() });
 /** What `sync_cursors.position` holds while a read is under way. */
 const position = z.object({
   /** The route and file it belongs to. A position from another one means nothing here. */
-  route: z.enum(["platform", "direct", "csv", "sample"]), file: z.string().nullable(),
+  route: z.enum(["direct", "csv", "sample", "retired"]), file: z.string().nullable(),
   /** The records we have came by another route. */
   rerouted: z.boolean(),
   started: z.iso.datetime(),

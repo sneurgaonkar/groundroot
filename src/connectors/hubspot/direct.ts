@@ -1,5 +1,4 @@
-// HubSpot with a service key that the owner pastes in. Nothing but the four
-// requests below can leave, and all of them only read.
+// HubSpot with a service key that the owner pastes in. All requests only read.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
 import { expectShape } from "../records.ts";
@@ -18,7 +17,7 @@ const OBJECTS: readonly HubspotObject[] = ["companies", "contacts", "deals"];
 
 async function ask(settings: ConnectionSettings, object: HubspotObject, path: string, search?: object): Promise<unknown> {
   if (!settings.key) throw new AppError("hubspot_key_wrong");
-  const { status, body, waitSeconds } = await send(`${API}${path}`, { method: search ? "POST" : "GET", key: settings.key, body: search });
+  const { status, body, waitSeconds } = await send("hubspot", `${API}${path}`, { method: search ? "POST" : "GET", key: settings.key, ...(search && { body: search }) });
   if (status === 200) return body;
   if (status === 401) throw new AppError("hubspot_key_wrong");
   if (status === 403) throw new AppError(`hubspot_needs_${object}`);
@@ -56,14 +55,8 @@ export function directLine(settings: ConnectionSettings): Pick<Connector, "conne
     for (const object of OBJECTS) await api.list(object, { limit: 1, properties: [] });
   };
   return {
-    async connect() {
-      await check();
-      return { next: "ready" };
-    },
-    status: () => stateOf(async () => {
-      await check();
-      return { state: "connected" };
-    }),
+    connect: check,
+    status: () => stateOf(check),
     // Only HubSpot can end a service key. The access note tells the owner where.
     disconnect: async () => {},
   };

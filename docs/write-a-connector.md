@@ -16,9 +16,9 @@ The copy works as it is, with a tool that doesn't exist. Its test shows what a f
 
 ## 2. Say what it may ask for
 
-Write the list of allowed requests first. `ALLOWED` in `index.ts` holds every path the connector may use. **Reading only.** Nothing that creates, changes, deletes or sends.
+Write the list of allowed requests first. `src/connectors/allowed.ts` holds every address that may be asked, by tool, with its method. Add your tool there, with the whole address in each pattern. **Reading only.** Nothing that creates, changes, deletes or sends.
 
-Every request goes through `send` in `src/connectors/send.ts`. It stops after 25 seconds, refuses very large answers and never passes your key on to another address.
+Every request goes through `send(service, address, options)` in `src/connectors/send.ts`. It checks the list right before the request leaves, stops after 25 seconds, refuses very large answers and never follows a redirect. Then add the writes your tool offers to `src/connectors/allowed.test.ts`, which proves that each one is refused.
 
 ## 3. Turn their records into ours
 
@@ -34,10 +34,10 @@ The shapes are in `src/connectors/types.ts`, and the names of daily numbers and 
 
 | Function | What it does |
 | --- | --- |
-| `connect` | Checks the key by using it, or gives the address of a sign-in page |
-| `status` | `connected`, `waiting` for the sign-in, or `broken` with the code of an error |
+| `connect` | Checks the key by using it. Returns nothing, or throws |
+| `status` | `connected`, `waiting` if there is no key yet, or `broken` with the code of an error |
 | `read` | Runs one of the actions in `ACTIONS`. `reader` refuses everything else |
-| `describeAccess` | What is read, what the permission allows beyond that, and every company that sees the data |
+| `describeAccess` | What is read, what the key allows beyond that, and every company that sees the data |
 | `disconnect` | Ends the access at the tool if that's possible. It must be safe to run twice |
 
 A failure is one of two kinds:
@@ -51,6 +51,7 @@ A failure is one of two kinds:
 2. In `tools.ts`, describe it in `TOOLS`: its title, what it brings and how it can be connected. The Connections page shows exactly this.
 3. In `index.ts`, open your connector in `openConnector`.
 4. In `access.ts`, add what it reads, or return your own note from `accessFor`.
+5. In `src/modules/connections/ways.ts`, write the steps for making the key. Use the names from the tool's own guide, and ask for the smallest right to read.
 
 ## 6. Test it with made-up answers
 
@@ -74,8 +75,8 @@ Cover all of these: paging, carrying on from a saved place, a bad record, slow d
 
 | What you see | What to do |
 | --- | --- |
-| "Groundroot refused that, because it isn't on the short list" | The path isn't in `ALLOWED`, or the action isn't given to `reader` |
+| "Groundroot refused that, because it isn't on the short list" | The address isn't in `allowed.ts`, or the action isn't given to `reader` |
 | "The tool sent an answer that Groundroot can't read" | The outer schema doesn't match. Compare it with the tool's documentation |
 | Every record is skipped | Look at `why`. It names the first field that doesn't fit |
-| Your tool needs a sign-in page | That goes through the connection platform. Look at `src/connectors/google`, and add its few read operations to `src/connectors/platform/allowed.ts` |
+| Your tool only offers a sign-in page | Open an issue first. We use no connection platform ([decision 9](decisions/0009-our-own-connections.md)), and a sign-in page needs an app that each company registers itself. Look for a key, a service account or a file |
 | Your tool has to write something | Stop and open an issue. Connectors only read, with [one exception](decisions/0007-posting-to-slack.md) |

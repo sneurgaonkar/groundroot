@@ -1,0 +1,39 @@
+// Every request that a connector may send, and nothing else can leave. All of
+// them read, except the one that posts Groundroot's own notes to Slack.
+import { AppError } from "../core/errors.ts";
+
+type Rule = readonly [method: "GET" | "POST", address: RegExp];
+
+/** The whole address before the question mark has to match, so a key only goes where it belongs. */
+const ALLOWED = {
+  hubspot: [
+    ["GET", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(companies|contacts|deals)$/],
+    // A search reads. It is a POST only because the question is long.
+    ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(companies|contacts|deals)\/search$/],
+    ["GET", /^https:\/\/api\.hubapi\.com\/crm\/pipelines\/2026-09\/deals$/],
+  ],
+  /** Swaps a signed request for a token that lasts an hour. */
+  google_sign_in: [["POST", /^https:\/\/oauth2\.googleapis\.com\/token$/]],
+  google_analytics: [
+    ["GET", /^https:\/\/analyticsadmin\.googleapis\.com\/v1beta\/accountSummaries$/],
+    ["GET", /^https:\/\/analyticsdata\.googleapis\.com\/v1beta\/properties\/0\/metadata$/],
+    ["POST", /^https:\/\/analyticsdata\.googleapis\.com\/v1beta\/properties\/\d{1,20}:runReport$/],
+  ],
+  search_console: [
+    ["GET", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites$/],
+    ["POST", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites\/[^/]{1,2000}\/searchAnalytics\/query$/],
+  ],
+  slack: [["POST", /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/]],
+  /** For the connector in _template. No real address can end in ".example". */
+  example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],
+} as const satisfies Record<string, readonly Rule[]>;
+export type Service = keyof typeof ALLOWED;
+
+/** Asked right before every request leaves. Returns the address exactly as it was checked. */
+export function checkAllowed(service: Service, method: string, address: string): string {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
+  const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
+  if (!fits) throw new AppError("tool_action_refused");
+  return url.href;
+}

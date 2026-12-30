@@ -7,7 +7,7 @@ import { ANSWER, ASK, given, PLAIN } from "./answers.ts";
 import { BOARD, LEAD_ROWS, LOST_ROWS, NO_NUMBERS } from "./board.ts";
 import { TOOLS } from "../../src/connectors/tools.ts";
 import type { Body as ConnectionsBody, Connection, ToolShown } from "../../src/modules/connections/output.ts";
-import { fileWay, keyWay, platformWay } from "../../src/modules/connections/ways.ts";
+import { fileWay, keyWay } from "../../src/modules/connections/ways.ts";
 import type { Body as HomeBody } from "../../src/modules/home/output.ts";
 
 export { expect };
@@ -79,28 +79,26 @@ export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"m
 const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
 export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, connectionsModule, reviewModule] };
 export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
-const PLATFORM = { name: "Linkwell", saved: true, why: "Linkwell handles the sign-in to HubSpot, Google and Slack, so you don't have to set up an app with each of them.", steps: ["Open Linkwell and make a free account.", "Open Keys and press New key.", "Copy the key and paste it below."], link: "https://linkwell.example/keys" };
 type Kind = ToolShown["kind"];
 const access = (kind: Kind, route: string): Connection["access"] => ({
-  reads: kind === "slack" ? ["The names of your channels, so that you can pick one"] : ["Names, dates and totals of the records above"],
-  wider: route === "platform" ? "The permission page also asks for the right to change records." : null,
-  passesThrough: [...(route === "platform" ? [{ name: "Linkwell", sees: "Your sign-in, and the data on its way here." }] : []), { name: "Cloudflare", sees: "Everything, in your own account." }],
+  reads: kind === "slack" ? ["Nothing. It only posts its own notes to one channel"] : ["Names, dates and totals of the records above"],
+  wider: route === "direct" ? "The key can only read, and it works until you delete it." : null,
+  passesThrough: [...(route === "direct" ? [{ name: TOOLS[kind].title, sees: "That Groundroot asks for it, and when." }] : []), { name: "Cloudflare", sees: "Everything, in your own account." }],
 });
 export const connection = (kind: Kind, more: Partial<Connection> = {}): Connection => ({
-  id: `src-${kind}`, kind, route: TOOLS[kind].routes[0]!, label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null,
+  id: `src-${kind}`, kind, route: TOOLS[kind].routes[0]!, label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
   lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0]!), sync: null, ...more,
 });
 export const syncRun = (more: Partial<NonNullable<Connection["sync"]>> = {}): NonNullable<Connection["sync"]> =>
   ({ id: "run-1", status: "ok", started: at("2027-03-01", "08:00"), finished: at("2027-03-01", "08:10"), rowsIn: 1204, rowsSkipped: 0, missing: null, progress: [], ...more });
 /** The whole page, with the given tools connected and the rest not. */
-export function connectionsPage(connected: Partial<Record<Kind, Connection>> = {}, { platform = {}, ...more }: Partial<Returns<"module">> & { platform?: Partial<ConnectionsBody["platform"]> } = {}): Returns<"module"> {
+export function connectionsPage(connected: Partial<Record<Kind, Connection>> = {}, { shared = null, ...more }: Partial<Returns<"module">> & { shared?: string | null } = {}): Returns<"module"> {
   const body: ConnectionsBody = {
-    platform: { ...PLATFORM, ...platform },
     tools: (Object.keys(TOOLS) as Kind[]).map((kind) => {
       const { title, description, brings, routes, choice, uploads } = TOOLS[kind];
       return {
         kind, title, description, brings, choice, connection: connected[kind] ?? null,
-        routes: routes.map((route) => ({ ...(route === "platform" ? platformWay(title, PLATFORM.name) : route === "direct" ? keyWay(kind, title) : fileWay), access: access(kind, route) })),
+        routes: routes.map((route) => ({ ...(route === "direct" ? keyWay(kind, title, shared) : fileWay), access: access(kind, route) })),
         uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required, perFile }) => ({ name, label, help, required, ...(perFile && { perFile: [...perFile] }) })) })),
       };
     }),

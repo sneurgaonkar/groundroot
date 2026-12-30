@@ -29,7 +29,7 @@ test.each([
 
 test("connects, reports its state, refuses anything else, and disconnects twice", async () => {
   answerWith(() => json(answers.second));
-  expect(await connector().connect()).toEqual({ next: "ready" });
+  await connector().connect();
   expect(await connector().status()).toEqual({ state: "connected" });
   await expect(connector().read("companies.delete" as Action, {} as never)).rejects.toMatchObject({ code: "tool_action_refused" });
   await connector().disconnect();

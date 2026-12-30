@@ -59,10 +59,14 @@ const NOT_INHERITED = [
   "vars", "d1_databases", "r2_buckets", "queues", "workflows", "kv_namespaces", "durable_objects", "vectorize",
   "hyperdrive", "ai", "browser", "images", "services", "analytics_engine_datasets", "send_email", "secrets_store_secrets", "ratelimits",
 ];
-// The platform's name is allowed only in src/connectors. The one exception is
-// a value already stored in the "sources" table, so it can't be renamed.
-const PLATFORM = /corsair/i;
-const PLATFORM_EXCEPTION = { file: "src/db/schema.ts", line: 'route: text("route", { enum: ["corsair", "direct", "csv", "sample"] }).notNull(),' };
+// We connect to each tool ourselves. The name of the service that early
+// versions used is still a value in the "sources" table, so these two lines
+// must know it, and no other line may.
+const RETIRED = /corsair/i;
+const RETIRED_LINES = {
+  "src/db/schema.ts": 'route: text("route", { enum: ["corsair", "direct", "csv", "sample"] }).notNull(),',
+  "src/connectors/settings.ts": 'export const RETIRED_ROUTE = "corsair" satisfies SourceRow["route"];',
+};
 
 export function checkWorkflow(name, text) {
   const problems = [];
@@ -173,11 +177,10 @@ export function checkMigration(file, text) {
   return problems;
 }
 
-export function checkPlatformName(file, text) {
+export function checkRetiredName(file, text) {
   return text.split(/\r?\n/).flatMap((line, i) => {
-    if (!PLATFORM.test(line)) return [];
-    if (file === PLATFORM_EXCEPTION.file && line.trim() === PLATFORM_EXCEPTION.line) return [];
-    return [`${file}:${i + 1}: only src/connectors may name the connection platform.`];
+    if (!RETIRED.test(line) || line.trim() === RETIRED_LINES[file]) return [];
+    return [`${file}:${i + 1}: names the connection service of early versions. Connect to the tool itself, or use RETIRED_ROUTE from src/connectors/settings.ts.`];
   });
 }
 
@@ -228,7 +231,7 @@ export function checkRepo(root) {
     }
     if (file.endsWith(".md")) problems.push(...findBrokenLinks(root, file, read(file)));
     if (/^migrations(-search)?\/.+\.sql$/.test(file)) problems.push(...checkMigration(file, read(file)));
-    if (/^(src\/(?!connectors\/)|sample\/|test\/)/.test(file)) problems.push(...checkPlatformName(file, read(file)));
+    if (/^(src|sample|test)\/|^(package(-lock)?\.json|wrangler\.jsonc)$/.test(file)) problems.push(...checkRetiredName(file, read(file)));
   }
   const has = (file) => existsSync(join(root, file));
   if (has("wrangler.jsonc")) problems.push(...checkConfig(parseJsonc(read("wrangler.jsonc"))));

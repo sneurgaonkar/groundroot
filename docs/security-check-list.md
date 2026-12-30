@@ -76,7 +76,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 3.5.4 | 2 | Each app on its own address | Yes | One app. Staging has another name: `wrangler.jsonc`, checked by `scripts/check-repo.mjs` |
 | 3.5.5 | 2 | Messages between windows | Not needed | Because the app listens to none |
 | 3.7.1 | 2 | No outdated browser parts | Yes | Plain web pages, no plug-ins: `src/web/public/_headers` allows none |
-| 3.7.2 | 2 | Sending people elsewhere | Yes | "Back" only leads inside the app: `src/web/back.ts`. A tool's sign-in page must be https and comes from the platform: `src/connectors/routes.test.ts` |
+| 3.7.2 | 2 | Sending people elsewhere | Yes | "Back" only leads inside the app: `src/web/back.ts`. Links to the tools are fixed in the code: `src/modules/connections/connections.test.ts` |
 
 ## 4. API
 
@@ -198,10 +198,10 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 
 | No. | Level | Topic | Answer | Proof or reason |
 | --- | --- | --- | --- | --- |
-| 10.1.1 | 2 | Access tokens stay on the server | Yes | We hold only the platform's key, encrypted, and it never goes to the browser: `src/connectors/platform/platform.test.ts` |
-| 10.1.2 | 2 | Answers belong to the request | Not needed | Because the connection platform runs the sign-in to a tool, and its codes and tokens never reach us |
-| 10.2.1 | 2 | Sign-in started by another website | Not needed | Because the connection platform runs the sign-in to a tool, and its codes and tokens never reach us |
-| 10.2.2 | 2 | Mixed-up providers | Not needed | Because the connection platform runs the sign-in to a tool, and its codes and tokens never reach us |
+| 10.1.1 | 2 | Access tokens stay on the server | Yes | Google's token stays in memory for one run. Keys are encrypted and never go to the browser: `src/connectors/google/call.ts`, `src/connectors/routes.test.ts` |
+| 10.1.2 | 2 | Answers belong to the request | Not needed | Because nobody signs in to a tool through us. An owner pastes a key, and no codes or return addresses exist |
+| 10.2.1 | 2 | Sign-in started by another website | Not needed | Because nobody signs in to a tool through us. An owner pastes a key, and no codes or return addresses exist |
+| 10.2.2 | 2 | Mixed-up providers | Not needed | Because Google is the only one that gives us a token, at one fixed address |
 | 10.3.1 | 2 | Tokens meant for us | Not needed | Because our API takes no access tokens, only our own sessions |
 | 10.3.2 | 2 | Rights inside tokens | Not needed | Because our API takes no access tokens, only our own sessions |
 | 10.3.3 | 2 | People inside tokens | Not needed | Because our API takes no access tokens, only our own sessions |
@@ -236,7 +236,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 11.1.2 | 2 | List of keys and methods | Yes | `docs/security-rules.md` |
 | 11.2.1 | 2 | Proven code | Yes | The runtime's WebCrypto and Better Auth: `src/core/crypto.ts`, `src/core/auth/session.ts`. The code from the phone is checked against a published example in `src/core/auth/totp.test.ts` |
 | 11.2.2 | 2 | Able to change methods and keys | **No** | **Not yet.** One method, no version for the key: `src/core/crypto.ts` |
-| 11.2.3 | 2 | Strong enough | Yes | 256-bit keys: `src/core/crypto.ts`. 160 bits for the phone's key: `src/core/auth/totp.ts` |
+| 11.2.3 | 2 | Strong enough | **No** | 256-bit keys of our own: `src/core/crypto.ts`. 160 bits for the phone's key: `src/core/auth/totp.ts`. **Google makes the keys of service accounts with RSA 2048, about 112 bits, and the point asks for 128:** `src/connectors/google/key.ts` |
 | 11.3.1 | 1 | No weak modes | Yes | Only GCM: `src/core/crypto.ts` |
 | 11.3.2 | 1 | Approved ciphers | Yes | AES-256-GCM: `src/core/crypto.ts`. XChaCha20-Poly1305 for two-step keys, from Better Auth |
 | 11.3.3 | 2 | Changes are noticed | Yes | "a broken, cut or changed one" is refused: `src/ops/restore.test.ts`, `src/core/core.test.ts` |
@@ -269,7 +269,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 13.2.1 | 2 | Parts prove who they are | Yes | Cloudflare ties databases and files to this Worker, without passwords: `wrangler.jsonc` |
 | 13.2.2 | 2 | Only the rights needed | Yes | The Worker reaches only its own database, files and queues: `wrangler.jsonc`, `scripts/check-repo.mjs` |
 | 13.2.3 | 2 | No default passwords | Yes | Deploys refuse without real ones: `scripts/deploy.mjs`. A short secret is refused: `src/core/core.test.ts` |
-| 13.2.4 | 2 | List of places we may call | **No** | Fixed for tools: `src/connectors/platform/allowed.ts`. **Reading a website may go to any public one** |
+| 13.2.4 | 2 | List of places we may call | **No** | Fixed for tools: `src/connectors/allowed.ts`, tested in `src/connectors/allowed.test.ts`. **Reading a website may go to any public one** |
 | 13.2.5 | 2 | The same, set on the server | **No** | **Workers have no such setting.** Only our code limits it: `src/brain/website.ts` |
 | 13.3.1 | 2 | Secrets in a safe | Yes | Cloudflare's secret store. None in the code: `.github/workflows/ci.yml` scans each change |
 | 13.3.2 | 2 | Few can read secrets | Yes | Only this Worker. Tools' keys are encrypted for their own row: `src/connectors/settings.ts` |

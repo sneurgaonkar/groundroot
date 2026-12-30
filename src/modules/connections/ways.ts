@@ -1,30 +1,107 @@
-// How each way of connecting is described before anyone picks it.
+// How each way of connecting is described, step by step. The names of menus and
+// buttons are the tools' own, from their official guides (December 2026).
 import type { ToolKind } from "../../connectors/index.ts";
-import type { ToolShown } from "./output.ts";
+import type { KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-
-export const platformWay = (tool: string, platform: string): Way =>
-  ({ route: "platform", title: `Sign in with ${tool}`, how: `You sign in to ${tool} as usual. A company called ${platform} handles the sign-in.`, needsKey: null });
+type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of the other Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
 export const fileWay: Way =
   { route: "csv", title: "Use a file", how: "You save your records as a file and upload it. The numbers change when you upload a newer one.", needsKey: null };
 
-/** Each line of `help` is one step. The menu names are HubSpot's own. */
-const KEYS: Partial<Record<ToolKind, NonNullable<Way["needsKey"]>>> = {
+const CLOUD = "https://console.cloud.google.com";
+const api = (title: string, name: string) => ({ title: `Turn on the ${title}`, url: `${CLOUD}/apis/library/${name}.googleapis.com` });
+const ACCOUNTS = { title: "Open service accounts", url: `${CLOUD}/iam-admin/serviceaccounts` };
+
+function google(tool: string, apis: ReturnType<typeof api>[], names: string, letIn: KeyHelp["letIn"], refusal: string): Help {
+  const turnOn = `Turn on ${names} with the ${apis.length > 1 ? "links" : "link"} below: check that your project is picked at the top, then press Enable.`;
+  return {
+    label: "Text of the key file", heading: "Make a key for a Google service account", submit: "Connect", isFile: true,
+    how: `A service account is a Google account for a program. It can see nothing until you let it into ${tool}, and Groundroot only ever asks to read.`,
+    steps: [
+      "Open service accounts with the first link below, and sign in. If Google asks for a project, pick one or create one named Groundroot.",
+      turnOn,
+      "Back under Service accounts, press Create service account. Name it Groundroot, press Create and continue, leave the optional parts empty, and press Done.",
+      "Click the email address of the new account and open Keys. Press Add key, then Create new key. Keep JSON, and press Create. Google downloads a file.",
+      `Choose that file here. Groundroot then shows you which address to let into ${tool}.`,
+    ],
+    links: [ACCOUNTS, ...apis],
+    letIn,
+    trouble: [
+      {
+        title: "Google says “Service account key creation is disabled”",
+        text: "Google blocks new keys by default in organizations made since May 2024. You can use a project that belongs to no organization, such as one you create with a personal Google account. Or someone with the role Organization Policy Administrator can allow it for this one project: open Organization policies, pick the project, open “Disable service account key creation”, press Manage policy, choose Override parent's policy, add a rule with Enforcement set to Off, and press Set policy. Once you have the key, they can turn it on again.",
+        links: [{ title: "Open organization policies", url: `${CLOUD}/iam-admin/orgpolicies` }, { title: "Read Google's guide", url: "https://docs.cloud.google.com/iam/docs/troubleshoot-org-policies" }],
+      },
+      {
+        title: `${tool} doesn't accept the address`,
+        text: `${refusal} Google has refused many new service accounts this way since spring 2026. Check the address first. Then keep the same account and try again after a few hours, and after that once a day. The key of an older service account usually works at once.`,
+        links: [],
+      },
+      { title: "Nothing helps", text: "Close this and use a file instead. You can change to a key at any time, and what you uploaded stays.", links: [] },
+    ],
+    sharing: { steps: [turnOn.replace("your project", "the project of that key"), `Use the key. Groundroot then shows you which address to let into ${tool}.`], links: apis },
+  };
+}
+
+const KEYS: Partial<Record<ToolKind, Help>> = {
   hubspot: {
-    label: "HubSpot service key",
-    link: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys",
-    help: [
+    label: "HubSpot service key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null, trouble: [],
+    how: "You make a key in HubSpot that can only read, and paste it here. The data comes straight to Groundroot.",
+    steps: [
       "In HubSpot, open Development. You need to be a super admin, or have the “Developer tools access” permission.",
       "Open Keys, then Service keys, and press Create service key. Name it Groundroot.",
       "Press Add new scope and tick exactly these three: crm.objects.companies.read, crm.objects.contacts.read and crm.objects.deals.read. Then press Update.",
       "Press Create and confirm. Open the key, press Show, then Copy, and paste it below.",
-    ].join("\n"),
+    ],
+    links: [{ title: "See the steps with pictures at HubSpot", url: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys" }],
+  },
+  google_analytics: google(
+    "Google Analytics",
+    [api("Google Analytics Admin API", "analyticsadmin"), api("Google Analytics Data API", "analyticsdata")],
+    "the Google Analytics Admin API and the Google Analytics Data API",
+    {
+      steps: [
+        "In Google Analytics, open Admin, and under Property open Access Management. You need the Administrator role.",
+        "Press +, then Add users, and paste the address above.",
+        "Untick “Notify new users by email”, keep the role Viewer, and press Add.",
+      ],
+      links: [{ title: "Open Google Analytics", url: "https://analytics.google.com/" }, { title: "Read Google's guide", url: "https://support.google.com/analytics/answer/9305788" }],
+    },
+    "It may say “This email doesn't match a Google Account”.",
+  ),
+  search_console: google(
+    "Search Console",
+    [api("Google Search Console API", "searchconsole")],
+    "the Google Search Console API",
+    {
+      steps: [
+        "In Search Console, pick your website, then open Settings and Users and permissions. You need to be an owner of the website there.",
+        "Press Add user, and paste the address above.",
+        "Choose the permission Restricted, and press Add.",
+      ],
+      links: [{ title: "Open users and permissions", url: "https://search.google.com/search-console/users" }, { title: "Read Google's guide", url: "https://support.google.com/webmasters/answer/7687615" }],
+    },
+    "It may say “Failed to add user: email not found”.",
+  ),
+  slack: {
+    label: "Slack webhook address", heading: "Make an address for one channel, then paste it", submit: "Connect and send a first note", isFile: false, letIn: null,
+    how: "Slack gives you an address that can only post, and only to one channel. Groundroot sends its notes there and can read nothing in Slack.",
+    steps: [
+      "Open Slack's app page with the link below and press Create New App. Choose Pick features and press Continue. Name the app Groundroot, choose your workspace, press Continue until you can review it, then press Create.",
+      "In the app's menu, open Incoming Webhooks and switch Activate Incoming Webhooks on.",
+      "Press Add New Webhook to Workspace, pick the channel for the notes, and allow it. For a private channel, you have to be in it yourself.",
+      "Under Webhook URLs for Your Workspace, copy the new address and paste it below. Treat it like a password.",
+    ],
+    links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
+    trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
 };
-export function keyWay(kind: ToolKind, tool: string): Way {
-  const needsKey = KEYS[kind];
-  if (!needsKey) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
-  return { route: "direct", title: `Paste a key from ${tool}`, how: `You make a key in ${tool} that can only read, and paste it here. The data comes straight to Groundroot.`, needsKey };
+
+/** `sharedBy` is the title of the other Google tool, if that one is connected with a key. */
+export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = null): Way {
+  const help = KEYS[kind];
+  if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
+  const { how, sharing, ...rest } = help;
+  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

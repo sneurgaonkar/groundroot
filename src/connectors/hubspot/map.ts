@@ -44,8 +44,8 @@ export type DealContext = {
   /** For a deal without a currency of its own, which is every deal in an account that uses only one. */
   currency: string;
   timeZone: string;
-  /** Stage names by ID. null when the route can't ask for them. */
-  stages: ReadonlyMap<string, string> | null;
+  /** Stage names by ID. */
+  stages: ReadonlyMap<string, string>;
 };
 
 export function refOf(item: unknown): string | null {
@@ -91,7 +91,7 @@ export function toDeal(item: unknown, context: DealContext): object | null {
     // HubSpot saves a moment. The day people see there is the local one.
     return at && !Number.isNaN(Date.parse(at)) ? localDay(new Date(at), context.timeZone) : at;
   };
-  const stageName = (stage: string | null) => stage && (context.stages?.get(stage) ?? STAGES[stage] ?? stage);
+  const stageName = (stage: string | null) => stage && (context.stages.get(stage) ?? STAGES[stage] ?? stage);
   const show = { dealstage: stageName, amount: (text: string | null) => money(text)?.toString() ?? null, closedate: day };
 
   const stage = shortText(p.dealstage);
@@ -117,7 +117,7 @@ const plain = (stage: string) => stage.toLowerCase().replaceAll(/[^\p{L}\p{N}]/g
 /**
  * Whether two stage values from different routes can be the same stage. Only
  * for the first sync after a change of route: "Closed Won" and "closedwon" are
- * one stage, and a bare number is a stage whose name that route couldn't read.
+ * one stage, and a bare number is a stage whose name wasn't known then.
  */
 export const sameStage = (before: string, after: string): boolean =>
   plain(before) === plain(after) || /^\d+$/.test(before) !== /^\d+$/.test(after);

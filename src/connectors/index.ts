@@ -1,35 +1,28 @@
 // The door to every other tool. Code outside this folder uses only this file,
-// tools.ts, settings.ts and types.ts, and never learns which platform is behind it.
-import { and, eq, ne } from "drizzle-orm";
+// tools.ts, settings.ts and types.ts.
+import { and, eq } from "drizzle-orm";
 import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { sources } from "../db/schema.ts";
 import { accessFor } from "./access.ts";
 import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
-import { analyticsReads } from "./google/analytics.ts";
-import { searchReads } from "./google/search.ts";
+import { googleConnector } from "./google/index.ts";
+import { accountEmail, tidyGoogleKey } from "./google/key.ts";
 import { directApi, directLine } from "./hubspot/direct.ts";
-import { platformApi } from "./hubspot/platform.ts";
 import { hubspotReads } from "./hubspot/read.ts";
-import { platformLine } from "./platform/index.ts";
-import { kindOf, openSettings, PLATFORM_ROUTE, routeOf } from "./settings.ts";
-import { postMessage, slackReads } from "./slack/index.ts";
-import type { Connector, ConnectionSettings, SourceRow } from "./types.ts";
+import { kindOf, openSettings, routeOf } from "./settings.ts";
+import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
+import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
 
 export { accessFor } from "./access.ts";
 export { sameStage } from "./hubspot/map.ts";
-export { disconnectPlatform, platformView, savePlatformKey } from "./platform/index.ts";
+export { retireOldConnections } from "./retired.ts";
 export { openSettings, routeOf, sealSettings } from "./settings.ts";
 export { TOOLS } from "./tools.ts";
 export type { Connector, SourceRow, ToolKind } from "./types.ts";
 
-export type ConnectorContext = {
-  env: Env;
-  db: Db;
-  /** Where the owner lands after signing in to a tool: a full address in this app. Only connect() uses it. */
-  returnTo?: string;
-};
+export type ConnectorContext = { env: Env; db: Db };
 /** Tests pass their own, so nothing leaves the machine. */
 export type OpenConnector = (context: ConnectorContext, source: SourceRow) => Promise<Connector>;
 
@@ -37,31 +30,42 @@ export type OpenConnector = (context: ConnectorContext, source: SourceRow) => Pr
 export const openConnector: OpenConnector = async (context, source) => {
   const kind = kindOf(source);
   const route = routeOf(source);
-  const settings = await openSettings(context.env, source);
-  if (route === "direct" && kind === "hubspot") {
-    return { ...directLine(settings), read: hubspotReads(context.db, directApi(settings)), describeAccess: () => accessFor(kind, route) };
-  }
-  if (route === "platform") {
-    const { open, ...line } = platformLine(context, kind, settings);
-    return { ...line, read: platformReads(context, kind, settings, { open, ...line }), describeAccess: () => accessFor(kind, route) };
-  }
-  if (route === "csv") return { ...(await openCsv(context, source)), describeAccess: () => accessFor(kind, route) };
+  if (route === "retired") throw new AppError("connection_retired");
+  const describeAccess = () => accessFor(kind, route === "direct" ? "direct" : "csv");
+  if (route === "csv") return { ...(await openCsv(context, source)), describeAccess };
+  if (route === "direct") return { ...direct(context, kind, await openSettings(context.env, source)), describeAccess };
   throw new AppError("not_found");
 };
 
-function platformReads({ db }: ConnectorContext, kind: string, settings: ConnectionSettings, line: ReturnType<typeof platformLine>): Connector["read"] {
-  if (kind === "hubspot") return hubspotReads(db, platformApi(line));
-  if (kind === "google_analytics") return analyticsReads(line, settings);
-  if (kind === "search_console") return searchReads(line, settings);
-  return slackReads(line);
+function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSettings): Omit<Connector, "describeAccess"> {
+  if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
+  if (kind === "google_analytics" || kind === "search_console") return googleConnector(kind, settings);
+  if (kind === "slack") return slackConnector(settings);
+  throw new AppError("not_found");
 }
 
-/** Posts one of our own messages to the channel the owner picked. Returns false if no channel is set. */
+const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console"];
+/** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
+export const tidyKey = (kind: ToolKind, pasted: string): string =>
+  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : pasted.trim();
+/** The tool that may already have a key which works here too: one Google key can serve both Google tools. */
+export const sharesKeyWith = (kind: ToolKind): ToolKind | null => (GOOGLE.includes(kind) ? GOOGLE.find((other) => other !== kind)! : null);
+/** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */
+export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) ? accountEmail(waiting?.key ?? key) : null);
+
+/** Posts one of our own messages to the owner's channel. Returns false if Slack isn't connected. */
 export async function postNote(context: ConnectorContext, text: string): Promise<boolean> {
-  const [source] = await context.db.select().from(sources).where(and(eq(sources.kind, "slack"), eq(sources.route, PLATFORM_ROUTE), ne(sources.status, "disconnected"))).limit(1);
+  const { db } = context;
+  const [source] = await db.select().from(sources).where(and(eq(sources.kind, "slack"), eq(sources.route, "direct"), eq(sources.status, "connected"))).limit(1);
   if (!source) return false;
-  const settings = await openSettings(context.env, source);
-  if (!settings.choice) return false;
-  await postMessage(await platformLine(context, "slack", settings).open(), settings.choice.id, text);
+  try {
+    await postMessage((await openSettings(context.env, source)).key, text);
+  } catch (error) {
+    // Nothing else checks on Slack, so this is where the page learns that notes have stopped. Unless someone has just saved a new address.
+    if (error instanceof AppError && STOPS_NOTES.includes(error.code)) {
+      await db.update(sources).set({ status: "needs_attention" }).where(and(eq(sources.id, source.id), eq(sources.secretEncrypted, source.secretEncrypted ?? "")));
+    }
+    throw error;
+  }
   return true;
 }

@@ -59,7 +59,7 @@ async function freshness(db: Db, needs: readonly DataKind[], now: Date): Promise
     .select({ kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
     .from(sources)
     .where(or(...tables.map((table) => exists(db.select({ one: sql`1` }).from(table).where(eq(table.sourceId, sources.id))))));
-  // Slack and the platform's key bring no data, nor does a sign-in that was never finished.
+  // Slack brings no data, nor does a connection that was never finished.
   const feeding = found.filter((source) => source.route === "sample" || (syncs(source.kind) && !(source.status === "disconnected" && source.lastOkAt === null)));
   // A tool that was replaced keeps its history but shouldn't mark the page late forever.
   const live = feeding.filter((source) => source.status !== "disconnected");

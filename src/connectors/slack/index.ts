@@ -1,43 +1,50 @@
-// Slack: the owner picks one channel, and Groundroot posts its own short notes
-// there. It is the only place where a connector writes. See docs/decisions/0007-posting-to-slack.md
-import { z } from "zod";
+// Slack: Groundroot posts its own short notes to an address that belongs to one
+// channel. It is the only place where a connector writes, and it can't read
+// anything there. See docs/decisions/0007-posting-to-slack.md
+// https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks
 import { AppError } from "../../core/errors.ts";
-import { callTool, type Line } from "../platform/call.ts";
-import type { PlatformLine } from "../platform/index.ts";
 import { reader } from "../reader.ts";
-import { expectShape } from "../records.ts";
-import type { Choice, Connector } from "../types.ts";
+import { send, throwIfBusy } from "../send.ts";
+import type { Connector, ConnectionSettings } from "../types.ts";
 
 const MAX_TEXT = 3000;
-const channelId = /^[CG][A-Z0-9]{2,30}$/;
-const channels = z.object({
-  channels: z.array(z.object({ id: z.string().regex(channelId), name: z.string(), is_archived: z.boolean().optional() })),
-  response_metadata: z.object({ next_cursor: z.string().optional() }).nullish(),
-});
-const posted = z.object({ ok: z.literal(true) });
+/** Whoever has the address can post, so it is a key and is treated as one. */
+const ADDRESS = /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/;
 
-export const slackReads = (line: PlatformLine): Connector["read"] => reader({ choices: () => readChannels(line), count: async () => null });
-
-async function readChannels(line: PlatformLine): Promise<Choice[]> {
-  const found: Choice[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = expectShape(channels, await callTool(await line.open(), "channels.list", { exclude_archived: true, types: "public_channel,private_channel", limit: 200, ...(cursor ? { cursor } : {}) }));
-    found.push(...page.channels.filter((channel) => !channel.is_archived).map(({ id, name }) => ({ id, label: `#${name}` })));
-    const next = page.response_metadata?.next_cursor || undefined;
-    if (next && next === cursor) throw new AppError("tool_bad_answer");
-    cursor = next;
-  } while (cursor);
-  return found.sort((a, b) => a.label.localeCompare(b.label));
+export function tidySlackAddress(pasted: string): string {
+  const address = pasted.trim();
+  if (!ADDRESS.test(address)) throw new AppError("slack_address_form");
+  return address;
 }
 
 /** Slack turns <...> into links and mentions. Written this way, text stays text and can't ping anyone. */
 export const plainText = (text: string): string => text.slice(0, MAX_TEXT).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** Not repeated by itself: Slack would post it twice. */
-export async function postMessage(line: Line, channel: string, text: string): Promise<void> {
-  if (!channelId.test(channel)) throw new AppError("tool_choice_gone");
-  expectShape(posted, await callTool(line, "messages.post", {
-    channel, text: plainText(text), mrkdwn: false, parse: "none", link_names: false, unfurl_links: false, unfurl_media: false,
-  }, { noteTo: channel }));
+export async function postMessage(address: string | undefined, text: string): Promise<void> {
+  if (!address) throw new AppError("slack_address_gone");
+  const answer = await send("slack", tidySlackAddress(address), { method: "POST", body: { text: plainText(text), mrkdwn: false, link_names: false, unfurl_links: false, unfurl_media: false } });
+  const said = answer.text.trim();
+  if (answer.status === 200) {
+    if (said !== "ok") throw new AppError("tool_bad_answer");
+    return;
+  }
+  throwIfBusy(answer.status, answer.waitSeconds);
+  if (said === "channel_is_archived" || said === "channel_not_found") throw new AppError("slack_channel_gone");
+  if (said === "action_prohibited" || said === "posting_to_general_channel_denied") throw new AppError("slack_not_allowed");
+  if ([403, 404, 410].includes(answer.status)) throw new AppError("slack_address_gone");
+  throw new AppError("tool_refused");
+}
+/** After one of these, only the owner can make notes work again. */
+export const STOPS_NOTES = ["slack_address_gone", "slack_channel_gone", "slack_not_allowed"];
+
+export function slackConnector({ key }: ConnectionSettings): Omit<Connector, "describeAccess"> {
+  return {
+    // Slack has no way to check an address without posting to it, so the check is a first note.
+    connect: () => postMessage(key, "Groundroot is connected. Notes about failed syncs and missed backups arrive in this channel."),
+    status: async () => (key ? { state: "connected" } : { state: "waiting" }),
+    read: reader({ count: async () => null }),
+    // Only the owner can remove the address, in Slack. The access note says so.
+    disconnect: async () => {},
+  };
 }

@@ -9,8 +9,7 @@ import { stateOf } from "../status.ts";
 import { companyRecord, type AccessNote, type CompanyRecord, type Connector, type ConnectionSettings, type Page } from "../types.ts";
 
 const API = "https://api.crm.example/v1";
-/** Every path this connector may ask for. Reading only. */
-const ALLOWED = ["/companies"] as const;
+// What it may ask for is listed in ../allowed.ts under "example". Reading only.
 
 // What the tool sends, as far as we use it. Anything that doesn't fit is refused.
 const answer = z.object({ items: z.array(z.unknown()), nextPage: z.string().nullable() });
@@ -22,10 +21,9 @@ export const ACCESS: AccessNote = {
   passesThrough: [{ name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." }, { name: "Example CRM", sees: "The data is already there. It sees that Groundroot asks for it." }],
 };
 
-async function ask(settings: ConnectionSettings, path: (typeof ALLOWED)[number], query: Record<string, string>): Promise<z.output<typeof answer>> {
-  if (!ALLOWED.includes(path)) throw new AppError("tool_action_refused");
+async function ask(settings: ConnectionSettings, path: string, query: Record<string, string>): Promise<z.output<typeof answer>> {
   if (!settings.key) throw new AppError("tool_signed_out");
-  const { status, body, waitSeconds } = await send(`${API}${path}?${new URLSearchParams(query)}`, { method: "GET", key: settings.key });
+  const { status, body, waitSeconds } = await send("example", `${API}${path}?${new URLSearchParams(query)}`, { method: "GET", key: settings.key });
   throwIfBusy(status, waitSeconds);
   if (status === 401) throw new AppError("tool_signed_out");
   if (status === 403) throw new AppError("tool_no_permission");
@@ -46,12 +44,8 @@ export function templateConnector(settings: ConnectionSettings): Connector {
   return {
     async connect() {
       await check();
-      return { next: "ready" };
     },
-    status: () => stateOf(async () => {
-      await check();
-      return { state: "connected" };
-    }),
+    status: () => stateOf(check),
     read: reader({
       "companies.page": async ({ position }): Promise<Page<CompanyRecord>> => {
         const page = await ask(settings, "/companies", { limit: "100", ...(position ? { page: position } : {}) });
