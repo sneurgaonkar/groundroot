@@ -80,7 +80,7 @@ export const HOME: HomeBody = {
 export const EMPTY_HOME: HomeBody = { numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, connections: [], problems: 0 }, firstSteps: { crm: false, definitions: false, people: false }, sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] };
 export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
 
-export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body, ...more });
+export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: { ...body, preset: "last_week" }, ...more });
 
 export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: askModule, state: "ready", asOf: null, sample: true, body: { ...ASK, ...body }, ...more });
 // --- Connections ---

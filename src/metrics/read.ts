@@ -9,7 +9,7 @@ import { CATALOG, loadDefinitions, type Definitions, type Family } from "./defin
 import { formatValue } from "./format.ts";
 import { ninetyDays, spanOf, type Span } from "./periods.ts";
 import { coverage, DAY_METRICS, deletedBefore, isLate, pickSources, type Coverage, type Picked, type Sources } from "./sources.ts";
-import { AppError, defineErrors } from "../core/errors.ts";
+import { defineErrors } from "../core/errors.ts";
 import type { Bridge, MetricId, MetricsContext, MetricValue, Part, Period } from "./types.ts";
 
 defineErrors({
@@ -31,7 +31,7 @@ export async function prepare(ctx: MetricsContext, ids: readonly MetricId[]): Pr
 /** Everything read for a set of periods. */
 type Sums = { deals: DealTotals | null; created: LeadSum[]; qualified: LeadSum[]; days: DaySum[]; firstLead: number | null };
 
-/** Deals need the periods and the 90 days behind each win rate. They share one list of spans. */
+/** Deals need the periods and the 90 days behind each win rate. */
 async function readSums(ctx: MetricsContext, { definitions, sources }: Setup, ids: readonly MetricId[], periods: readonly Period[], spans: readonly Span[]): Promise<Sums> {
   const zone = ctx.workspace.timeZone;
   const some = (...list: MetricId[]) => list.some((id) => ids.includes(id));
@@ -42,7 +42,7 @@ async function readSums(ctx: MetricsContext, { definitions, sources }: Setup, id
     return source && used ? DAY_METRICS[family].map((metric) => ({ metric, sourceId: source.id })) : [];
   });
   const [dealSums, created, qualified, days, first] = await Promise.all([
-    deals ? dealTotals(ctx, deals.id, ids.includes("win_rate") ? [...spans, ...periods.map((period) => spanOf(ninetyDays(period), zone))] : spans, spans.flatMap(({ from, to }) => [from, to])) : null,
+    deals ? dealTotals(ctx, deals.id, spans, spans.flatMap(({ from, to }) => [from, to]), ids.includes("win_rate") ? periods.map((period) => spanOf(ninetyDays(period), zone)) : []) : null,
     leads && some("leads") ? leadSums(ctx, leads.id, "created", spans) : [],
     leads && some("qualified_leads", "cost_per_qualified_lead") && (spend || some("qualified_leads")) ? leadSums(ctx, leads.id, "qualified", spans) : [],
     wanted.length > 0 ? daySums(ctx, wanted, periods, definitions.settings.brandTerms) : [],
@@ -61,7 +61,7 @@ const total = (list: readonly Part[]) => Math.round(list.reduce((sum, part) => s
 
 type Counted = { value: number | null; parts: Part[]; notes: string[]; /** A source says that some of these days can still change. */ unsettled?: boolean };
 
-function countDeals(id: MetricId, deals: DealTotals, i: number, periods: number): Counted {
+function countDeals(id: MetricId, deals: DealTotals, i: number): Counted {
   const flows = deals.flows[i]!;
   const split = (pick: (flow: DealFlow) => number): Counted => {
     const list = parts(flows.map((flow) => ({ label: flow.channel, value: pick(flow) })), NO_CHANNEL);
@@ -74,9 +74,7 @@ function countDeals(id: MetricId, deals: DealTotals, i: number, periods: number)
     case "pushed_value": return split((flow) => flow.pushed);
     case "won_revenue": return split((flow) => flow.won);
     case "win_rate": {
-      const window = deals.flows[periods + i]!;
-      const won = window.reduce((sum, flow) => sum + flow.wonDeals, 0);
-      const lost = window.reduce((sum, flow) => sum + flow.lostDeals, 0);
+      const { won, lost } = deals.closed[i]!;
       if (won + lost === 0) return { value: null, parts: [], notes: ["No deal was won or lost in these 90 days, so there is no win rate."] };
       return { value: won / (won + lost), parts: [], notes: [`${plural(won, "deal")} won and ${formatValue(lost, "count", null)} lost in the 90 days.`] };
     }
@@ -100,9 +98,9 @@ function dealNotes(ctx: MetricsContext, source: Picked, deals: DealTotals, perio
 
 const spendIn = (days: readonly DaySum[], i: number) => days.filter((row) => row.i === i && row.metric === "ad_spend");
 
-function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: number, periods: number): Counted {
+function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: number): Counted {
   const { currency } = ctx.workspace;
-  if (sums.deals && CATALOG[id].families[0] === "deals") return countDeals(id, sums.deals, i, periods);
+  if (sums.deals && CATALOG[id].families[0] === "deals") return countDeals(id, sums.deals, i);
   const day = (metric: string, keep: (row: DaySum) => boolean, empty: string): Counted => {
     const rows = sums.days.filter((row) => row.i === i && row.metric === metric && keep(row));
     const list = parts(rows, empty);
@@ -181,7 +179,7 @@ export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: rea
     return [id, periods.map((period, i): MetricValue => {
       const covers = families.map((family) => withStart(ctx, family, coverage(ctx, family, setup.sources[family], period, spans[i]!), sums, spans[i]!));
       const ready = covers.every((cover) => cover.known);
-      const counted: Counted = ready ? count(ctx, setup, id, sums, i, periods.length) : { value: null, parts: [], notes: [] };
+      const counted: Counted = ready ? count(ctx, setup, id, sums, i) : { value: null, parts: [], notes: [] };
       const about = ready && sums.deals && families[0] === "deals" ? dealNotes(ctx, setup.sources.deals!, sums.deals, period) : [];
       if (counted.unsettled) about.push("Some of these days aren't final in the tool yet.");
       return {
@@ -190,7 +188,7 @@ export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: rea
       };
     })];
   }));
-  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup.sources.deals, sums.deals, first, spans[0]!, 0) : null };
+  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup.sources.deals, sums.deals, first, spans[0]!) : null };
 }
 
 /** Before the first contact or deal there is nothing to count, which is not the same as zero. */
@@ -200,17 +198,10 @@ function withStart(ctx: MetricsContext, family: Family, cover: Coverage, sums: S
   return { known: false, complete: false, notes: [...cover.notes, `There is nothing from before ${formatDay(localDay(new Date(first), ctx.workspace.timeZone))}.`] };
 }
 
-export async function bridgeOf(ctx: MetricsContext, setup: Setup, periods: readonly Period[]): Promise<Bridge[]> {
-  const source = setup.sources.deals;
-  if (!source) throw new AppError("no_deals_yet");
-  const spans = periods.map((period) => spanOf(period, ctx.workspace.timeZone));
-  const deals = await dealTotals(ctx, source.id, spans, spans.flatMap(({ from, to }) => [from, to]));
-  return periods.map((period, i) => bridgeFrom(ctx, source, deals, period, spans[i]!, i));
-}
-
-function bridgeFrom(ctx: MetricsContext, source: Picked, deals: DealTotals, period: Period, span: Span, i: number): Bridge {
-  const sum = (pick: (flow: DealFlow) => number) => deals.flows[i]!.reduce((all, flow) => all + pick(flow), 0);
-  const open = (which: 0 | 1) => deals.open[2 * i + which]!.reduce((all, stock) => all + stock.value, 0);
+/** The bridge of the first of the periods that `deals` were read for. */
+function bridgeFrom(ctx: MetricsContext, source: Picked, deals: DealTotals, period: Period, span: Span): Bridge {
+  const sum = (pick: (flow: DealFlow) => number) => deals.flows[0]!.reduce((all, flow) => all + pick(flow), 0);
+  const open = (which: 0 | 1) => deals.open[which]!.reduce((all, stock) => all + stock.value, 0);
   const reopened = sum((flow) => flow.reopenedDeals), deleted = sum((flow) => flow.deletedDeals);
   return {
     period, currency: ctx.workspace.currency, openAtStart: open(0), new: sum((flow) => flow.new), raised: sum((flow) => flow.raised), lowered: sum((flow) => flow.lowered),

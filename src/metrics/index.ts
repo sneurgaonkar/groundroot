@@ -3,22 +3,25 @@ import { AppError } from "../core/errors.ts";
 import { withCopyNote } from "./board.ts";
 import { loadDefinitions } from "./definitions.ts";
 import { checkPeriod, daysIn, lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
-import { bridgeOf, prepare, readAll } from "./read.ts";
+import { prepare, readAll, readWithBridge, type Setup } from "./read.ts";
 import { rowsBehind, rowsBehindBridge } from "./rows.ts";
 import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
 import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, type MetricsContext, type MetricValue, type Period, type RowPage, type WeekPoint } from "./types.ts";
 
 export * from "./types.ts";
 export { formatValue } from "./format.ts";
-export { presetPeriod, PRESETS, type Preset } from "./periods.ts";
+export { checkPeriod, presetPeriod, PRESETS, type Preset } from "./periods.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 
 /** Any days up to today, two years at most. */
 export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {
   checkPeriod(ctx, period);
   const setup = await prepare(ctx, [id]);
-  const [numbers, saved] = await Promise.all([readAll(ctx, setup, [id], [period]), daysIn(period) === 7 ? savedWeeks(ctx, setup, [id], [period.from]) : new Map()]);
-  return withCopyNote(numbers.get(id)![0]!, savedWeek(saved, period.from, id));
+  return withSavedCopy(ctx, setup, (await readAll(ctx, setup, [id], [period])).get(id)![0]!);
+}
+async function withSavedCopy(ctx: MetricsContext, setup: Setup, number: MetricValue): Promise<MetricValue> {
+  const { definition: { id }, period } = number;
+  return daysIn(period) === 7 ? withCopyNote(number, savedWeek(await savedWeeks(ctx, setup, [id], [period.from]), period.from, id)) : number;
 }
 
 /** The last `weeks` whole weeks, oldest first. All are counted by today's definition. */
@@ -37,10 +40,15 @@ export async function readRows(ctx: MetricsContext, id: MetricId, period: Period
   return rowsBehind(ctx, id, checkPeriod(ctx, period), page);
 }
 
-export async function readBridge(ctx: MetricsContext, period: Period): Promise<Bridge> {
+/** The bridge, with the open pipeline it ends at. Both come from one read, because the history of deals is the slow part. */
+export async function readPipeline(ctx: MetricsContext, period: Period): Promise<{ bridge: Bridge; open: MetricValue }> {
   checkPeriod(ctx, period);
-  return (await bridgeOf(ctx, await prepare(ctx, ["open_pipeline"]), [period]))[0]!;
+  const setup = await prepare(ctx, ["open_pipeline"]);
+  const { numbers, bridge } = await readWithBridge(ctx, setup, ["open_pipeline"], [period]);
+  if (!bridge) throw new AppError("no_deals_yet");
+  return { bridge, open: await withSavedCopy(ctx, setup, numbers.get("open_pipeline")![0]!) };
 }
+export const readBridge = async (ctx: MetricsContext, period: Period): Promise<Bridge> => (await readPipeline(ctx, period)).bridge;
 export async function readBridgeRows(ctx: MetricsContext, part: BridgePart | "pushed", period: Period, page?: { after?: string }): Promise<RowPage> {
   return rowsBehindBridge(ctx, part, checkPeriod(ctx, period), page?.after);
 }

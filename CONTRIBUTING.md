@@ -37,6 +37,7 @@ It takes about 15 minutes. You don't need a Cloudflare account, a connection acc
 | `npm run check:licenses` | Checks every package's license. After a package change, run `npm run notices` and commit the result |
 | `npm run test:unit` | Runs the unit, migration and leak tests in Cloudflare's local runtime. Add `-- path/to/file` for one file |
 | `npm run test:browser` | Clicks through the app in a real browser |
+| `npm run load` | Measures the app at full size. Slow, and not part of `npm test`. See [docs/load-test.md](docs/load-test.md) |
 | `npm run db:generate` | Writes a migration after a change to `src/db/schema.ts` |
 
 ## How review works

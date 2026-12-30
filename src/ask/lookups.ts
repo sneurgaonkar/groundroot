@@ -8,7 +8,7 @@ import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, changes, companies, deals, FACT_TYPES, meetings } from "../db/schema.ts";
-import { formatValue, METRICS, readBridge, readMetric, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
+import { formatValue, METRICS, readMetric, readPipeline, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
 import { compare as compareWithUsual, USUAL_WEEKS, type Move } from "../metrics/usual.ts";
 import { average, change, share, total } from "./compare.ts";
 import { nothing, type Found, type FoundFact, type Source } from "./packet.ts";
@@ -17,8 +17,8 @@ import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
 import { pickQuotes, searchWords, TOPICS, type Topic } from "./words.ts";
 
 /** The parts of the app Ask reads through. Tests pass stand-ins. */
-export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readBridge: typeof readBridge; formatValue: typeof formatValue; readFacts: typeof readFacts };
-export const realDoors: Doors = { readMetric, readWeeks, readBridge, formatValue, readFacts };
+export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readPipeline: typeof readPipeline; formatValue: typeof formatValue; readFacts: typeof readFacts };
+export const realDoors: Doors = { readMetric, readWeeks, readPipeline, formatValue, readFacts };
 export type LookupContext = {
   env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors;
   /** The time that a number is compared with goes by its own name or dates, never "the week before". */
@@ -323,7 +323,7 @@ async function lookBridge(ctx: LookupContext, when: When): Promise<Found> {
   const period = spanOf(ctx, when);
   const today = localDay(ctx.now, ctx.workspace.timeZone);
   if (period.from > today) return nothing("I can't predict that. I only show what has already happened.", "Ask about a time that has passed.");
-  const [bridge, open] = await Promise.all([ctx.doors.readBridge(metricsOf(ctx), period), ctx.doors.readMetric(metricsOf(ctx), "open_pipeline", period)]);
+  const { bridge, open } = await ctx.doors.readPipeline(metricsOf(ctx), period);
   if (open.asOf === null && !open.value) return nothing("No connected tool shares deals yet.", MISSING_TEXT.crm);
   const source: Source = { kind: "number", label: `How the pipeline changed, ${title(period)}`, detail: "Open at the start, plus new and raised, minus lowered, won and lost, is open at the end.", link: `/m/numbers?${new URLSearchParams({ from: period.from, to: period.to })}#bridge` };
   const money = (value: number) => ctx.doors.formatValue(value, "money", bridge.currency);

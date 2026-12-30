@@ -56,4 +56,17 @@ test("the database finds every row that may hold them, also with other letters t
   expect(found.map(({ results }) => results[0]!.hit)).toEqual([1, 1, 1, 1, 1, 1, 0]);
   const both = cleaner({ names, emails: ["zoe@one.example"] });
   expect(texts.map((text) => both.text(text).named)).toEqual([true, true, true, false, true, true, false]);
+
+  // Without a name to go by, only the address counts, in any letters and anywhere in the text.
+  const byEmail = mayHold([], ["zoe@one.example"], 1);
+  const lines = ["Write to Zoe@One.example, please", "zoe at one.example", "zoe@two.example", null];
+  const hits = await env.DB.batch<{ hit: number | null }>(lines.map((text) => env.DB.prepare(`SELECT ${byEmail.where(`?${byEmail.values.length + 1}`)} AS hit`).bind(...byEmail.values, text)));
+  expect(hits.map(({ results }) => Boolean(results[0]!.hit))).toEqual([true, false, false, false]);
+
+  // The quick way to look stops at a zero byte, and takes no more than 50 bytes.
+  const long = `Vantrell${"o".repeat(60)}`;
+  const byName = mayHold(["Odalys Vantrell", `Odalys ${long}`], ["odalys@vantrell.example"], 1);
+  const odd = ["note\0 by ODALYS VANTRELL", "é, then odalys vantrell", "note\0 odalys@VANTRELL.example", `odalys ${long}`, "note\0 by odalys", "100% odalys_vantrel"];
+  const places = await env.DB.batch<{ hit: number | null }>(odd.map((text) => env.DB.prepare(`SELECT ${byName.where(`?${byName.values.length + 1}`)} AS hit`).bind(...byName.values, text)));
+  expect(places.map(({ results }) => Boolean(results[0]!.hit))).toEqual([true, true, true, true, false, false]);
 });

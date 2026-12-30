@@ -1,6 +1,6 @@
 // The Numbers page and the numbers on Home.
 import { BOARD, LATE, LEAD_ROWS } from "./board.ts";
-import { expect, NEVER, READER, REFUSED, test, withNumbers } from "./mock.ts";
+import { expect, NEVER, numbersPage, READER, REFUSED, test, withNumbers } from "./mock.ts";
 
 test("a card says its value, its change and its trend in words, and opens the rows", async ({ page, api }) => {
   const server = await api({ session: withNumbers() });
@@ -79,6 +79,16 @@ test("another period loads, fails and tries again without losing the page", asyn
   server.now({ numbers: BOARD });
   await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Pipeline bridge" })).toBeVisible();
+});
+
+test("a shared link to a period is answered by the page itself, without asking twice", async ({ page, api }) => {
+  const opened = numbersPage(BOARD);
+  const server = await api({ session: withNumbers(), module: { ...opened, body: { ...BOARD, preset: "last_4_weeks" } }, numbers: NEVER });
+  const asked = page.waitForRequest(/\/api\/modules\/numbers/);
+  await page.goto("/m/numbers?period=last_4_weeks");
+  expect(new URL((await asked).url()).search).toBe("?period=last_4_weeks");
+  await expect(page.getByRole("heading", { name: "Pipeline bridge" })).toBeVisible();
+  expect(server.sent.some((item) => item.key === "numbers")).toBe(false);
 });
 
 test("Home shows what waits and links only to pages that are there", async ({ page, api }) => {

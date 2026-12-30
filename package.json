@@ -33,6 +33,7 @@
     "test:browser": "playwright test --trace off",
     "check:licenses": "node scripts/check-licenses.mjs",
     "notices": "node scripts/check-licenses.mjs --write",
+    "load": "node --experimental-transform-types --disable-warning=ExperimentalWarning test/load/run.ts",
     "db:generate": "drizzle-kit generate",
     "test": "npm run typecheck && npm run test:repo && npm run check:licenses && npm run test:unit && npm run test:browser",
     "deploy": "node scripts/deploy.mjs"
