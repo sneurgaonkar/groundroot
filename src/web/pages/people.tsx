@@ -11,7 +11,7 @@ import { useLoad } from "../use.ts";
 type People = Returns<"people">;
 type Person = People["people"][number];
 type Invite = People["invites"][number];
-type Open = { kind: "invite" } | { kind: "role" | "reset" | "twoStep" | "remove"; person: Person } | { kind: "cancel"; invite: Invite } | null;
+type Open = { kind: "invite" } | { kind: "role" | "reset" | "twoStep" | "signOut" | "remove"; person: Person } | { kind: "cancel"; invite: Invite } | null;
 
 export default function PeoplePage() {
   const { person: me, workspace, say } = useSignedIn();
@@ -44,6 +44,7 @@ export default function PeoplePage() {
                       <Button kind="quiet" label={`Change role of ${person.name}`} onClick={() => setOpen({ kind: "role", person })}>Change role</Button>
                       <Button kind="quiet" label={`Reset password of ${person.name}`} onClick={() => setOpen({ kind: "reset", person })}>Reset password</Button>
                       {person.twoStep && <Button kind="quiet" label={`Reset two-step sign-in of ${person.name}`} onClick={() => setOpen({ kind: "twoStep", person })}>Reset two-step sign-in</Button>}
+                      <Button kind="quiet" label={`Sign out ${person.name} everywhere`} onClick={() => setOpen({ kind: "signOut", person })}>Sign out</Button>
                       <Button kind="quiet" label={`Remove ${person.name}`} onClick={() => setOpen({ kind: "remove", person })}>Remove</Button>
                     </div>
                   )}
@@ -89,6 +90,14 @@ export default function PeoplePage() {
         }}>
           <p>For someone who lost their phone and their backup codes. <strong>Make sure it's really them asking,</strong> in person or by a call: afterwards their password alone lets them in.</p>
           <p>They're signed out everywhere{open.person.role === "owner" && ", and they set it up again before they can use owner pages"}. Every owner sees a note about it.</p>
+        </Confirm>
+      )}
+      {open?.kind === "signOut" && (
+        <Confirm title={`Sign out ${open.person.name} everywhere?`} yes="Sign them out" busyLabel="Signing out…" onClose={close} onYes={async () => {
+          await call("endPersonSessions", { params: { id: open.person.id } });
+          await done(`${open.person.name} is signed out everywhere.`);
+        }}>
+          <p>For a lost laptop, or a device that isn't theirs any more. Their password stays the same, so they can sign in again. If someone else may know it, also reset their password.</p>
         </Confirm>
       )}
       {open?.kind === "remove" && (

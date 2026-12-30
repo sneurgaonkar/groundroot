@@ -55,6 +55,24 @@ export function SessionProvider({ loading, failed, children }: { loading: ReactN
     listenForSignedOut(() => void refresh().catch(() => undefined));
   }, [first, refresh]);
 
+  useEffect(() => {
+    const person = session?.person;
+    if (!person) return;
+    // Someone may have signed out in another tab, or the session ran out. A tab
+    // that comes back into view must not keep showing what it had. If nothing
+    // changed, nothing is drawn again, so a half-filled form stays as it is.
+    const look = async () => {
+      const now = await call("session").catch(() => null); // no connection: what is shown stays, and the next request says so
+      if (now && (now.person?.id !== person.id || now.person.role !== person.role)) setSession((old) => (old === session ? now : old));
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") void look(); };
+    // The browser can bring back a whole page as it was, after "Back".
+    const onReturn = (event: PageTransitionEvent) => { if (event.persisted) void look(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onReturn);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("pageshow", onReturn); };
+  }, [session]);
+
   const shared = useMemo(() => session && { session, refresh, say, said }, [session, refresh, said]);
   if (failure) return failed(failure, () => void first());
   if (!shared) return loading;

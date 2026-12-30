@@ -166,7 +166,7 @@ test("changing the password needs the old one, ends other sessions and cancels a
   const owner = await setUp();
   const other = new Browser();
   await other.signIn();
-  const link = await owner.call("resetLink", {}, { id: (await owner.who())!.id });
+  const link = await (await join(owner, "owner")).browser.call("resetLink", {}, { id: (await owner.who())!.id });
   const next = "made-up-password-2";
   expect(await owner.call("changePassword", { current: "wrong", next })).toMatchObject({ code: "password_wrong", status: 400, body: { error: { fields: { current: expect.any(String) } } } });
   expect((await owner.call("changePassword", { current: PASSWORD, next: "short" })).body.error.fields.next).toBe("Use at least 12 characters.");

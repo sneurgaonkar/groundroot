@@ -182,6 +182,10 @@ const DEFAULTS: Answers = {
   deleteAnswer: { ok: true },
   people: PEOPLE,
   audit: ({ query }) => (query.before ? { events: [event("e9", "2027-02-20", "setup")], before: null } : EVENTS),
+  sessions: { sessions: [
+    { id: "s1", startedAt: at("2027-03-01", "13:20"), lastUsedAt: at("2027-03-01", "15:00"), here: true },
+    { id: "s2", startedAt: at("2027-02-27", "14:10"), lastUsedAt: at("2027-03-01", "02:45"), here: false },
+  ] },
   health: HEALTH,
   backups: BACKUPS,
   yourData: YOUR_DATA,

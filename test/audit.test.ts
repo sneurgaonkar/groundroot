@@ -15,7 +15,7 @@ const NOT_LOGGED = {
   askReady: "changes nothing",
 } as const;
 const LOGGED: Partial<Record<keyof typeof API, string[]>> = {
-  setup: ["setup"], signIn: ["sign_in"], signInCode: ["sign_in"], signOut: ["sign_out"], signOutEverywhere: ["sign_out_everywhere"],
+  setup: ["setup"], signIn: ["sign_in"], signInCode: ["sign_in"], signOut: ["sign_out"], signOutEverywhere: ["sign_out_everywhere"], endSession: ["session.end"], endPersonSessions: ["person.sign_out"],
   confirmTwoStep: ["two_step.on"], newBackupCodes: ["two_step.codes"], turnOffTwoStep: ["two_step.off"], resetTwoStep: ["two_step.reset"],
   changePassword: ["password.change"], acceptLink: ["invite.accept", "password.reset"],
   invite: ["invite.create"], cancelInvite: ["invite.cancel"], resetLink: ["reset_link.create"], changeRole: ["role.change"], removePerson: ["person.remove"],

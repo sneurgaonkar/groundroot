@@ -22,4 +22,4 @@ You get a reply within three working days. We'll tell you whether we can confirm
 
 There is no release yet. Once there is, security fixes go into the latest release and the one before it.
 
-[The threat model](docs/threat-model.md) says what the app defends against today and what's still missing.
+[The threat model](docs/threat-model.md) says what the app defends against today and what's still missing. [The security check](docs/security-check.md) measures it against a public list.

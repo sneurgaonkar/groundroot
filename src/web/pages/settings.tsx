@@ -5,20 +5,22 @@ import { call, checkFields, download } from "../api.ts";
 import { currencyChoices, kindsInWords, MONTHS, WEEKDAYS, zoneChoices } from "../choices.ts";
 import { CheckField, Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { bytes, clock, when } from "../format.ts";
-import { Button, Confirm, ErrorNote, Load, PageHead, Section } from "../parts.tsx";
+import { Button, Confirm, Dialog, ErrorNote, Load, PageHead, Section } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 import { TwoStepSettings } from "./two-step-settings.tsx";
 
 export default function Settings() {
-  const { isOwner } = useSignedIn();
+  const { isOwner, person } = useSignedIn();
+  /** A new password, or a change to two-step sign-in, signs out the other devices. */
+  const [changes, setChanges] = useState(0);
   return (
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
       {isOwner && <><Workspace /><Modules /><Sample /><Backups /><YourData /></>}
-      <Password />
+      <Password onChanged={() => setChanges((n) => n + 1)} />
       <TwoStepSettings />
-      <Devices />
+      <Devices again={`${changes} ${person.twoStep}`} />
     </>
   );
 }
@@ -169,7 +171,7 @@ function YourData() {
   );
 }
 
-function Password() {
+function Password({ onChanged }: { onChanged: () => void }) {
   const { say, person } = useSignedIn();
   return (
     <Section title="Your password" id="password">
@@ -177,7 +179,8 @@ function Password() {
         if (!read("current")) throw checkFields({ current: "Enter your current password." });
         await call("changePassword", { body: { current: read("current"), next: read("next") } });
         form.reset();
-        say("Your password is changed.");
+        onChanged();
+        say("Your password is changed. Your other devices are signed out.");
       }}>
         <input type="text" name="username" autoComplete="username" value={person.email} readOnly hidden />
         <PasswordField name="current" label="Current password" />
@@ -187,12 +190,47 @@ function Password() {
   );
 }
 
-function Devices() {
-  const { refresh } = useSignedIn();
+type Session = Returns<"sessions">["sessions"][number];
+function Devices({ again }: { again: string }) {
+  const { refresh, say, person, workspace } = useSignedIn();
+  const list = useLoad("sessions", undefined, again);
   const [asking, setAsking] = useState(false);
+  const [ending, setEnding] = useState<Session | null>(null);
+  const time = (iso: string) => when(iso, workspace.timeZone);
   return (
     <Section title="Signed-in devices" id="devices" note="Lost a laptop, or used a shared one? Sign out of all of them.">
+      <Load from={list} name="your devices" rows={2}>
+        {({ sessions }) => (
+          <>
+            <ul className="rows" aria-label="Signed-in devices">
+              {sessions.map((one) => (
+                <li key={one.id}>
+                  <div className="row-main"><span className="row-title">Signed in {time(one.startedAt)}</span><span className="muted">{one.here ? "This device" : `Last used ${time(one.lastUsedAt)}`}</span></div>
+                  {!one.here && <div className="row-aside"><Button kind="quiet" label={`Sign out the device from ${time(one.startedAt)}`} onClick={() => setEnding(one)}>Sign out</Button></div>}
+                </li>
+              ))}
+            </ul>
+            <p className="hint">We don't save what kind of device it is, or where. If you don't know one of these times, sign it out and change your password.</p>
+          </>
+        )}
+      </Load>
       <div className="actions"><Button onClick={() => setAsking(true)}>Sign out everywhere</Button></div>
+      {ending && (
+        <Dialog title="Sign out this device?" onClose={() => setEnding(null)}>
+          <Form submit="Sign it out" busyLabel="Signing out…" danger onCancel={() => setEnding(null)} onSubmit={async (read) => {
+            await call("endSession", { params: { id: ending.id }, body: { password: read("password") } });
+            setEnding(null);
+            say("That device is signed out.");
+            await list.reload();
+            // The button that opened this is gone.
+            document.getElementById("devices")?.querySelector("h2")?.focus();
+          }}>
+            <p>The one that signed in {time(ending.startedAt)}. It stops working at once.</p>
+            <input type="text" name="username" autoComplete="username" value={person.email} readOnly hidden />
+            <PasswordField name="password" label="Your password" />
+          </Form>
+        </Dialog>
+      )}
       {asking && (
         <Confirm title="Sign out everywhere?" yes="Sign out everywhere" busyLabel="Signing out…" onClose={() => setAsking(false)} onYes={async () => { await call("signOutEverywhere"); await refresh(); }}>
           <p>You're signed out on every device, this one included. Your password stays the same.</p>

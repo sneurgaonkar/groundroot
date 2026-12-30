@@ -19,7 +19,7 @@ import { route, type Route, type RouteContext, type SignedIn } from "../http.ts"
 import { newId } from "../ids.ts";
 import { takeTry } from "../limits.ts";
 import { changeIf, isOwner, personExists } from "./guard.ts";
-import { endCodeSteps, findCredential, finishSession, openAuth, openCodeStep, requirePassword, returnTry } from "./session.ts";
+import { endCodeSteps, findCredential, finishSession, openAuth, openCodeStep, renewSession, requirePassword, returnTry } from "./session.ts";
 import { base32, linkFor, newKey, startOf, stepOf } from "./totp.ts";
 
 defineErrors({
@@ -190,14 +190,17 @@ export const twoStepRoutes: Route[] = [
       if (step === null || !(await firstUse(db, id, step))) throw new AppError("code_wrong", { code: "Enter another code." });
 
       const codes = newBackupCodes();
+      const renewed = await renewSession(ctx);
       const unchanged: SQL = replaces ? stillHas(db, replaces) : notExists(rowFor(db, actor.id));
       await changeIf(db, { signed_out: sessionOpen(ctx), set_up_over: unchanged }, [
         db.delete(twoFactor).where(eq(twoFactor.userId, actor.id)),
         db.insert(twoFactor).values({ id, userId: actor.id, secret: await sealKey(ctx, key), backupCodes: await sealCodes(ctx, codes), verified: true }),
         db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, actor.id)),
         ...endOthers(ctx),
+        renewed.change,
         done(ctx, "two_step.on"),
       ]);
+      renewed.send();
       return { backupCodes: codes };
     },
   }),
@@ -222,12 +225,15 @@ export const twoStepRoutes: Route[] = [
       const { db, actor, body } = ctx;
       if (actor.role === "owner") throw new AppError("two_step_owner");
       const current = await checkBoth(ctx, body, "two_step.off");
+      const renewed = await renewSession(ctx);
       // Asked again inside the batch: they may have become an owner a moment ago.
       await changeIf(db, { signed_out: sessionOpen(ctx), two_step_owner: not(isOwner(db, actor.id)), two_step_off: stillHas(db, current) }, [
         ...remove(db, actor.id),
         ...endOthers(ctx),
+        renewed.change,
         done(ctx, "two_step.off"),
       ]);
+      renewed.send();
       return { ok: true };
     },
   }),

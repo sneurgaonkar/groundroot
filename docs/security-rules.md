@@ -1,0 +1,140 @@
+# Security rules
+
+The rules the app is built to, in one place: what each limit, lifetime and key is, and why. [The security check](security-check.md) measures the app against these. [The threat model](threat-model.md) says what they are for. A check in CI compares the numbers here with the code.
+
+## Ways in
+
+There are five, and no others. None has a default account or a default password.
+
+| Way in | What it takes |
+| --- | --- |
+| Setup | `SETUP_CODE`, at least 12 characters, chosen by whoever installs. It works until the first account exists |
+| Restore into an empty install | The same code, and a backup that opens with `ENCRYPTION_SECRET` |
+| Sign in | Email and password. Then a code, for everyone who has two-step sign-in |
+| Invite link | A random link from an owner. Works once, for 7 days |
+| Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
+
+**Owners must have two-step sign-in.** Editors and readers choose for themselves, because they can't export everything, see the activity log or manage people. That is weaker than ASVS level 2 asks for, and it's a decision still open: see [the security check](security-check.md#for-the-owner-to-decide).
+
+An owner makes a link and hands it over in person. The same goes for someone who lost their phone: the page tells the owner to make sure who is asking.
+
+## Passwords
+
+- 12 to 128 characters, of any kind. No rules about capitals or signs, and no forced change after some time.
+- **Easy ones are refused:** repeats, runs on a keyboard, well-known passwords, and these words when little else is left: Groundroot, the person's name, their email, and the workspace's name. Swapped letters such as `@` for `a` count as the letter. The list is in `src/core/auth/passwords.ts`. It isn't a list of leaked passwords.
+- Changing it takes the current one. An owner can't get around that with a reset link for themselves.
+
+## Limits
+
+A try is counted before it is checked, so that many sent at once can't get past.
+
+| What | Limit | Counted for |
+| --- | --- | --- |
+| Wrong passwords at sign-in | 10 in 15 minutes | An email, known or not |
+| Wrong passwords at sign-in | 50 in 15 minutes | An internet address, stored as a fingerprint |
+| Wrong codes | 10 in 15 minutes, 30 a day | A person, after the right password |
+| Wrong codes | 50 in 15 minutes | An internet address |
+| Typing your password again | 10 in 15 minutes | A person |
+| Setup code | 10 in 15 minutes, 100 in total | An address, and everyone |
+| Opening private links | 30 in 15 minutes | An address |
+| Ask | 20 in 15 minutes, and 100 | A person, and an address |
+| Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
+| AI cost | $20 a month, unless changed | The workspace |
+
+**Someone who knows your email can lock you out of signing in** for up to 15 minutes at a time, by typing wrong passwords. Whoever is signed in already stays signed in. This is a known gap.
+
+## Sessions
+
+| Rule | Value | Why |
+| --- | --- | --- |
+| Longest life | 7 days | NIST suggests 24 hours at its second level. People open this app a few times a week, and each action that can't be undone asks for the password again |
+| Without use | 24 hours | NIST suggests 1 hour. That would mean signing in at each visit. A shared computer needs "Sign out" |
+| Second step after the password | 10 minutes | Long enough to fetch a phone |
+| Setting up two-step sign-in | 15 minutes | The same |
+| At the same time | No limit | Everyone sees their own sessions in Settings and can end each one. An owner can sign someone out everywhere |
+
+- The browser holds a random value, and the server looks it up for each request. A changed role or an ended session counts at once.
+- A new password, and turning two-step sign-in on or off, end all other sessions and give this one a new value. A copied cookie stops working.
+- Ending one session takes the password. Signing out everywhere doesn't, so that someone who forgot it can still lock out a thief.
+
+## Who may do what
+
+Every route names its roles in `src/core/contract.ts`. A route without a rule refuses everyone.
+
+| | Owner | Editor | Reader |
+| --- | --- | --- | --- |
+| Numbers, Home, Ask, approved facts, the newest documents | Yes | Yes | Yes |
+| Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
+| Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
+| Which tools are connected | Yes, and change them | Yes | No |
+| Problems and waiting work on Home | Yes | Some | No |
+| People, activity log, health, backups, settings, your data | Yes | No | No |
+
+Three things belong to one person, whatever the role: saved answers, sessions and two-step sign-in. Asking for someone else's says "not found" or does nothing, and never says whether it exists.
+
+## What may come in
+
+- Every body and address part passes the schema for its route in `src/core/contract.ts`. Unknown fields are dropped. A body may have 256 KB unless its route says otherwise.
+- Things that belong together are checked together: a time zone must exist, a file must be of the kind its tool takes, an answer to a question must still fit the fact, and a change fails if someone else changed the same thing meanwhile.
+
+| File | Accepted | Refused |
+| --- | --- | --- |
+| Records from a tool | A table as text (CSV). 90 MB, 100,000 rows, 1,000 columns | Workbooks, zips, PDFs and web pages, by their content |
+| Brain import | `.md`, or a `.zip` of them. 10 MB unpacked, 2,000 files, 1 MB each | Other folders, tags, anchors and anything our own export doesn't write |
+| Restore | Our own encrypted backup | Anything changed, cut or made with another key |
+
+We don't scan for viruses, because no uploaded file is handed out again as it came. The export gives back only the text of its table. Text that starts like a formula gets a `'` in front in every table we export.
+
+## Keys and encryption
+
+One secret, `ENCRYPTION_SECRET`, lives only in Cloudflare's secret store. The person who installs makes it, and keeps a copy in a password manager. Each use gets its own key from it, so one can't stand in for another.
+
+| Used for | Method |
+| --- | --- |
+| Making the keys | PBKDF2 with SHA-256, 100,000 rounds, then HKDF for each purpose |
+| Saved keys of tools, contact emails, files, exports, backups, two-step setup | AES-256-GCM, a random start value each time, tied to its place |
+| Two-step keys and backup codes | XChaCha20-Poly1305, from Better Auth |
+| Sessions, signed answers, private links, addresses, forgotten people | HMAC with SHA-256 |
+| Passwords | scrypt, N 16,384, r 16, p 1, with a random salt, from Better Auth |
+| Codes from the phone | TOTP: HMAC with SHA-1, a 160-bit key, 6 digits. One is taken for up to 30 seconds before and after its own half minute |
+| Backup codes | 10 of 50 bits each |
+| Private links and session values | 256 random bits, or 32 random letters and digits |
+
+Never use these keys for anything outside the app, and never use one secret for two environments.
+
+**The secret can't be changed yet** without losing what it opened. With a new one, saved keys, uploads and old backups no longer open, and nobody with two-step sign-in gets in. If it leaks there is no good way out today. That is a decision still open.
+
+## Where it connects to
+
+| To | When | Who picks the address |
+| --- | --- | --- |
+| The connection platform, HubSpot | Connecting and syncing | Fixed in the code. Only the reads on a short list, and one kind of note to Slack |
+| Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
+| A public website | An owner or editor asks for facts from it | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
+
+Nothing else goes out. No page loads anything from another website.
+
+## How careful we are with what
+
+| Level | What | Rules |
+| --- | --- | --- |
+| Secret | Passwords, two-step keys, keys of tools, private links, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
+| Personal | Contacts, emails, calls, quotes, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
+| Company | Numbers, facts, documents, deals, settings | Only to people signed in. Never in a log |
+| Record | Activity log, errors, job results | Codes and IDs only |
+
+No answer of the API may be kept by a browser or a server in between. [Privacy](privacy.md) says how long each thing stays.
+
+## What is written down
+
+| Log | Holds | Where, how long, who |
+| --- | --- | --- |
+| Activity log | Who did what and when, also what was refused at sign-in | Main database, for good. Owners. Nobody can change or delete a row |
+| App log | One line for each request: page, method, result, duration, reference code. One more for each refusal, with its reason and the person's ID | Cloudflare, a few days. Whoever can open the Cloudflare account |
+| Errors | A code, a page and a count | Main database, 90 days. Owners |
+
+Times are in UTC. A line can only hold codes, numbers and IDs, so nobody can write a false line into it.
+
+## Heavy work
+
+Syncs, exports, backups and deletions run in the background in small steps, one of each kind at a time. Each can stop and go on. A request has a limit for size, and each request that we send has one for time and size. Reading pages has no limit per person yet.

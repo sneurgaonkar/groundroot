@@ -116,8 +116,8 @@ Everything you see in this version is the sample company, and it's made up.
 
 ## Someone got in who shouldn't have
 
-1. Remove them under **People**. That ends their sessions.
-2. Change your own password and choose **Sign out everywhere**. If they may have your phone or your backup codes, also choose **Use a new phone** under **Two-step sign-in**: the old codes then stop working.
+1. Remove them under **People**. That ends their sessions. If it's a colleague's account or laptop, choose **Sign out** next to their name instead, then **Reset password**.
+2. Change your own password and choose **Sign out everywhere**, under **Signed-in devices** in Settings. It also shows when each device signed in. If they may have your phone or your backup codes, also choose **Use a new phone** under **Two-step sign-in**: the old codes then stop working.
 3. Read the activity log and download it.
 4. If they had your Cloudflare or GitHub account, change those passwords first.
 5. If you think the app itself let them in, [report it privately](../SECURITY.md).

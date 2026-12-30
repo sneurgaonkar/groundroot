@@ -13,11 +13,13 @@ import { newId, newToken } from "../ids.ts";
 import { takeTry } from "../limits.ts";
 import { getWorkspace } from "../settings.ts";
 import { changeIf, isOpen, isOwner, personExists } from "./guard.ts";
+import { refuseEasyPassword } from "./passwords.ts";
 import { endCodeSteps, originOf, passwordTools, startSession } from "./session.ts";
 import { forgetCodeTries } from "./two-step.ts";
 
 defineErrors({
   link_dead: { status: 404, what: "This link doesn't work anymore. It was already used, replaced or canceled, or it ran out.", next: "Ask an owner of your Groundroot for a new link." },
+  reset_self: { status: 409, what: "You can't make a reset link for yourself.", next: "Change your password in Settings, or ask another owner for a link." },
   already_member: { status: 409, what: "Someone with that email already has an account here.", next: "Change their role on the People page, or make them a password reset link." },
 });
 
@@ -59,6 +61,8 @@ export const linkRoutes: Route[] = [
       const { db, body, ipHash } = ctx;
       const link = await findLink(ctx);
       if (link.purpose === "invite" && !body.name) throw new AppError("bad_input", { name: "Enter a name." });
+      const [person] = link.userId ? await db.select({ name: user.name }).from(user).where(eq(user.id, link.userId)) : [];
+      refuseEasyPassword(body.password, "password", [body.name ?? "", person?.name ?? "", link.email, (await getWorkspace(db)).name]);
       const password = await (await passwordTools(ctx)).hash(body.password);
 
       const now = new Date();
@@ -122,6 +126,8 @@ export const linkRoutes: Route[] = [
     ...API.resetLink,
     handler: async (ctx) => {
       const { db, actor, ipHash } = ctx;
+      // Otherwise a stolen session could set a new password without knowing the old one.
+      if (ctx.params.id === actor.id) throw new AppError("reset_self");
       const [person] = await db.select().from(user).where(eq(user.id, ctx.params.id!));
       if (!person) throw new AppError("not_found");
       const { row, view } = await newLink(ctx, "reset");
