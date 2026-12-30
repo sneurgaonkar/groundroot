@@ -105,7 +105,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 5.3.2 | 1 | Paths | Yes | Made from our own IDs. IDs from outside must fit a pattern: `src/connectors/csv/store.ts`, `src/ops/backup.ts` |
 | 5.4.1 | 2 | Names of downloads | Yes | Set by us on every file: `src/ops/backup.ts`, `src/your-data/routes.ts` |
 | 5.4.2 | 2 | Names inside headers | Yes | Fixed words, dates and checked IDs only: `src/ops/backup.ts` |
-| 5.4.3 | 2 | Virus scan | Not needed | Because no uploaded file is ever handed out again |
+| 5.4.3 | 2 | Virus scan | Not needed | Because no uploaded file is handed out again as it came. The export gives back only the text of its table |
 
 ## 6. Signing in
 
