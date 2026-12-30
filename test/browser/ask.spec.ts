@@ -1,6 +1,6 @@
 // The Ask page: asking, what an answer opens, saving, and every way it can stop.
 import type { Page } from "@playwright/test";
-import { ANSWER, given, PLAIN, stop } from "./answers.ts";
+import { ANSWER, CHATS, given, PLAIN, stop, turn } from "./answers.ts";
 import { askPage, expect, NEVER, READER, Refusal, REFUSED, test, withAsk } from "./mock.ts";
 
 const OFF = new Refusal(409, "ai_off", "The AI is switched off here, so nothing was sent to it.", "Use the ready-made questions below. They work without AI.");
@@ -16,14 +16,15 @@ test("asking by keyboard moves to the answer, and its numbers open their rows", 
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("last week?");
   await page.keyboard.press("Enter");
-  expect(server.last("ask").body).toEqual({ question: "how many leads\nlast week?" });
+  expect(server.last("ask").body).toEqual({ question: "how many leads\nlast week?", chat: null, turn: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   const answer = page.getByRole("article", { name: ANSWER.question });
   await expect(answer.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(answer).toContainText("You got 311 new leads last week."); // 31, and the mark of source 1
   await expect(answer).toContainText("First call with Marlow Clinics");
   await expect(answer).toContainText("Late: New leads may be missing the newest days.");
   await expect(answer).toContainText("Sample data was loaded, so this can include the made-up company.");
-  await expect(box).toHaveValue("");
+  const next = page.getByRole("textbox", { name: "Ask a follow-up" });
+  await expect(next).toHaveValue("");
   await answer.getByRole("link", { name: "31", exact: true }).click();
   await expect(page).toHaveURL("/m/numbers?metric=leads&from=2027-02-22&to=2027-02-28");
 });
@@ -51,10 +52,10 @@ test("six good questions show first, and the rest behind one click", async ({ pa
   await list.getByText("More questions").press("Enter");
   await expect(shown).toHaveCount(10);
   await list.getByRole("button", { name: label(7) }).click();
-  expect(server.last("askReady").body).toEqual({ id: "campaigns_now" });
+  expect(server.last("askReady").body).toMatchObject({ id: "campaigns_now", chat: null });
   // Without AI, only the questions that need none are offered.
   server.now({ module: askPage({ ...full, ai: "off" }) });
-  await page.reload();
+  await page.goto("/m/ask");
   await expect(shown).toHaveText([1, 2, 3, 4, 5, 6].map(label));
   await expect(list).toContainText("These use no AI. They always work.");
 });
@@ -63,7 +64,7 @@ test("a ready-made question needs no AI", async ({ page, api }) => {
   const server = await api({ session: withAsk() });
   await page.goto("/m/ask");
   await page.getByRole("button", { name: PLAIN.question }).click();
-  expect(server.last("askReady").body).toEqual({ id: "leads_week" });
+  expect(server.last("askReady").body).toMatchObject({ id: "leads_week", chat: null });
   await expect(page.getByRole("article").getByRole("listitem").first()).toContainText("New leads, last week: 31");
   await page.getByText("New leads, week by week").click();
   await expect(page.getByRole("table")).toContainText("Feb 22 to Feb 28, 2027");
@@ -109,7 +110,7 @@ test("the numbers show while the AI still writes, and the answer takes their pla
   await inParts(page);
   await api({ session: withAsk() });
   await page.goto("/m/ask");
-  const ask = async () => { await page.getByRole("textbox", { name: "Your question" }).fill("how many leads?"); await page.keyboard.press("Enter"); await page.waitForFunction(() => "sendLine" in window); };
+  const ask = async () => { await page.getByRole("textbox").fill("how many leads?"); await page.keyboard.press("Enter"); await page.waitForFunction(() => "sendLine" in window); };
   await ask();
   const early = `${JSON.stringify({ early: PLAIN })}\n`;
   await sendLine(page, early.slice(0, 40)); // a line can arrive in pieces
@@ -160,7 +161,7 @@ test("off, at its limit, refused, not found and failed each say what to do next"
   // The server found out that the AI is off or used up. The box goes, and the ready questions stay.
   for (const [answer, words] of [[OFF, "Typed questions are off."], [LIMIT, "This month's AI limit is used up."]] as const) {
     server.now({ ask: answer });
-    await page.reload();
+    await page.goto("/m/ask");
     await ask();
     await expect(page.getByText(words)).toBeVisible();
     await expect(page.getByRole("textbox")).toBeHidden();
@@ -199,7 +200,7 @@ test("a fact opens in the Brain, but only while that page is on", async ({ page,
   await expect(page.getByRole("article").getByRole("link")).toHaveCount(0);
   const session = withAsk();
   server.now({ session: { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "brain", title: "Brain" }] } });
-  await page.reload();
+  await page.goto("/m/ask");
   await page.getByRole("button", { name: PLAIN.question }).click();
   await expect(page.getByRole("link", { name: "The Standard plan is $9." })).toHaveAttribute("href", "/m/brain?fact=price.standard");
 });
@@ -214,4 +215,144 @@ test("copying takes the sources along", async ({ page, api, context }) => {
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("You got 31 new leads last week.\nMarlow Clinics said: \"We found you through a colleague.\"");
   expect(text).toMatch(/- New leads, last week \(Feb 22 to Feb 28, 2027\): http.*\/m\/numbers\?metric=leads/);
+});
+
+test.describe("a chat", () => {
+  const second = { ...ANSWER, question: "and the month before?" };
+  const asked = (page: Page, question: string) => page.getByRole("textbox").fill(question).then(() => page.keyboard.press("Enter"));
+
+  test("a follow-up goes on in the same chat, shows how it was read and what was looked at", async ({ page, api }) => {
+    const server = await api({ session: withAsk() });
+    await page.goto("/m/ask");
+    await asked(page, "how many leads last week?");
+    await expect(page).toHaveURL("/m/ask?chat=chat-1");
+    server.now({ ask: { ...given(second, { id: "turn-2", reading: "How many leads did we get in January?" }), chat: { id: "chat-1", title: ANSWER.question } } });
+    await asked(page, "and the month before?");
+    const answers = page.getByRole("article");
+    await expect(answers).toHaveCount(2);
+    expect(server.last("ask").body).toMatchObject({ question: "and the month before?", chat: "chat-1" });
+    const last = answers.last();
+    await expect(last.getByRole("heading", { level: 2, name: second.question })).toBeFocused();
+    await expect(last).toContainText("I read this as: How many leads did we get in January?");
+    await last.getByText("What I looked at").click();
+    await expect(last.getByRole("link", { name: "Numbers: New leads" })).toHaveAttribute("href", /^\/m\/numbers/);
+    // The browser sends no earlier answer along.
+    expect(JSON.stringify(server.last("ask").body)).not.toContain("31");
+    expect(server.sent.filter(({ key }) => key === "chat")).toEqual([]);
+    await page.getByRole("link", { name: "New chat" }).click();
+    await expect(answers).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Your question" })).toBeVisible();
+  });
+
+  test("a lost connection asks again under the same ID, and another question gets its own", async ({ page, api }) => {
+    const server = await api({ session: withAsk(), ask: REFUSED });
+    await page.goto("/m/ask");
+    const turns: string[] = [];
+    for (const question of ["how many leads?", "how many leads?", "how many visits?"]) {
+      const before = server.sent.length;
+      await asked(page, question);
+      await expect.poll(() => server.sent.length).toBeGreaterThan(before);
+      await expect(page.getByRole("alert")).toBeFocused();
+      await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeVisible();
+      turns.push((server.last("ask").body as { turn: string }).turn);
+    }
+    expect(turns[0]).toBe(turns[1]);
+    expect(turns[2]).not.toBe(turns[0]);
+  });
+
+  test("an older chat opens from the list, by keyboard, and can be renamed and deleted", async ({ page, api }) => {
+    const server = await api({ session: withAsk(), chats: CHATS, chat: { id: "chat-2", title: "Prices for the board meeting", turns: [turn(PLAIN), turn(second, { id: "turn-2" })] } });
+    await page.goto("/m/ask");
+    const list = page.getByRole("region", { name: "Your chats" });
+    await expect(list).toContainText("An owner can't either. A chat is deleted 90 days after its last question.");
+    await list.getByRole("link", { name: "Prices for the board meeting" }).press("Enter");
+    await expect(page).toHaveURL("/m/ask?chat=chat-2");
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.locator(".chat-bar p")).toBeFocused();
+    expect(server.last("chat").params).toEqual({ id: "chat-2" });
+
+    await list.getByRole("button", { name: "Rename the chat: Prices for the board meeting" }).click();
+    const name = page.getByRole("dialog").getByRole("textbox", { name: "Name" });
+    await name.fill("Board, March");
+    await name.press("Enter");
+    await expect(page.getByText("The chat has a new name.")).toBeVisible();
+    expect(server.last("renameChat")).toMatchObject({ params: { id: "chat-2" }, body: { title: "Board, March" } });
+    await expect(page.locator(".chat-bar")).toContainText("Board, March");
+
+    await list.getByRole("button", { name: "Delete the chat: Prices for the board meeting" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Answers you saved from it stay.");
+    server.now({ chats: { ...CHATS, chats: CHATS.chats.slice(0, 1) } });
+    await page.getByRole("dialog").getByRole("button", { name: "Delete it" }).click();
+    await expect(page).toHaveURL("/m/ask");
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("a chat that is loading, failed or gone says so", async ({ page, api }) => {
+    const server = await api({ session: withAsk(), chat: NEVER });
+    await page.goto("/m/ask?chat=chat-1");
+    await expect(page.getByText("Loading this chat")).toBeAttached();
+    server.now({ chat: REFUSED });
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+    server.now({ chat: { id: "chat-1", title: "Leads", turns: [turn(PLAIN)] } });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    server.now({ chat: new Refusal(404, "not_found", "x", "y") });
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText("It may have been deleted, or it's someone else's.");
+    await page.getByRole("link", { name: "New chat" }).click();
+    await expect(page.getByRole("textbox", { name: "Your question" })).toBeVisible();
+  });
+
+  test("older chats come on asking", async ({ page, api }) => {
+    await api({ session: withAsk(), chats: ({ query }) => (query.before ? { chats: [{ id: "chat-9", title: "The oldest", lastAt: "2027-01-01T15:00:00.000Z" }], before: null, keepDays: 90 } : { ...CHATS, before: "1.chat-2" }) });
+    await page.goto("/m/ask");
+    await page.getByRole("button", { name: "Show older chats" }).click();
+    await expect(page.getByRole("region", { name: "Your chats" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Show older chats" })).toHaveCount(0);
+  });
+
+  test("a draft starts in Write from an answer or from asking for one, but not for a reader", async ({ page, api }) => {
+    const session = withAsk();
+    const withWrite = { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "write", title: "Write" }] };
+    const server = await api({ session: withWrite });
+    await page.goto("/m/ask");
+    await asked(page, "what did they say?");
+    await expect(page.getByRole("link", { name: "an email" })).toHaveAttribute("href", "/m/write?recipe=cold-email&answer=turn-1");
+    const draft = { ...ANSWER, kind: "plain" as const, question: "write an email about that", lines: [[{ kind: "text" as const, text: "Write can start that for you.", source: null }]], sources: [], notes: [], page: { title: "Cold email", description: "", link: "/m/write?recipe=cold-email&answer=turn-1", draft: true as const } };
+    server.now({ ask: given(draft, { id: "turn-2", looked: [] }) });
+    await asked(page, "write an email about that");
+    const last = page.getByRole("article").last();
+    await expect(last.getByRole("link", { name: 'Start with "Cold email"' })).toHaveAttribute("href", draft.page.link);
+    await expect(last.getByRole("button", { name: "Save" })).toHaveCount(0);
+    server.now({ session: { ...withWrite, person: READER.person }, ask: given(ANSWER) });
+    await page.goto("/m/ask");
+    await asked(page, "what did they say?");
+    await expect(page.getByRole("article")).toBeVisible();
+    await expect(page.getByText("Draft from this:")).toHaveCount(0);
+  });
+
+  test("nothing in an answer becomes a picture, a page or a link", async ({ page, api }) => {
+    const text = '<img src="https://elsewhere.example/x.png"> ![x](https://elsewhere.example/y.png) [here](https://elsewhere.example)';
+    await api({ session: withAsk(), ask: given({ ...ANSWER, lines: [[{ kind: "text", text, source: null }]], sources: [] }) });
+    await page.goto("/m/ask");
+    await asked(page, "show me a picture");
+    const answer = page.getByRole("article");
+    await expect(answer).toContainText(text);
+    await expect(answer.locator("img, iframe, .answer-text a")).toHaveCount(0);
+  });
+
+  test("an owner chooses how long chats stay, and hears how many go tonight", async ({ page, api }) => {
+    const server = await api({ chatDays: ({ query }) => ({ days: 90, older: query.days ? 4 : 0 }) });
+    await page.goto("/settings#chats");
+    const part = page.getByRole("region", { name: "Chats with Ask" });
+    await part.getByRole("spinbutton").fill("30");
+    await part.getByRole("button", { name: "Save days" }).click();
+    await expect(page.getByRole("dialog", { name: "Delete 4 chats tonight?" })).toBeVisible();
+    expect(server.sent.filter(({ key }) => key === "keepChats")).toEqual([]);
+    await page.getByRole("dialog").getByRole("button", { name: "Keep 30 days and delete" }).click();
+    await expect(page.getByText("Chats are deleted 30 days after their last question.")).toBeVisible();
+    expect(server.last("keepChats").body).toEqual({ days: 30 });
+  });
 });

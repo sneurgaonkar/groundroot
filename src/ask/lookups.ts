@@ -1,6 +1,6 @@
 // The fixed list of things Ask can look up. The AI fills in this form and
 // nothing else. Code checks it, runs it and never turns any of it into a query.
-import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 import { readFacts } from "../brain/index.ts";
 import { outside, STATE_NAMES } from "../brain/playbook.ts";
@@ -10,7 +10,7 @@ import type { Workspace } from "../core/module.ts";
 import { openPages } from "../core/modules.ts";
 import { findPages, kindsInWords, type Page } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, changes, companies, deals, FACT_TYPES, meetings } from "../db/schema.ts";
+import { calls, campaigns, changes, companies, deals, FACT_TYPES, facts, meetings, user } from "../db/schema.ts";
 import { formatValue, METRICS, readMetric, readPipeline, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
 import { compare as compareWithUsual, USUAL_WEEKS, type Move } from "../metrics/usual.ts";
 import { average, change, share, total } from "./compare.ts";
@@ -71,6 +71,7 @@ export type Lookup =
   | { kind: "changes"; when: When }
   /** Where in Groundroot something is. The AI can't pick this one either: code sees that a question asks for a page. */
   | { kind: "page"; text: string };
+export const LOOKUP_KINDS: readonly Lookup["kind"][] = ["metric", "trend", "bridge", "words", "fact", "company", "campaign", "changes", "page"];
 
 const isDay = (day: string | null): day is string => { try { return day !== null && addDays(day, 0) === day; } catch { return false; } };
 
@@ -140,6 +141,11 @@ export const manyTimes = (ctx: Clock, lookups: readonly Lookup[]): boolean =>
 
 // --- Running them ---
 
+/**
+ * A new source gets a kind of its own: a line in `lookupForm`, `Lookup` and `LOOKUP_KINDS`, a case in `toLookup` and
+ * here, one in looked.ts, and a sentence in PLAN_INSTRUCTION. The playbook's facts need none: a new type in FACT_TYPES
+ * is found by "fact". Saved reports will need one.
+ */
 export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
   switch (lookup.kind) {
     case "metric": return lookMetric(ctx, lookup);
@@ -399,9 +405,9 @@ async function lookFact(ctx: LookupContext, { text, type }: Extract<Lookup, { ki
   // Of several weak matches, keep only those as good as the best.
   picked = picked.filter((item) => item.score >= Math.max(1, picked[0]!.score - (type ? 1 : 0)));
   if (picked.length === 0 && type && (wanted.size === 0 || facts.length <= 6)) picked = scored;
-  const kept = all.filter((fact) => !outside(fact) && score(fact) >= Math.max(1, picked[0]?.score ?? 1));
+  const kept = all.filter((fact) => !outside(fact) && (wanted.size === 0 || score(fact) >= Math.max(1, picked[0]?.score ?? 1)));
   if (picked.length === 0 && kept.length > 0) return nothing("Only an internal note is about that, and answers leave those out.", "Look for it in the Playbook, inside Brain.");
-  if (picked.length === 0) return nothing("No approved fact says that.", "An editor can add it to the Brain, and approve it.");
+  if (picked.length === 0) return nothing("No approved fact says that.", `An editor can add it to the Brain, and approve it.${await whoKnows(ctx.db, type)}`);
   const shown = picked.slice(0, 5).map(({ fact }) => fact);
   return {
     facts: shown.map((fact) => ({ label: `Approved fact, ${fact.key.replace(/[._]/g, " ")}`, shown: fact.state ? `${STATE_NAMES[fact.state]}: ${fact.statement}` : fact.statement, text: true, source: { kind: "fact", label: `Approved fact: ${fact.key.replace(/[._]/g, " ")}`, detail: fact.approvedAt ? `Approved ${formatDay(localDay(fact.approvedAt, ctx.workspace.timeZone))}` : null, link: `/m/brain?${new URLSearchParams({ fact: fact.key })}` } })),
@@ -412,13 +418,21 @@ async function lookFact(ctx: LookupContext, { text, type }: Extract<Lookup, { ki
     ],
   };
 }
+/** The person who looks after most of these facts, for someone who didn't find one. */
+async function whoKnows(db: Db, type: (typeof FACT_TYPES)[number] | null): Promise<string> {
+  if (!type) return "";
+  const [most] = await db.select({ name: user.name }).from(facts).innerJoin(user, eq(user.id, facts.ownerId))
+    .where(and(eq(facts.type, type), eq(facts.status, "approved"))).groupBy(user.id).orderBy(desc(sql`count(*)`), asc(user.name)).limit(1);
+  return most ? ` ${most.name} looks after your facts of this kind, so ask them first.` : "";
+}
 
-const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+/** Not LIKE, which stops with an error at a text of more than 50 bytes. */
+const contains = (column: SQLWrapper, text: string) => sql`instr(lower(${column}), lower(${text})) > 0`;
 const several = (names: string[]) => nothing("Several match that name.", `Ask again with the full name: ${new Intl.ListFormat("en-US", { type: "disjunction" }).format(names)}.`);
 
 async function lookCompany(ctx: LookupContext, text: string): Promise<Found> {
   const { db, workspace, now, doors } = ctx;
-  const rows = await db.select().from(companies).where(sql`${companies.name} LIKE ${like(text)} ESCAPE '\\'`).orderBy(sql`length(${companies.name})`, asc(companies.name)).limit(6);
+  const rows = await db.select().from(companies).where(contains(companies.name, text)).orderBy(sql`length(${companies.name})`, asc(companies.name)).limit(6);
   const exact = rows.filter((row) => simple(row.name) === simple(text));
   const [company] = exact.length > 0 ? exact : rows;
   if (!company) return nothing(`I can't find a company with that name.`, "Check the spelling, or look for it in your CRM.");
@@ -474,7 +488,7 @@ async function lookCampaign(ctx: LookupContext, text: string | null): Promise<Fo
   const picked = scored.filter((item) => item.score === best).map((item) => item.campaign);
   const shown = picked.slice(0, 8);
   const logged = wanted.size > 0
-    ? await db.select().from(changes).where(sql`${changes.title} LIKE ${like(shown[0]!.name)} ESCAPE '\\'`).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(3)
+    ? await db.select().from(changes).where(contains(changes.title, shown[0]!.name)).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(3)
     : [];
   return {
     facts: shown.flatMap((campaign) => {

@@ -33,7 +33,7 @@ export const writeApi = {
     id, recipe: recipeName, how: z.enum(["ai", "hand"]),
     answers: z.array(z.string().trim().max(600, "Use 600 characters or fewer.")).max(3),
     campaign: z.string().max(64).nullable(), company: z.string().trim().max(120, "Use 120 characters or fewer.").nullable(),
-    /** One of the person's saved answers from Ask, as material. */
+    /** One of the person's saved answers from Ask, or an answer in one of their chats, as material. */
     answer: z.string().max(64).nullable(),
   }), returns: draftView },
   /** Readers get only drafts that someone marked ready. */

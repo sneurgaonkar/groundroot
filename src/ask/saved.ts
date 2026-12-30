@@ -1,4 +1,4 @@
-// Saved answers. Nothing about a question is stored until the person saves it.
+// Saved answers: single ones that a person keeps for good. Their chats are in chats.ts.
 import { and, desc, eq } from "drizzle-orm";
 import { auditInsert } from "../core/audit.ts";
 import { answerView } from "../core/contract.ts";
@@ -6,12 +6,12 @@ import { fingerprint, sameText } from "../core/crypto.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
 import { openPages } from "../core/modules.ts";
-import { isOpen, withoutClosed } from "../core/page-list.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, type Json } from "../db/schema.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import type { Answer } from "./answer.ts";
+import { seenNow } from "./seen.ts";
 
 defineErrors({
   answer_changed: { status: 400, what: "That answer is out of date or isn't one we gave you, so it wasn't saved.", next: "Ask the question again, then save the new answer." },
@@ -31,7 +31,8 @@ const sign = (secret: string, actorId: string, forgotten: number, text: string) 
 
 /** The answer with our signature, so that only what we checked can be saved, and only by who asked. */
 export async function seal(env: Env, actorId: string, answer: Answer, forgotten: number): Promise<string> {
-  const text = JSON.stringify(answer);
+  // Always in the order of the form, so that the same answer read back from a chat gets the same signature.
+  const text = JSON.stringify(answerView.parse(answer));
   return `${await sign(env.ENCRYPTION_SECRET, actorId, forgotten, text)}.${text}`;
 }
 
@@ -55,29 +56,14 @@ export async function saveAnswer(env: Env, db: Db, actor: Actor, ipHash: string,
 
 export async function listAnswers(db: Db, actor: Actor, workspace: Workspace, pagesOf: typeof openPages = openPages): Promise<{ id: string; answer: Answer }[]> {
   const rows = await db.select().from(outputs).where(mine(actor.id)).orderBy(desc(outputs.createdAt), desc(outputs.id)).limit(MOST);
-  if (rows.length === 0) return [];
-  const pages = await pagesOf(db, actor.role);
-  const seesCalls = actor.role !== "reader" || workspace.readersSeeTranscripts;
-  return rows.flatMap((row) => {
+  const kept = rows.flatMap((row) => {
     const parsed = answerView.safeParse({ ...(row.bodyJson as object), sources: row.sourcesJson });
-    if (!parsed.success) return [];
-    const { page, ...answer } = parsed.data;
-    // A page can have been closed to them since, or their role changed.
-    const closed = new Set(answer.sources.filter((source) => source.kind === "page" && !(source.link !== null && isOpen(pages, source.link))).map((source) => source.id));
-    if (closed.size > 0) {
-      answer.lines = answer.lines.map((line) => (line.some((part) => part.source !== null && closed.has(part.source)) ? [{ kind: "text" as const, text: "[Your role no longer sees this page]", source: null }] : line));
-      answer.sources = answer.sources.filter((source) => !closed.has(source.id));
-    }
-    answer.sources = withoutClosed(pages, answer.sources);
-    // Someone who has become a reader since keeps the answer, without the customers' words.
-    if (!seesCalls) {
-      answer.lines = answer.lines.map((line) => line.map((part) => (part.kind === "quote" ? { kind: "text" as const, text: "[Your role no longer sees this quote]", source: null } : part)));
-      answer.sources = answer.sources.filter((source) => source.kind !== "quote");
-      const left = new Set(answer.sources.map((source) => source.id));
-      answer.lines = answer.lines.map((line) => line.map((part) => (part.source && !left.has(part.source) ? { ...part, source: null } : part)));
-    }
-    return [{ id: row.id, answer: { ...answer, ...(page && isOpen(pages, page.link) && { page }) } }];
+    // It wasn't saved who could read calls then, so it is taken as if they could.
+    return parsed.success ? [{ id: row.id, answer: parsed.data, sawCalls: true }] : [];
   });
+  if (kept.length === 0) return [];
+  const seen = await seenNow(db, actor.role, workspace, await pagesOf(db, actor.role), kept);
+  return kept.map(({ id }, i) => ({ id, answer: seen[i]! }));
 }
 
 export async function deleteAnswer(db: Db, actor: Actor, ipHash: string, id: string): Promise<void> {

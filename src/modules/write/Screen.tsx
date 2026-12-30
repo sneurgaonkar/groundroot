@@ -81,7 +81,7 @@ function Pick({ answer, missing }: { answer: string | null; missing: boolean }) 
           You can still write. Each recipe gives you an outline, with your approved facts and cleared quotes beside it.
         </LateNote>
       )}
-      {answer && <p className="fixed page-note"><span>Your saved answer goes in as material. Pick what to write from it.</span> <Link to="/m/write">Leave it out</Link></p>}
+      {answer && <p className="fixed page-note"><span>Your answer from Ask goes in as material. Pick what to write from it.</span> <Link to="/m/write">Leave it out</Link></p>}
       {body.drafts.length > 0 && !answer && <Drafts />}
       <Section title="Start a draft" note="Pick a recipe. It says what to read and what to write. It can't send, spend or change anything.">
         <div className="field finder">

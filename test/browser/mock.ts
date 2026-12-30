@@ -4,7 +4,7 @@ import { test as base, expect, type Page, type Request } from "@playwright/test"
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
 import { ASSISTANT } from "./assistant-answers.ts";
-import { ANSWER, ASK, given, PLAIN } from "./answers.ts";
+import { ANSWER, ASK, given, PLAIN, turn } from "./answers.ts";
 import { BOARD, LEAD_ROWS, LOST_ROWS, NO_NUMBERS } from "./board.ts";
 import { TOOLS } from "../../src/connectors/tools.ts";
 import type { Body as ConnectionsBody, Connection, ToolShown } from "../../src/modules/connections/output.ts";
@@ -172,6 +172,12 @@ const DEFAULTS: Answers = {
   bridgeRows: LOST_ROWS,
   ask: given(ANSWER),
   askReady: given(PLAIN),
+  chats: { chats: [], before: null, keepDays: 90 },
+  chat: { id: "chat-1", title: PLAIN.question, turns: [turn(PLAIN)] },
+  renameChat: { ok: true },
+  deleteChat: { ok: true },
+  chatDays: { days: 90, older: 0 },
+  keepChats: { ok: true },
   answers: { answers: [] },
   saveAnswer: { id: "o1" },
   deleteAnswer: { ok: true },

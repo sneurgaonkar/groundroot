@@ -10,6 +10,7 @@ import { signalsActions } from "../core/api/signals.ts";
 import { cleanupActions } from "../core/api/cleanup.ts";
 import { automationsActions } from "../core/api/automations.ts";
 import { assistantActions } from "../core/api/assistant.ts";
+import { askActions } from "../core/api/ask.ts";
 
 /** Each action as it reads when it worked, and after "Tried to". One that isn't here still shows, from its code. */
 export const ACTIONS: Record<string, [done: string, tried: string]> = {
@@ -24,6 +25,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   ...cleanupActions,
   ...automationsActions,
   ...assistantActions,
+  ...askActions,
   "setup": ["Set up the workspace", "set up the workspace"],
   "sign_in": ["Signed in", "sign in"],
   "sign_out": ["Signed out", "sign out"],
@@ -36,8 +38,6 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "two_step.codes": ["Made new backup codes", "make new backup codes"],
   "two_step.reset": ["Reset someone's two-step sign-in", "reset someone's two-step sign-in"],
   "invite.create": ["Made an invite link", "make an invite link"],
-  "answer.save": ["Saved an answer from Ask", "save an answer from Ask"],
-  "answer.delete": ["Deleted a saved answer", "delete a saved answer"],
   "invite.cancel": ["Canceled a link", "cancel a link"],
   "invite.accept": ["Joined with an invite", "join with an invite"],
   "reset_link.create": ["Made a password reset link", "make a password reset link"],

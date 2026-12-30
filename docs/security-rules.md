@@ -40,7 +40,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Setup code | 10 in 15 minutes, 100 in total | An address, and everyone |
 | Opening private links | 30 in 15 minutes | An address |
 | Opening a review through a private link | 60 in 15 minutes, and 300 | An address, and a link |
-| Ask | 20 in 15 minutes, and 100 | A person, and an address |
+| Ask | 20 in 15 minutes and 100 a day, and 100 in 15 minutes | A person, and an address |
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Drafts by the AI, and outlines without it | 15, and 60, in 15 minutes | A person |
@@ -118,7 +118,7 @@ A module can be closed to a role, and so can one page inside it, with `min_role`
 
 Nobody can change their own role. Another owner has to do it, and the last owner can't be removed. A new role counts from the person's next request, and for their assistants too.
 
-Three things belong to one person, whatever the role: saved answers, sessions and two-step sign-in. Asking for someone else's says "not found" or does nothing, and never says whether it exists.
+Four things belong to one person, whatever the role: chats with Ask, saved answers, sessions and two-step sign-in. Asking for someone else's says "not found" or does nothing, and never says whether it exists.
 
 ## What scheduled work may touch
 

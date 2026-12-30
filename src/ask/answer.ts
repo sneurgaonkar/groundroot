@@ -15,20 +15,32 @@ import { findPages, withoutClosed } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
 import { companies, moduleSettings, people, sources } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
-import { asksForPage, joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
+import { answerDraft, asksForDraft } from "./draft.ts";
+import { earlierForAi, FOLLOW_UP, wrongReading, type Earlier } from "./follow-up.ts";
+import { asksForPage, joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup, type LookupForm } from "./lookups.ts";
 import { gather, type Found, type Gathered } from "./packet.ts";
 import { borrowedWords, PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
-import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing } from "./refuse.ts";
+import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing, type Refusal } from "./refuse.ts";
 
 export type Answer = z.output<typeof answerView>;
 type Part = z.output<typeof answerPart>;
-export type AskContext = { env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number; /** Gets what was looked up, before the AI writes about it. */ onFound?: (found: Answer) => void };
+export type AskContext = {
+  env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number;
+  /** The turns before this one, from the database. Only the step that picks lookups gets to see them. */
+  earlier?: readonly Earlier[];
+  /** Gets what was looked up, before the AI writes about it. */
+  onFound?: (found: Answer) => void;
+  /** Gets the lookups that were chosen, and how a follow-up was read if that isn't as it was typed. */
+  onPlan?: (plan: { lookups: readonly Lookup[]; reading: string | null }) => void;
+};
 
-export const planSchema = z.object({
+const planFields = {
   refuse: z.enum(REFUSALS).nullable(),
   missing: z.enum(MISSING).nullable(),
   lookups: z.array(lookupForm).max(MAX_LOOKUPS, `Use ${MAX_LOOKUPS} lookups at most.`),
-}).transform((plan, check) => {
+};
+type PlanForm = { refuse: Refusal | null; missing: Missing | null; lookups: LookupForm[] };
+const checkPlan = <P extends PlanForm>(plan: P, check: z.RefinementCtx) => {
   const lookups = plan.lookups.flatMap((form, i): Lookup[] => {
     const lookup = toLookup(form);
     if (typeof lookup !== "string") return [lookup];
@@ -37,7 +49,10 @@ export const planSchema = z.object({
   });
   if (plan.lookups.length === 0 && !plan.refuse && !plan.missing) check.addIssue({ code: "custom", path: ["lookups"], message: "Choose at least one lookup, or fill in \"refuse\" or \"missing\"." });
   return { ...plan, lookups };
-});
+};
+export const planSchema = z.object(planFields).transform(checkPlan);
+/** For a follow-up. It comes first, so that the lookups are chosen for the whole question. */
+export const nextQuestionSchema = z.object({ question: z.string().trim().min(3).max(300), ...planFields }).transform(checkPlan);
 export type Plan = z.output<typeof planSchema>;
 
 const MODULE = "ask";
@@ -48,38 +63,59 @@ const NO_WRITING_AFTER_MS = 30_000;
 const CONNECTABLE = [null, "other", "crm", "web_analytics", "search_tool", "call_recorder"];
 
 export async function answerQuestion(ctx: AskContext, question: string): Promise<Answer> {
+  const draft = asksForDraft(question);
+  if (draft) return answerDraft(await blankAnswer(ctx, question), draft, ctx.role, await (ctx.doors ?? realDoors).openPages(ctx.db, ctx.role), ctx.earlier ?? []);
   if (asksForPage(question)) {
     const answer = await answerReady(ctx, question, [{ kind: "page", text: question }]);
     if (answer.kind !== "not_found") return answer;
   }
   let missing: Missing | null = null;
-  const answer = await answerFromData(ctx, question, (gap) => { missing = gap; });
-  if (answer.kind !== "not_found" || !CONNECTABLE.includes(missing ?? notMeasured(question))) return answer;
+  let whole = question;
+  const answer = await answerFromData({ ...ctx, onPlan: (plan) => { whole = plan.reading ?? question; ctx.onPlan?.(plan); } }, question, (gap) => { missing = gap; });
+  if (answer.kind !== "not_found" || !CONNECTABLE.includes(missing ?? notMeasured(whole))) return answer;
   // Nothing found. The page that comes closest is a better end than none.
-  const [page] = findPages(await (ctx.doors ?? realDoors).openPages(ctx.db, ctx.role), question, { most: 1, part: 0.6 });
+  const [page] = findPages(await (ctx.doors ?? realDoors).openPages(ctx.db, ctx.role), whole, { most: 1, part: 0.6 });
   return page ? { ...answer, page: { title: page.title, description: page.description, link: page.to } } : answer;
 }
 
-async function answerFromData(ctx: AskContext, question: string, lacks: (missing: Missing | null) => void): Promise<Answer> {
+async function answerFromData(ctx: AskContext, typed: string, lacks: (missing: Missing | null) => void): Promise<Answer> {
   const started = Date.now();
   const ask = ctx.ask ?? askModel;
-  const blank = await blankAnswer(ctx, question);
-  const guess = notMeasured(question);
-  if (guess && !hasMoreParts(question)) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[guess] };
+  const blank = await blankAnswer(ctx, typed);
+  const notHere = (missing: Missing): Answer => ({ ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[missing] });
+  const sure = notMeasured(typed);
+  if (sure && !hasMoreParts(typed)) return notHere(sure);
 
   const { workspace, now, env, db } = ctx;
   const today = localDay(now, workspace.timeZone);
   const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const plan: Plan = await ask({ env, db, now, timeoutMs: ctx.timeoutMs }, {
-    job: "ask.plan", module: MODULE, instruction: PLAN_INSTRUCTION, schema: planSchema.superRefine(({ lookups }, check) => {
-      const named = daysNamedIn(question);
-      lookups.forEach((lookup, i) => {
-        const when = "when" in lookup ? lookup.when : null;
-        if (named.length > 0 && when && "week" in when && when.week === "of" && !named.includes(when.day.slice(5))) check.addIssue({ code: "custom", path: ["lookups", i, "from"], message: "Give the day that the question names, not the day its week begins. Code works that out." });
-      });
-    }),
-    material: { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
-  });
+  const earlier = ctx.earlier ?? [];
+  const rightDays = (asked: string, lookups: readonly Lookup[], check: z.RefinementCtx) => {
+    const named = daysNamedIn(asked);
+    lookups.forEach((lookup, i) => {
+      const when = "when" in lookup ? lookup.when : null;
+      if (named.length > 0 && when && "week" in when && when.week === "of" && !named.includes(when.day.slice(5))) check.addIssue({ code: "custom", path: ["lookups", i, "from"], message: "Give the day that the question names, not the day its week begins. Code works that out." });
+    });
+  };
+  const material = { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth };
+  const step = { job: "ask.plan", module: MODULE } as const;
+  const asking = { env, db, now, timeoutMs: ctx.timeoutMs };
+  // The first question of a chat goes out exactly as one without a chat.
+  const plan: Plan & { question?: string } = earlier.length === 0
+    ? await ask(asking, { ...step, instruction: PLAN_INSTRUCTION, schema: planSchema.superRefine(({ lookups }, check) => rightDays(typed, lookups, check)), material: { ...material, question: typed } })
+    : await ask(asking, {
+      ...step, instruction: PLAN_INSTRUCTION + FOLLOW_UP, material: { ...material, earlier: earlierForAi(earlier), question: typed },
+      schema: nextQuestionSchema.superRefine(async ({ question, lookups }, check) => {
+        const wrong = await wrongReading(db, namesIn, question, typed, earlier);
+        if (wrong) check.addIssue({ code: "custom", path: ["question"], message: wrong });
+        rightDays(question, lookups, check);
+      }),
+    });
+  const question = plan.question ?? typed;
+  ctx.onPlan?.({ lookups: plan.lookups, reading: question === typed ? null : question });
+  // "And how many followers?" can hide in a follow-up, so its whole question is checked like any other.
+  const guess = notMeasured(question);
+  if (guess && !hasMoreParts(question)) { lacks(guess); return notHere(guess); }
 
   lacks(plan.missing);
 
@@ -89,7 +125,7 @@ async function answerFromData(ctx: AskContext, question: string, lacks: (missing
     return { ...blank, kind: "refused", lines: [[plainText(what)]], next };
   }
   // It asked for one thing, and that isn't here. What the AI chose in its place is a near miss.
-  if (plan.lookups.length === 0 || (plan.missing && !plan.refuse && !hasMoreParts(question))) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? "other"] };
+  if (plan.lookups.length === 0 || (plan.missing && !plan.refuse && !hasMoreParts(question))) return notHere(plan.missing ?? "other");
 
   const { answer, gathered } = await collect(ctx, blank, plan.lookups, plan.missing ?? guess);
   if (!gathered) return answer;
@@ -102,7 +138,7 @@ async function answerFromData(ctx: AskContext, question: string, lacks: (missing
     // Someone who asks why gets what changed, which never is the whole answer.
     // Approved facts and quotes were found by the question's own words, so they are shown as they are.
     const found = gathered.textFacts.size > 0 || Object.keys(gathered.packet.quotes).length > 0;
-    if (!Array.isArray(lines) && !found && plan.refuse !== "cause") { lacks(plan.missing ?? lines.missing); return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] }; }
+    if (!Array.isArray(lines) && !found && plan.refuse !== "cause") { lacks(plan.missing ?? lines.missing); return notHere(plan.missing ?? guess ?? lines.missing ?? "other"); }
     return !Array.isArray(lines) ? answer : withLines(answer, "answer", lines, gathered);
   } catch (error) {
     // The numbers are right either way, so show them without the AI's words.
@@ -113,6 +149,7 @@ async function answerFromData(ctx: AskContext, question: string, lacks: (missing
 
 /** The ready-made questions: the same lookups, chosen by us and not by the AI. */
 export async function answerReady(ctx: AskContext, question: string, lookups: readonly Lookup[]): Promise<Answer> {
+  ctx.onPlan?.({ lookups, reading: null });
   return (await collect(ctx, await blankAnswer(ctx, question), lookups, null)).answer;
 }
 

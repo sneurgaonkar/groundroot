@@ -38,7 +38,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Quotes from calls, with a one-line summary that the AI wrote | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
 | For the search by meaning, if your install has it: a list of numbers for each quote and customer line, and its ID. No text, name or company | Search index (Vectorize), and the IDs in the search database | Until the line or quote is deleted. If the index doesn't answer at that moment, that night |
-| Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
+| Chats in Ask: each question and answer, with any customer quotes in it, and what was looked up for it | Main database | Until 90 days after the last question in that chat, or the number of days an owner sets. Sooner if you delete the chat, or when your account is removed. An answer keeps its quotes when a transcript expires. It goes when the call it quotes is deleted or the person is forgotten |
+| Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when a transcript expires. They go when the call they quote is deleted, or an owner removes your account or forgets the person they quote |
 | Weekly reviews: their numbers, wording and reasons, and which quotes and deals they point to. The quotes and names are not copied into them | Main database | Until you delete the install. A quote is gone from every review once its call or person is deleted |
 | The last copy of each report: totals, and the names of stages, channels and pages. No person, company or deal | Main database | Until the next sync or refresh. It goes at once when you remove a tool's data or forget a person |
 | Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
@@ -88,11 +89,11 @@ Ten things use AI. Four only when you start them: a question you type or pick as
 
 | Step | What is sent |
 | --- | --- |
-| Understanding your question | Your question, today's date, and how your weeks and fiscal year run |
+| Understanding your question | Your question, today's date, and how your weeks and fiscal year run. In a chat, also your last four questions, what was looked up for them, and the words of those answers without their numbers, facts and quotes |
 | Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
 | Writing a meeting brief | The company's name, its deal's stage, value and dates, its size, the last call's date, and up to three customer quotes. Not who is coming, and not the meeting's title |
 | Suggesting facts from your website | The text of up to five of its public pages |
-| Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. A saved answer goes along if you start from it |
+| Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. If you start from an answer in Ask, its approved facts go along, and those of its quotes that are marked safe to use. A fact that is for your team only never does |
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, the titles of changes you logged at that time, and the name, status and budget of an ad campaign that changed then. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
@@ -105,7 +106,7 @@ Never sent: emails and phone numbers from your contacts, the names of contacts, 
 
 The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. It uses open models that were made by DeepSeek, OpenAI and Google, but Cloudflare runs them, and your text doesn't go to any of them. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
 
-Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save". A draft under Write is kept from the start, until someone deletes it.
+Groundroot keeps what you ask under Ask, and the answers, as a chat, so that you can go on with it later. Each chat belongs to the person who asked: nobody else can open it in Groundroot, and an owner can't either. Whoever can open your Cloudflare account can read the database, and so the chats too. You can delete a chat at any time, and it is deleted by itself 90 days after its last question. An owner can change that under **Settings, Chats with Ask**, from 7 to 730 days. If you press "Stop", the page stops waiting, but the answer can still end up in the chat. A draft under Write is kept from the start, until someone deletes it.
 
 To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
@@ -123,6 +124,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 - **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, in Fireflies, in Fathom, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
 - **One call:** open it on the Voices page and delete it, with everything taken from it. [Bring in your calls](calls.md#delete-one-call) says what goes.
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
+- **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
 - **One customer or lead:** see [Forget a person](#forget-a-person).
@@ -132,7 +134,7 @@ After something is deleted, it can still be in backups you downloaded, in older 
 
 ### Take it with you
 
-An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded CSV files that are still stored, and the last text of the pages you watch. The words of your calls are in a table. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. The transcript files themselves aren't in it.
+An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded CSV files that are still stored, and the last text of the pages you watch. The words of your calls are in a table. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and what belongs to one person in Ask: their chats and saved answers. A cell that a spreadsheet could run as a formula gets a `'` in front. The transcript files themselves aren't in it.
 
 ### Forget a person
 
@@ -143,8 +145,8 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their contact records, from every tool | Deleted | |
 | What they said on calls, and quotes from it | Deleted, also from both kinds of search, at once | |
 | Stored transcript files of those calls | Deleted | They hold their words |
-| Saved answers in Ask, suggested facts, sources of facts and reasons that quote them | Deleted as a whole | They make no sense without the quote, or say it again in other words |
-| Their full name, email and copied words in any other text: facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
+| Questions and answers in Ask, saved or in a chat, suggested facts, sources of facts and reasons that quote them | Deleted as a whole | They make no sense without the quote, or say it again in other words |
+| Their full name, email and copied words in any other text: the names of chats, facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
 | A fact or document whose short name is the person's name | Deleted | It is about them |
 | Their rows in uploaded files | Deleted. | |
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |

@@ -214,6 +214,32 @@ test("a draft without AI: an outline, a claim that is marked, and a reader who s
   await expect(reader.getByRole("article")).toContainText("The Standard plan is $9 per person per month.");
 });
 
+test("a chat without AI: it stays, and opens again for its person only", async () => {
+  await owner.goto(`${HUB}/m/ask`);
+  await owner.getByRole("button", { name: "How many new leads did we get last week?" }).click();
+  await expect(owner.getByRole("article")).toHaveCount(1);
+  await expect(owner).toHaveURL(/\?chat=/);
+  await owner.getByText("What I looked at").click();
+  await expect(owner.locator(".looked").getByRole("link", { name: /New leads/ })).toBeVisible();
+  const chat = owner.url();
+  await owner.reload();
+  await expect(owner.getByRole("article")).toContainText("New leads, last week");
+  const { violations } = await new AxeBuilder({ page: owner }).analyze();
+  expect(violations.map((violation) => violation.id)).toEqual([]);
+  await reader.goto(chat);
+  await expect(reader.getByRole("alert")).toContainText("This chat isn't here.");
+
+  const list = owner.getByRole("region", { name: "Your chats" });
+  await list.getByRole("button", { name: /^Rename the chat/ }).click();
+  await owner.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Leads for Monday");
+  await owner.getByRole("button", { name: "Save the name" }).click();
+  await expect(list.getByRole("link", { name: "Leads for Monday" })).toBeVisible();
+  await list.getByRole("button", { name: "Delete the chat: Leads for Monday" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Delete it" }).click();
+  await expect(list).toContainText("No chats yet.");
+  await expect(owner).toHaveURL(`${HUB}/m/ask`);
+});
+
 test("a backup is made and downloaded, and it can't be read", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("button", { name: "Back up now" }).click();

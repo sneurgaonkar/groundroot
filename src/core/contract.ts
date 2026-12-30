@@ -2,37 +2,28 @@
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
 import { accountsApi } from "./api/accounts.ts";
+import { askApi } from "./api/ask.ts";
 import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
 import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
 import { cleanupApi } from "./api/cleanup.ts";
+import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
-import { MENU_GROUPS } from "./module.ts";
 
-export const role = z.enum(["owner", "editor", "reader"]);
-/** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
-export const TWO_STEP_ROLES: readonly z.infer<typeof role>[] = ["owner", "editor"];
-export const instant = z.iso.datetime(); // UTC, such as 2027-03-01T11:00:00.000Z
-const id = z.string().min(1).max(64);
-const name = z.string().trim().min(1, "Enter a name.").max(100, "Use 100 characters or fewer.");
-const email = z.email("Enter a full email address, such as maya@quillmere.example.").max(254).transform((v) => v.toLowerCase());
+export { answerPart, answerSource, answerView, askedView, chatRow, readyQuestion, turnView } from "./api/ask.ts";
+export { errorBody, IN_PARTS, instant, moduleView, pageView, role, TWO_STEP_ROLES, workspaceView } from "./api/entry.ts";
+
 const password = z.string().min(12, "Use at least 12 characters.").max(128, "Use 128 characters or fewer.");
 const token = z.string().min(20).max(100);
 const timeZone = z.string().max(64).refine((v) => { try { new Intl.DateTimeFormat("en-US", { timeZone: v }); return true; } catch { return false; } }, "Choose a time zone from the list.");
 
-export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.string(), next: z.string(), ref: z.string(), fields: z.record(z.string(), z.string()).optional() }) });
 
-export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
-const dataKinds = z.array(z.string());
-export const pageView = z.object({ name: z.string(), title: z.string(), section: z.string(), description: z.string(), needs: dataKinds, reads: dataKinds, dataReady: z.boolean() });
-/** `pages` has only those that the person may open. */
-export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: dataKinds, reads: dataKinds, pages: z.array(pageView) });
 export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable(), twoStep: z.boolean() });
 export const inviteView = z.object({ id, purpose: z.enum(["invite", "reset"]), email: z.string(), role, expiresAt: instant });
 export const linkView = z.object({ url: z.string(), expiresAt: instant });
@@ -188,36 +179,6 @@ export const importPreview = z.object({
   documents: z.array(z.object({ ...looked, file: documentFile.nullable(), seen: z.number().nullable() })),
 });
 
-// --- Ask ---
-/** A piece of an answer. Everything but "text" was filled in by code and points at its source. */
-export const answerPart = z.object({ kind: z.enum(["text", "number", "quote", "fact", "change"]), text: z.string(), source: z.string().nullable() });
-export const answerSource = z.object({
-  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change", "page"]),
-  label: z.string(), detail: z.string().nullable(),
-  /** An address inside the app that opens the rows. Null when no page shows them yet. */
-  link: z.string().startsWith("/").nullable(),
-});
-export const answerView = z.object({
-  /** "plain" is put together by code from the same rows, without the AI's words. */
-  kind: z.enum(["answer", "plain", "not_found", "refused"]),
-  question: z.string(),
-  lines: z.array(z.array(answerPart)),
-  /** What a reader needs to know, such as a late source. */
-  notes: z.array(z.string()),
-  table: z.object({ title: z.string(), rows: z.array(z.object({ label: z.string(), value: z.string() })) }).nullable(),
-  sources: z.array(answerSource),
-  /** For not_found and refused: what to do instead. */
-  next: z.string().nullable(),
-  /** Where to look when the answer isn't here. Only a page that whoever asked can open. */
-  page: z.object({ title: z.string(), description: z.string(), link: z.string().startsWith("/") }).optional(),
-  askedAt: instant, sample: z.boolean(),
-});
-/** A caller that accepts this can get what was looked up before the AI has written its answer: one line {"early"}, then one line {"done"} or {"error"}. */
-export const IN_PARTS = "application/x-ndjson";
-/** `sealed` is the same answer, signed. Sending it back is the only way to save it, so nobody can save words that weren't checked. */
-export const askedView = z.object({ answer: answerView, sealed: z.string() });
-export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
-
 // --- Your data ---
 /** Who to forget: an email, a name for records without one, and the records the owner ticked. */
 const whoToForget = z.object({ email: z.union([email, z.literal("")]), name: z.string().trim().max(100, "Use 100 characters or fewer."), picked: z.array(id).max(50) })
@@ -239,28 +200,13 @@ export const yourDataView = z.object({
 });
 
 // --- Two-step sign-in ---
-const typedPassword = z.string().min(1, "Enter your password.").max(128);
-/** Six digits from the app, or a backup code. People type both with spaces, dashes and capitals. */
-const stepCode = z.string().trim().min(1, "Enter a code.").max(40, "That is too long for a code.");
-/** `codeNeeded` means that the password was right and nobody is signed in yet. */
-const signedIn = z.object({ ok: z.literal(true), codeNeeded: z.boolean() });
 /** Shown once. */
 const backupCodes = z.object({ backupCodes: z.array(z.string()) });
 
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
-  session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
-    setupNeeded: z.boolean(), version: z.string(),
-    person: z.object({ id, name: z.string(), email: z.string(), role, twoStep: z.boolean() }).nullable(),
-    // Only for someone signed in. An owner without two-step sign-in gets no modules until it is on.
-    workspace: workspaceView.nullable(), modules: z.array(moduleView), sampleLoaded: z.boolean(),
-    /** The sample is loaded and a real tool brings numbers too. */
-    sampleMixed: z.boolean(),
-  }) },
+  ...entryApi,
   setup: { method: "POST", path: "/api/setup", access: "public", body: z.object({ setupCode: z.string().min(1, "Enter the setup code.").max(200), name, email, password, workspaceName: name, timeZone, fiscalYearStartMonth: z.number().int().min(1).max(12) }), returns: z.object({ ok: z.literal(true) }) },
-  signIn: { method: "POST", path: "/api/sign-in", access: "public", body: z.object({ email, password: typedPassword }), returns: signedIn },
-  /** The second step. `backupCodesLeft` is null when the code came from the app. */
-  signInCode: { method: "POST", path: "/api/sign-in/code", access: "public", body: z.object({ code: stepCode }), returns: z.object({ ok: z.literal(true), backupCodesLeft: z.number().nullable() }) },
   /** Gives the key for the app. Nothing is on until it is confirmed. Someone who has it on already, and moves to a new phone, sends a code too. */
   startTwoStep: { method: "POST", path: "/api/two-step/start", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode.optional() }), returns: z.object({ key: z.string(), link: z.string(), sealed: z.string() }) },
   /** `sealed` is what the start gave back. */
@@ -352,14 +298,6 @@ export const API = {
   /** Reads a few pages of a public website and adds what it finds as drafts. */
   suggestFacts: { method: "POST", path: "/api/brain/website", access: ["owner", "editor"], body: z.object({ address: z.string().trim().min(1, "Enter your website's address.").max(500) }), returns: z.object({ added: z.number(), known: z.number(), dropped: z.number(), pages: z.array(z.object({ url: z.string(), read: z.boolean(), note: z.string().nullable() })) }) },
 
-  // --- Ask ---
-  ask: { method: "POST", path: "/api/ask", access: ["owner", "editor", "reader"], body: z.object({ question: z.string().trim().min(3, "Type a question.").max(500, "Use 500 characters or fewer.") }), returns: askedView, early: answerView },
-  /** A ready-made question. It uses no AI. */
-  askReady: { method: "POST", path: "/api/ask/ready", access: ["owner", "editor", "reader"], body: z.object({ id: readyQuestion }), returns: askedView },
-  answers: { method: "GET", path: "/api/answers", access: ["owner", "editor", "reader"], returns: z.object({ answers: z.array(z.object({ id, answer: answerView })) }) },
-  saveAnswer: { method: "POST", path: "/api/answers", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(100_000) }), returns: z.object({ id }) },
-  deleteAnswer: { method: "DELETE", path: "/api/answers/:id", access: ["owner", "editor", "reader"], returns: ok },
-
   // --- Your data ---
   yourData: { method: "GET", path: "/api/your-data", access: ["owner"], returns: yourDataView },
   /** Starts building the export in the background. Asking again while one runs changes nothing. */
@@ -372,7 +310,8 @@ export const API = {
   /** `left` names the tools whose access we couldn't end from here. */
   deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
 
-  // --- Later releases, one file for each ---
+  // --- One file for each ---
+  ...askApi,
   ...callsApi,
   ...reportsApi,
   ...voicesApi,

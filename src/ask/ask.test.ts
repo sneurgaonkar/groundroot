@@ -11,7 +11,7 @@ import type { LoadedModule, Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
 import { openPages } from "../core/modules.ts";
 import { modules } from "../modules/index.gen.ts";
-import { aiRuns, auditEvents, outputs, user, utterances, workspace } from "../db/schema.ts";
+import { aiRuns, auditEvents, campaigns, changes, outputs, user, utterances, workspace } from "../db/schema.ts";
 import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
 import { realDoors, type Doors, type Lookup, type LookupForm } from "./lookups.ts";
 import { READY } from "./ready.ts";
@@ -319,6 +319,13 @@ describe("customers' words", () => {
     const known = new Set(rows.utterances.filter((line) => line.isCustomer).map((line) => line.text));
     for (const quote of quoted) expect(known.has(quote)).toBe(true);
     expect(answer.sources.filter((source) => source.kind === "quote").length).toBeGreaterThan(3);
+  });
+  test("a campaign with a long name, and a company nobody has, get an answer and no error", async () => {
+    const name = "Webinar for clinic managers who plan their shifts on paper, spring edition";
+    await db.insert(campaigns).values({ id: "long", name, channel: "Email", status: "running" });
+    await db.insert(changes).values({ id: "long", happenedOn: "2027-03-02", kind: "campaign", title: `Started: ${name}`, origin: "person" });
+    expect(text(await looked({ kind: "campaign", text: "spring edition webinar on paper" })).join("\n")).toContain(`Started: ${name}`);
+    expect((await looked({ kind: "company", text: "A clinic whose name is so long that nobody could ever type it twice" })).kind).toBe("not_found");
   });
   test("one customer who says a name nine times counts as one", async () => {
     const answer = await looked(words({ phrases: [STORIES.oneLoudCustomer.competitor], when: { from: "2027-02-15", to: "2027-02-21" } }));

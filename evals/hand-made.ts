@@ -7,8 +7,28 @@
 import type { LookupForm } from "../src/ask/lookups.ts";
 import type { Plan } from "../src/ask/answer.ts";
 
-type Made = { refuse?: Plan["refuse"]; missing?: Plan["missing"]; lookups?: Partial<LookupForm>[]; sentences?: string[] };
+/** `reading` is a follow-up as one whole question. */
+export type Made = { reading?: string; refuse?: Plan["refuse"]; missing?: Plan["missing"]; lookups?: Partial<LookupForm>[]; sentences?: string[] };
 const dates = (from: string, to = from) => ({ period: "dates" as const, from, to });
+
+const BLANK: LookupForm = { kind: "metric", metric: null, period: null, from: null, to: null, compare: null, part: null, weeks: null, words: null, topic: null, text: null, fact_type: null };
+/** What the AI would have written, for either of its two steps. */
+export function asTheAi(id: string, made: Made | undefined, body: { messages: { content: string }[] }): object {
+  if (!made) throw new Error(`There is no hand-made answer for ${id}.`);
+  const material = JSON.parse(body.messages[1]!.content.split("\n")[1]!);
+  if (!("packet" in material)) return {
+    ...("earlier" in material && { question: made.reading ?? material.question }),
+    refuse: made.refuse ?? null, missing: made.missing ?? null, lookups: (made.lookups ?? []).map((form) => ({ ...BLANK, ...form })),
+  };
+  const { facts, quotes } = material.packet as { facts: Record<string, { label: string }>; quotes: Record<string, { company: string }> };
+  if (!made.sentences) throw new Error(`${id} has no hand-made sentences.`);
+  return { answered: "all", missing: null, sentences: made.sentences.map((sentence) => sentence.replace(/\[([^\]]+)\]/g, (_, name: string) => {
+    if (name === "company") return Object.values(quotes)[0]!.company;
+    const found = name === "quote" ? Object.keys(quotes)[0] : Object.entries(facts).find(([, fact]) => fact.label.startsWith(name))?.[0];
+    if (!found) throw new Error(`${id}: no fact starts with "${name}". There is: ${Object.values(facts).map((fact) => fact.label).join(" | ")}`);
+    return `{{${found}}}`;
+  })) };
+}
 
 export const HAND_MADE: Record<string, Made> = {
   leads_last_week: { lookups: [{ metric: "leads", period: "last_week" }], sentences: ["You got [New leads, last week] new leads last week."] },

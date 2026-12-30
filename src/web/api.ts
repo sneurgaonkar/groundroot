@@ -1,7 +1,8 @@
 // The only way a screen talks to the Worker. Addresses, inputs and answers come
 // from src/core/contract.ts, and every way of failing becomes one ApiFailure.
 import type { z } from "zod";
-import { API, errorBody, IN_PARTS, type Api, type Returns } from "../core/contract.ts";
+import { entryApi, errorBody, IN_PARTS } from "../core/api/entry.ts";
+import type { Api, Returns } from "../core/contract.ts";
 
 export class ApiFailure extends Error {
   constructor(readonly code: string, readonly what: string, readonly next: string, readonly ref?: string, readonly fields: Record<string, string> = {}) {
@@ -36,8 +37,17 @@ let onSignedOut: Listener = () => {};
 /** Called whenever any answer says that the person is signed out, or just became an owner and must set up two-step sign-in. */
 export const listenForSignedOut = (listener: Listener): void => { onSignedOut = listener; };
 
+let rest: Promise<Api> | undefined;
+/** Everything that only someone who is signed in can ask for. It is large, so the sign-in page does without it. */
+export const loadRest = (): Promise<Api> => (rest ??= import("../core/contract.ts").then(({ API }) => API, () => {
+  rest = undefined; // the next try starts over
+  throw navigator.onLine ? unreadable(0) : offline();
+}));
+const definitionOf = async <K extends Key>(key: K): Promise<Api[K]> => (key in entryApi ? (entryApi as Pick<Api, keyof typeof entryApi> as Api)[key] : (await loadRest())[key]);
+
 export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { body: z.ZodType } ? [Input<K>] : [Input<K>?]): Promise<Returns<K>> {
-  const { method, path, returns } = API[key];
+  const definition = await definitionOf(key);
+  const { method, path, returns } = definition;
   const { params = {}, body, query, file, signal, headers = {} } = (input ?? {}) as { [P in keyof Input<Key>]: Input<Key>[P] } & { body?: unknown; query?: Record<string, string | undefined> };
   const onEarly = input?.onEarly as ((early: unknown) => void) | undefined;
 
@@ -48,7 +58,7 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
 
   const init: RequestInit = { method, headers: { ...headers }, credentials: "same-origin", cache: "no-store" };
   if (body !== undefined) {
-    init.body = JSON.stringify(checked(key, body));
+    init.body = JSON.stringify(checked(definition, body));
     init.headers = { ...headers, "content-type": "application/json" };
   } else if (file) {
     init.body = file;
@@ -67,7 +77,6 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
     response = await fetch(address, init);
     if (response.ok && returns === "file") return response as Returns<K>;
     if (response.headers.get("content-type")?.startsWith(IN_PARTS)) {
-      const definition = API[key];
       for await (const part of linesOf(response)) {
         if ("early" in part && onEarly && "early" in definition) {
           const early = definition.early.safeParse(part.early);
@@ -114,8 +123,7 @@ async function* linesOf(response: Response): AsyncGenerator<Record<string, unkno
 }
 
 /** Runs the server's own rules first, so a typing mistake is marked at once. */
-function checked(key: Key, body: unknown): unknown {
-  const definition = API[key];
+function checked(definition: Api[Key], body: unknown): unknown {
   if (!("body" in definition)) return body;
   const result = definition.body.safeParse(body);
   if (result.success) return result.data;

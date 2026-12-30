@@ -91,7 +91,7 @@ function Export({ view }: { view: Loaded<View> }) {
             </div>
             <ul className="notes">
               <li>Names and email addresses are readable in it, so keep it somewhere safe and delete it when you're done.</li>
-              <li>Passwords, sign-ins and the keys to your tools are left out. So are answers people saved for themselves in Ask, because only they may see those.</li>
+              <li>Passwords, sign-ins and the keys to your tools are left out. So are chats with Ask and the answers people saved there, because only they may see those.</li>
               <li>Only owners can download it.</li>
             </ul>
           </>
@@ -105,7 +105,7 @@ const KINDS: [keyof Counts, one: string, many: string, what: string][] = [
   ["records", "contact record", "contact records", "deleted"],
   ["lines", "line they said in a call", "lines they said in calls", "deleted"],
   ["quotes", "quote", "quotes", "deleted"],
-  ["answers", "saved answer that quotes them", "saved answers that quote them", "deleted"],
+  ["answers", "answer in Ask that quotes them", "answers in Ask that quote them", "deleted"],
   ["mentions", "other place that names or quotes them", "other places that name or quote them", "their name and words are taken out"],
   ["meetings", "meeting", "meetings", "kept, without them as a guest"],
   ["activities", "email, call or other contact noted in your CRM", "emails, calls and other contacts noted in your CRM", "deleted"],

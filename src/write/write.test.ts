@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import { loadSample } from "../../sample/index.ts";
 import { answerReady } from "../ask/answer.ts";
+import { keepTurn, openTurn } from "../ask/chats.ts";
+import type { Lookup } from "../ask/lookups.ts";
 import { saveAnswer, seal } from "../ask/saved.ts";
 import { API } from "../core/contract.ts";
 import { buildApp, type Actor, type Role } from "../core/http.ts";
@@ -16,7 +18,7 @@ import { output } from "../modules/write/output.ts";
 import { RECIPES } from "../recipes/index.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import { yourDataRoutes } from "../your-data/routes.ts";
-import { readCleared } from "./material.ts";
+import { checkText, readCleared } from "./material.ts";
 import { writeRoutes } from "./routes.ts";
 
 const ZONE = "America/New_York";
@@ -142,6 +144,36 @@ describe("a draft", () => {
     expect(seen.quotes.every((quote: any) => ok.includes(quote.text))).toBe(true);
     expect(JSON.stringify(seen)).not.toContain("31 percent");
     expect((await create("blog-outline", { answer: id }, {}, "owner")).status).toBe(404);
+  });
+
+  test("an answer in a chat gives only approved facts and cleared quotes, and nothing that is for the team only", async () => {
+    const [internal, open] = await db.select().from(facts).where(and(eq(facts.type, "price"), eq(facts.status, "approved"))).orderBy(facts.key).limit(2);
+    const ctx = { env, db, workspace: space, actor: actor("editor") };
+    const lookups: Lookup[] = [{ kind: "fact", text: null, type: "price" }, { kind: "metric", metric: "leads", when: { named: "last_week" }, compare: null, part: null }, { kind: "words", phrases: ["overtime"], topic: null, when: null }];
+    const answer = await answerReady({ env, db, workspace: space, role: "editor", now: NOW }, "What do we charge?", lookups);
+    expect(JSON.stringify(answer)).toContain(internal!.statement);
+    // Someone closes the fact to customers after it was in an answer.
+    await db.update(facts).set({ audience: "internal" }).where(eq(facts.id, internal!.id));
+    const start = await openTurn(ctx, {});
+    if (!("opened" in start)) throw new Error("already there");
+    const { id } = await keepTurn(ctx, start.opened, answer, { lookups, reading: null }, NOW);
+    // "tone" facts always go in. Of the prices, only what the answer had.
+    const { material: seen, notes } = (await create("linkedin-post", { answer: id })).body;
+    const texts = seen.facts.map((fact: any) => fact.text);
+    expect(texts).toContain(open!.statement);
+    expect(JSON.stringify(seen)).not.toContain(internal!.statement);
+    expect(seen.facts.some((fact: any) => fact.link?.startsWith("/m/numbers"))).toBe(false);
+    const ok = await cleared();
+    expect(seen.quotes.every((quote: any) => ok.includes(quote.text))).toBe(true);
+    expect(notes.join(" ")).toMatch(/for your team only.*Numbers and other details/s);
+    // Nobody else's, and a recipe that reads prices leaves the internal one out as well.
+    expect((await create("linkedin-post", { answer: id }, {}, "owner")).status).toBe(404);
+    expect(JSON.stringify((await create("objection-answers")).body.material)).not.toContain(internal!.statement);
+    // Typed by hand, nothing backs it.
+    const claims = await checkText(db, space, internal!.statement, { extras: [], typed: "" });
+    expect(claims.length).toBeGreaterThan(0);
+    expect(claims.every((claim) => claim.why !== null || claim.sources.every((source) => !source.link?.includes(encodeURIComponent(internal!.key))))).toBe(true);
+    expect(claims.some((claim) => claim.why !== null)).toBe(true);
   });
 
   test("without AI, the outline has every part, a blank in each and the material beside it", async () => {

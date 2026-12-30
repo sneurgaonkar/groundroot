@@ -48,7 +48,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities"], run: ({ db, now }) => tidyUp(db, now) },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace"], run: ({ db, now }) => tidyUp(db, now) },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "search_text", "vectors"], run: expireCalls },
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },

@@ -13,12 +13,13 @@ import { cleanupLogged } from "./logged/cleanup.ts";
 import { automationsLogged } from "./logged/automations.ts";
 import { assistantLogged } from "./logged/assistant.ts";
 import { reportsLogged } from "./logged/reports.ts";
+import { askLogged } from "./logged/ask.ts";
 
 // The activity log must show every action the plan lists. So each route that
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
-const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged };
+const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged };
 const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
   ...(laterOnes(false) as Record<string, string>),
@@ -26,8 +27,6 @@ const NOT_LOGGED = {
   lookUpLink: "only reads, and has a code in its body",
   lookUpPerson: "only reads, and has an email in its body",
   previewImport: "only reads the files",
-  ask: "changes nothing. The AI's work is counted in ai_runs",
-  askReady: "changes nothing",
   suggestNames: "changes nothing. It reads one public page of a website that the tool lists",
 };
 const LOGGED: Record<string, string[]> = {
@@ -44,7 +43,6 @@ const LOGGED: Record<string, string[]> = {
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
   saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],
-  saveAnswer: ["answer.save"], deleteAnswer: ["answer.delete"],
   exportAudit: ["audit.export"], startExport: ["export.start"], downloadExport: ["export.download"], forgetPerson: ["person.forget"], deleteEverything: ["workspace.delete"],
 };
 
