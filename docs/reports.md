@@ -1,6 +1,6 @@
 # The reports
 
-Website, Paid media, Search, Content, Pipeline and Funnel, and Signups if people can start your product by themselves. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Search, Content, Pipeline and Funnel, Signups if people can start your product by themselves, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
 Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
@@ -64,6 +64,26 @@ The rules are in `src/metrics/content/rules.ts`. The sample company has 40 artic
 **The reason** beside each article is a sentence that code makes. At night, the AI may word it in a friendlier way, for up to 30 articles. It gets IDs in place of the numbers and searches, and code checks its sentence and fills them in. As soon as one of the numbers changes, code's sentence is back. If the AI is off, code's sentences stay.
 
 **What it doesn't know.** An article can have readers from an email or a link that no tool counts. Read it before you take it down. Groundroot changes nothing on your website.
+
+## Page groups
+
+Pages that you launch together, such as one for each kind of customer, and judge together. An owner adds a group under **Settings**, **Page groups**, before the launch:
+
+1. **Which pages.** The start of their addresses, such as `/for/`, with `*` for any part. Or a list of up to 1,000. They have to be in your website's sitemap.
+2. **The launch day.** Pages that were online more than a week before it aren't counted.
+3. **The rule.** After how many weeks you decide, and what has to be true by then: a share of the pages in Google's index, a number of clicks, or both.
+
+**The rule can't be changed once the launch day begins,** and neither can the pages. A rule that is written after the first numbers proves nothing. For pages that are online already, add a group without a rule.
+
+**When it counts.** Google's numbers come by whole weeks and up to three days late. So the time ends with the last day of a whole week, never sooner than you said, and the rule counts four days later. Then code says "met" or "not met", and that night writes down the numbers it stands on, so that later clicks don't change it. If something is missing that could tip it, the page says "not known yet".
+
+**You decide.** Owners and editors press Continue, Pause or Stop. Groundroot notes who and when, and changes nothing on your website. After "Stop" it no longer asks Google about these pages.
+
+**What Google has.** Each night, Groundroot asks Search Console about pages of your groups. That needs a connection with a key: a file can't tell. Google allows [2,000 such checks a day for a website and 600 a minute](https://developers.google.com/webmaster-tools/limits), for everyone who asks. Groundroot sends at most 500 a day for all groups together, so there is room left for your own. Pages that were never checked go first, and each group gets its turn. A page in the index is checked again after two weeks, any other after three days. The page says how far it got.
+
+**By launch wave** puts the pages in rows by the week they went online. "The first week" is each page's first whole one, next to the first week of your other new pages, if there were at least five in the last 26 weeks.
+
+Visits are known only for days when a page was among the 25 where most visits start.
 
 ## Pipeline
 

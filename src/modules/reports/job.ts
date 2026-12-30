@@ -1,6 +1,8 @@
 import { askModel } from "../../ai/index.ts";
 import { reportId } from "../../core/api/reports.ts";
 import { defineJob } from "../../core/module.ts";
+import { queueInWords } from "../../groups/check.ts";
+import { readGroup, readGroups } from "../../metrics/index.ts";
 import { reportsFor } from "../../reports/open.ts";
 import { REASON_TABLES, writeReasons } from "../../reports/reasons.ts";
 import { readReport, refreshReport } from "../../reports/saved.ts";
@@ -18,8 +20,12 @@ export const job = defineJob<Body>({
     const { recipeOf } = await import("../../ask/answer.ts");
     return writeReasons(ctx, { env, ask: askModel, recipe: await recipeOf(db, "reports") });
   },
-  async read({ db, now, workspace, role, page }) {
+  async read({ db, now, workspace, role, page, query }) {
     const ctx = { db, now, workspace };
+    if (page === "groups") {
+      const [groups, queue, group] = await Promise.all([readGroups(ctx), queueInWords(db), query?.group ? readGroup(ctx, query.group, role !== "reader") : null]);
+      return { page, groups, queue, group };
+    }
     const asked = reportId.safeParse(page).data;
     if (asked) return { page: asked, ...await readReport(ctx, asked) };
     const reports = await Promise.all(reportsFor(role).map((id) => readReport(ctx, id)));

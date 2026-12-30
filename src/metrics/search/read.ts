@@ -11,10 +11,12 @@ import type { MetricsContext, Period } from "../types.ts";
 const KINDS = ["search_console", "seo_files"];
 export type SearchSource = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; sample: boolean; others: string[] };
 
-export async function searchSource({ db }: Pick<MetricsContext, "db">): Promise<SearchSource | null> {
-  const rows = await db.all<Omit<SearchSource, "sample" | "others"> & { createdAt: number }>(sql`
+/** `only` is for the pages of the sample company, which need its own numbers also when a real tool is connected. */
+export async function searchSource({ db }: Pick<MetricsContext, "db">, only?: "sample"): Promise<SearchSource | null> {
+  const all = await db.all<Omit<SearchSource, "sample" | "others"> & { createdAt: number }>(sql`
     select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt from sources s
     where exists (select 1 from search_rows r where r.source_id = s.id)`);
+  const rows = only ? all.filter((row) => row.route === "sample") : all;
   const rank = (row: (typeof rows)[number]) => Number(row.route === "sample") * 100 + Number(row.status === "disconnected") * 10 + KINDS.indexOf(row.kind);
   const [best, ...others] = rows.sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt);
   if (!best) return null;

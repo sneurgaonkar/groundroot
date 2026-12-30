@@ -33,9 +33,10 @@ const notSample = sql`id not glob ${`${SAMPLE_PREFIX}*`}`;
 
 export type SitePage = Omit<typeof sitePages.$inferSelect, "createdAt" | "updatedAt" | "kind"> & { kind: "article" | "page"; sample: boolean };
 /** The website's pages as of the last good list. The sample's count only while there are none of your own, and never both. */
-export async function listSitePages(db: Db): Promise<SitePage[]> {
-  const rows = await db.select().from(sitePages).where(sql`${isSample} = (not exists (select 1 from site_pages where ${notSample}))
-    and ${sitePages.lastSeenAt} >= (select max(last_seen_at) from site_pages where (id glob ${`${SAMPLE_PREFIX}*`}) = (not exists (select 1 from site_pages where ${notSample}))) - ${GONE_DAYS * DAY}`).orderBy(sitePages.url);
+export async function listSitePages(db: Db, only?: "sample"): Promise<SitePage[]> {
+  const side = only ? sql`1` : sql`(not exists (select 1 from site_pages where ${notSample}))`;
+  const rows = await db.select().from(sitePages).where(sql`${isSample} = ${side}
+    and ${sitePages.lastSeenAt} >= (select max(last_seen_at) from site_pages where (id glob ${`${SAMPLE_PREFIX}*`}) = ${side}) - ${GONE_DAYS * DAY}`).orderBy(sitePages.url);
   return rows.map(({ createdAt: _c, updatedAt: _u, kind, ...row }) => ({ ...row, kind: kind === "article" ? "article" : "page", sample: row.id.startsWith(SAMPLE_PREFIX) }));
 }
 

@@ -30,6 +30,8 @@ const ALLOWED = {
     ["POST", /^https:\/\/analyticsdata\.googleapis\.com\/v1beta\/properties\/\d{1,20}:runReport$/],
   ],
   search_console: [
+    // Looks up what Google knows about one page. "inspect" reads: asking Google to read a page again is another service, and not on this list.
+    ["POST", /^https:\/\/searchconsole\.googleapis\.com\/v1\/urlInspection\/index:inspect$/],
     ["GET", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites$/],
     ["POST", /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites\/[^/]{1,2000}\/searchAnalytics\/query$/],
   ],

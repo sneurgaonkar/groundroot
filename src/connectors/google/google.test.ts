@@ -155,6 +155,30 @@ describe("Google Search Console", () => {
     expect([first.records[0]!.isFinal, second.records[0]!.isFinal]).toEqual([true, false]);
   });
 
+  test("looks up one page in Google's index, and never one of another website", async () => {
+    const found = (more: object) => ({ inspectionResult: { indexStatusResult: { verdict: "NEUTRAL", robotsTxtState: "ALLOWED", indexingState: "INDEXING_ALLOWED", pageFetchState: "SUCCESSFUL", ...more } } });
+    let next: object = {};
+    const sent = onGoogle(() => json(next));
+    const connector = await open("search_console", { choice });
+    const read = async (answer: object, page = "https://harborlane.example/for/dentists") => { next = answer; return (await connector.read("index.page", { page }))?.state ?? null; };
+    expect(await read(found({ verdict: "PASS", coverageState: "Submitted and indexed" }))).toBe("indexed");
+    expect(sent.at(-1)).toMatchObject({ method: "POST", body: { inspectionUrl: "https://harborlane.example/for/dentists", siteUrl: choice.id, languageCode: "en-US" } });
+    expect(`${sent.at(-1)!.url.host}${sent.at(-1)!.path}`).toBe("searchconsole.googleapis.com/v1/urlInspection/index:inspect");
+    const kinds: [object, string][] = [
+      [{ coverageState: "Crawled - currently not indexed" }, "seen"], [{ coverageState: "Discovered - currently not indexed", pageFetchState: "PAGE_FETCH_STATE_UNSPECIFIED" }, "waiting"], [{ coverageState: "URL is unknown to Google" }, "unknown"],
+      [{ indexingState: "BLOCKED_BY_META_TAG" }, "blocked"], [{ robotsTxtState: "DISALLOWED" }, "blocked"], [{ pageFetchState: "NOT_FOUND" }, "blocked"], [{ coverageState: "Alternate page with proper canonical tag" }, "left_out"],
+      // A sentence alone never puts a page in the index.
+      [{ coverageState: "Indexed, in new words" }, "unclear"], [{ verdict: "VERDICT_UNSPECIFIED" }, "unclear"],
+    ];
+    for (const [answer, state] of kinds) expect(await read(found(answer)), JSON.stringify(answer)).toBe(state);
+    const before = sent.length;
+    expect([await read({}, "https://other.example/a"), await read({}, "https://notharborlane.example/a")]).toEqual([null, null]);
+    expect(sent).toHaveLength(before);
+    await expect(read({ error: "x" })).rejects.toMatchObject({ code: "tool_bad_answer" });
+    onGoogle(() => json({ error: { code: 429, message: "Quota exceeded for quota metric 'Inspection requests' and limit 'per day'" } }, 429));
+    await expect((await open("search_console", { choice })).read("index.page", { page: "https://harborlane.example/a" })).rejects.toMatchObject({ code: "tool_daily_limit" });
+  });
+
   test("lists only websites that can be read", async () => {
     onGoogle(() => json({ siteEntry: [{ siteUrl: choice.id, permissionLevel: "siteOwner" }, { siteUrl: "https://shop.harborlane.example/", permissionLevel: "siteFullUser" }, { siteUrl: "https://other.example/", permissionLevel: "siteUnverifiedUser" }] }));
     expect(await (await open("search_console", {})).read("choices", {})).toEqual([{ id: choice.id, label: "harborlane.example (whole domain)" }, { id: "https://shop.harborlane.example/", label: "https://shop.harborlane.example/" }]);

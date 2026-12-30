@@ -2,7 +2,7 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addArticles } from "./articles.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
@@ -26,7 +26,7 @@ export type SampleRows = {
   calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
   watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
-  searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[];
+  searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
 };
 

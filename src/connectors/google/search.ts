@@ -8,6 +8,7 @@ import { collect, expectShape } from "../records.ts";
 import { addUp, chooseWeek, isKept, pageAddress, type SearchPart } from "../searches.ts";
 import { dayRecord, type Choice, type Connector, type ConnectionSettings, type DayRecord, type Page, type Reads, type SearchRecord } from "../types.ts";
 import type { AskGoogle } from "./call.ts";
+import type { IndexState } from "../../core/api/groups.ts";
 
 const SITES = "https://www.googleapis.com/webmasters/v3/sites";
 
@@ -33,7 +34,7 @@ const found = z.object({
 const sites = z.object({ siteEntry: z.array(z.object({ siteUrl: z.string().min(1), permissionLevel: z.string().optional() })).optional() });
 
 export function searchReads(ask: AskGoogle, settings: ConnectionSettings): Connector["read"] {
-  return reader({ "days.page": (params) => readDays(ask, settings, params), "searches.page": (params) => readWeek(ask, settings, params), choices: () => readSites(ask), count: async () => null });
+  return reader({ "days.page": (params) => readDays(ask, settings, params), "searches.page": (params) => readWeek(ask, settings, params), "index.page": (params) => readIndex(ask, settings, params), choices: () => readSites(ask), count: async () => null });
 }
 
 async function readDays(ask: AskGoogle, settings: ConnectionSettings, { from, to }: Reads["days.page"]["params"]): Promise<Page<DayRecord>> {
@@ -88,6 +89,36 @@ async function readWeek(ask: AskGoogle, settings: ConnectionSettings, { position
   const records = chooseWeek(pages, searches, pairs).map((row) => ({ ...row, weekStart, isBrand: words.some((word) => row.query.toLowerCase().includes(word)), isFinal }));
   const next = addDays(weekStart, 7);
   return { records, skipped: [], next: addDays(next, 6) <= to ? next : null };
+}
+
+const inspected = z.object({ inspectionResult: z.object({ indexStatusResult: z.object({
+  verdict: z.string().optional(), coverageState: z.string().optional(), robotsTxtState: z.string().optional(), indexingState: z.string().optional(), pageFetchState: z.string().optional(),
+}).optional() }) });
+
+/** Whether the chosen website has this page: a whole domain, or everything that starts with one address. */
+const covers = (chosen: string, page: string): boolean => {
+  if (!chosen.startsWith("sc-domain:")) return page.startsWith(chosen);
+  const domain = chosen.slice("sc-domain:".length), host = new URL(page).hostname;
+  return host === domain || host.endsWith(`.${domain}`);
+};
+/** https://developers.google.com/webmaster-tools/v1/urlInspection.index/UrlInspectionResult */
+async function readIndex(ask: AskGoogle, { choice }: ConnectionSettings, { page }: Reads["index.page"]["params"]): Promise<Reads["index.page"]["gives"]> {
+  if (!choice) throw new AppError("tool_choice_missing");
+  if (!covers(choice.id, page)) return null;
+  // Its one sentence for people comes in the language we ask for.
+  const { inspectionResult: { indexStatusResult: found } } = expectShape(inspected, await ask("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", { inspectionUrl: page, siteUrl: choice.id, languageCode: "en-US" }));
+  return { state: found ? indexState(found) : "unclear" };
+}
+type Found = NonNullable<z.output<typeof inspected>["inspectionResult"]["indexStatusResult"]>;
+/** The verdict and the codes decide. The sentence only tells the kinds of "not in the index" apart, so a new wording can never turn into "in the index". */
+function indexState({ verdict, coverageState = "", robotsTxtState, indexingState, pageFetchState }: Found): IndexState {
+  if (verdict === "PASS") return "indexed";
+  if (robotsTxtState === "DISALLOWED" || /^BLOCKED_/.test(indexingState ?? "") || /^(BLOCKED_|ACCESS_|NOT_FOUND|SOFT_404|SERVER_ERROR|REDIRECT_ERROR|INTERNAL_CRAWL_ERROR|INVALID_URL)/.test(pageFetchState ?? "")) return "blocked";
+  if (/^crawled/i.test(coverageState)) return "seen";
+  if (/^discovered/i.test(coverageState)) return "waiting";
+  if (/unknown to google/i.test(coverageState)) return "unknown";
+  if (/duplicate|alternate|redirect|canonical/i.test(coverageState)) return "left_out";
+  return "unclear";
 }
 
 /** Google reads the words as a pattern, so a dot or a plus in a name must stand for itself. */

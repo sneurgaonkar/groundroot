@@ -43,6 +43,14 @@
       "reads": ["search_rows", "daily_metrics"]
     },
     {
+      "name": "groups",
+      "title": "Page groups",
+      "section": "Marketing",
+      "description": "Pages that were launched together: how many are in Google's index, how each launch wave did, and whether your rule says to go on.",
+      "needs": [],
+      "reads": ["search_rows"]
+    },
+    {
       "name": "pipeline",
       "title": "Pipeline",
       "section": "Sales",

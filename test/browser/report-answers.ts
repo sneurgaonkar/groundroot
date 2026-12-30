@@ -117,13 +117,30 @@ export const CONTENT: Saved = {
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {
   const name = saved.report.report;
   return { module: reportsModule, page: reportsModule.pages.find((one) => one.name === name)!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: name, ...saved }, ...more } as Returns<"subPage">;
 };
+type Groups = Extract<Body, { page: "groups" }>;
+const QUEUE = "Last night, 500 pages were checked and 120 pages still wait. Google allows 2,000 checks a day for a website. Groundroot sends at most 500, for all groups together. At that pace it takes about 1 more night.";
+export const GROUP: NonNullable<Groups["group"]> = {
+  id: "g1", name: "Pages for each specialty", sample: false, launchedOn: "2027-01-18", covers: "Addresses that start with /for/", mayDecide: true,
+  main: "The rule isn't met. 11 of 18 pages are in Google's index.", decision: null,
+  rule: { decideOn: "2027-02-18", state: "not_met", fixedOn: "2027-02-18", checks: [{ id: "indexed", title: "At least 70% of the pages are in Google's index", now: "11 of 18", state: "not_met" }, { id: "clicks", title: "At least 40 clicks from Google in 4 weeks", now: "49", state: "met" }] },
+  numbers: { pages: 18, checked: 18, indexed: 11, clicks: 94, views: 2_310, visits: null },
+  states: [{ id: "indexed", title: "In the index", text: "They can show up in search.", count: 11 }, { id: "seen", title: "Read, but left out", text: "Google read them and didn't keep them. Often they are too much alike, or say too little.", count: 7 }],
+  waves: [{ week: "2027-01-18", pages: 6, checked: 6, indexed: 5, first: { pages: 6, seen: 5 / 6, clicks: 0.83, views: 10 }, clicks: 60, views: 1_300 }, { week: "2027-02-22", pages: 6, checked: 6, indexed: 2, first: null, clicks: 0, views: 0 }],
+  usual: { pages: 5, seen: 1, clicks: 2.4, views: 160 },
+  pages: [{ url: "https://quillmere.example/for/sleep-clinics", title: "Scheduling for sleep clinics", on: "2027-01-18", state: "Read, but left out", clicks: 0, views: 0 }, { url: "https://quillmere.example/for/dental-clinics", title: "Scheduling for dental clinics", on: "2027-01-18", state: "In the index", clicks: 13, views: 230 }], more: 16,
+  notes: ["Visits are only counted on days when a page was among the 25 where most visits start."],
+};
+export const groupsPage = (group: Groups["group"] = null, more: Partial<Groups> = {}): Returns<"subPage"> => ({
+  module: reportsModule, page: reportsModule.pages.find((one) => one.name === "groups")!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false,
+  body: { page: "groups", groups: [{ id: "g1", name: GROUP.name, sample: false, launchedOn: GROUP.launchedOn, main: GROUP.main, decision: null }], queue: QUEUE, group, ...more },
+});
 export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, SEARCH, CONTENT, PIPELINE, FUNNEL].map(({ report: { report, main, period } }) => ({ report, main, period })) } };
 export const BEHIND: Returns<"reportRows"> = {
   number: { id: "sessions", title: "Visits", unit: "count", text: "Visits to your website, as your analytics tool counts them.", version: 1, factKey: null }, period, currency: "USD", total: 29, next: "2027-02-27~m2",

@@ -2,6 +2,7 @@
 // functions and gives back the same plain records, whichever route it uses, so
 // a source can change route and keep its history.
 import { z } from "zod";
+import type { IndexState } from "../core/api/groups.ts";
 import type { sources } from "../db/schema.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
@@ -24,8 +25,8 @@ export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
 export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links";
-export type Action = `${ObjectName}.page` | "count" | "choices";
-export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "count", "choices"];
+export type Action = `${ObjectName}.page` | "index.page" | "count" | "choices";
+export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "index.page", "count", "choices"];
 
 // --- The records. Every answer is checked against these before anyone uses it. ---
 
@@ -153,6 +154,8 @@ export type Reads = {
   /** `from` and `to` are days in UTC. */
   /** `from` is the first day of a week, and `to` the last day of one. A page is one week. */
   "searches.page": { params: Position & { from: string; to: string }; gives: Page<SearchRecord> };
+  /** What the search engine knows about one page. null if the connection is for another website. */
+  "index.page": { params: { page: string }; gives: { state: IndexState } | null };
   "links.page": { params: Position; gives: Page<LinkRecord> };
   "messages.page": { params: Position & { from: string; to: string }; gives: Page<MessageRecord> };
   /** `from` and `to` are days in the workspace's time zone. */

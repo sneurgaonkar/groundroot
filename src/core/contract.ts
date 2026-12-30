@@ -7,6 +7,7 @@ import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
 import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
+import { groupsApi } from "./api/groups.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
@@ -348,6 +349,7 @@ export const API = {
   ...followupsApi,
   ...writeApi,
   ...campaignsApi,
+  ...groupsApi,
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,

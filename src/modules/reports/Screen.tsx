@@ -12,6 +12,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { WeekColumns } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
+import { GroupsPage } from "./Groups.tsx";
 import type { Body } from "./output.ts";
 
 type Saved = Omit<Extract<Body, { report: object }>, "page">;
@@ -33,6 +34,7 @@ const write = (value: number | null, unit: Unit, currency: string | null): strin
 const lengthOf = ({ from, to }: Report["period"]): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
 export default function Screen({ body }: ScreenProps<Body>) {
+  if (body.page === "groups") return <GroupsPage first={body} />;
   if (body.page === "all") return <All reports={body.reports} />;
   return <One key={body.page} first={body} />;
 }

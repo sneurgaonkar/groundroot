@@ -2,6 +2,7 @@
 // at a time. What belongs to a source is read from the database itself, so a
 // new table can't be forgotten. Stopping and starting again is safe.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { forgetIndex } from "../groups/check.ts";
 import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
 import { dropUnfounded } from "../current/messages.ts";
@@ -56,6 +57,7 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         db.run(sql`update outputs set body_json = json_set(body_json, '$.notes', json('["An automation started this for a deal that was deleted since."]')) where module = 'write' and body_json ->> '$.notes[0]' like 'An automation started this:%The deal is "%'`),
         // The counts from this file stand on our own pages, which have no source.
         ...(source.kind === "seo_files" ? [db.update(sitePages).set({ linksIn: null, linksOn: null, updatedAt: sql`${sitePages.updatedAt}` }).where(sql`${sitePages.linksIn} is not null and ${sitePages.id} not glob ${`${SAMPLE_PREFIX}*`}`)] : []),
+        ...(source.kind === "search_console" ? forgetIndex(db) : []),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
         forgetReports(db),

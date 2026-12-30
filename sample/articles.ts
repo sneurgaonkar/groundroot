@@ -67,6 +67,24 @@ export const ARTICLES: Story[] = [
 ];
 const PAGES: [path: string, title: string, words: number][] = [["/", "Staff scheduling for clinics", 600], ["/pricing", "Pricing", 450], ["/scheduling", "Clinic staff scheduling", 700], ["/clinics", "For clinic managers", 500], ["/customers", "Customers", 800], ["/whats-new", "What's new", 1_200]];
 
+/**
+ * Pages for each specialty, launched in three waves of six, a week apart. Each has what Google says of it.
+ * The later a wave, the more alike its pages are, and the fewer Google keeps: what the group's report should show.
+ */
+export const LAUNCHED_WEEKS_AGO = 6;
+const LAUNCHES: [specialty: string, state: string][][] = [
+  [["Dental clinics", "indexed"], ["Eye clinics", "indexed"], ["Skin clinics", "indexed"], ["Physical therapy", "indexed"], ["Urgent care", "indexed"], ["Family medicine", "seen"]],
+  [["Heart clinics", "indexed"], ["Sleep clinics", "indexed"], ["Allergy clinics", "indexed"], ["Pain clinics", "indexed"], ["Foot clinics", "seen"], ["Hearing clinics", "waiting"]],
+  [["Travel clinics", "indexed"], ["Vein clinics", "indexed"], ["Fertility clinics", "seen"], ["Infusion centers", "waiting"], ["Dialysis centers", "unknown"], ["Weight clinics", "blocked"]],
+];
+type Special = { path: string; title: string; words: number; kind: "page"; published: number; changed: undefined; links: number; state: string; wave: number };
+const SPECIALS: Special[] = LAUNCHES.flatMap((list, wave) => list.map(([name, state]) => ({
+  path: `/for/${name.toLowerCase().replaceAll(" ", "-")}`, title: `Scheduling for ${name.toLowerCase()}`, words: 420, kind: "page", published: (LAUNCHED_WEEKS_AGO - wave) * 7 - 1, changed: undefined, links: 0, state, wave,
+})));
+/** Clicks and views in one week, `age` whole weeks after the first. Google starts slowly. */
+const specialWeek = ({ state, wave }: Special, age: number): [clicks: number, seen: number, place: number] =>
+  state !== "indexed" ? [0, 0, 0] : age === 0 ? [wave === 0 ? 1 : 0, 12 - wave * 4, 14] : [wave === 0 ? 2 : wave === 1 ? 1 + (age % 2) : age % 2, 48 - wave * 14, 11 + wave];
+
 type Daily = { day: string; metric: string; dimensionsJson: Record<string, string>; value: number };
 type Time = (day: number, minutes: number) => Date;
 type Row = { id: string; sourceId: string; weekStart: string; page: string; query: string; isBrand: boolean; clicks: number; impressions: number; position: number; isFinal: boolean };
@@ -74,10 +92,10 @@ type Row = { id: string; sourceId: string; weekStart: string; page: string; quer
 export function addArticles({ weeks, sourceId, today, dayText, time, daily, steady }: { weeks: number; sourceId: string; today: string; dayText: (day: number) => string; time: Time; daily: readonly Daily[]; steady: (value: number, week: number, shift: number) => number }) {
   const lastDay = weeks * 7 - 1;
   const ago = (days: number) => addDays(dayText(lastDay), -days);
-  const sitePages = [...ARTICLES.map((story) => ({ path: `/guides/${story.slug}`, kind: "article", ...story })), ...PAGES.map(([path, title, words]) => ({ path, title, words, kind: "page", published: null, changed: undefined, links: null }))].map((page, i) => ({
+  const sitePages = [...ARTICLES.map((story) => ({ path: `/guides/${story.slug}`, kind: "article", state: null, ...story })), ...PAGES.map(([path, title, words]) => ({ path, title, words, kind: "page", published: null, changed: undefined, links: null, state: null })), { path: "/calculator", title: "Staffing cost calculator", words: 260, kind: "page", published: 69, changed: undefined, links: 2, state: null }, ...SPECIALS].map((page, i) => ({
     id: `smp_site_${String(i + 1).padStart(3, "0")}`, url: HOME + page.path, title: page.title, kind: page.kind, words: page.words,
     publishedOn: page.published === null ? null : ago(page.published), changedOn: page.changed === undefined ? null : ago(page.changed),
-    firstSeenAt: time(0, 6 * 60), lastSeenAt: time(lastDay, 6 * 60), linksIn: page.links, linksOn: page.links === null ? null : ago(10), indexState: null as string | null, indexCheckedAt: null as Date | null,
+    firstSeenAt: time(0, 6 * 60), lastSeenAt: time(lastDay, 6 * 60), linksIn: page.links, linksOn: page.links === null ? null : ago(10), indexState: page.state, indexCheckedAt: page.state === null ? null : time(lastDay, 6 * 60),
   }));
 
   const byDay = new Map<string, number>();
@@ -108,6 +126,8 @@ export function addArticles({ weeks, sourceId, today, dayText, time, daily, stea
         put(page, query, named);
       }
     });
+    for (const special of SPECIALS) { const age = week - (weeks - Math.floor(special.published / 7)); if (age >= 0) add(pages, special.path, specialWeek(special, age)); }
+    if (weeks - week < 10) add(pages, "/calculator", [2, 60, 9.4]);
     // The searches that the numbers by day name. What isn't an article's goes to the pages that sell.
     for (const query of heads.filter((name) => !name.startsWith("All other"))) {
       const found: [number, number, number] = [sum("search_clicks", query), sum("search_impressions", query), query.includes("quillmere") ? 1.1 : 5.3];
@@ -121,5 +141,7 @@ export function addArticles({ weeks, sourceId, today, dayText, time, daily, stea
     for (const [page, numbers] of pages) put(page, "", numbers);
     for (const [query, numbers] of queries) put("", query, numbers);
   }
-  return { sitePages, searchRows };
+  // The rule asked for more pages in the index than there are. The clicks are enough.
+  const pageGroups = [{ id: "smp_group_1", name: "Pages for each specialty", pattern: "/for/", urlsJson: null, launchedOn: ago(LAUNCHED_WEEKS_AGO * 7 - 1), ruleJson: { weeks: 4, indexed: 70, clicks: 40 }, decision: null, decidedBy: null, decidedAt: null, createdBy: null }];
+  return { sitePages, searchRows, pageGroups };
 }

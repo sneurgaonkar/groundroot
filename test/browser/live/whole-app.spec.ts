@@ -102,6 +102,22 @@ test("the reports open with the sample: a main point, tables, and the rows behin
   await owner.goto(HUB);
 });
 
+test("the sample's page group says what its rule found, and one that is added in Settings gets its report", async () => {
+  await owner.goto(`${HUB}/m/reports/groups?group=smp_group_1`);
+  await expect(owner.locator(".report-main")).toHaveText("The rule isn't met. 11 of 18 pages are in Google's index.");
+  await expect(owner.getByRole("group", { name: "By launch wave" }).getByRole("row")).toHaveCount(5);
+  await owner.goto(`${HUB}/settings#page-groups`);
+  await owner.getByRole("button", { name: "Add a page group" }).click();
+  const dialog = owner.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Pages for each city");
+  await dialog.getByLabel("Their addresses start with").fill("/in/");
+  await dialog.getByLabel("Launch day").fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+  await dialog.getByRole("button", { name: "Add the group" }).click();
+  await owner.getByRole("link", { name: "Pages for each city" }).click();
+  await expect(owner.locator(".report-main")).toContainText("The launch is on");
+  await owner.goto(HUB);
+});
+
 test("an invited reader joins, and sees only what a reader may", async () => {
   await owner.getByRole("link", { name: "People" }).click();
   await owner.getByRole("button", { name: "Invite someone" }).click();
@@ -383,7 +399,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
