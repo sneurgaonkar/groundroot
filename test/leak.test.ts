@@ -150,7 +150,8 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
     })).toEqual([]);
   });
 
-  test("the schedule, hour by hour through a week", async () => {
+  // 168 runs of the schedule, with every nightly job in them, take about five seconds on a busy machine.
+  test("the schedule, hour by hour through a week", { timeout: 30_000 }, async () => {
     await seed();
     expect(await leaksFrom(async () => {
       for (const where of [workingEnv(), brokenEnv()]) {

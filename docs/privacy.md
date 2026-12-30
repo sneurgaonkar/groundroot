@@ -18,6 +18,9 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
+| Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
+| Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted, and when an owner removes your account |
+| For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -43,13 +46,29 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 
 Corsair's sign-in pages ask for more than Groundroot uses, such as editing contacts in HubSpot or reading messages in Slack. Groundroot refuses all of that. It only reads, except for its own notes in the one Slack channel you pick.
 
-There is no AI in this version. It will be added here first, with what it sees.
+## What the AI sees
+
+Only the Ask page uses AI, and only when you type a question or pick an example. The ready-made questions don't use it.
+
+| Step | What is sent |
+| --- | --- |
+| Understanding your question | Your question, today's date, and how your weeks and fiscal year run |
+| Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
+
+Never sent: emails and phone numbers from your contacts, the names of contacts, keys, whole transcripts, or data that your role can't see. If a customer says a person's name inside a quote, that name is sent with it.
+
+The AI runs on Cloudflare's own service, Workers AI, in your Cloudflare account. No other AI company is involved. Cloudflare [says](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that it doesn't use this content to train AI models, doesn't share it with other customers, and processes it only as long as it takes to answer. It may keep counts, such as the time and the number of tokens, without the content.
+
+Groundroot doesn't keep questions or answers. They are gone when you leave the page, unless you press "Save".
+
+To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
 - **A connected tool:** disconnect it under Connections. That deletes its key here and its sign-in on the platform. Also remove Corsair from the connected apps in HubSpot, Google or Slack, or delete the service key in HubSpot. Copies that Corsair kept are deleted on its side: ask them, or delete your account there.
 - **The sample company:** an owner removes it in Settings.
+- **A saved answer:** delete it on the Ask page. Only the person who saved it can see it.
 - **Everything:** in Cloudflare, delete the Worker, both databases, the storage bucket and the queues. Then delete your copy on GitHub. Cloudflare can bring back a deleted database for 7 days.
 
 After something is deleted, it can still be in backups you downloaded, in older backups in your storage, and for up to 30 days in Cloudflare's undo.
