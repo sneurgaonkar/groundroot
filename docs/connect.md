@@ -95,6 +95,22 @@ Google's own page about this is [Troubleshoot organization policies](https://doc
 
 Search Console may say **"Failed to add user: email not found"**, and Analytics **"This email doesn't match a Google Account"**. First compare the address with the one that Groundroot shows. If it is right, the problem is Google's: since spring 2026 it often refuses new service accounts.
 
+**For Analytics there is a way around the form.** Google's own page can add the address. This worked for us in December 2026, right after the form had refused it:
+
+1. In Google Analytics, open **Admin**, **Property**, **Property details**, and copy the **Property ID**. It is only digits.
+2. Open [Google's page for adding an address](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create) and find **Try this method**.
+3. As **parent**, enter `properties/` and your Property ID, such as `properties/123456789`.
+4. As **Request body**, enter this with your own address:
+
+   ```json
+   { "user": "groundroot@your-project.iam.gserviceaccount.com", "roles": ["predefinedRoles/viewer"] }
+   ```
+
+5. Press **Execute**, sign in as an Administrator of your Analytics, and allow it. **200** means that it worked. Press **Look again** in Groundroot.
+6. Google's page now has a permission to manage your Analytics users. Take it back in [your Google account](https://myaccount.google.com/connections). Groundroot never gets that permission.
+
+**For Search Console, and if that doesn't help:**
+
 - Keep the same account. Try again after a few hours, then once a day.
 - If your company has an older service account, make a key for that one. It usually works at once.
 - Until then, [use a file](#upload-a-file). You can change to the key later and keep your history.

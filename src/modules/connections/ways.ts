@@ -13,7 +13,7 @@ const CLOUD = "https://console.cloud.google.com";
 const api = (title: string, name: string) => ({ title: `Turn on the ${title}`, url: `${CLOUD}/apis/library/${name}.googleapis.com` });
 const ACCOUNTS = { title: "Open service accounts", url: `${CLOUD}/iam-admin/serviceaccounts` };
 
-function google(tool: string, apis: ReturnType<typeof api>[], names: string, letIn: KeyHelp["letIn"], refusal: string): Help {
+function google(tool: string, apis: ReturnType<typeof api>[], names: string, letIn: KeyHelp["letIn"], refusal: string, wayAround: KeyHelp["trouble"] = []): Help {
   const turnOn = `Turn on ${names} with the ${apis.length > 1 ? "links" : "link"} below: check that your project is picked at the top, then press Enable.`;
   return {
     label: "Text of the key file", heading: "Make a key for a Google service account", submit: "Connect", isFile: true,
@@ -38,6 +38,7 @@ function google(tool: string, apis: ReturnType<typeof api>[], names: string, let
         text: `${refusal} Google has refused many new service accounts this way since spring 2026. Check the address first. Then keep the same account and try again after a few hours, and after that once a day. The key of an older service account usually works at once.`,
         links: [],
       },
+      ...wayAround,
       { title: "Nothing helps", text: "Close this and use a file instead. You can change to a key at any time, and what you uploaded stays.", links: [] },
     ],
     sharing: { steps: [turnOn.replace("your project", "the project of that key"), `Use the key. Groundroot then shows you which address to let into ${tool}.`], links: apis },
@@ -69,6 +70,11 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       links: [{ title: "Open Google Analytics", url: "https://analytics.google.com/" }, { title: "Read Google's guide", url: "https://support.google.com/analytics/answer/9305788" }],
     },
     "It may say “This email doesn't match a Google Account”.",
+    [{
+      title: "I don't want to wait: add it through Google's own page",
+      text: "This worked in December 2026 for an address that the form had just refused. In Google Analytics, open Admin, Property, Property details, and copy the Property ID, which is only digits. Then open Google's page below and find “Try this method”. As parent, enter properties/ and your Property ID, such as properties/123456789. As request body, enter {\"user\": \"the address above\", \"roles\": [\"predefinedRoles/viewer\"]} with the real address in it. Press Execute, sign in as an Administrator of your Analytics, and allow it. 200 means that it worked: come back and press Look again. You can then take the permission back in your Google account. It was Google's page that got it, never Groundroot.",
+      links: [{ title: "Open Google's page for adding an address", url: "https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create" }, { title: "Take the permission back", url: "https://myaccount.google.com/connections" }],
+    }],
   ),
   search_console: google(
     "Search Console",

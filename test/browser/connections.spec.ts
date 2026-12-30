@@ -67,6 +67,9 @@ test("Google: a key file, an address to let in, look again, and pick the website
   await expect(dialog(page).getByLabel("Address of the service account")).toHaveValue(EMAIL);
   await expect(dialog(page).getByText("keep the role Viewer")).toBeVisible();
   await expect(dialog(page).getByText("Google Analytics doesn't accept the address")).toBeVisible();
+  await dialog(page).getByText("I don't want to wait: add it through Google's own page").click();
+  await expect(dialog(page).getByText("predefinedRoles/viewer")).toBeVisible();
+  await expect(dialog(page).getByRole("link", { name: "Open Google's page for adding an address" })).toHaveAttribute("rel", "noopener noreferrer");
   const looked = () => server.sent.filter((item) => item.key === "connectionChoices").length;
   const before = looked();
   await button(page, "Look again").click();
