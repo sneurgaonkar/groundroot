@@ -33,7 +33,7 @@ export const job = defineJob<Body>({
           ...(route === "platform" ? platformWay(title, platform.name) : route === "direct" ? keyWay(kind, title) : fileWay),
           access: accessFor(kind, route),
         })),
-        uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required }) => ({ name, label, help, required })) })),
+        uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required, perFile }) => ({ name, label, help, required, ...(perFile && { perFile: [...perFile] }) })) })),
         connection: source ? await show(ctx, kind, source, deleting[at]!.yes === 1, runs.get(source.id) ?? null, codes.get(source.id)) : null,
       };
     }));

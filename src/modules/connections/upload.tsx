@@ -1,8 +1,8 @@
 // A file, from choosing it to what came in: pick, check the columns, import.
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import type { Returns } from "../../core/contract.ts";
-import { ApiFailure, call } from "../../web/api.ts";
-import { Form, SelectField } from "../../web/form.tsx";
+import { ApiFailure, call, checkFields } from "../../web/api.ts";
+import { Field, Form, SelectField } from "../../web/form.tsx";
 import { bytes, number, plural } from "../../web/format.ts";
 import { Button, LateNote, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
@@ -24,9 +24,9 @@ export function Upload({ tool, refresh, wait, onClose }: Props) {
     return <Result tool={tool} kind={kind} before={before.sync} wait={wait} onClose={onClose} again={tool.uploads.length > 1 ? () => { setBefore(null); setRead(null); } : undefined} />;
   }
   if (read) {
-    return <Match key={read.fileId} kind={kind} file={read} back={() => setRead(null)} onImport={async (match) => {
+    return <Match key={read.fileId} kind={kind} file={read} back={() => setRead(null)} onImport={async (match, fixed) => {
       const sync = tool.connection?.sync?.id ?? null;
-      await call("importFile", { params: { id: read.id }, body: { fileId: read.fileId, object: kind.object, match } });
+      await call("importFile", { params: { id: read.id }, body: { fileId: read.fileId, object: kind.object, match, fixed } });
       await refresh();
       setBefore({ sync });
     }} />;
@@ -75,9 +75,11 @@ function Pick({ tool, kind, setKind, onFile, onClose }: { tool: ToolShown; kind:
   );
 }
 
-function Match({ kind, file, back, onImport }: { kind: Kind; file: Read; back: () => void; onImport: (match: Record<string, string>) => Promise<void> }) {
+function Match({ kind, file, back, onImport }: { kind: Kind; file: Read; back: () => void; onImport: (match: Record<string, string>, fixed: Record<string, string>) => Promise<void> }) {
   const [match, setMatch] = useState(file.match);
-  const options = (required: boolean) => [{ value: "", label: required ? "Choose a column" : "Not in my file" }, ...file.columns.map((name) => ({ value: name, label: name }))];
+  /** Our columns that have one answer for the whole file. */
+  const [whole, setWhole] = useState<string[]>(Object.keys(file.fixed));
+  const options = ({ required, perFile }: Kind["columns"][number]) => [{ value: "", label: required ? "Choose a column" : "Not in my file" }, ...(perFile ? [{ value: WHOLE, label: "The whole file is from…" }] : []), ...file.columns.map((name) => ({ value: name, label: name }))];
   const example = (name: string | undefined) => {
     if (!name) return null;
     const at = file.columns.indexOf(name);
@@ -85,23 +87,58 @@ function Match({ kind, file, back, onImport }: { kind: Kind; file: Read; back: (
     return values.length > 0 ? `In your file: ${values.join(", ")}` : "It's empty in the first rows.";
   };
   const draw = (column: Kind["columns"][number]) => (
-    <SelectField key={column.name} name={column.name} label={column.required ? `${column.label} (needed)` : column.label} options={options(column.required)} value={match[column.name] ?? ""}
-      onChange={(value) => setMatch((old) => ({ ...old, [column.name]: value }))}
-      hint={<>{column.help}{column.help && match[column.name] && <br />}{match[column.name] && <span className="example">{example(match[column.name])}</span>}</>} />
+    <Fragment key={column.name}>
+      <SelectField name={column.name} label={column.required ? `${column.label} (needed)` : column.label} options={options(column)} value={whole.includes(column.name) ? WHOLE : match[column.name] ?? ""}
+        onChange={(value) => {
+          setWhole((old) => [...old.filter((name) => name !== column.name), ...(value === WHOLE ? [column.name] : [])]);
+          setMatch((old) => ({ ...old, [column.name]: value === WHOLE ? "" : value }));
+        }}
+        hint={<>{column.help}{column.help && match[column.name] && <br />}{match[column.name] && <span className="example">{example(match[column.name])}</span>}</>} />
+      {whole.includes(column.name) && <OneForAll column={column} last={file.fixed[column.name]} />}
+    </Fragment>
   );
   // Matched at first or needed: shown. The rest waits behind one line.
-  const shown = kind.columns.filter((column) => column.required || file.match[column.name]);
+  const shown = kind.columns.filter((column) => column.required || file.match[column.name] || file.fixed[column.name]);
   const rest = kind.columns.filter((column) => !shown.includes(column));
   return (
     <Step title="Check the columns">
       <p>Your file has {plural(file.rows, "row")}. This is how we read it. Fix any line that is wrong.</p>
-      <Form submit={`Import ${kind.title.toLowerCase()}`} busyLabel="Importing…" onCancel={back} onSubmit={async () => {
-        await onImport(Object.fromEntries(Object.entries(match).filter(([, column]) => column !== "")));
+      <Form submit={`Import ${kind.title.toLowerCase()}`} busyLabel="Importing…" onCancel={back} onSubmit={async (read) => {
+        const fixed: Record<string, string> = {};
+        const missing: Record<string, string> = {};
+        for (const name of whole) {
+          const picked = read(pickName(name));
+          const field = picked === OTHER ? typedName(name) : pickName(name);
+          const value = read(field).trim();
+          if (value) fixed[name] = value;
+          else missing[field] = picked === OTHER ? "Type the name." : "Pick one.";
+        }
+        if (Object.keys(missing).length > 0) throw checkFields(missing);
+        await onImport(Object.fromEntries(Object.entries(match).filter(([, column]) => column !== "")), fixed);
       }}>
         {shown.map(draw)}
         {rest.length > 0 && <Rest count={rest.length} names={rest.map((column) => column.label)}>{rest.map(draw)}</Rest>}
       </Form>
     </Step>
+  );
+}
+
+/** Not a heading: those never hold a line break. */
+const WHOLE = "\nwhole file";
+const OTHER = "\nother";
+const pickName = (name: string) => `${name}-whole`;
+const typedName = (name: string) => `${name}-typed`;
+
+/** One answer for every row, for exports that never say it because it seems obvious there. */
+function OneForAll({ column, last }: { column: Kind["columns"][number]; last?: string }) {
+  const known = column.perFile!;
+  const [picked, setPicked] = useState(!last ? "" : known.includes(last) ? last : OTHER);
+  return (
+    <div className="stack within">
+      <SelectField name={pickName(column.name)} label="The whole file is from" value={picked} onChange={setPicked} hint={last ? "This is what you said last time. Check that it's right for this file too." : undefined}
+        options={[{ value: "", label: "Choose one" }, ...known.map((name) => ({ value: name, label: name })), { value: OTHER, label: "Other" }]} />
+      {picked === OTHER && <Field name={typedName(column.name)} label="Its name" defaultValue={last && !known.includes(last) ? last : ""} maxLength={100} hint="Write it the same way each time, so that its numbers stay together." />}
+    </div>
   );
 }
 

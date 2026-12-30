@@ -36,7 +36,10 @@ const uploadFile = route({
       await auditInsert(db, { actorId: actor.id, action: "upload.file", targetKind: "source", targetId: source.id, result: "ok", ipHash });
       // Only the newest upload waits. The imported one stays, because a sync may be reading it.
       await clear(env, source.id, [fileId, settings.file?.id]);
-      return { fileId, rows, columns, examples, match: guessMatch(upload, columns, settings.matches?.[query.object]) };
+      // What was said for the whole file last time wins over a heading that only looks right. The owner sees both before importing.
+      const fixed = settings.fixed?.[query.object] ?? {};
+      const match = guessMatch({ ...upload, columns: upload.columns.filter(({ name }) => !Object.hasOwn(fixed, name)) }, columns, settings.matches?.[query.object]);
+      return { fileId, rows, columns, examples, match, fixed };
     } catch (error) {
       // If this fails too, the next upload clears it.
       await discard(env, source.id, fileId).catch((left: unknown) => recordError(db, codeOf(left) === "internal" ? "upload_not_cleared" : codeOf(left), API.uploadFile.path));
@@ -48,14 +51,14 @@ const uploadFile = route({
 /** Tests pass their own `start`, so that no real sync outlives them. */
 export const importRoute = (start: typeof startSync) => route({
   ...API.importFile,
-  handler: async ({ env, db, actor, params, body: { fileId, object, match: wanted }, ipHash }) => {
+  handler: async ({ env, db, actor, params, body: { fileId, object, match: wanted, fixed: typed }, ipHash }) => {
     await takeTry(db, `import:${actor.id}`, 30);
     const source = await findSource(db, params.id);
     const upload = uploadFor(source.kind, object);
     const repeated = !(await find(env, source.id, fileId, "waiting"));
-    const match = await importUpload(env, source, { fileId, object, upload, match: wanted, workspace: await getWorkspace(db), now: new Date() });
+    const { match, fixed } = await importUpload(env, source, { fileId, object, upload, match: wanted, fixed: typed, workspace: await getWorkspace(db), now: new Date() });
     const settings = await openSettings(env, source);
-    await switchRoute({ env, db }, source, { route: "csv", settings: { ...settings, matches: { ...settings.matches, [object]: match }, file: { id: fileId, object } } }, {
+    await switchRoute({ env, db }, source, { route: "csv", settings: { ...settings, matches: { ...settings.matches, [object]: match }, fixed: { ...settings.fixed, [object]: fixed }, file: { id: fileId, object } } }, {
       openConnector,
       alongside: [auditInsert(db, { actorId: actor.id, action: "upload.import", targetKind: "source", targetId: source.id, result: "ok", ipHash })],
     });

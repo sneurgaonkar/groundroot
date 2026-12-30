@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test } from "vitest";
 import { API } from "../core/contract.ts";
-import { companies, sources, user } from "../db/schema.ts";
+import { companies, sources, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { as, db, request } from "../ops/test-helpers.ts";
@@ -27,6 +27,7 @@ async function send(method: string, path: string, body?: BodyInit, type = "appli
 const page = async () => output.parse(await job.read({ db, env, now: new Date(), workspace: null as never, role: "owner" })).tools.find((tool) => tool.kind === "other_crm")!.connection;
 
 beforeEach(async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Quillmere Shifts" });
   await db.insert(user).values({ id: as("owner")!.id, name: "Maya", email: "maya@quillmere.example", role: "owner" });
 });
 

@@ -60,15 +60,17 @@ test("the first sign-in: a key once, what to expect, sign in, and it loads", asy
   server.now({ savePlatformKey: { ok: true }, module: connectionsPage() });
   await dialog(page).getByLabel("Linkwell key", { exact: true }).fill(" right ");
   await button(page, "Save and continue").click();
-  expect(server.last("savePlatformKey").body).toEqual({ key: "right" });
 
   await expect(dialog(page).getByRole("heading", { name: "Before you sign in" })).toBeFocused();
+  expect(server.last("savePlatformKey").body).toEqual({ key: "right" });
   await expect(dialog(page)).toContainText("It will say Linkwell, not Groundroot.");
   await expect(dialog(page)).toContainText("The permission page also asks for the right to change records.");
   await expect(dialog(page)).toContainText("Groundroot only reads.");
   await expect(dialog(page)).toContainText("Linkwell: Your sign-in, and the data on its way here.");
   expect(server.sent.map((item) => item.key)).not.toContain("connect");
   await button(page, "Continue").click();
+
+  await expect(dialog(page).getByRole("link", { name: /Open the HubSpot sign-in page/ })).toBeVisible();
   expect(server.last("connect").body).toEqual({ kind: "hubspot", route: "platform" });
 
   const opening = page.context().waitForEvent("page");
@@ -209,7 +211,7 @@ test("a pasted key: steps, a wrong one, one without permission, and one that wor
 });
 
 const csv = { name: "ads.csv", mimeType: "text/csv", buffer: Buffer.from("Date,Cost\n2027-02-01,184\n") };
-const READ = { fileId: "a".repeat(32), rows: 412, columns: ["Date", "Network", "Campaign name", "Cost", "Notes"], examples: [["2027-02-01", "LinkedIn", "Spring", "184.00", ""], ["2027-02-02", "LinkedIn", "Spring", "90.50", ""]], match: { day: "Date", platform: "Network", spend: "Cost" } };
+const READ = { fileId: "a".repeat(32), rows: 412, columns: ["Date", "Network", "Campaign name", "Cost", "Notes"], examples: [["2027-02-01", "LinkedIn", "Spring", "184.00", ""], ["2027-02-02", "LinkedIn", "Spring", "90.50", ""]], match: { day: "Date", platform: "Network", spend: "Cost" }, fixed: {} };
 
 test("a file: refused, then read, matched, imported, with the rows that were left out", async ({ page, api }) => {
   const server = await api({
@@ -241,8 +243,8 @@ test("a file: refused, then read, matched, imported, with the rows that were lef
   const fed = (sync: ReturnType<typeof syncRun>) => connectionsPage({ ad_spend: connection("ad_spend", { sync }) });
   server.now({ importFile: { next: "syncing", id: "src-ad_spend" }, module: fed(syncRun({ status: "running", finished: null })) });
   await button(page, "Import daily ad spend").click();
-  expect(server.last("importFile").body).toEqual({ fileId: READ.fileId, object: "days", match: { ...READ.match, campaign: "Campaign name" } });
   await expect(dialog(page).getByRole("heading", { name: "Reading your file" })).toBeFocused();
+  expect(server.last("importFile").body).toEqual({ fileId: READ.fileId, object: "days", match: { ...READ.match, campaign: "Campaign name" }, fixed: {} });
   const partial = syncRun({ status: "partial", rowsIn: 407, rowsSkipped: 5, missing: "Some rows couldn't be read." });
   server.now({ module: fed(partial) });
   await expect(dialog(page).getByRole("heading", { name: "Part of it came in" })).toBeFocused({ timeout: 8000 });
@@ -254,6 +256,51 @@ test("a file: refused, then read, matched, imported, with the rows that were lef
   await expect(tool(page, "Ad spend").getByText("5 records were left out.")).toBeVisible();
   await tool(page, "Ad spend").getByRole("button", { name: "See which rows, and why" }).click();
   await expect(dialog(page).getByText("The spend isn't a number.")).toBeVisible();
+});
+
+test("one platform for a whole file: a known one, another one, and last time's answer", async ({ page, api }) => {
+  const match = { day: "Date", campaign: "Campaign name", spend: "Cost" };
+  const server = await api({ session, module: connectionsPage(), connect: { next: "upload", id: "src-ad_spend" }, uploadFile: { ...READ, match }, importFile: { next: "syncing", id: "src-ad_spend" } });
+  const start = async () => {
+    await page.goto(PATH);
+    await page.getByRole("button", { name: "Upload a file: Ad spend" }).click();
+    await dialog(page).getByLabel("File to upload").setInputFiles(csv);
+    await button(page, "Continue").click();
+  };
+  const send = () => button(page, "Import daily ad spend").click();
+  const which = dialog(page).getByLabel("The whole file is from", { exact: true });
+  await start();
+  // Only the platform can be the same in every row.
+  await expect(dialog(page).getByRole("option", { name: "The whole file is from…" })).toHaveCount(1);
+  await dialog(page).getByLabel("Platform (needed)").selectOption({ label: "The whole file is from…" });
+  await send();
+  await expect(which).toHaveAccessibleDescription(/Pick one\./);
+  await which.selectOption("Other");
+  await send();
+  await expect(dialog(page).getByText("Type the name.")).toBeVisible();
+  await dialog(page).getByLabel("Its name").fill(" Podcast network ");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/whole-file.png` });
+  const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await send();
+  await expect(dialog(page).getByRole("heading", { name: "Reading your file" })).toBeVisible();
+  expect(server.last("importFile").body).toMatchObject({ match, fixed: { platform: "Podcast network" } });
+
+  server.now({ uploadFile: { ...READ, match, fixed: { platform: "LinkedIn Ads" } } });
+  await start();
+  await expect(which).toHaveValue("LinkedIn Ads");
+  await expect(dialog(page).getByText("This is what you said last time.")).toBeVisible();
+  await send();
+  await expect(dialog(page).getByRole("heading", { name: "Reading your file" })).toBeVisible();
+  expect(server.last("importFile").body).toMatchObject({ match, fixed: { platform: "LinkedIn Ads" } });
+
+  // Choosing a column after all drops the answer.
+  await start();
+  await dialog(page).getByLabel("Platform (needed)").selectOption("Network");
+  await expect(which).toBeHidden();
+  await send();
+  await expect(dialog(page).getByRole("heading", { name: "Reading your file" })).toBeVisible();
+  expect(server.last("importFile").body).toMatchObject({ match: { ...match, platform: "Network" }, fixed: {} });
 });
 
 test("a file can be dropped, and a kind of record picked", async ({ page, api }) => {

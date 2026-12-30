@@ -28,7 +28,7 @@ export async function csvFixture(kind: ToolKind, object: ObjectName, content: st
   const fileId = newId();
   const { columns } = await takeUpload(env, source.id, fileId, upload, streamOf(content));
   const [home] = await db.select().from(workspace);
-  const match = await importUpload(env, { id: source.id, kind }, { fileId, object, upload, match: guessMatch(upload, columns), workspace: home!, now });
+  const { match } = await importUpload(env, { id: source.id, kind }, { fileId, object, upload, match: guessMatch(upload, columns), workspace: home!, now });
   const secretEncrypted = await sealSettings(env, source.id, { file: { id: fileId, object }, matches: { [object]: match } });
   const saved = { ...source, status: "connected" as const, secretEncrypted };
   await db.insert(sources).values(saved).onConflictDoUpdate({ target: sources.id, set: { status: "connected", secretEncrypted } });

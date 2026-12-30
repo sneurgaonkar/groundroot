@@ -90,7 +90,7 @@ export function connectionsPage(connected: Partial<Record<Kind, Connection>> = {
       return {
         kind, title, description, brings, choice, connection: connected[kind] ?? null,
         routes: routes.map((route) => ({ ...(route === "platform" ? platformWay(title, PLATFORM.name) : route === "direct" ? keyWay(kind, title) : fileWay), access: access(kind, route) })),
-        uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required }) => ({ name, label, help, required })) })),
+        uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required, perFile }) => ({ name, label, help, required, ...(perFile && { perFile: [...perFile] }) })) })),
       };
     }),
   };

@@ -2,7 +2,7 @@
 // only: nothing here talks to the outside. The wording is what the owner reads.
 import type { ObjectName, RouteName, ToolKind } from "./types.ts";
 
-export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[] };
+export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
 export type Upload = { object: ObjectName; title: string; columns: readonly Column[] };
 export type Tool = {
   kind: ToolKind;
@@ -94,7 +94,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "Spend and clicks by platform and campaign.",
     routes: ["csv"], objects: ["days"], choice: null,
     uploads: [{ object: "days", title: "Daily ad spend", columns: [
-      DAY, need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]),
+      DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
       column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
     ] }],
