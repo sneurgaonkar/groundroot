@@ -1,0 +1,12 @@
+{
+  "name": "leadership-summary",
+  "title": "Leadership summary",
+  "description": "One page a month for leaders and the board: where things stand, what moved, what's working, what's next and what's needed.",
+  "release": 2,
+  "roles": ["owner"],
+  "needs": ["deals", "leads"],
+  "reads": ["daily_metrics"],
+  "enabledByDefault": true,
+  "order": 9,
+  "menu": { "group": "main", "note": "One page a month" }
+}

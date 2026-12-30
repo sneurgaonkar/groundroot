@@ -8,7 +8,7 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import type { Workspace } from "../core/module.ts";
 import { openDb, type Db } from "../db/index.ts";
-import { jobs, outputs, workspace } from "../db/schema.ts";
+import { outputs, workspace } from "../db/schema.ts";
 import { finishedWeeks } from "../metrics/index.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import type { RunStep } from "../ops/backup.ts";
@@ -16,6 +16,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock, takeLock } from "../ops/locks.ts";
 import { subjectOf } from "./body.ts";
 import { makeDraft } from "./draft.ts";
+import { LOCK } from "./making.ts";
 import { isReview, loadReview, nextVersion, saveDraft, saveWriting } from "./store.ts";
 import { needsWriting, writeReview } from "./write.ts";
 
@@ -26,7 +27,6 @@ defineErrors({
   review_lost_lock: { status: 500, what: "The review took too long and was stopped.", next: "Make it again." },
 });
 
-const LOCK = "weekly_review";
 const LOCK_MINUTES = 30;
 export type ReviewWork = { work: "review"; week: string; by: string | null };
 
@@ -96,15 +96,4 @@ export async function runReview(env: Env, id: string, { week, by }: ReviewWork, 
     await step("record failure", async () => { await fail(db, id, code); return true; });
     throw error;
   }
-}
-
-/** Is one being made, and if the last try failed: what to do now. */
-export async function readMaking(db: Db, now: Date): Promise<{ running: boolean; error: { what: string; next: string } | null }> {
-  const [row] = await db.select().from(jobs).where(eq(jobs.name, LOCK)).limit(1);
-  const running = row?.lockedUntil !== null && row?.lockedUntil !== undefined && row.lockedUntil > now;
-  if (running || !row) return { running, error: null };
-  // A lock that ran out was never given back, so that run died partway.
-  const code = row.lockToken ? "review_lost_lock" : row.lastErrorCode;
-  if (!code) return { running: false, error: null };
-  return { running: false, error: { what: "The last review couldn't be finished.", next: "Make it again. If it keeps failing, look at Health for the reason." } };
 }

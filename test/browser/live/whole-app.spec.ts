@@ -85,10 +85,10 @@ test("the sample company loads and fills Home", async () => {
   await expect(owner.getByRole("heading", { name: "Last week's numbers" })).toBeVisible();
 });
 
-test("the three reports open with the sample: a main point, tables, and the rows behind a number", async () => {
+test("the four reports open with the sample: a main point, tables, and the rows behind a number", async () => {
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".standouts .standout")).toHaveCount(3);
-  for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
+  await expect(owner.locator(".standouts .standout")).toHaveCount(4);
+  for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["paid", "Paid media", "Platforms", "Leads from ads"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
     await owner.goto(`${HUB}/m/reports/${name}`);
     await expect(owner.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(owner.locator(".report-main")).toContainText(/\d/);
@@ -240,6 +240,42 @@ test("a chat without AI: it stays, and opens again for its person only", async (
   await expect(owner).toHaveURL(`${HUB}/m/ask`);
 });
 
+test("a campaign's report goes from the ad to the deal, and a reader sees it too", async () => {
+  for (const person of [owner, reader]) {
+    await person.goto(`${HUB}/m/campaigns?campaign=smp_campaign_1`);
+    await person.getByRole("link", { name: "Open the full report" }).click();
+    await expect(person.getByRole("group", { name: "Plan and result" }).getByRole("row", { name: /^Leads/ })).toContainText("400");
+    await expect(person.getByRole("group", { name: "From the ad to the deal" }).getByRole("row")).toHaveCount(9);
+    await expect(person.getByRole("alert")).toHaveCount(0);
+  }
+});
+
+test("a leadership summary without AI: made, finished, approved and opened by private link, and closed to a reader", async ({ browser }) => {
+  await owner.goto(`${HUB}/m/leadership-summary`);
+  await owner.getByRole("button", { name: "Make one now" }).click();
+  await expect(owner.getByRole("article")).toContainText("They were frozen on", { timeout: 60_000 });
+  await expect(owner.getByRole("button", { name: "Approve" })).toBeVisible({ timeout: 30_000 });
+  for (const part of ["What's next", "What's needed"]) {
+    await owner.getByRole("button", { name: new RegExp(`^(?:Write|Edit): ${part}$`) }).click();
+    await owner.getByRole("dialog").getByLabel("Text, one line for each point").fill("Decide on the trade show.");
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("dialog")).toHaveCount(0);
+  }
+  await owner.getByRole("button", { name: "Approve" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await expect(owner.locator(".said")).toContainText("The summary is approved.");
+  await owner.getByRole("button", { name: "Make a private link" }).click();
+  await owner.getByRole("button", { name: "Make the link" }).click();
+  const link = await owner.getByRole("textbox", { name: "Private link" }).inputValue();
+  const visitor = watch(await (await browser.newContext()).newPage());
+  await visitor.goto(link);
+  await expect(visitor.getByRole("article")).toContainText("Decide on the trade show.");
+  await expect(visitor.locator("main a")).toHaveCount(0);
+  await visitor.context().close();
+  expect(await reader.evaluate(async () => (await fetch("/api/modules/leadership-summary")).status)).toBe(404);
+  await expect(reader.getByRole("navigation").getByRole("link", { name: /Leadership summary/ })).toHaveCount(0);
+});
+
 test("a backup is made and downloaded, and it can't be read", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("button", { name: "Back up now" }).click();
@@ -270,7 +306,7 @@ test("the activity log tells the story, and Health is well", async () => {
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

@@ -24,6 +24,7 @@ const pages = {
 };
 const privateLink = later(() => import("./pages/private-link.tsx"));
 const sharedPage = later(() => import("./pages/shared.tsx"));
+const sharedSummaryPage = later(() => import("./pages/shared-summary.tsx"));
 /** The frame is only for people who are signed in, so the sign-in page loads without it. */
 const shell = later(() => import("./shell.tsx"));
 const modulePage = later(() => import("./pages/module.tsx"));
@@ -36,6 +37,7 @@ export function startPage(path: string): void {
   if (path === "/" || path.startsWith("/m/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
   if (path === "/invite" || path === "/reset") privateLink.start();
   else if (path === "/shared") sharedPage.start();
+  else if (path === "/shared-summary") sharedSummaryPage.start();
   else if (path === "/" || path.startsWith("/m/")) modulePage.start();
   else if (path in pages) pages[path as keyof typeof pages].start();
 }
@@ -116,6 +118,7 @@ export function App() {
               </Route>
             </Route>
             <Route element={<OnlyReady />}>
+              <Route path="/shared-summary" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedSummaryPage.Page /></Wait></main>} />
               <Route path="/shared" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedPage.Page /></Wait></main>} />
               <Route element={<OnlySignedIn />}>
                 <Route element={<Suspense fallback={opening}><shell.Page><Wait><Outlet /></Wait></shell.Page></Suspense>}>

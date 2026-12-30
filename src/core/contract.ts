@@ -10,6 +10,7 @@ import { campaignsApi } from "./api/campaigns.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
+import { leadershipApi } from "./api/leadership.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
@@ -316,6 +317,7 @@ export const API = {
   ...reportsApi,
   ...voicesApi,
   ...reviewApi,
+  ...leadershipApi,
   ...accountsApi,
   ...followupsApi,
   ...writeApi,

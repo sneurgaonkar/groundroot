@@ -24,9 +24,9 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 | Anyone who can open your Cloudflare account | Nearly everything. Keep that list short |
 | Cloudflare | It runs the app, the storage and the AI. It says it doesn't train AI models on your text |
 | The tools you connect | That Groundroot reads from them. Slack gets only the notes. No other company stands in between |
-| Someone with a private link | One approved weekly review, for 14 days. Customer names are hidden unless an owner decides otherwise |
+| Someone with a private link | One approved weekly review, or one approved leadership summary if an owner made the link, for 14 days. Customer names are hidden unless an owner decides otherwise |
 
-**What does the AI get?** Your question and the few rows that answer it, which can include customers' words. For the weekly review, only numbers and the changes you logged. For a meeting brief, the company's deal and up to three quotes. For a draft: what you type, approved facts, and quotes marked safe to use. If you watch web pages, the lines that changed on them. Each night, new calls, if the people on them agreed. Never your contacts' emails, or keys. An owner can turn the AI off.
+**What does the AI get?** Your question and the few rows that answer it, which can include customers' words. For the weekly review and the leadership summary, only numbers and the changes you logged. For a meeting brief, the company's deal and up to three quotes. For a draft: what you type, approved facts, and quotes marked safe to use. If you watch web pages, the lines that changed on them. Each night, new calls, if the people on them agreed. Never your contacts' emails, or keys. An owner can turn the AI off.
 
 **Can we use our own AI assistant?** Only if an owner turns that on. The company behind it, such as Anthropic, then sees what your people ask it for. It can read what each person can read, and change nothing.
 

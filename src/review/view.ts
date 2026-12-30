@@ -79,7 +79,7 @@ async function findingsOf(db: Db, review: Loaded, timeZone: string, rules: Rules
 }
 
 /** A sentence for the edit form. Two numbers that read the same get their names, so each token means one thing. */
-function editable(text: string, body: ReviewBody, ids: readonly string[]) {
+export function editable(text: string, body: Pick<ReviewBody, "packet">, ids: readonly string[]) {
   const packet = packetOf(body);
   const about = (id: string) => (id.startsWith("c") ? { shown: "logged change", label: `${packet.changes[id]!.title} (${packet.changes[id]!.on})` } : { shown: packet.facts[id]!.shown, label: packet.facts[id]!.label });
   const list = [...new Set(ids)].filter((id) => packet.facts[id] ?? packet.changes[id]).map((id) => ({ id, ...about(id) }));

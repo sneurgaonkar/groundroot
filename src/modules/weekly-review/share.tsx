@@ -1,7 +1,6 @@
-// Where an approved review can go: Slack, and private links.
+// Where an approved review can go: Slack, and private links. The leadership summary has the same links.
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import type { Returns } from "../../core/contract.ts";
 import { call } from "../../web/api.ts";
 import { CheckField, Form } from "../../web/form.tsx";
 import { dayOf, when } from "../../web/format.ts";
@@ -45,30 +44,34 @@ export function SlackPart({ slack: { on, connected }, isOwner, review, done }: {
   );
 }
 
-export function LinksPart({ review, links, isOwner, done }: { review: Review; links: NonNullable<Review["work"]>["links"]; isOwner: boolean; done: Done }) {
+type Links = NonNullable<Review["work"]>["links"];
+type Made = { url: string; expiresAt: string };
+/** `thing` is what a link opens: "review" or "summary". */
+type LinksProps = { thing: string; links: Links; isOwner: boolean; make: (showNames: boolean) => Promise<Made>; end: (id: string) => Promise<unknown>; done: Done };
+export function LinksPart({ thing, links, isOwner, make, end, done }: LinksProps) {
   const { workspace } = useSignedIn();
   const [open, setOpen] = useState<"make" | (typeof links)[number] | null>(null);
   return (
-    <Section title="Private links" note="For someone without an account, such as a board member. A link opens this one review and nothing else.">
+    <Section title="Private links" note={`For someone without an account, such as a board member. A link opens this one ${thing} and nothing else.`}>
       <Rows empty="No link is active." items={links.map((link) => ({
         id: link.id, title: `Made on ${dayOf(link.createdAt, workspace.timeZone)}`, detail: `${link.showNames ? "Shows customer names" : "Customer names are hidden"}. Works until ${when(link.expiresAt, workspace.timeZone)}.`,
         aside: <Button kind="quiet" label={`End it: the link made on ${dayOf(link.createdAt, workspace.timeZone)}`} onClick={() => setOpen(link)}>End it</Button>,
       }))} />
       <div><Button onClick={() => setOpen("make")}>Make a private link</Button></div>
-      {open === "make" && <MakeLink review={review} isOwner={isOwner} done={done} onClose={() => setOpen(null)} />}
+      {open === "make" && <MakeLink thing={thing} make={make} isOwner={isOwner} done={done} onClose={() => setOpen(null)} />}
       {open !== null && open !== "make" && (
         <Confirm title="End this link?" yes="End it" busyLabel="Ending it…" danger onClose={() => setOpen(null)} onYes={async () => {
-          await call("endReviewLink", { params: { id: open.id } });
+          await end(open.id);
           await done("That link no longer opens.");
-        }}><p>Whoever has it can't open the review anymore. This can't be undone, but you can make a new link.</p></Confirm>
+        }}><p>Whoever has it can't open the {thing} anymore. This can't be undone, but you can make a new link.</p></Confirm>
       )}
     </Section>
   );
 }
 
-function MakeLink({ review, isOwner, done, onClose }: { review: Review; isOwner: boolean; done: Done; onClose: () => void }) {
+function MakeLink({ thing, make, isOwner, done, onClose }: Pick<LinksProps, "thing" | "make" | "isOwner" | "done"> & { onClose: () => void }) {
   const { workspace } = useSignedIn();
-  const [link, setLink] = useState<Returns<"shareReview"> | null>(null);
+  const [link, setLink] = useState<Made | null>(null);
   const [note, setNote] = useState("");
   const box = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -76,12 +79,12 @@ function MakeLink({ review, isOwner, done, onClose }: { review: Review; isOwner:
     return (
       <Dialog key="form" title="Make a private link?" onClose={onClose}>
         <Form submit="Make the link" busyLabel="Making the link…" onCancel={onClose} onSubmit={async (read) => {
-          setLink(await call("shareReview", { params: { id: review.id }, body: { showNames: read("names") === "yes" } }));
+          setLink(await make(read("names") === "yes"));
           await done("The link is ready.");
         }}>
-          <p>Anyone who has the link can read this review, without an account, for 14 days. You can end it sooner. Only quotes that are cleared for use outside are in it.</p>
+          <p>Anyone who has the link can read this {thing}, without an account, for 14 days. You can end it sooner.{thing === "review" && " Only quotes that are cleared for use outside are in it."}</p>
           {isOwner
-            ? <CheckField name="names" label="Show customer names" checked={false} hint="Without this, companies, people and addresses we know are replaced, also inside sentences. Read the review through this link once before you send it: a nickname could still give someone away." />
+            ? <CheckField name="names" label="Show customer names" checked={false} hint="Without this, companies, people and addresses we know are replaced, also inside sentences. Read it through this link once before you send it: a nickname could still give someone away." />
             : <p>Customer names are hidden. Only an owner can make a link that shows them. Read the review through the link once before you send it: a nickname could still give someone away.</p>}
         </Form>
       </Dialog>

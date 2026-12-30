@@ -1,6 +1,6 @@
 // /shared#<token>: one approved review, for someone without an account. The
 // part after # never reaches a server by itself, and leaves the address bar.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { FindingView, Summary } from "../../modules/weekly-review/finding.tsx";
 import { ApiFailure } from "../api.ts";
@@ -9,6 +9,11 @@ import { ErrorNote, Load, Mark, PageHead } from "../parts.tsx";
 import { useLoad } from "../use.ts";
 
 export default function Shared() {
+  return <WithToken>{(token) => <Opened key={token} token={token} />}</WithToken>;
+}
+
+/** Takes the token out of the address. The leadership summary's private page uses it too. */
+export function WithToken({ children }: { children: (token: string) => ReactNode }) {
   const { hash, pathname } = useLocation();
   const go = useNavigate();
   const [token, setToken] = useState(() => hash.slice(1));
@@ -25,7 +30,7 @@ export default function Shared() {
           <PageHead title="This link is incomplete" />
           <ErrorNote failure={new ApiFailure("link_incomplete", "Part of the link is missing.", "Open the whole link again, exactly as you got it. If that doesn't work, ask whoever sent it for a new one.")} />
         </>
-      ) : <Opened key={token} token={token} />}
+      ) : children(token)}
     </>
   );
 }
