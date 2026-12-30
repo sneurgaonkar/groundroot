@@ -1,0 +1,48 @@
+# Use a file instead of a connection
+
+Every tool in Groundroot except Slack also takes a CSV file. Use one if you can't or don't want to sign in to a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+
+## Upload a file
+
+1. Open **Connections**, find the tool, and choose to use a file.
+2. Pick the kind of record, such as Contacts, and choose your file.
+3. Check the match. Groundroot shows your columns and a few rows, and guesses which column is which. Correct what's wrong. It remembers your choices for next time.
+4. Press **Import**. The rows load in the background, and you can leave the page.
+5. Look at the list of rejected rows. It gives each row's number, the column and the reason.
+
+For a CRM, import companies first, then contacts, then deals. Contacts and deals point to companies.
+
+To add newer data, upload a new file the same way. A record that is already there is updated, not doubled. A record that isn't in the new file stays.
+
+## What to export
+
+**HubSpot.** Open the list of companies, contacts or deals, show all records, and press Export. Choose CSV and all properties, with associations. HubSpot often sends a zip: open it and upload the .csv file inside. HubSpot's own column names are matched for you. Record IDs are the same as in a connection, so you can change between the two and keep your history. Don't open the file in Excel first, because Excel shortens long IDs.
+
+**Another CRM.** Export each kind of record with its record ID and the date it was created. The ID is required, because it tells Groundroot that a row is a record it already knows. An email address won't do, because people change theirs.
+
+**Google Analytics.** In Explore, make a free-form table with Date and Session default channel group as rows, and Sessions and Key events as values. Press Export data and choose CSV.
+
+**Google Search Console.** Open Performance, choose the dates, and press Export, then Download CSV. Open the zip and upload the file with the dates.
+
+**Ad spend.** Export one row per day and campaign, with the cost. The file also needs a column that names the platform, such as LinkedIn Ads. Add one if your export has none, with the same text in every row. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
+
+## What a file must look like
+
+| Part | What works |
+| --- | --- |
+| File | CSV with commas, semicolons or tabs. Not an Excel workbook, zip or PDF |
+| Size | Up to 90 MB, 100,000 rows and 1,000 columns. Split a larger file by date, and import the parts one after the other |
+| First row | The column names. A few lines about the report above them are fine |
+| Dates | 2027-03-01, 3/1/2027 or Mar 1, 2027, with or without a time. The month comes first. A date without a zone is read in your workspace's time zone |
+| Amounts | 12400, 12,400.00 or $12,400.00. Without a currency, it is your workspace's |
+| Yes or no | Yes, No, True, False, 1 or 0 |
+
+If a file has dates with the day first, such as 25/12/2026, or amounts such as 12.400,00, Groundroot imports nothing and tells you what to change. Guessing would put wrong numbers on your pages.
+
+## Good to know
+
+- **Several rows for one day add up.** An ads export often has one row per ad. Groundroot keeps one number per day, platform and campaign, so it adds those rows together. Lines of totals are left out.
+- **The same record twice in one file counts once.** The last row wins.
+- **Deals that are won or lost.** The Won and Closed columns decide. Without them, Groundroot reads the stage, such as "Closed won".
+- **Deal history starts with your first file.** A file shows how a deal is today. Groundroot notes what changed from one upload to the next.
+- **Columns you don't match are deleted** once the import is done. See [what is stored](privacy.md).

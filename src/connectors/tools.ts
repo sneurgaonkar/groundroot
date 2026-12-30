@@ -59,7 +59,7 @@ const CRM_UPLOADS: readonly Upload[] = [
   ] },
 ];
 
-const DAY = need("day", "Day", "", ["date", "day", "week day"]);
+const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)"]);
 
 export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
@@ -92,7 +92,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "Spend and clicks by platform and campaign.",
     routes: ["csv"], objects: ["days"], choice: null,
     uploads: [{ object: "days", title: "Daily ad spend", columns: [
-      DAY, need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network", "account name"]),
+      DAY, need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]),
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
       column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
     ] }],
