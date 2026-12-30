@@ -69,7 +69,7 @@ const uploadCalendar = route({
       ]);
       // The key goes, and so do the calendars' addresses: nothing needs them any more.
       const { key: _key, choice: _choice, waiting: _waiting, pending: _pending, ...settings } = await openSettings(env, source);
-      const outcome = { object: "meetings" as const, started: now.toISOString(), rowsIn: records.length, skipped: skipped.length, forgotten: 0, examples: skipped.slice(0, EXAMPLES), code: null, kept: null };
+      const outcome = { object: "meetings" as const, started: now.toISOString(), rowsIn: records.length, skipped: skipped.length, forgotten: 0, examples: skipped.slice(0, EXAMPLES), code: null, noRight: false, kept: null };
       await saveSource({ env, db }, source, {
         values: { route: "csv", status: "connected" }, settings,
         alongside: [

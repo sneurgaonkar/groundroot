@@ -1,6 +1,6 @@
 // What each tool is, how it can be connected and what it brings. Plain facts
 // only: nothing here talks to the outside. The wording is what the owner reads.
-import type { ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
+import type { ActivityKind, ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
 
 export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
 export type Upload = { object: TableObject; title: string; columns: readonly Column[] };
@@ -12,7 +12,7 @@ export type Tool = {
   brings: string;
   /** Best first. */
   routes: readonly RouteName[];
-  /** What a sync reads, in this order. Contacts and deals point to companies, so companies come first. */
+  /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
   choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "calendars" } | null;
@@ -22,6 +22,8 @@ export type Tool = {
    * says nothing. An ad platform sends no row while every campaign is paused, so it may only have one if its connector adds zeros.
    */
   daysBehind?: number;
+  /** It can also tell when someone wrote, called or met, if an owner picks that. */
+  activity?: true;
 };
 
 const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
@@ -72,7 +74,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
     kind: "hubspot", title: "HubSpot", description: "Your CRM: companies, contacts and deals.",
     brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
-    routes: ["direct", "csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals", "forms"], choice: null, uploads: CRM_UPLOADS, activity: true,
   },
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
@@ -141,6 +143,8 @@ export const TOOLS: Record<ToolKind, Tool> = {
     routes: ["direct"], objects: [], choice: null, uploads: [],
   },
 };
+
+export const ACTIVITY_WORDS: Record<ActivityKind, string> = { email: "Emails", call: "Calls", meeting: "Meetings", note: "Notes", task: "Tasks" };
 
 /** False for Slack and uploaded calls: nothing is read from them. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;

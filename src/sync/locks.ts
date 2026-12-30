@@ -1,6 +1,6 @@
 // One run per source at a time. The lock is a row in `jobs`, held by the run's id.
 /** Kept small and free of customer data: Cloudflare stores it. */
-export type SyncParams = { sourceId: string; runId: string; work: "sync" | "delete" };
+export type SyncParams = { sourceId: string; runId: string; work: "sync" | "delete"; /** During the day, only what an owner picked of the activity in a CRM. */ only?: "activity" };
 
 /** Every step takes the lock for this much longer. After that, the run counts as dead. */
 export const LOCK_MINUTES = 60;

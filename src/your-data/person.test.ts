@@ -17,7 +17,7 @@ import { API } from "../core/contract.ts";
 import { newId } from "../core/ids.ts";
 import * as schema from "../db/schema.ts";
 import { addWorkspace, allTables, as, db, fillEveryTable, freshInstall, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
-import { company, contact, deal } from "../sync/fake-connector.ts";
+import { activity as crmActivity, company, contact, deal, owner as crmOwner, pipeline } from "../sync/fake-connector.ts";
 import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.ts";
 import { countForgotten, isForgotten, leaveOutForgotten } from "./forgotten.ts";
 import { yourDataRoutes } from "./routes.ts";
@@ -337,7 +337,7 @@ describe("who it is", () => {
   });
 
   test("an unknown email is still kept out from now on, and doing it twice changes nothing", async () => {
-    expect((await forget()).body.counts).toEqual({ records: 0, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 });
+    expect((await forget()).body.counts).toEqual({ records: 0, leads: 0, activities: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 });
     await forget();
     expect(await count("forgotten")).toBe(1);
     expect(await whereIs([EMAIL])).toEqual([]);
@@ -356,6 +356,44 @@ describe("who it is", () => {
     for (let i = 0; i < 25; i++) last = (await forget()).status;
     expect(last).toBe(429);
   });
+});
+
+test("their activity goes, their name leaves other titles, and a colleague who owns deals loses the name there", async () => {
+  const { ENCRYPTION_SECRET: secret } = env;
+  await addPerson("p1", NAME, EMAIL);
+  await addPerson("p2", "Bram Tallowell", "bram@larkhollow.example");
+  const owner = (id: string, name: string, email: string) => emailFingerprint(secret, email).then((emailHash) => db.insert(schema.owners).values({ id, sourceId: "s1", externalId: `ext-${id}`, name, emailHash }));
+  await owner("o1", "Wren Castellow", "wren@quillmere.example");
+  await owner("o2", "Ada Birch", "ada@quillmere.example");
+  await db.insert(schema.deals).values({ id: "d1", sourceId: "s1", externalId: "deal1", ownerId: "o1", ownerRef: "Wren Castellow", name: "Renewal", stage: "Demo", createdOn: TUESDAY, isOpen: true, isWon: false });
+  await db.insert(schema.dealEvents).values({ id: "e1", sourceId: "s1", externalId: "e1", dealId: "d1", field: "owner", oldValue: "Ada Birch", newValue: "Wren Castellow", happenedAt: TUESDAY, origin: "crm" });
+  const activity = (id: string, personId: string | null, subject: string | null) => ({ id, sourceId: "s1", externalId: id, kind: "email" as const, happenedAt: TUESDAY, ownerId: "o1", personId, subject });
+  await db.insert(schema.activities).values([activity("a1", "p1", "Your trial"), activity("a2", "p2", `Lunch with ${NAME}`), activity("a3", "p2", "Your trial"), activity("a4", "p1", null)]);
+
+  const seen = await lookUp();
+  expect(seen.body.counts).toMatchObject({ records: 1, activities: 2, mentions: 1 });
+  expect((await forget()).body.counts).toEqual(seen.body.counts);
+  expect((await db.select().from(schema.activities).orderBy(schema.activities.id)).map(({ id, subject }) => [id, subject])).toEqual([["a2", "Lunch with [removed]"], ["a3", "Your trial"]]);
+
+  // A colleague is no contact, only an owner. Their email is enough.
+  const colleague = { email: "wren@quillmere.example", name: "", picked: [] };
+  const theirs = await lookUp(colleague);
+  expect(theirs.body.names).toEqual(["Wren Castellow"]);
+  expect((await forget(colleague)).body.counts).toEqual(theirs.body.counts);
+  expect(await whereIs(["Castellow", await emailFingerprint(secret, colleague.email)])).toEqual([]);
+  expect(await db.select().from(schema.owners).orderBy(schema.owners.id)).toMatchObject([{ id: "o1", name: "Name removed", emailHash: null }, { id: "o2", name: "Ada Birch" }]);
+  expect(await db.select().from(schema.activities)).toHaveLength(2);
+
+  // The next sync brings all of it again, under the same IDs.
+  const pipelines = [pipeline(1, ["Demo"])];
+  await sync({
+    pipelines, contacts: [contact(1, { externalId: "ext-p1", name: NAME, email: EMAIL }), contact(2, { externalId: "ext-p2", name: "Bram Tallowell", email: "bram@larkhollow.example" })],
+    owners: [crmOwner(1, { externalId: "ext-o1", name: "Wren Castellow", email: "wren@quillmere.example" }), crmOwner(2, { externalId: "ext-o2", name: "Ada Birch" })],
+    deals: [deal(1, { externalId: "deal1", ownerRef: null, ownerExternalId: "ext-o1", history: [{ field: "owner", value: null, ref: "ext-o2", happenedAt: "2027-01-04T15:00:00.000Z" }, { field: "owner", value: null, ref: "ext-o1", happenedAt: "2027-01-05T15:00:00.000Z" }] })],
+    activity: [crmActivity(1, { externalId: "a1", contactExternalIds: ["ext-p1"] }), crmActivity(2, { externalId: "a2", contactExternalIds: ["ext-p2"], subject: `Lunch with ${NAME}` })],
+  }, { now: later(1) });
+  expect(await whereIs(["Castellow", "Vantrell", EMAIL, await emailFingerprint(secret, colleague.email)])).toEqual([]);
+  expect(await db.select({ owner: schema.deals.ownerRef }).from(schema.deals)).toEqual([{ owner: "Name removed" }]);
 });
 
 test("if it stops anywhere partway, the same button finishes it, and nothing typed is logged", async () => {

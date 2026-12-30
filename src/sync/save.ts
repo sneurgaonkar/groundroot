@@ -2,14 +2,15 @@
 // leaves the same rows. sample/generate.ts writes deal history in the same way,
 // because the Numbers page reads both.
 import { matchCompanies, outsiders } from "../connectors/company-match.ts";
-import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, SettingRecord } from "../connectors/types.ts";
+import { isActivity, type ActivityRecord, type CompanyRecord, type ContactRecord, type DayRecord, type DealRecord, type FormRecord, type MeetingRecord, type ObjectName, type OwnerRecord, type PipelineRecord, type SettingRecord } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
-import { companies, dailyMetrics, dealEvents, deals, leads, meetings, people, settingsSnapshots } from "../db/schema.ts";
-import { guardContacts, guardGuests, guardNames } from "../your-data/forgotten.ts";
+import { activities, companies, dailyMetrics, dealEvents, deals, forms, leads, meetings, owners, people, pipelines, settingsSnapshots, stages } from "../db/schema.ts";
+import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners } from "../your-data/forgotten.ts";
+import { newNames, renameStages } from "./rename.ts";
 
 export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
 
@@ -19,7 +20,11 @@ const once = <T>(records: readonly T[], idOf: (record: T) => string): T[] => [..
 /** The statements that save a page. They run in one batch with the new position. */
 export async function savePage(context: SaveContext, object: ObjectName, records: readonly unknown[], settings: readonly SettingRecord[] = []): Promise<D1PreparedStatement[]> {
   if (records.length === 0) return saveSettings(context, settings);
+  if (isActivity(object)) return saveActivity(context, records as ActivityRecord[]);
   switch (object) {
+    case "pipelines": return savePipelines(context, records as PipelineRecord[]);
+    case "owners": return saveOwners(context, records as OwnerRecord[]);
+    case "forms": return saveForms(context, records as FormRecord[]);
     case "companies": return saveCompanies(context, records as CompanyRecord[]);
     case "contacts": return saveContacts(context, records as ContactRecord[]);
     case "deals": return saveDeals(context, records as DealRecord[]);
@@ -36,6 +41,48 @@ async function saveCompanies(context: SaveContext, records: CompanyRecord[]): Pr
   const rows = once(records, (one) => one.externalId).map(({ externalId, name, domain, employees, segment }) => ({ ...synced(context, externalId), name, domain, employees, segment }));
   const ids = rows.map((row) => row.externalId);
   return [...markSeen(context.env.DB, companies, context.sourceId, ids, context.now), ...saveRows(context.env.DB, companies, rows), ...(await guardNames(context.env, context.tool, "companies", context.sourceId, ids))];
+}
+
+/** One that is new under a name we knew is the same pipeline or stage, so its deals and their history get the new name too. */
+async function savePipelines(context: SaveContext, records: PipelineRecord[]): Promise<D1PreparedStatement[]> {
+  const { env: { DB }, sourceId, now } = context;
+  const all = once(records, (one) => one.externalId);
+  const stageRows = once(all.flatMap(({ externalId: pipelineId, stages: of, isActive }) => of.map((one) => ({ ...one, pipelineId, isActive: isActive && one.isActive }))), (one) => one.externalId);
+  const [ids, stageIds] = [all, stageRows].map((rows) => rows.map((one) => one.externalId)) as [string[], string[]];
+  return [
+    ...renameStages(DB, await newNames(DB, sourceId, stageRows)),
+    ...markSeen(DB, pipelines, sourceId, ids, now), ...saveRows(DB, pipelines, all.map(({ stages: _stages, externalId, ...one }) => ({ ...synced(context, externalId), ...one }))),
+    ...markSeen(DB, stages, sourceId, stageIds, now), ...saveRows(DB, stages, stageRows.map(({ externalId, ...one }) => ({ ...synced(context, externalId), ...one })), { links: { pipelineId: pipelines } }),
+    // The name of a stage that was deleted still stands in old deals.
+    DB.prepare("UPDATE stages SET is_active = 0 WHERE source_id = ?1 AND is_active = 1 AND external_id NOT IN (SELECT value FROM json_each(?3)) AND pipeline_id IN (SELECT id FROM pipelines WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2)))")
+      .bind(sourceId, JSON.stringify(ids), JSON.stringify(stageIds)),
+  ];
+}
+
+async function saveOwners(context: SaveContext, records: OwnerRecord[]): Promise<D1PreparedStatement[]> {
+  const { env, sourceId, now, tool } = context;
+  const all = once(records, (one) => one.externalId);
+  const rows = await Promise.all(all.map(async ({ externalId, name, email, isActive }) => ({ ...synced(context, externalId), name, emailHash: email && await emailFingerprint(env.ENCRYPTION_SECRET, email), isActive })));
+  return [...markSeen(env.DB, owners, sourceId, all.map((one) => one.externalId), now), ...saveRows(env.DB, owners, rows), ...(await guardOwners(env, tool, sourceId, all))];
+}
+
+function saveForms(context: SaveContext, records: FormRecord[]): D1PreparedStatement[] {
+  const rows = once(records, (one) => one.externalId).map(({ externalId, ...one }) => ({ ...synced(context, externalId), ...one }));
+  return [...markSeen(context.env.DB, forms, context.sourceId, rows.map((row) => row.externalId), context.now), ...saveRows(context.env.DB, forms, rows)];
+}
+
+/** Whoever asked to be forgotten is left out by the caller, as with contacts. */
+async function saveActivity(context: SaveContext, records: ActivityRecord[]): Promise<D1PreparedStatement[]> {
+  const { env, sourceId, now, tool } = context;
+  const all = once(records, (one) => one.externalId);
+  const rows = all.map(({ externalId, kind, direction, happenedAt, ownerExternalId, companyExternalId, dealExternalId, contactExternalIds, outcome, subject }) => ({
+    ...synced(context, externalId), kind, direction, happenedAt: new Date(happenedAt), ownerId: ownerExternalId, companyId: companyExternalId, dealId: dealExternalId, personId: contactExternalIds[0] ?? null, outcome, subject,
+  }));
+  const ids = rows.map((row) => row.externalId);
+  return [
+    ...markSeen(env.DB, activities, sourceId, ids, now), ...saveRows(env.DB, activities, rows, { links: { ownerId: owners, companyId: companies, dealId: deals, personId: people } }),
+    ...(await guardNames(env, tool, "activities", sourceId, ids)), ...(await guardActivity(env, tool, sourceId, all)),
+  ];
 }
 
 /** Whoever asked to be forgotten is left out by the caller. The guard at the end is for someone who asks while this page is being saved. */
@@ -75,18 +122,23 @@ type Change = { field: Field; oldValue: string | null; newValue: string | null; 
 
 async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D1PreparedStatement[]> {
   const { env: { DB }, sourceId, now, rerouted } = context;
-  const all = once(records, (one) => one.externalId);
+  const all = await withNames(context, once(records, (one) => one.externalId));
   const ids = all.map((one) => one.externalId);
   const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, is_open, is_won, deleted_at FROM deals", sourceId, ids);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
     createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
+    ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null,
   }));
+  const eventId = (deal: DealRecord, { field, happenedAt }: Pick<Change, "field" | "happenedAt">) => `${deal.externalId}|${field}|${happenedAt.toISOString()}`;
   const events = all.flatMap((deal) => {
     const changes = deal.history ? fromHistory(deal, deal.history) : fromComparing(deal, saved.get(deal.externalId), now, rerouted);
     // Two changes of one field in the same moment are one change.
-    return once(changes, (one) => `${one.field}|${one.happenedAt.getTime()}`).map((one) => ({ ...synced(context, `${deal.externalId}|${one.field}|${one.happenedAt.toISOString()}`), dealId: deal.externalId, ...one }));
+    return once(changes, (one) => `${one.field}|${one.happenedAt.getTime()}`).map((one) => ({ ...synced(context, eventId(deal, one)), dealId: deal.externalId, ...one }));
   });
+  // Two stages can get the same name, or a deal can move to the stage of that name in another pipeline. That is no change any more.
+  const known = new Set(events.map((one) => one.externalId));
+  const noChange = all.flatMap((deal) => (deal.history ?? []).map((one) => eventId(deal, { field: one.field, happenedAt: new Date(one.happenedAt) }))).filter((id) => !known.has(id));
   const removeEvents = (where: string, of: string[]) => [...jsonChunks(of)].map((chunk) =>
     DB.prepare(`DELETE FROM deal_events WHERE ${where} AND deal_id IN (SELECT id FROM deals WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2)))`).bind(sourceId, chunk));
   return [
@@ -94,11 +146,32 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at)),
     // What an upload could only guess at gives way to the tool's own history.
     ...removeEvents("origin = 'upload'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
-    ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, { links: { companyId: companies } }),
+    ...[...jsonChunks(noChange)].map((chunk) => DB.prepare("DELETE FROM deal_events WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
+    ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, { links: { companyId: companies, ownerId: owners, pipelineId: pipelines, stageId: stages } }),
     ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
     ...saveRows(DB, dealEvents, events, { links: { dealId: deals }, keepIfEmpty: ["oldValue"] }),
   ];
+}
+
+/**
+ * Stages and owners are matched by the tool's own ID. Their names are the ones we have now, for today's value and
+ * for the whole history, so a new name is never a change. A stage that was deleted at the tool keeps its last name.
+ */
+async function withNames({ env: { DB }, sourceId }: SaveContext, all: readonly DealRecord[]): Promise<DealRecord[]> {
+  const refs = (own: (deal: DealRecord) => string | null | undefined, field: "stage" | "owner") =>
+    [...new Set(all.flatMap((deal) => [own(deal), ...(deal.history ?? []).map((one) => (one.field === field ? one.ref : null))]).filter((ref) => ref != null))];
+  const stageRefs = refs((deal) => deal.stageExternalId, "stage"), ownerRefs = refs((deal) => deal.ownerExternalId, "owner");
+  if (stageRefs.length + ownerRefs.length === 0) return [...all];
+  type Named = { external_id: string; name: string | null };
+  const [stageNames, ownerNames] = await Promise.all([
+    readSaved<Named>(DB, "SELECT external_id, name FROM stages", sourceId, stageRefs), readSaved<Named>(DB, "SELECT external_id, name FROM owners", sourceId, ownerRefs),
+  ]);
+  const nameOf = (names: Map<string, Named>, ref: string | null | undefined, instead: string | null) => (ref == null ? instead : names.get(ref)?.name ?? instead);
+  return all.map((deal) => ({
+    ...deal, stage: nameOf(stageNames, deal.stageExternalId, deal.stage)!, ownerRef: nameOf(ownerNames, deal.ownerExternalId, deal.ownerRef),
+    history: deal.history && deal.history.map((one) => (one.field === "stage" || one.field === "owner" ? { ...one, value: nameOf(one.field === "stage" ? stageNames : ownerNames, one.ref, one.value) } : one)),
+  }));
 }
 
 const currentValues = (deal: DealRecord): [Exclude<Field, "created">, string | null][] =>

@@ -29,13 +29,17 @@ const stamp = (time: string) => `printf('%015d', ${time})`;
 function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
   const state = sql.raw(`case when is_open then ${OPEN} when is_won then ${WON} else ${LOST} end`);
   return sql`
-  -- A tool's stages can be plain ids, so what a stage means is read from the deals that are in it now.
-  stages as materialized (
+  -- What a stage means comes from the CRM's own list for the deal's pipeline. A deal from a file has no pipeline, and
+  -- one that moved can name a stage of another pipeline: then it is read from that name everywhere, deals included.
+  known as materialized (
+    select pipeline_id as pipeline, name, case when avg(is_open) >= 0.5 then ${raw(OPEN)} when max(is_won) then ${raw(WON)} else ${raw(LOST)} end as state
+    from stages where source_id = ${sourceId} group by pipeline_id, name),
+  meanings as materialized (
     select stage, case when avg(is_open) >= 0.5 then ${raw(OPEN)} when sum(is_won) * 2 >= sum(not is_open) then ${raw(WON)} else ${raw(LOST)} end as state
-    from deals where source_id = ${sourceId} group by stage),
+    from (select stage, is_open, is_won from deals where source_id = ${sourceId} union all select name, is_open, is_won from stages where source_id = ${sourceId}) group by stage),
   -- Deals go by their row number in here, because a number sorts and joins faster than an id.
   mine as materialized (
-    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state,
+    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, pipeline_id as pipeline, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state,
       (select origin from deal_events e where e.deal_id = deals.id order by happened_at limit 1) as origin
     from deals where source_id = ${sourceId} and currency = ${workspace.currency}),
   changes as (
@@ -44,11 +48,12 @@ function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
         when e.origin <> 'upload' or d.state = ${raw(OPEN)} or d.closed_at is null then e.happened_at
         when e.field = 'stage' and e.new_value = d.stage then d.closed_at
         else min(e.happened_at, d.closed_at) end) as at,
-      case when e.field <> 'stage' then ${raw(BORN)} when e.new_value = d.stage then d.state else coalesce(s.state, case
+      case when e.field <> 'stage' then ${raw(BORN)} when e.new_value = d.stage then d.state else coalesce(k.state, s.state, case
         when lower(e.new_value) glob 'closed*won*' then ${raw(WON)} when lower(e.new_value) glob 'closed*' then ${raw(LOST)} else ${raw(OPEN)} end) end as state,
       case when e.field = 'amount' then ${sql.raw(stamp("e.happened_at"))} || coalesce(e.new_value, '0') end as amount,
       case when e.field = 'close_date' then e.old_value end as close_before, case when e.field = 'close_date' then e.new_value end as close_after
-    from mine d cross join deal_events e on e.deal_id = d.deal left join stages s on e.field = 'stage' and s.stage = e.new_value
+    from mine d cross join deal_events e on e.deal_id = d.deal left join meanings s on e.field = 'stage' and s.stage = e.new_value
+      left join known k on e.field = 'stage' and k.pipeline = d.pipeline and k.name = e.new_value
     where e.field in ('stage', 'amount', 'close_date')
     union all select id, created_on, ${raw(BORN)}, case when origin is null then ${sql.raw(stamp("created_on"))} || amount end, null, null from mine
     union all select id, max(created_on, coalesce(closed_at, created_on)), state, null, null, null from mine where origin is null and state <> ${raw(OPEN)}

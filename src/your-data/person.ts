@@ -15,12 +15,12 @@ import { quote, readTables } from "../ops/tables.ts";
 import { cleanWatched } from "../signals/store.ts";
 import { forgetVectors } from "../voices/vectors.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
-import { addPrints, emailPrint, NAME_OF, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
+import { addPrints, emailPrint, NAME_OF, NAME_REMOVED, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
 
 /** What the owner typed and ticked. */
 export type Who = { email: string; name: string; picked: readonly string[] };
 export type Record_ = { id: string; sourceId: string; externalId: string; tool: string; source: string; name: string | null; company: string | null; hasEmail: boolean; sure: boolean };
-export type Counts = { records: number; leads: number; meetings: number; lines: number; quotes: number; mentions: number; answers: number; uploads: number };
+export type Counts = { records: number; leads: number; activities: number; meetings: number; lines: number; quotes: number; mentions: number; answers: number; uploads: number };
 export type Target = { records: Record_[]; emails: string[]; names: string[] };
 
 const LISTED = 50;
@@ -52,12 +52,16 @@ export async function targetOf(env: Env, who: Who, found?: readonly Record_[]): 
   const chosen = (found ?? await candidates(env, who)).filter((one) => one.sure || picked.has(one.id));
   const { results } = await env.DB.prepare("SELECT id, email_encrypted AS sealed FROM people WHERE email_encrypted IS NOT NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(chosen.map(({ id }) => id))).all<{ id: string; sealed: string }>();
   const emails = await Promise.all(results.map(({ id, sealed }) => decryptText(env.ENCRYPTION_SECRET, `person:${id}`, sealed)));
+  const all = [...new Set([who.email, ...emails].map((email) => email.trim().toLowerCase()).filter(Boolean))];
+  // An own colleague may be no contact, and still own deals under their name.
+  const owners = await env.DB.prepare("SELECT name FROM owners WHERE email_hash IN (SELECT value FROM json_each(?1))").bind(await hashesOf(env, all)).all<{ name: string | null }>();
   return {
-    records: chosen,
-    emails: [...new Set([who.email, ...emails].map((email) => email.trim().toLowerCase()).filter(Boolean))],
-    names: [...new Set([who.name, ...chosen.map((one) => one.name ?? "")].map((name) => name.trim()))].filter(isFullName),
+    records: chosen, emails: all,
+    names: [...new Set([who.name, ...[...chosen, ...owners.results].map((one) => one.name ?? "")].map((name) => name.trim()))].filter(isFullName),
   };
 }
+
+const hashesOf = async ({ ENCRYPTION_SECRET: secret }: Env, emails: readonly string[]): Promise<string> => JSON.stringify(await Promise.all(emails.map((email) => emailFingerprint(secret, email))));
 
 /** For rows that come in whole and not one by one, such as the sample: takes out whoever is on the list, right after. */
 export async function forgetAgain(env: Env, sourceId: string, zone: string): Promise<void> {
@@ -82,6 +86,7 @@ export async function printsOf({ ENCRYPTION_SECRET: secret }: Env, { records, em
 const NOT_SEARCHED = new Set([
   "people", // their own rows are deleted, and someone else may have the same name
   "user", "account", "two_factor", "invites", "workspace", // the team's own, see "People"
+  "owners", // see cleanOwners
   "forgotten", "audit_events", "attempts", // only fingerprints, codes and IDs
 ]);
 /** No sentence can end up here, so these are not read for copied words. A table that isn't named is. */
@@ -100,7 +105,7 @@ type Run = (statements: D1PreparedStatement[]) => Promise<void>;
 export async function sweep(env: Env, target: Target, zone: string, apply: boolean): Promise<Counts> {
   const { DB } = env;
   const { records, emails, names } = target;
-  const counts: Counts = { records: records.length, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
+  const counts: Counts = { records: records.length, leads: 0, activities: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
   /** Lines and quotes that go or lose some of their words. The search by meaning was made from what they said before. */
   const reworded = new Set<string>();
   const run: Run = async (statements) => {
@@ -112,7 +117,9 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const { lines, mentions } = await linesOf(DB, target);
   const quotes = (await Promise.all(byIds("SELECT id FROM quotes WHERE utterance_id IN (SELECT value FROM json_each(?1))", lines.keys()).map((one) => one.all<{ id: string }>()))).flatMap(({ results }) => results.map(({ id }) => id));
   counts.lines = lines.size;
-  const goneIds = new Set([...records.map(({ id }) => id), ...lines.keys(), ...quotes]);
+  const activities = (await Promise.all(byIds("SELECT id FROM activities WHERE person_id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)).map((one) => one.all<{ id: string }>()))).flatMap(({ results }) => results.map(({ id }) => id));
+  counts.activities = activities.length;
+  const goneIds = new Set([...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
   const clean = cleaner({ names, emails, said: [...lines.values()].map(({ text }) => text) });
   /** Calls whose stored transcript would still hold what we take out. */
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
@@ -153,6 +160,9 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   counts.leads = await cutLeads(DB, records, zone, run);
   // A clean-up proposal holds no name, only the IDs of the two contacts that look the same.
   await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
+  // Like the contact records, an owner's name leads a second try to the rest, so it goes last.
+  counts.mentions += await cleanOwners(env, target, run);
+  await run(byIds("DELETE FROM activities WHERE id IN (SELECT value FROM json_each(?1))", activities));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
   return counts;
 }
@@ -200,12 +210,28 @@ async function linesOf(db: D1Database, { records, emails, names }: Target): Prom
 }
 
 /** Meetings keep their time and company, and lose the guest. */
-async function cleanGuests({ DB, ENCRYPTION_SECRET: secret }: Env, emails: string[], run: Run): Promise<number> {
-  const hashes = JSON.stringify(await Promise.all(emails.map((email) => emailFingerprint(secret, email))));
+async function cleanGuests(env: Env, emails: string[], run: Run): Promise<number> {
+  const { DB } = env;
+  const hashes = await hashesOf(env, emails);
   const theirs = "EXISTS (SELECT 1 FROM json_each(meetings.guests_hash_json) g WHERE g.value IN (SELECT value FROM json_each(?1)))";
   const count = await DB.prepare(`SELECT count(*) AS n FROM meetings WHERE ${theirs}`).bind(hashes).first<number>("n");
   await run([DB.prepare(`UPDATE meetings SET guests_hash_json = (SELECT json_group_array(g.value) FROM json_each(meetings.guests_hash_json) g WHERE g.value NOT IN (SELECT value FROM json_each(?1))) WHERE ${theirs}`).bind(hashes)]);
   return count!;
+}
+
+/** An owner in the CRM who is this person stays as one, because deals and activity count by owner, but without a name or an email. */
+async function cleanOwners(env: Env, { names, emails }: Target, run: Run): Promise<number> {
+  const { DB, ENCRYPTION_SECRET: secret } = env;
+  const { text } = cleaner({ names, emails });
+  const { results } = await DB.prepare("SELECT o.id, o.external_id AS externalId, o.name, s.kind AS tool, o.email_hash IS NOT NULL AND o.email_hash IN (SELECT value FROM json_each(?1)) AS same FROM owners o JOIN sources s ON s.id = o.source_id")
+    .bind(await hashesOf(env, emails)).all<{ id: string; externalId: string; name: string | null; tool: string; same: number }>();
+  const theirs = results.filter((one) => one.same === 1 || text(one.name ?? "").named || text(one.externalId).named);
+  await run([
+    ...addPrints(DB, await Promise.all(theirs.map((one) => recordPrint(secret, one.tool, "owners", one.externalId)))),
+    ...[...jsonChunks(theirs.map(({ id, externalId }) => [id, text(externalId).named ? `removed-${newId()}` : externalId]))].map((chunk) =>
+      DB.prepare("UPDATE owners SET name = ?2, email_hash = NULL, external_id = j.value ->> 1 FROM json_each(?1) j WHERE owners.id = j.value ->> 0").bind(chunk, NAME_REMOVED)),
+  ]);
+  return theirs.length;
 }
 
 type Search = { names: string[]; emails: string[]; clean: Cleaner; goneIds: ReadonlySet<string> };

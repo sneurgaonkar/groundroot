@@ -8,13 +8,20 @@ afterEach(() => void vi.restoreAllMocks());
 const SITE = "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aharborlane.example";
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/maya%40harborlane.example";
 const HUB = "https://api.hubapi.com/crm/objects/2026-09";
+const LINKS = "https://api.hubapi.com/crm/associations/2026-09";
 const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA = "https://analyticsdata.googleapis.com/v1beta";
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
     ...["companies", "contacts", "deals"].flatMap((object) => [`POST ${HUB}/${object}`, `PATCH ${HUB}/${object}/1`, `DELETE ${HUB}/${object}/1`, `PUT ${HUB}/${object}/1/associations/deals/2`, ...["create", "update", "upsert", "archive"].map((what) => `POST ${HUB}/${object}/batch/${what}`), `POST ${HUB}/${object}/merge`, `POST ${HUB}/${object}/gdpr-delete`]),
-    `GET ${HUB}/tickets`, `GET ${HUB}/notes`, "GET https://api.hubapi.com/crm/owners/2026-09", "POST https://api.hubapi.com/crm/pipelines/2026-09/deals", "POST https://api.hubapi.com/marketing/v3/emails", "DELETE https://api.hubapi.com/crm/pipelines/2026-09/deals/1",
+    ...["emails", "calls", "meetings", "notes", "tasks"].flatMap((kind) => [
+      `GET ${HUB}/${kind}`, `GET ${HUB}/${kind}/1`, `POST ${HUB}/${kind}`, `PATCH ${HUB}/${kind}/1`, `DELETE ${HUB}/${kind}/1`, ...["read", "create", "update", "archive"].map((what) => `POST ${HUB}/${kind}/batch/${what}`),
+      ...["create", "archive", "associate/default", "labels/archive"].map((what) => `POST ${LINKS}/${kind}/deals/batch/${what}`), `POST ${LINKS}/${kind}/tickets/batch/read`, `POST ${LINKS}/deals/${kind}/batch/read`,
+    ]),
+    "GET https://api.hubapi.com/crm/owners/2026-09/1", "POST https://api.hubapi.com/crm/owners/2026-09", ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} https://api.hubapi.com/marketing/v3/forms`, `${method} https://api.hubapi.com/marketing/v3/forms/1`]),
+    "GET https://api.hubapi.com/form-integrations/v1/submissions/forms/1",
+    `GET ${HUB}/tickets`, "POST https://api.hubapi.com/crm/pipelines/2026-09/deals", "POST https://api.hubapi.com/marketing/v3/emails", "DELETE https://api.hubapi.com/crm/pipelines/2026-09/deals/1",
   ],
   google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
   google_analytics: [

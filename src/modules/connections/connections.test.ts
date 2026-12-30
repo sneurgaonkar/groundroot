@@ -20,7 +20,7 @@ test("a new install lists every tool, how to connect it, and nothing as connecte
   expect(tools[0]!.routes.map((way) => way.route)).toEqual(["direct", "csv"]);
   // The steps ask for reading and nothing else.
   const scopes = tools[0]!.routes[0]!.needsKey!.steps.join(" ").match(/crm\.[\w.]+\w/g)!;
-  expect(scopes).toHaveLength(3);
+  expect(scopes).toHaveLength(4);
   expect(scopes.every((scope) => scope.endsWith(".read"))).toBe(true);
 });
 
@@ -42,6 +42,21 @@ test("a stopped tool says why, how late it is and what is missing, and never sho
     state: "needs_attention", late: true, problem: { what: "Your role doesn't allow that." }, sync: { id: "r2", status: "partial", missing: "Deals didn't come in.", rowsSkipped: 2 },
   });
   expect(JSON.stringify(page)).not.toContain("very-secret");
+});
+
+test("a key with fewer rights: what is missing because of it, and which boxes to tick", async () => {
+  const shown = async () => (await read()).tools[0]!.connection!;
+  await db.insert(sources).values(source("s1", "hubspot", { missingRights: ["owners", "activity_email", "something_newer"], activityKinds: ["email", "call"] }));
+  const { state, problem, missing, activity } = await shown();
+  expect([state, problem]).toEqual(["connected", null]);
+  expect(missing).toMatchObject({ stillWorks: expect.stringContaining("Companies, contacts and deals come in"), what: ["Owners. Your deals show no owner.", "Emails. You picked them, but none come in."] });
+  expect(missing!.steps[1]).toContain("tick crm.objects.owners.read and sales-email-read. Then");
+  expect(activity!.filter((one) => one.chosen).map((one) => one.label)).toEqual(["Emails", "Calls"]);
+  // A file has no key, so none of this is said about it.
+  await db.update(sources).set({ route: "csv" });
+  expect(await shown()).toMatchObject({ missing: null, activity: null });
+  await db.update(sources).set({ route: "direct", missingRights: null, activityKinds: null });
+  expect(await shown()).toMatchObject({ missing: null, activity: expect.arrayContaining([{ kind: "note", label: "Notes", chosen: false }]) });
 });
 
 test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {

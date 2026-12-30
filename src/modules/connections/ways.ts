@@ -1,7 +1,7 @@
 // How each way of connecting is described, step by step. The names of menus and
 // buttons are the tools' own, from their official guides (December 2026).
 import type { ToolKind } from "../../connectors/index.ts";
-import type { KeyHelp, ToolShown } from "./output.ts";
+import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
 type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
@@ -47,6 +47,28 @@ function google(tool: string, apis: ReturnType<typeof api>[], names: string, let
   };
 }
 
+type MissingRight = { what: string; box: string };
+/** By what a sync writes in sources.missing_rights. */
+const HUBSPOT_RIGHTS: Record<string, MissingRight> = {
+  owners: { what: "Owners. Your deals show no owner.", box: "crm.objects.owners.read" },
+  forms: { what: "Forms. Groundroot doesn't know the names of your forms.", box: "forms" },
+  activity_email: { what: "Emails. You picked them, but none come in.", box: "sales-email-read" },
+  ...Object.fromEntries(["call", "meeting", "note", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "crm.objects.contacts.read" }])),
+};
+export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
+  const found = kind === "hubspot" ? rights.flatMap((right) => (Object.hasOwn(HUBSPOT_RIGHTS, right) ? [HUBSPOT_RIGHTS[right]!] : [])) : [];
+  if (found.length === 0) return null;
+  const boxes = [...new Set(found.map(({ box }) => box))];
+  return {
+    stillWorks: "Companies, contacts and deals come in as usual. These don't:", what: found.map(({ what }) => what),
+    steps: [
+      "In HubSpot, open Development, then Keys and Service keys. Click the name of your key, and press Edit.",
+      `Press Add new scope and tick ${boxes.length > 1 ? `${boxes.slice(0, -1).join(", ")} and ${boxes.at(-1)}` : boxes[0]}. Then press Update.`,
+      "Come back here and press Sync now.",
+    ],
+  };
+}
+
 const KEYS: Partial<Record<ToolKind, Help>> = {
   hubspot: {
     label: "HubSpot service key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null, trouble: [],
@@ -54,7 +76,8 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     steps: [
       "In HubSpot, open Development. You need to be a super admin, or have the “Developer tools access” permission.",
       "Open Keys, then Service keys, and press Create service key. Name it Groundroot.",
-      "Press Add new scope and tick exactly these three: crm.objects.companies.read, crm.objects.contacts.read and crm.objects.deals.read. Then press Update.",
+      "Press Add new scope and tick these four: crm.objects.companies.read, crm.objects.contacts.read, crm.objects.deals.read and crm.objects.owners.read. Then press Update.",
+      "If you want the names of your forms too, also tick forms. HubSpot has only this one box for them, which would allow changes as well. Groundroot only reads them.",
       "Press Create and confirm. Open the key, press Show, then Copy, and paste it below.",
     ],
     links: [{ title: "See the steps with pictures at HubSpot", url: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys" }],

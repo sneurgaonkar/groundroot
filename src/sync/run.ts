@@ -11,7 +11,7 @@ import { newestDays, RELOAD_DAYS } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { TOOLS } from "../connectors/tools.ts";
-import { TryAgain, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { ACTIVITY_KINDS, isActivity, MissingRight, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { addDays, dayRange, localDay, localParts, weekStart } from "../core/dates.ts";
 import { ownDomainsOf } from "../core/domains.ts";
 import { AppError } from "../core/errors.ts";
@@ -21,11 +21,11 @@ import { jobs, sources, syncCursors, syncRuns, user, workspace } from "../db/sch
 import { closeAlert, openAlert } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
-import { closeCursor, countSaved, findGone, removeGone, routeRow } from "./gone.ts";
+import { closeCursor, countSaved, findGone, forgetUnchosen, hasUnchosen, removeGone, removeUnchosen, routeRow } from "./gone.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
 import { savePage } from "./save.ts";
-import { leaveOutForgotten } from "../your-data/forgotten.ts";
+import { leaveOutForgotten, leaveOutTheirActivity } from "../your-data/forgotten.ts";
 import { EXAMPLES, missingText, safeRef, type Outcome } from "./words.ts";
 
 /** How the parts of a run are carried out. The Workflow repeats a failed step, and tests call the work directly. */
@@ -47,6 +47,15 @@ const MAX_PAGES = 1_500;
  */
 const MAX_CALL_PAGES = 300;
 const FIRST_WEEKS = 26;
+/** A page of activity takes three requests more than one of records. */
+const ACTIVITY_WEIGHT = 2;
+/** A new record can take a moment to show up in HubSpot's search. */
+const OVERLAP_HOURS = 1;
+/** At night, the whole day once more: its activity may belong to a company or a deal that came in only now. */
+const NIGHT_OVERLAP_HOURS = 26;
+const HOUR = 60 * 60_000;
+/** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
+const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls"];
 const NIGHTS_BEFORE_STOP = 3;
 const MONDAY = 1;
 
@@ -63,6 +72,8 @@ const position = z.object({
   /** All pages are in, and what is gone at the source still has to be removed. */
   done: z.boolean(),
   from: z.iso.date(), to: z.iso.date(),
+  /** For activity: only what changed after this moment. null for a read of everything from the day `from` on. */
+  since: z.iso.datetime().nullable().default(null),
   rowsIn: z.number(), skipped: z.number(), examples: z.array(skippedRecord),
   /** Records of people who asked to be forgotten. They are at the tool and not here, which is as it should be. */
   forgotten: z.number().default(0),
@@ -71,6 +82,8 @@ type Position = z.output<typeof position>;
 
 type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[] };
 type Waiting = { state: "wait"; code: string; seconds: number; counts: Counts | null };
+/** This code never leaves this file. See Outcome.noRight. */
+const NO_RIGHT = "no_right";
 type Failed = { state: "failed"; code: string; attention: boolean; counts: Counts | null };
 type Read = { state: "more" | "read"; counts: Counts };
 type Counted = { state: "counted"; gap: boolean };
@@ -105,15 +118,20 @@ async function readAll(job: Job): Promise<SyncResult> {
   let progress = false;
   let gap: boolean | null = null;
   const before = { rowsIn: 0, skipped: 0 };
+  for (let n = 1, more = plan.unchosen; more; n++) {
+    more = await steps.run(`not chosen ${n}`, async () => removeUnchosen(job.env, job.params.sourceId, chosenKinds((await load(job)).source)));
+  }
   let pagesLeft = plan.objects.includes("calls") ? MAX_CALL_PAGES : MAX_PAGES;
 
   for (const object of plan.objects) {
-    const read = await readObject(job, object, before, pagesLeft);
-    pagesLeft -= read.pages;
-    progress ||= read.pages > 0;
+    const weight = isActivity(object) ? ACTIVITY_WEIGHT : 1;
+    const read = await readObject(job, object, before, Math.floor(pagesLeft / weight));
+    pagesLeft -= read.pages * weight;
+    // Only names came in: that alone is no sync that worked.
+    progress ||= read.pages > 0 && (RECORDS.includes(object) || job.params.only === "activity");
     attention ??= read.attention;
     const { outcome } = read;
-    if (outcome.code === null) {
+    if (outcome.code === null && !outcome.noRight) {
       try {
         // A calendar that is no longer shared takes its meetings along. Of other records, a bad one could still be there.
         outcome.kept = await dropGone(job, object, plan.listsEverything && (object === "meetings" || outcome.skipped === 0));
@@ -129,7 +147,7 @@ async function readAll(job: Job): Promise<SyncResult> {
 
   if (plan.compares) {
     for (const { object, code, forgotten } of outcomes) {
-      if (code !== null || object === "days" || object === "calls") continue;
+      if (code !== null || object === "days" || object === "calls" || !RECORDS.includes(object)) continue;
       const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object, forgotten));
       if (found.state === "counted") gap = (gap ?? false) || found.gap;
       else await steps.run(`count ${object} failed`, async () => { await recordError(job.db, found.code, "job:sync_count", job.params.runId); return true; });
@@ -155,12 +173,21 @@ async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone
   return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email) };
 }
 
-async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; code: string | null }> {
+/** Only kinds that this version knows. */
+const chosenKinds = (source: SourceRow) => ACTIVITY_KINDS.filter((kind) => TOOLS[kindOf(source)].activity && source.activityKinds?.includes(kind));
+
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; code: string | null }> {
   const { source, zone } = await load(job);
   const upload = routeOf(source) === "csv";
-  const plan = { listsEverything: !upload, compares: !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  const { only } = job.params;
+  const plan = { listsEverything: !upload, unchosen: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
-  if (!upload) return { ...plan, objects: [...TOOLS[kindOf(source)].objects] };
+  if (!upload) {
+    const { objects, activity } = TOOLS[kindOf(source)];
+    const chosen = chosenKinds(source);
+    if (activity) await forgetUnchosen(job.env, source.id, chosen).run();
+    return { ...plan, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
+  }
   try {
     const { file } = await openSettings(job.env, source);
     return file ? { ...plan, objects: [file.object] } : { ...plan, objects: [], code: "sync_no_file" };
@@ -200,7 +227,7 @@ const NOTHING = { started: null, rowsIn: 0, skipped: 0, forgotten: 0, examples: 
 
 async function readObject(job: Job, object: ObjectName, before: { rowsIn: number; skipped: number }, pagesLeft: number): Promise<{ outcome: Outcome; attention: string | null; pages: number }> {
   let counts: Counts | null = null;
-  const end = (code: string | null, attention: boolean, pages: number) => ({ outcome: { object, ...(counts ?? NOTHING), code, kept: null }, attention: attention ? code : null, pages });
+  const end = (code: string | null, attention: boolean, pages: number) => ({ outcome: { object, ...(counts ?? NOTHING), code: code === NO_RIGHT ? null : code, noRight: code === NO_RIGHT, kept: null }, attention: attention ? code : null, pages });
   for (let pages = 0; ; pages++) {
     if (pages === pagesLeft) return end("sync_too_long", false, pages);
     let result: Read | Failed;
@@ -232,7 +259,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -243,10 +270,12 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
+      : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since })
       : await connector.read(`${object}.page`, { position: here.at });
     if (page.next !== null && page.next === here.at) throw new AppError("sync_same_page");
   } catch (error) {
     if (error instanceof TryAgain) throw new Waits(error, resumed && countsOf(resumed));
+    if (error instanceof MissingRight) return { state: "failed", code: NO_RIGHT, attention: false, counts: null };
     if (!(error instanceof AppError)) throw error;
     const attention = await isBroken(connector);
     // An old position that the tool no longer takes would fail every night, so the next sync starts over.
@@ -254,7 +283,8 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     return { state: "failed", code: error.code, attention, counts: resumed && countsOf(resumed) };
   }
 
-  const records = object === "contacts" ? await leaveOutForgotten(env, source.kind, page.records as ContactRecord[]) : page.records;
+  const records = object === "contacts" ? await leaveOutForgotten(env, source.kind, page.records as ContactRecord[])
+    : isActivity(object) ? await leaveOutTheirActivity(env, source.kind, page.records as ActivityRecord[]) : page.records;
   const calls = object === "calls" ? await saveCalls({ env, sourceId: source.id, tool: source.kind, now }, page.records as CallRecord[]) : null;
   const skipped = [...page.skipped, ...(calls?.skipped ?? [])];
   const after: Position = {
@@ -303,10 +333,17 @@ const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams):
     HAVING min(r.finished) > (SELECT max(started) FROM sync_runs WHERE source_id = ?1 AND id <> ?2 AND status IN ('ok', 'partial'))) AS yes`)
     .bind(sourceId, runId, JSON.stringify(Object.entries(TOOLS).filter(([, tool]) => tool.objects.includes("companies")).map(([kind]) => kind))).first<number>("yes")) === 1;
 
+/** On Monday night everything is read again, because a search can't say what was deleted. Otherwise only what is new. */
+function changedSince(lastRead: Date | null, now: Date, zone: string, byDay: boolean): string | null {
+  if (!lastRead || (!byDay && localParts(now, zone).weekday === MONDAY)) return null;
+  return new Date(lastRead.getTime() - (byDay ? OVERLAP_HOURS : NIGHT_OVERLAP_HOURS) * HOUR).toISOString();
+}
+
 /** Whole days only, up to yesterday. After nights without a sync or without new days it goes back further, so no day is left half counted. */
 function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number, newest: string | null, reload: number): { from: string; to: string } {
   if (object === "meetings") return meetingDays(today);
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
+  if (isActivity(object)) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
   const to = addDays(today, -1);
   const first = addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS);
   if (lastRead === null) return { from: first, to };
@@ -338,7 +375,8 @@ async function dropGone(job: Job, object: ObjectName, removes: boolean): Promise
   });
   let kept: Outcome["kept"] = null;
   if (removes) {
-    const gone = await step(`${object} gone`, (read) => findGone(env, params.sourceId, object, read));
+    // A read of only what is new has seen nothing of the rest.
+    const gone = await step(`${object} gone`, async (read) => (read.since === null ? findGone(env, params.sourceId, object, read) : null));
     if (gone?.tooMany) kept = { missing: gone.missing, total: gone.total };
     else if (gone) {
       let left = gone.missing;
@@ -374,16 +412,22 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   for (const one of new Set(outcomes.flatMap((outcome) => outcome.code ?? []))) await recordError(db, one, "job:sync", runId);
   if (planCode) await recordError(db, planCode, "job:sync", runId);
 
-  const stop = attention !== null || (status === "failed" && (await failedNights(db, sourceId, runId, zone, now)) >= NIGHTS_BEFORE_STOP);
+  const byDay = job.params.only !== undefined;
+  // One more try in the day says nothing about the nights.
+  const stop = attention !== null || (!byDay && status === "failed" && (await failedNights(db, sourceId, runId, zone, now)) >= NIGHTS_BEFORE_STOP);
   // A run that left out a bad record still read everything else, so its numbers are fresh. One that didn't get to
   // the end isn't. The numbers are as old as the start of the oldest read, which may lie in an earlier run.
-  const complete = outcomes.length > 0 && outcomes.every((one) => one.code === null);
-  const asOf = complete ? new Date(Math.min(...outcomes.map((one) => Date.parse(one.started!)))) : null;
+  const main = outcomes.filter(({ object }) => RECORDS.includes(object));
+  const complete = main.length > 0 && main.every((one) => one.code === null);
+  const asOf = complete ? new Date(Math.min(...main.map((one) => Date.parse(one.started!)))) : null;
+  const tried = new Map(outcomes.map((one) => [one.object as string, one.noRight]));
+  // By day, only activity is tried. What was found about the rest at night stays.
+  const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object)), ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
   const errorPlain = planCode ? `${new AppError(planCode).what} ${new AppError(planCode).next}` : missingText(kindOf(source), outcomes);
   const mine = exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), eq(jobs.lockToken, runId))));
   await db.batch([
     db.update(syncRuns).set({ status, finished: now, errorPlain, rowsIn: sum(outcomes, "rowsIn"), rowsSkipped: sum(outcomes, "skipped") }).where(eq(syncRuns.id, runId)),
-    db.update(sources).set({ ...(stop ? { status: "needs_attention" as const } : status !== "failed" && { status: "connected" as const }), ...(asOf && { lastOkAt: asOf }), updatedAt: now })
+    db.update(sources).set({ ...(stop ? { status: "needs_attention" as const } : status !== "failed" && { status: "connected" as const }), ...(asOf && { lastOkAt: asOf }), missingRights: missingRights.length > 0 ? missingRights : null, updatedAt: now })
       .where(and(eq(sources.id, sourceId), ne(sources.status, "disconnected"), mine)),
     ...(stop ? [openAlert(db, "sync_stopped", sourceId, now)] : status !== "failed" ? [closeAlert(db, "sync_stopped", sourceId, now)] : []),
     ...(gap === null ? [] : [(gap ? openAlert : closeAlert)(db, "sync_gap", sourceId, now)]),

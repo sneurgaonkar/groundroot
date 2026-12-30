@@ -11,6 +11,13 @@ const ALLOWED = {
     // A search reads. It is a POST only because the question is long.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(companies|contacts|deals)\/search$/],
     ["GET", /^https:\/\/api\.hubapi\.com\/crm\/pipelines\/2026-09\/deals$/],
+    ["GET", /^https:\/\/api\.hubapi\.com\/crm\/owners\/2026-09$/],
+    // HubSpot has no dated version for forms yet.
+    ["GET", /^https:\/\/api\.hubapi\.com\/marketing\/v3\/forms$/],
+    // Only a search, whose question names each field, so what an email or a note says is never sent to us.
+    ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes|tasks)\/search$/],
+    // Which records these belong to. "batch/read" only reads.
+    ["POST", /^https:\/\/api\.hubapi\.com\/crm\/associations\/2026-09\/(emails|calls|meetings|notes|tasks)\/(companies|deals|contacts)\/batch\/read$/],
   ],
   /** Swaps a signed request for a token that lasts an hour. */
   google_sign_in: [["POST", /^https:\/\/oauth2\.googleapis\.com\/token$/]],

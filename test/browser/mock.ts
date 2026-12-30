@@ -88,7 +88,7 @@ const access = (kind: Kind, route: string): Connection["access"] => ({
 });
 export const connection = (kind: Kind, more: Partial<Connection> = {}): Connection => ({
   id: `src-${kind}`, kind, route: TOOLS[kind].routes[0] ?? "csv", label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
-  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null,
+  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null, missing: null, activity: null,
   newestDay: TOOLS[kind].objects.includes("days") ? { day: "2027-02-27", stopped: false } : null,
   reloadDays: TOOLS[kind].objects.includes("days") && (more.route ?? TOOLS[kind].routes[0]) === "direct" && more.state !== "disconnected" ? 5 : null, ...more,
 });
@@ -150,14 +150,14 @@ export const BACKUPS: Returns<"backups"> = { running: false, backups: [
 ] };
 export const YOUR_DATA: Returns<"yourData"> = { export: { state: "none", readyAt: null, expiresAt: null, bytes: null, problem: null }, backups: { count: 2, oldest: at("2027-02-21", "09:00") }, restored: null };
 export const EXPORT_READY: Returns<"yourData"> = { ...YOUR_DATA, export: { state: "ready", readyAt: at("2027-03-01"), expiresAt: at("2027-03-02"), bytes: 47_200_000, problem: null } };
-export const NO_COUNTS: Returns<"forgetPerson">["counts"] = { records: 0, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
+export const NO_COUNTS: Returns<"forgetPerson">["counts"] = { records: 0, leads: 0, activities: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
 export const FOUND: Returns<"lookUpPerson"> = {
   people: [
     { id: "p1", name: "Odalys Vantrell", company: "Larkhollow Family Clinic", source: "HubSpot", hasEmail: true, sure: true },
     { id: "p2", name: "Odalys Vantrell", company: null, source: "Trade show list", hasEmail: false, sure: false },
   ],
   names: ["Odalys Vantrell"], untraceable: 3,
-  counts: { records: 1, leads: 1, meetings: 2, lines: 41, quotes: 3, mentions: 6, answers: 1, uploads: 0 },
+  counts: { records: 1, leads: 1, activities: 4, meetings: 2, lines: 41, quotes: 3, mentions: 6, answers: 1, uploads: 0 },
 };
 export const CALLS_STATE: Returns<"callsState"> = { consent: { at: at("2027-02-01"), by: "Maya Ortiz" }, keepDays: 180, stored: 3, questions: 1 };
 export const TOKEN = "made-up-token-made-up-token-made-up-token";

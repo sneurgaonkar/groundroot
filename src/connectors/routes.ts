@@ -22,7 +22,7 @@ import { RELOAD_DAYS, reloads } from "./late.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
-import { TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
+import { ACTIVITY_KINDS, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
 
 type Next = z.output<typeof nextStep>;
 type Known = SourceRow & { kind: ToolKind };
@@ -45,6 +45,7 @@ defineErrors({
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
   not_connected: { status: 409, what: "This tool isn't connected right now.", next: "Press Connect first." },
   load_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
+  activity_not_started: { status: 503, what: "Your choice is saved, but copying couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
   file_not_deleted: { status: 503, what: "Groundroot has stopped using the file, but the copy it keeps couldn't be deleted just now.", next: "Press Delete its data to try again. If you'd rather keep the numbers, the copy goes away with your next upload." },
 });
 
@@ -261,6 +262,26 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           throw new AppError("calendar_not_shared", { calendars: `Not shared yet: ${missing.length === 1 ? "number" : "numbers"} ${missing.join(", ")} in your list.` });
         }
         return useChoice(ctx, source, settings, { otherSite: saved.choice !== undefined && saved.choice.id !== next.choice.id, otherWords: false });
+      },
+    }),
+
+    route({
+      ...API.saveActivityKinds,
+      handler: async (ctx) => {
+        const { env, db } = ctx;
+        await takeTry(db, `choices:${ctx.actor.id}`, 60);
+        const source = await findSource(db, ctx.params.id);
+        if (!TOOLS[source.kind].activity) throw new AppError("not_found");
+        if (routeOf(source) !== "direct" || source.status === "disconnected") throw new AppError("not_connected");
+        const kinds = ACTIVITY_KINDS.filter((kind) => ctx.body.kinds.includes(kind));
+        await saveSource(ctx, source, { values: { activityKinds: kinds.length > 0 ? kinds : null }, settings: await openSettings(env, source), checks: byOwner(ctx), alongside: [audit(ctx, "connection.activity", source.id)] });
+        // It brings what was picked, and removes what wasn't. If a sync is running already, tonight's does it.
+        try {
+          await helpers.startSync(env, db, source.id, new Date(), "activity");
+        } catch (error) {
+          throw error instanceof AppError && error.code !== "sync_not_started" ? error : new AppError("activity_not_started");
+        }
+        return { ok: true };
       },
     }),
 

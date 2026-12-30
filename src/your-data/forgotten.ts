@@ -9,9 +9,9 @@ import { jsonChunks } from "../db/bulk.ts";
 
 type Keys = Pick<Env, "DB" | "ENCRYPTION_SECRET">;
 /** Tables where a record stays when a person in its name is forgotten, and comes in without that name from then on. */
-export type Nameless = "companies" | "deals" | "meetings";
+export type Nameless = "companies" | "deals" | "meetings" | "owners" | "activities";
 /** The column that holds the name. */
-export const NAME_OF: Record<Nameless, string> = { companies: "name", deals: "name", meetings: "title" };
+export const NAME_OF: Record<Nameless, string> = { companies: "name", deals: "name", meetings: "title", owners: "name", activities: "subject" };
 export const NAME_REMOVED = "Name removed";
 
 /** Apart from the fingerprint in `people`, so the two lists can't be laid side by side. */
@@ -41,11 +41,46 @@ export async function isForgotten({ DB, ENCRYPTION_SECRET }: Keys, email: string
   return (await onTheList(DB, [await emailPrint(ENCRYPTION_SECRET, email)])).size > 0;
 }
 
-/** The same contacts without the ones on the list. */
+/**
+ * The same contacts without the ones on the list. One that is known only by email goes on it by the tool's ID too,
+ * because that ID is all that the activity in a CRM says about them.
+ */
 export async function leaveOutForgotten<T extends Contact>({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, contacts: readonly T[]): Promise<T[]> {
   const prints = await Promise.all(contacts.map((one) => contactPrints(secret, tool, one)));
   const listed = await onTheList(DB, prints.flat());
-  return listed.size === 0 ? [...contacts] : contacts.filter((_, i) => !prints[i]!.some((print) => listed.has(print)));
+  if (listed.size === 0) return [...contacts];
+  const isListed = contacts.map((_, i) => prints[i]!.some((print) => listed.has(print)));
+  const added = addPrints(DB, prints.filter((_, i) => isListed[i]).map(([byId]) => byId!).filter((print) => !listed.has(print)));
+  if (added.length > 0) await DB.batch(added);
+  return contacts.filter((_, i) => !isListed[i]);
+}
+
+type Activity = { externalId: string; contactExternalIds: readonly string[]; subject: string | null };
+/** Activity with only someone on the list is left out. If others took part it stays, without them and without its subject, which may name them. */
+export async function leaveOutTheirActivity<T extends Activity>({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, all: readonly T[]): Promise<T[]> {
+  const ids = [...new Set(all.flatMap((one) => one.contactExternalIds))];
+  const prints = await Promise.all(ids.map((id) => recordPrint(secret, tool, "contacts", id)));
+  const listed = await onTheList(DB, prints);
+  const theirs = new Set(ids.filter((_, i) => listed.has(prints[i]!)));
+  return all.flatMap((one) => {
+    const others = one.contactExternalIds.filter((id) => !theirs.has(id));
+    if (others.length === one.contactExternalIds.length) return [one];
+    return others.length === 0 ? [] : [{ ...one, contactExternalIds: others, subject: one.subject && NAME_REMOVED }];
+  });
+}
+
+/** For the end of the batch that saves activity: someone may be forgotten between the check above and this batch. */
+export async function guardActivity({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, sourceId: string, all: readonly Activity[]): Promise<D1PreparedStatement[]> {
+  const rows = (await Promise.all(all.map(({ externalId, contactExternalIds }) => Promise.all(contactExternalIds.map(async (id) => [externalId, await recordPrint(secret, tool, "contacts", id)]))))).flat();
+  return [...jsonChunks(rows)].map((chunk) =>
+    DB.prepare("DELETE FROM activities WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)").bind(chunk, sourceId));
+}
+
+/** For the end of the batch that saves owners. A colleague can ask to be forgotten too. Their deals stay, with an owner without a name. */
+export async function guardOwners({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, sourceId: string, all: readonly { externalId: string; email: string | null }[]): Promise<D1PreparedStatement[]> {
+  const rows = (await Promise.all(all.map(async ({ externalId, email }) => [[externalId, await recordPrint(secret, tool, "owners", externalId)], ...(email ? [[externalId, await emailPrint(secret, email)]] : [])]))).flat();
+  return [...jsonChunks(rows)].map((chunk) =>
+    DB.prepare("UPDATE owners SET name = ?3, email_hash = NULL WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)").bind(chunk, sourceId, NAME_REMOVED));
 }
 
 /**

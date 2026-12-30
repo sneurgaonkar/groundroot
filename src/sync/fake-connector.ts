@@ -1,11 +1,14 @@
 // Only for tests: a connector that reads from arrays and fails when told to.
 import type { OpenConnector } from "../connectors/index.ts";
-import type { Action, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, SettingRecord, Skipped, Status } from "../connectors/types.ts";
+import type { Action, ActivityObject, ActivityRecord, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, FormRecord, MeetingRecord, ObjectName, OwnerRecord, PipelineRecord, SettingRecord, Skipped, Status } from "../connectors/types.ts";
 
 export type Script = {
   companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[]; calls?: CallRecord[];
   /** Come with the first page of days. */
   settings?: SettingRecord[];
+  pipelines?: PipelineRecord[]; owners?: OwnerRecord[]; forms?: FormRecord[];
+  /** With the moment each was last changed at the tool, which a read of only what is new goes by. */
+  activity?: (ActivityRecord & { changedAt?: string })[];
   pageSize?: number;
   /** Bad records, all on the first page. */
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
@@ -16,21 +19,23 @@ export type Script = {
 };
 
 /** Change `script` between runs to change what the tool holds. `reads` lists every page asked for. */
-export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string }[] } {
-  const reads: { action: Action; position: string | null; from?: string; to?: string }[] = [];
+export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null }[] } {
+  const reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null }[] = [];
   const connector: Connector = {
     connect: async () => {},
     status: async () => script.status ?? { state: "connected" },
     describeAccess: () => ({ reads: [], wider: null, passesThrough: [] }),
     disconnect: async () => {},
-    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; object?: ObjectName }): Promise<any> => {
+    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; since?: string | null; object?: ObjectName }): Promise<any> => {
       const position = params.position ?? null;
       reads.push({ action, ...params, position });
       await script.before?.({ action, position, nth: reads.filter((one) => one.action === action).length });
       if (action === "count") return script.counts?.[params.object!] ?? null;
       if (action === "choices") return [];
       const object = action.slice(0, -".page".length) as ObjectName;
-      const all = object === "days" ? (script.days ?? []).filter((one) => one.day >= params.from! && one.day <= params.to!) : script[object] ?? [];
+      const all = object === "days" ? (script.days ?? []).filter((one) => one.day >= params.from! && one.day <= params.to!)
+        : object.startsWith("activity_") ? (script.activity ?? []).filter((one) => `activity_${one.kind}` === object && one.happenedAt >= params.from! && (!params.since || (one.changedAt ?? one.happenedAt) >= params.since)).map(({ changedAt: _changed, ...one }) => one)
+        : script[object as Exclude<ObjectName, ActivityObject | "days">] ?? [];
       const size = script.pageSize ?? 100;
       const from = Number(position ?? 0);
       return { records: all.slice(from, from + size), skipped: from === 0 ? script.skipped?.[object] ?? [] : [], ...(object === "days" && from === 0 && script.settings && { settings: script.settings }), next: from + size < all.length ? String(from + size) : null };
@@ -48,4 +53,12 @@ export const call = (n: number, values: Partial<CallRecord> = {}): CallRecord =>
   externalId: `t${n}`, title: `Call ${n}`, startedAt: "2027-01-11T16:00:00.000Z", minutes: 30, internalOnly: false,
   guests: [{ name: "Maya Ortiz", email: "maya@harborlane.example", internal: true }, { name: `Person ${n}`, email: `person${n}@company${n}.example`, internal: null }],
   lines: [{ speaker: "Maya Ortiz", email: null, startSecond: 0, text: "How do you plan shifts today?" }, { speaker: `Person ${n}`, email: null, startSecond: 6, text: `We use a spreadsheet, and it takes ${n} hours a week.` }], ...values,
+});
+export const pipeline = (n: number, names: string[], values: Partial<PipelineRecord> = {}): PipelineRecord => ({
+  externalId: `pl${n}`, name: `Pipeline ${n}`, position: n, isActive: true,
+  stages: names.map((name, i) => ({ externalId: `pl${n}s${i + 1}`, name, position: i, isOpen: !/won|lost/i.test(name), isWon: /won/i.test(name), isActive: true })), ...values,
+});
+export const owner = (n: number, values: Partial<OwnerRecord> = {}): OwnerRecord => ({ externalId: `o${n}`, name: `Owner ${n}`, email: `owner${n}@harborlane.example`, isActive: true, ...values });
+export const activity = (n: number, values: Partial<ActivityRecord> & { changedAt?: string } = {}): ActivityRecord & { changedAt?: string } => ({
+  externalId: `email:${n}`, kind: "email", direction: "out", happenedAt: "2027-01-11T16:00:00.000Z", ownerExternalId: "o1", companyExternalId: `c${n}`, dealExternalId: `d${n}`, contactExternalIds: [`p${n}`], outcome: null, subject: `Subject ${n}`, ...values,
 });

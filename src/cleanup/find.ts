@@ -31,6 +31,8 @@ type Found = Pick<typeof proposals.$inferInsert, "field" | "oldValue" | "newValu
   recordRef: string;
   /** Whatever makes it a different question when it changes. */
   state: (string | number | null)[];
+  /** The same from before we knew stages by ID. What someone left out then stays away. */
+  oldState?: Found["state"];
 };
 
 // What a disconnected tool brought is old, and nobody can act on it there.
@@ -48,7 +50,8 @@ export async function findProposals(context: Context): Promise<number> {
     }
   }
   const found = [...(await quietDeals(context)), ...(await dealsMovedBack(context)), ...(await sameContacts(db)), ...(await sameCompanies(db)), ...(await missingDomains(context))];
-  const rows = await Promise.all(found.map(async ({ state, tool, ...one }) => [await idOf(one, state), tool, one.recordRef, one.field, one.oldValue ?? null, one.newValue ?? null, one.why, one.kind, one.connectionId, one.recordKind, one.externalId]));
+  const known = await knownIds(env, await Promise.all(found.flatMap((one) => (one.oldState ? [idOf(one, one.oldState)] : []))));
+  const rows = await Promise.all(found.map(async ({ state, oldState, tool, ...one }) => [await idOf(one, oldState && known.has(await idOf(one, oldState)) ? oldState : state), tool, one.recordRef, one.field, one.oldValue ?? null, one.newValue ?? null, one.why, one.kind, one.connectionId, one.recordKind, one.externalId]));
   let added = 0;
   for (const chunk of jsonChunks(rows)) {
     const { meta } = await env.DB.prepare(`INSERT INTO proposals (id, target_tool, record_ref, field, old_value, new_value, why, kind, connection_id, record_kind, external_id, status)
@@ -61,21 +64,27 @@ export async function findProposals(context: Context): Promise<number> {
   return added;
 }
 
-async function idOf({ connectionId, kind, recordRef }: Omit<Found, "state" | "tool">, state: Found["state"]): Promise<string> {
+async function knownIds({ DB }: Env, ids: readonly string[]): Promise<Set<string>> {
+  const found = await Promise.all([...jsonChunks(ids)].map((chunk) => DB.prepare("SELECT id FROM proposals WHERE id IN (SELECT value FROM json_each(?1))").bind(chunk).all<{ id: string }>()));
+  return new Set(found.flatMap(({ results }) => results.map(({ id }) => id)));
+}
+
+async function idOf({ connectionId, kind, recordRef }: Omit<Found, "state" | "oldState" | "tool">, state: Found["state"]): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([connectionId, kind, recordRef, ...state])));
   const hash = [...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return recordRef.startsWith(SAMPLE_PREFIX) ? SAMPLE_PREFIX + hash : hash;
 }
 
-type Deal = { id: string; source: string; tool: string; external: string; stage: string; amount: number | null; close_date: string | null; last: number };
-const stateOf = (deal: Deal) => [deal.close_date, deal.stage, deal.amount, deal.last];
+type Deal = { id: string; source: string; tool: string; external: string; stage: string; stage_id: string | null; amount: number | null; close_date: string | null; last: number };
+/** By the stage's ID, so a new name for a stage doesn't ask everything again. */
+const statesOf = (deal: Deal, state: (stage: string) => Found["state"]): Pick<Found, "state" | "oldState"> => (deal.stage_id === null ? { state: state(deal.stage) } : { state: state(deal.stage_id), oldState: state(deal.stage) });
 
 /** Open deals that nobody touched for 60 days, that should have closed already, or that have no close date. One deal, one proposal. */
 async function quietDeals({ db, workspace: { timeZone }, now }: Context): Promise<Found[]> {
   const today = localDay(now, timeZone);
   const before = now.getTime() - STALE_DAYS * DAY;
   const last = sql`coalesce((select max(e.happened_at) from deal_events e where e.deal_id = d.id), d.created_on)`;
-  const list = await db.all<Deal>(sql`select * from (select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.amount, d.close_date, ${last} as last
+  const list = await db.all<Deal>(sql`select * from (select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.stage_id, d.amount, d.close_date, ${last} as last
     from deals d join ${LIVE} s on s.id = d.source_id where d.is_open and d.deleted_at is null)
     where last <= ${before} or close_date is null or close_date < ${today} order by last <= ${before} desc, coalesce(amount, 0) desc, id limit ${2 * MOST}`);
   return list.map((deal) => {
@@ -86,25 +95,26 @@ async function quietDeals({ db, workspace: { timeZone }, now }: Context): Promis
       : late ? `This deal is still open, but it was due to close on ${late}.` : "This open deal has no close date, so nobody can plan with it.";
     return {
       kind: stale ? "stale_deal" : late ? "late_close_date" : "no_close_date", connectionId: deal.source, tool: deal.tool, recordKind: "deal", externalId: deal.external, recordRef: deal.id,
-      field: "closedate", oldValue: deal.close_date, why, state: stateOf(deal),
+      field: "closedate", oldValue: deal.close_date, why, ...statesOf(deal, (stage) => [deal.close_date, stage, deal.amount, deal.last]),
     };
   });
 }
 
-/** Open deals whose last move went against the way that nearly every other deal goes. No tool tells us the order of its stages, but the deals do. */
+/** Open deals whose last move went against the way that nearly every other deal goes. The deals say which way that is, because a CRM's own order of stages is often not kept. A move to another pipeline is no way back. */
 async function dealsMovedBack({ db, workspace: { timeZone } }: Context): Promise<Found[]> {
   const list = await db.all<Deal & { before: string }>(sql`with moves as (
-      select e.source_id as source, e.deal_id as deal, e.old_value as a, e.new_value as b, e.happened_at as at, row_number() over (partition by e.deal_id order by e.happened_at desc, e.id desc) as nth
-      from deal_events e where e.field = 'stage' and e.old_value is not null and e.new_value is not null and e.old_value <> e.new_value),
-    ways as materialized (select source, a, b, count(distinct deal) as n from moves group by source, a, b)
-    select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.amount, d.close_date, m.at as last, m.a as before
+      select e.source_id as source, e.deal_id as deal, e.old_value as a, e.new_value as b, e.happened_at as at, row_number() over (partition by e.deal_id order by e.happened_at desc, e.id desc) as nth,
+        exists (select 1 from stages x where x.pipeline_id = o.pipeline_id) and not exists (select 1 from stages x where x.pipeline_id = o.pipeline_id and x.name = e.old_value) as crossed
+      from deal_events e join deals o on o.id = e.deal_id where e.field = 'stage' and e.old_value is not null and e.new_value is not null and e.old_value <> e.new_value),
+    ways as materialized (select source, a, b, count(distinct deal) as n from moves where not crossed group by source, a, b)
+    select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.stage_id, d.amount, d.close_date, m.at as last, m.a as before
     from moves m join deals d on d.id = m.deal join ${LIVE} s on s.id = d.source_id
     join ways back on back.source = m.source and back.a = m.a and back.b = m.b join ways usual on usual.source = m.source and usual.a = m.b and usual.b = m.a
-    where m.nth = 1 and d.stage = m.b and d.is_open and d.deleted_at is null and usual.n >= ${USUAL_MOVES} and back.n * 10 <= usual.n
+    where m.nth = 1 and not m.crossed and d.stage = m.b and d.is_open and d.deleted_at is null and usual.n >= ${USUAL_MOVES} and back.n * 10 <= usual.n
     order by m.at desc, d.id limit ${MOST}`);
   return list.map((deal) => ({
     kind: "stage_back", connectionId: deal.source, tool: deal.tool, recordKind: "deal", externalId: deal.external, recordRef: deal.id, field: "stage", oldValue: deal.stage,
-    why: `On ${formatDay(localDay(new Date(deal.last), timeZone))} it went from "${deal.before}" back to "${deal.stage}". Nearly every other deal goes the other way.`, state: [deal.stage, deal.last],
+    why: `On ${formatDay(localDay(new Date(deal.last), timeZone))} it went from "${deal.before}" back to "${deal.stage}". Nearly every other deal goes the other way.`, ...statesOf(deal, (stage) => [stage, deal.last]),
   }));
 }
 

@@ -1,14 +1,18 @@
 // What to do with records that a complete read no longer found in the tool.
-import type { ObjectName } from "../connectors/types.ts";
+import { isActivity, type ActivityKind, type ObjectName } from "../connectors/types.ts";
 import { utcRange } from "../core/dates.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 
 type Read = { started: string; from: string; to: string; rowsIn: number };
+type Table = { table: string; present: string; removable: string };
 
 /** A company that something still points to stays. */
 const UNUSED_COMPANY = ["people", "leads", "deals", "calls", "meetings", "quotes"].map((table) => `NOT EXISTS (SELECT 1 FROM ${table} r WHERE r.company_id = t.id)`).join(" AND ");
 /** Which table shows that a record is there. A lead stays when its contact goes, so `people` stands for contacts. */
-const TABLES = {
+const activity = (kind: ActivityKind): Table => ({ table: "activities", present: `t.kind = '${kind}'`, removable: "1" });
+/** These stay when they are gone at the tool, marked as no longer in use, because old deals still show their names. */
+const NAMES = ["pipelines", "owners", "forms"];
+const TABLES: Record<ObjectName, Table> = {
   companies: { table: "companies", present: "1", removable: UNUSED_COMPANY },
   contacts: { table: "people", present: "1", removable: "1" },
   deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
@@ -16,16 +20,21 @@ const TABLES = {
   meetings: { table: "meetings", present: "1", removable: "1" },
   // A sync reads only the newest calls, so an older one that it didn't see isn't gone.
   calls: { table: "calls", present: "1", removable: "0" },
-} as const satisfies Record<ObjectName, { table: string; present: string; removable: string }>;
+  pipelines: { table: "pipelines", present: "t.is_active = 1", removable: "1" },
+  owners: { table: "owners", present: "t.is_active = 1", removable: "1" },
+  forms: { table: "forms", present: "t.is_active = 1", removable: "1" },
+  activity_email: activity("email"), activity_call: activity("call"), activity_meeting: activity("meeting"), activity_note: activity("note"), activity_task: activity("task"),
+};
 
 /** Only a part of these is read, so only that part can be missing. */
 const RANGE: Partial<Record<ObjectName, string>> = { days: " AND t.day BETWEEN ?3 AND ?4", meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4" };
+const rangeOf = (object: ObjectName): string => (isActivity(object) ? " AND t.happened_at >= ?3" : RANGE[object] ?? "");
 /** ?1 is the source and ?2 the start of the read. */
 const goneRows = (object: ObjectName): string => {
   const { table, present, removable } = TABLES[object];
-  return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${RANGE[object] ?? ""}`;
+  return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${rangeOf(object)}`;
 };
-const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : []), ...(object === "meetings" ? Object.values(utcRange(read)).map((one) => one.getTime()) : [])];
+const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : []), ...(object === "meetings" ? Object.values(utcRange(read)).map((one) => one.getTime()) : []), ...(isActivity(object) ? [Date.parse(read.from)] : [])];
 
 /** A brief says when and with whom, so it goes with its meeting. */
 export const BRIEFS_OF = "DELETE FROM outputs WHERE module = 'accounts' AND kind = 'brief' AND subject_ref IN";
@@ -57,10 +66,30 @@ export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, obje
           ON CONFLICT (source_id, external_id) DO NOTHING`).bind(...bound, now.getTime()),
         DB.prepare(`UPDATE deals SET deleted_at = ?3 WHERE id IN (${some})`).bind(...bound, now.getTime()),
       ]
+    : NAMES.includes(object)
+    ? [
+        ...(object === "pipelines" ? [DB.prepare(`UPDATE stages SET is_active = 0 WHERE pipeline_id IN (${some})`).bind(...bound)] : []),
+        DB.prepare(`UPDATE ${TABLES[object].table} SET is_active = 0 WHERE id IN (${some})`).bind(...bound),
+      ]
     : [...(object === "meetings" ? [DB.prepare(`${BRIEFS_OF} (${some})`).bind(...bound)] : []), DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound)];
   const results = await DB.batch<{ n: number }>([...change, count]);
   return results.at(-1)!.results[0]!.n;
 }
+
+/** Is there activity of a kind that the owner doesn't want any more? */
+export const hasUnchosen = async ({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly string[]): Promise<boolean> =>
+  (await DB.prepare("SELECT EXISTS (SELECT 1 FROM activities WHERE source_id = ?1 AND kind NOT IN (SELECT value FROM json_each(?2))) AS yes").bind(sourceId, JSON.stringify(chosen)).first<number>("yes")) === 1;
+
+/** Removes some of it. Returns whether there is more. */
+export async function removeUnchosen({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly string[]): Promise<boolean> {
+  const kinds = JSON.stringify(chosen);
+  const { meta } = await DB.prepare(`DELETE FROM activities WHERE id IN (SELECT id FROM activities WHERE source_id = ?1 AND kind NOT IN (SELECT value FROM json_each(?2)) LIMIT ${ROWS_AT_ONCE})`).bind(sourceId, kinds).run();
+  return meta.changes > 0;
+}
+
+/** Whoever picks a kind again later gets all of it, and not only what is new since. Returns a statement that hasn't run. */
+export const forgetUnchosen = ({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly ActivityKind[]): D1PreparedStatement =>
+  DB.prepare("DELETE FROM sync_cursors WHERE source_id = ?1 AND object GLOB 'activity_*' AND replace(object, ':route', '') NOT IN (SELECT value FROM json_each(?2))").bind(sourceId, JSON.stringify(chosen.map((kind) => `activity_${kind}`)));
 
 /**
  * Which route last read this kind of record, kept as a row of its own beside

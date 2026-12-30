@@ -57,8 +57,9 @@ export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string
 export const syncView = z.object({
   id, status: z.enum(["running", "ok", "partial", "failed"]), started: instant, finished: instant.nullable(),
   rowsIn: z.number(), rowsSkipped: z.number(), missing: z.string().nullable(),
-  progress: z.array(z.object({ object: recordKind, label: z.string(), done: z.boolean() })),
+  progress: z.array(z.object({ object: z.string(), label: z.string(), done: z.boolean() })),
 });
+export const activityKind = z.enum(["email", "call", "meeting", "note", "task"]);
 export const connectionView = z.object({
   id, kind: toolKind, route: routeName, label: z.string(),
   state: z.enum(["connected", "needs_choice", "needs_file", "needs_attention", "disconnected"]),
@@ -72,6 +73,10 @@ export const connectionView = z.object({
   newestDay: z.object({ day: z.iso.date(), stopped: z.boolean() }).nullable(),
   /** How many of the last days each sync reads again. null where an owner can't choose it. */
   reloadDays: z.number().nullable(),
+  /** What the key may not read, as the last sync found it, and how to add it. Everything else goes on. */
+  missing: z.object({ stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
+  /** The kinds of activity that an owner can pick, for a CRM that is connected with a key. */
+  activity: z.array(z.object({ kind: activityKind, label: z.string(), chosen: z.boolean() })).nullable(),
 });
 const helpLink = z.object({ title: z.string(), url: z.url() });
 /** What to paste, and how to get it. */
@@ -203,7 +208,7 @@ export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_
 const whoToForget = z.object({ email: z.union([email, z.literal("")]), name: z.string().trim().max(100, "Use 100 characters or fewer."), picked: z.array(id).max(50) })
   .refine((who) => who.email !== "" || who.name !== "", { path: ["email"], error: "Enter an email address, or a name if there is none." });
 /** Rows by kind. `leads` stay as numbers, without a link to the person. The rest is deleted or loses their name. */
-export const personCounts = z.object({ records: z.number(), leads: z.number(), meetings: z.number(), lines: z.number(), quotes: z.number(), mentions: z.number(), answers: z.number(), uploads: z.number() });
+export const personCounts = z.object({ records: z.number(), leads: z.number(), activities: z.number(), meetings: z.number(), lines: z.number(), quotes: z.number(), mentions: z.number(), answers: z.number(), uploads: z.number() });
 export const personLookUp = z.object({
   people: z.array(z.object({ id, name: z.string().nullable(), company: z.string().nullable(), source: z.string(), hasEmail: z.boolean(), /** Found by the email typed, so it always goes. */ sure: z.boolean() })),
   /** The full names that are looked for in texts. */
@@ -288,6 +293,7 @@ export const API = {
   /** Names to start from, for the person to check. `note` says why the website itself couldn't help. */
   suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },
   choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
+  saveActivityKinds: { method: "POST", path: "/api/connections/:id/activity", access: ["owner"], body: z.object({ kinds: z.array(activityKind).max(5) }), returns: ok },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** How many of the last days each sync reads again, because the tool adds to them later. */
   reloadDays: { method: "PATCH", path: "/api/connections/:id/reload-days", access: ["owner"], body: z.object({ days: z.number().int("Enter whole days.").min(5, "Pick 5 days or more.").max(90, "Pick 90 days or fewer.") }), returns: ok },

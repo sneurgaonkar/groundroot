@@ -12,12 +12,19 @@ export type SourceRow = typeof sources.$inferSelect;
 
 // --- What a connector may be asked to do. Anything else is refused. ---
 
-export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls"] as const;
+/** What someone in sales notes in a CRM. An owner picks which of them are copied, and only their headers are. */
+export const ACTIVITY_KINDS = ["email", "call", "meeting", "note", "task"] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** Each kind is read by itself, because a key may be allowed to read one and not another. */
+export type ActivityObject = `activity_${ActivityKind}`;
+export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
+export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls", "pipelines", "owners", "forms", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
+export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
-export type TableObject = Exclude<ObjectName, "calls">;
-export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "meetings.page", "calls.page", "count", "choices"] as const;
-export type Action = (typeof ACTIONS)[number];
+export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings";
+export type Action = `${ObjectName}.page` | "count" | "choices";
+export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "count", "choices"];
 
 // --- The records. Every answer is checked against these before anyone uses it. ---
 
@@ -36,11 +43,17 @@ export const contactRecord = z.object({
   mergedFrom: z.array(externalId).default([]),
 });
 /** One saved change to a deal. Amounts are whole minor units (cents) written as text, dates are YYYY-MM-DD. */
-export const dealChange = z.object({ field: z.enum(["stage", "amount", "close_date", "owner"]), value: short.nullable(), happenedAt: instant });
+export const dealChange = z.object({
+  field: z.enum(["stage", "amount", "close_date", "owner"]), value: short.nullable(), happenedAt: instant,
+  /** The tool's own ID of the stage or owner. The name we show is looked up by it when the deal is saved. */
+  ref: externalId.nullish(),
+});
 export const dealRecord = z.object({
   externalId, name: short.min(1), companyExternalId: externalId.nullable(), ownerRef: short.nullable(), stage: short.min(1),
   amount: z.number().int().nullable(), currency: z.string().regex(/^[A-Z]{3}$/), createdAt: instant, closedAt: instant.nullable(), closeDate: day.nullable(),
   source: short.nullable(), isOpen: z.boolean(), isWon: z.boolean(),
+  /** The tool's own IDs, which stay the same when someone renames a stage. A file has only names, so it leaves these out. */
+  stageExternalId: externalId.nullish(), pipelineExternalId: externalId.nullish(), ownerExternalId: externalId.nullish(),
   /** Oldest first. null when this route has no history: the sync then notes what changed since last time. */
   history: z.array(dealChange).nullable(),
 });
@@ -66,6 +79,26 @@ export const callRecord = z.object({
   guests: z.array(z.object({ name: short.nullable(), email: short.nullable(), internal: z.boolean().nullable() })).max(2_000),
   lines: z.array(z.object({ speaker: z.string(), email: short.nullable(), startSecond: z.number().int().nonnegative().nullable(), text: z.string() })).min(1),
 });
+const place = z.number().int();
+/** One pipeline with all of its stages, in order. */
+export const pipelineRecord = z.object({
+  externalId, name: short.min(1), position: place, isActive: z.boolean(),
+  stages: z.array(z.object({ externalId, name: short.min(1), position: place, isOpen: z.boolean(), isWon: z.boolean(), isActive: z.boolean() })).max(1_000),
+});
+/** Someone who owns deals or activity. Of the email only a fingerprint is kept. */
+export const ownerRecord = z.object({ externalId, name: short.nullable(), email: z.string().max(254).nullable(), isActive: z.boolean() });
+export const formRecord = z.object({ externalId, name: short.min(1), kind: short.nullable(), isActive: z.boolean() });
+/** The header of one email, call, meeting, note or task. What was written or said has no place here, on purpose. */
+export const activityRecord = z.strictObject({
+  externalId, kind: z.enum(ACTIVITY_KINDS), direction: z.enum(["in", "out"]).nullable(), happenedAt: instant, ownerExternalId: externalId.nullable(),
+  companyExternalId: externalId.nullable(), dealExternalId: externalId.nullable(),
+  /** Everyone from outside who was part of it. Only the first is kept. */
+  contactExternalIds: z.array(externalId), outcome: short.nullable(), subject: short.nullable(),
+});
+export type PipelineRecord = z.output<typeof pipelineRecord>;
+export type OwnerRecord = z.output<typeof ownerRecord>;
+export type FormRecord = z.output<typeof formRecord>;
+export type ActivityRecord = z.output<typeof activityRecord>;
 export type CompanyRecord = z.output<typeof companyRecord>;
 export type ContactRecord = z.output<typeof contactRecord>;
 export type DealRecord = z.output<typeof dealRecord>;
@@ -97,10 +130,16 @@ export type Reads = {
   "meetings.page": { params: Position & { from: string; to: string }; gives: Page<MeetingRecord> };
   /** `from` and `to` are moments here, because a call has a time. */
   "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
+  "pipelines.page": { params: Position; gives: Page<PipelineRecord> };
+  "owners.page": { params: Position; gives: Page<OwnerRecord> };
+  "forms.page": { params: Position; gives: Page<FormRecord> };
   /** How many records the tool itself says it has. null when it can't say. */
   count: { params: { object: ObjectName }; gives: number | null };
   /** What the owner can pick from once the key works, such as a web property. */
   choices: { params: Record<never, never>; gives: Choice[] };
+} & {
+  /** What happened from the day `from` on. With `since`, a moment, only what was added or changed after it. */
+  [A in `${ActivityObject}.page`]: { params: Position & { from: string; since: string | null }; gives: Page<ActivityRecord> };
 };
 
 // --- The five functions ---
@@ -152,6 +191,14 @@ export const connectionSettings = z.object({
   waiting: z.object({ key: z.string(), startedAt: z.iso.datetime() }).optional(),
 });
 export type ConnectionSettings = z.output<typeof connectionSettings>;
+
+/** The key isn't allowed to read something that Groundroot can do without. The sync goes on, and the Connections page says what is missing. */
+export class MissingRight extends Error {
+  constructor() {
+    super("missing_right");
+    this.name = "MissingRight";
+  }
+}
 
 /**
  * A tool asked us to slow down or didn't answer. The sync waits and tries

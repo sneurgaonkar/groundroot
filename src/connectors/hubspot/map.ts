@@ -19,10 +19,10 @@ export const CONTACT_FIELDS = [
   "hs_merged_object_ids",
 ];
 export const DEAL_FIELDS = [
-  "dealname", "dealstage", "amount", "deal_currency_code", "createdate", "closedate", "hs_is_closed", "hs_is_closed_won",
+  "dealname", "dealstage", "pipeline", "hubspot_owner_id", "amount", "deal_currency_code", "createdate", "closedate", "hs_is_closed", "hs_is_closed_won",
   "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2",
 ];
-const HISTORY = { dealstage: "stage", amount: "amount", closedate: "close_date" } as const;
+const HISTORY = { dealstage: "stage", amount: "amount", closedate: "close_date", hubspot_owner_id: "owner" } as const;
 export const DEAL_HISTORY = Object.keys(HISTORY) as (keyof typeof HISTORY)[];
 
 /** HubSpot's own stages, as its exported files name them. An account can rename them. */
@@ -92,21 +92,22 @@ export function toDeal(item: unknown, context: DealContext): object | null {
     return at && !Number.isNaN(Date.parse(at)) ? localDay(new Date(at), context.timeZone) : at;
   };
   const stageName = (stage: string | null) => stage && (context.stages.get(stage) ?? STAGES[stage] ?? stage);
-  const show = { dealstage: stageName, amount: (text: string | null) => money(text)?.toString() ?? null, closedate: day };
+  const show = { dealstage: stageName, amount: (text: string | null) => money(text)?.toString() ?? null, closedate: day,
+    // HubSpot gives only the ID here. Whoever saves the deal looks up the name.
+    hubspot_owner_id: () => null };
 
   const stage = shortText(p.dealstage);
   const isWon = p.hs_is_closed_won == null ? stage === "closedwon" : isTrue(p.hs_is_closed_won);
   const isClosed = isWon || (p.hs_is_closed == null ? stage === "closedlost" : isTrue(p.hs_is_closed));
   const companies = associations?.companies?.results ?? [];
   const history = propertiesWithHistory && DEAL_HISTORY.flatMap((name) =>
-    (propertiesWithHistory[name] ?? []).map((entry) => ({ field: HISTORY[name], value: show[name](shortText(entry.value)), happenedAt: instantText(entry.timestamp) ?? "" }) satisfies DealChange));
+    (propertiesWithHistory[name] ?? []).map((entry) => ({ field: HISTORY[name], value: show[name](shortText(entry.value)), happenedAt: instantText(entry.timestamp) ?? "", ...((name === "dealstage" || name === "hubspot_owner_id") && { ref: shortText(entry.value) }) }) satisfies DealChange));
   return {
     externalId: id, name: shortText(p.dealname) ?? "Unnamed deal",
     // "deal_to_company" is the main company. Others are extra links.
     companyExternalId: (companies.find((company) => company.type === "deal_to_company") ?? companies[0])?.id ?? null,
-    // HubSpot gives only the owner's ID here, while a file has the name. An ID in
-    // its place would look like a new owner on every change of route.
-    ownerRef: null, stage: stageName(stage), amount: money(shortText(p.amount)), currency,
+    // An ID in place of the owner's name would look like a new owner on every change of route.
+    ownerRef: null, ownerExternalId: shortText(p.hubspot_owner_id), stage: stageName(stage), stageExternalId: stage, pipelineExternalId: shortText(p.pipeline), amount: money(shortText(p.amount)), currency,
     createdAt: instantText(p.createdate ?? createdAt), closedAt: isClosed ? instantText(p.closedate) : null, closeDate: day(shortText(p.closedate)),
     source: sourceOf(p).source, isOpen: !isClosed, isWon,
     history: history ? history.sort((a, b) => (a.happenedAt < b.happenedAt ? -1 : a.happenedAt > b.happenedAt ? 1 : 0)) : null,
