@@ -128,9 +128,14 @@ const linkTo = (home: string, channel: string, { ts, thread_ts }: Message): stri
   `${home}archives/${channel}/p${ts.replace(".", "")}${thread_ts && thread_ts !== ts ? `?thread_ts=${thread_ts}&cid=${channel}` : ""}`;
 
 /** Slack writes links, people and channels as <...>. People become "someone", because a name has no use here. */
+function unmarked(inside: string): string {
+  const [target = "", label = ""] = inside.split("|", 2);
+  return target.startsWith("@") ? "someone" : target.startsWith("!") ? "" : target.startsWith("#") ? `#${label}` : label;
+}
+const SIGNS: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&amp;": "&" };
 export const plainWords = (text: string): string => text
-  .replaceAll(/<@[^>]*>/g, "someone").replaceAll(/<![^>]*>/g, "").replaceAll(/<#[^>|]*\|?([^>]*)>/g, "#$1").replaceAll(/<[^>|]*\|([^>]*)>/g, "$1").replaceAll(/<[^>]*>/g, "")
-  .replaceAll(/```[^]*?```/g, "\n").replaceAll(/[*_~`]/g, "").replaceAll(/:[a-z0-9_+-]+:/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  .replaceAll(/<([^<>]*)>/g, (_all, inside: string) => unmarked(inside))
+  .replaceAll(/```[^]*?```/g, "\n").replaceAll(/[*_~`]/g, "").replaceAll(/:[a-z0-9_+-]+:/g, "").replaceAll(/&(?:lt|gt|amp);/g, (sign) => SIGNS[sign]!);
 
 export function channelsConnector(settings: ConnectionSettings, pick: () => Promise<Pick>): Omit<Connector, "describeAccess"> {
   const check = async () => { await ask(settings.key, "auth.test"); };

@@ -245,4 +245,6 @@ test("which sentences are worth keeping", () => {
   expect(range(9, (n) => `Shift trades are live in region ${n}.`).join("\n").split("\n")).toHaveLength(9);
   expect(pick(range(9, (n) => `Shift trades are live in region ${n}.`).join("\n"))).toHaveLength(5);
   expect(plainWords("<!here> see <https://x.example/a|the page> in <#C1|general> &amp; tell <@U1> :tada: *now*")).toBe(" see the page in #general & tell someone  now");
+  // What someone typed themselves stays as they typed it, and is read once: "&amp;lt;" is the text "&lt;".
+  expect(plainWords("under &lt;10 staff, <https://x.example> or <!subteam^S1|@sales>, &amp;lt;b&amp;gt;")).toBe("under <10 staff,  or , &lt;b&gt;");
 });
