@@ -3,13 +3,13 @@ import { z } from "zod";
 
 export const TRIGGERS = ["standout", "sync_failed", "deal_stale", "deal_pushed", "page_changed", "review_approved", "decision_opened", "proposals_waiting"] as const;
 export type Trigger = (typeof TRIGGERS)[number];
-export const REACTIONS = ["slack_note", "open_decision", "add_change"] as const;
+export const REACTIONS = ["slack_note", "open_decision", "add_change", "start_draft"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 /** Which go together. A question never leads to another question, so an automation can't set off itself or another one. */
 export const FITS: Record<Trigger, readonly Reaction[]> = {
   standout: ["slack_note", "open_decision"], sync_failed: ["slack_note", "add_change"],
-  deal_stale: ["slack_note", "open_decision"], deal_pushed: ["slack_note", "open_decision"],
-  page_changed: ["slack_note", "open_decision", "add_change"], review_approved: ["slack_note"], decision_opened: ["slack_note"], proposals_waiting: ["slack_note"],
+  deal_stale: ["slack_note", "open_decision", "start_draft"], deal_pushed: ["slack_note", "open_decision", "start_draft"],
+  page_changed: ["slack_note", "open_decision", "add_change", "start_draft"], review_approved: ["slack_note"], decision_opened: ["slack_note"], proposals_waiting: ["slack_note"],
 };
 /** These look at deals above an amount. */
 export const WITH_AMOUNT: readonly Trigger[] = ["deal_stale", "deal_pushed"];

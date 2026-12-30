@@ -4,7 +4,7 @@ import { AppError } from "../core/errors.ts";
 import { problemWith, suggestions } from "./suggest.ts";
 import { moduleSettings } from "../db/schema.ts";
 import { all, audit, call, db, seedPeople } from "./test-helpers.ts";
-import { LIMITS, publicAddress, readHtml, readWebsite, robotsAllow, robotsRules, type Fetch } from "./website.ts";
+import { LIMITS, publicAddress, readHtml, readPage, readWebsite, robotsAllow, robotsRules, type Fetch } from "./website.ts";
 
 const HOME = "https://quillmere.example/";
 const html = (body: string) => new Response(`<html><head><title>Quillmere Shifts</title></head><body>${body}</body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -157,5 +157,31 @@ describe("suggestions", () => {
   test("six tries in 15 minutes, then it asks to wait", async () => {
     for (let i = 0; i < 6; i++) expect((await suggest([])).code).toBe("ok");
     expect((await suggest([])).code).toBe("too_many_tries");
+  });
+});
+
+describe("one page, for Signals", () => {
+  const one = (answers: Record<string, () => Response>, more?: Parameters<typeof readPage>[3]) => {
+    const asked: string[] = [];
+    return { asked, read: () => readPage(async (url) => { asked.push(url); return (answers[url] ?? (() => new Response("", { status: 404 })))(); }, "https://x.example/prices", undefined, more) };
+  };
+  const html = (text: string) => () => new Response(`<title>Prices</title><p>${text}</p>`, { headers: { "content-type": "text/html" } });
+  const LONG = "One plan at $12 per person per month for every clinic";
+
+  test("gives its title and text, and says when it was cut", async () => {
+    expect(await one({ "https://x.example/prices": html(LONG) }).read()).toEqual({ state: "ok", title: "Prices", text: expect.stringContaining(LONG), cut: false });
+    expect(await one({ "https://x.example/prices": html(LONG.repeat(5)) }, { letters: 100, allMs: 5_000 }).read()).toMatchObject({ state: "ok", cut: true });
+  });
+  test("a redirect is followed inside the website only, and its rules hold for the new address too", async () => {
+    const to = (location: string) => () => new Response(null, { status: 301, headers: { location } });
+    expect(await one({ "https://x.example/prices": to("/plans"), "https://x.example/plans": html(LONG) }).read()).toMatchObject({ state: "ok" });
+    const closed = one({ "https://x.example/robots.txt": () => new Response("User-agent: *\nDisallow: /plans"), "https://x.example/prices": to("/plans"), "https://x.example/plans": html(LONG) });
+    expect(await closed.read()).toEqual({ state: "refused" });
+    expect(closed.asked).not.toContain("https://x.example/plans");
+    for (const away of ["https://other.example/", "https://10.0.0.1/", "http://x.example/plans"]) {
+      const outside = one({ "https://x.example/prices": to(away) });
+      expect(await outside.read(), away).toEqual({ state: "failed" });
+      expect(outside.asked).not.toContain(away);
+    }
   });
 });

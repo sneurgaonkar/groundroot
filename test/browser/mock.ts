@@ -59,7 +59,7 @@ const change = (n: number, title: string, kind: string, channel: string | null, 
 export const HOME: HomeBody = {
   empty: false, standouts: BOARD.standouts,
   numbers: { period: BOARD.period, cards: BOARD.cards.filter((card) => ["leads", "qualified_leads", "open_pipeline", "won_revenue"].includes(card.definition.id)) },
-  waiting: { draftFacts: 2, review: { id: "r1", from: "2027-02-22", to: "2027-02-28" }, meetings: null, connections: [{ id: "s3", label: "Search Console" }], problems: 1, questions: { total: 7, newest: "Four companies found the price page confusing. Should it show prices per clinic or per person?" } },
+  waiting: { draftFacts: 2, review: { id: "r1", from: "2027-02-22", to: "2027-02-28" }, meetings: null, signals: 0, campaigns: 0, connections: [{ id: "s3", label: "Search Console" }], problems: 1, questions: { total: 7, newest: "Four companies found the price page confusing. Should it show prices per clinic or per person?" } },
   firstSteps: { crm: false, definitions: false, people: true },
   changes: [
     change(1, "LinkedIn campaign paused", "campaign", "linkedin", "2027-02-23"), change(2, "Price page rewritten", "website", null, "2027-02-19"), change(3, "Spring webinar invites sent", "email", "email", "2027-02-16"),
@@ -68,8 +68,8 @@ export const HOME: HomeBody = {
   runs: [{ id: "r2", module: "weekly-review", started: at("2027-02-22", "11:00"), status: "partial", errorPlain: "Two calls couldn't be read. The rest is included." }],
 };
 /** What a reader gets: nothing waits for them. */
-export const READER_HOME: HomeBody = { ...HOME, waiting: { draftFacts: 0, review: null, meetings: null, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null };
-export const EMPTY_HOME: HomeBody = { empty: true, standouts: NO_NUMBERS.standouts, numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, review: null, meetings: null, connections: [], problems: 0, questions: { total: 0, newest: null } }, firstSteps: { crm: false, definitions: false, people: false }, changes: [], runs: [] };
+export const READER_HOME: HomeBody = { ...HOME, waiting: { draftFacts: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null };
+export const EMPTY_HOME: HomeBody = { empty: true, standouts: NO_NUMBERS.standouts, numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: 0, questions: { total: 0, newest: null } }, firstSteps: { crm: false, definitions: false, people: false }, changes: [], runs: [] };
 export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
 
 export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: { ...body, preset: "last_week" }, ...more });

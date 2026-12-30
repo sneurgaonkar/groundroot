@@ -132,6 +132,24 @@ test("shows what would go without changing anything, and then takes exactly that
   expect(await env.DB.prepare("SELECT actor_id, target_id, result FROM audit_events WHERE action = 'person.forget'").first()).toEqual({ actor_id: "person-owner", target_id: null, result: "ok" });
 });
 
+test("a watched page that names them loses its saved text, its changes lose the name, and a page about them goes", async () => {
+  await addPerson("p1", NAME, EMAIL);
+  const page = (id: string, url: string) => ({ id, url, kind: "partner", title: "Team", lastHash: "h", lastState: "ok" as const, lastSeenAt: TUESDAY });
+  await db.insert(schema.watchedPages).values([page("w1", "https://partner.example/team"), page("w2", "https://partner.example/prices"), page("w3", `https://partner.example/people/${NAME.toLowerCase().replaceAll(" ", "-")}`)]);
+  await db.insert(schema.outputs).values({ id: "o1", module: "signals", kind: "page_change", subjectRef: "w1", bodyJson: { url: "https://partner.example/team", title: "Team", added: [`${NAME} joins the team`], removed: [], more: 0, summary: `${NAME} is new.` }, sourcesJson: [{ kind: "website", ref: "https://partner.example/team" }], status: "draft" });
+  await env.FILES.put("watched/w1.txt", `Our team\n${NAME}, head of sales`);
+  await env.FILES.put("watched/w2.txt", "From $9");
+  await env.FILES.put("watched/w3.txt", NAME);
+  const seen = await lookUp();
+  expect(seen.body.counts).toMatchObject({ uploads: 2 });
+  expect(await env.FILES.head("watched/w1.txt")).not.toBeNull();
+  expect((await forget()).body).toEqual({ counts: seen.body.counts });
+  expect(await whereIs([NAME, NAME.replace(" ", "-")])).toEqual([]);
+  expect((await env.FILES.list({ prefix: "watched/" })).objects.map(({ key }) => key)).toEqual(["watched/w2.txt"]);
+  expect((await db.select().from(schema.watchedPages)).map(({ id }) => id).sort()).toEqual(["w1", "w2"]);
+  expect((await db.select().from(schema.outputs))[0]!.bodyJson).toMatchObject({ added: ["[removed] joins the team"] });
+});
+
 test("a name in any text column of any table goes, also in tables that don't exist yet", async () => {
   await freshInstall();
   await fillEveryTable(1);
@@ -157,7 +175,7 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(await whereIs([NAME])).toEqual([]);
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
-  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts"]); // a fact and a document whose short name is the person
+  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "watched_pages"]); // a fact, a document and a watched page whose short name or address is the person
 });
 
 test("the sample: forgetting a customer leaves the past numbers alone, and loading it again doesn't bring them back", async () => {

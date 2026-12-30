@@ -1,0 +1,12 @@
+{
+  "name": "signals",
+  "title": "Signals",
+  "description": "What changed on the web pages you watch, and which companies suddenly got active.",
+  "release": 4,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "showsWith": ["companies"],
+  "enabledByDefault": true,
+  "order": 50,
+  "menu": { "group": "work" }
+}

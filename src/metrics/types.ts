@@ -50,3 +50,7 @@ export const BRIDGE_PARTS = ["new", "raised", "lowered", "won", "lost"] as const
 export type BridgePart = (typeof BRIDGE_PARTS)[number];
 /** open at start + new + raised - lowered - won - lost = open at end. Every part is zero or more, in minor units. */
 export type Bridge = Record<BridgePart, number> & { period: Period; currency: string; openAtStart: number; openAtEnd: number; pushedDeals: number; pushedValue: number; notes: string[] };
+
+/** What a company can be seen doing. */
+export const ACTIVITY_KINDS = ["lead", "call", "meeting", "deal"] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];

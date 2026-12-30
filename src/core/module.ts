@@ -16,6 +16,8 @@ export type ModuleManifest = {
   roles: Role[];
   /** Kinds of data it can't work without, such as "deals". Empty if none. */
   needs: DataKind[];
+  /** For a later module that works without any data: once one of these is there, a new install shows it. Until then an owner finds it in Settings. */
+  showsWith?: DataKind[];
   enabledByDefault: boolean;
   /** Its place within its part of the menu. */
   order: number;

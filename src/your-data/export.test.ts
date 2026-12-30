@@ -113,7 +113,7 @@ test("a formula, a quotation mark, an empty text and nothing at all each come ou
   expect(text).toContain('"2","",');
 });
 
-test("holds the brain and the uploads, and leaves out answers people saved for themselves", async () => {
+test("holds the brain, the uploads and the watched pages, and leaves out answers people saved for themselves", async () => {
   await addWorkspace();
   await db.insert(schema.facts).values({ id: "f1", key: "price.start", type: "price", statement: "Plans start at $9.", status: "draft" } as never);
   await db.insert(schema.documents).values({ id: "d1", slug: "our-story", title: "Our story", markdown: "Hello.", version: 1 });
@@ -122,8 +122,10 @@ test("holds the brain and the uploads, and leaves out answers people saved for t
   const waiting = await addCsvSource("other_crm");
   await save(env, waiting.id, "f".repeat(32), "waiting", { object: "deals", columns: ["ID", "Deal, name"], rows: 2, parts: 1 });
   await save(env, waiting.id, "f".repeat(32), "part-0", [{ n: 2, cells: ["1", "a"] }, { n: 3, cells: [], fault: "forgotten" }]);
+  await env.FILES.put("watched/w1.txt", "Plans\n=From $9");
   await make({ twice: true });
   const files = await open();
+  expect(files.get("watched/w1.txt")).toBe("Plans\n=From $9");
   expect(files.get("brain/facts/drafts/price.start.md")).toContain("Plans start at $9.");
   expect(files.get("brain/documents/our-story.md")).toContain("Hello.");
   expect(files.get(`uploads/${waiting.id}-${"f".repeat(32)}.csv`)).toBe('"ID","Deal, name"\r\n"1","a"\r\n');

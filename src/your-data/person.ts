@@ -11,6 +11,7 @@ import { instantOf, localDay } from "../core/dates.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { quote, readTables } from "../ops/tables.ts";
+import { cleanWatched } from "../signals/store.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
 import { addPrints, emailPrint, NAME_OF, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
 
@@ -86,12 +87,12 @@ const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "
 /** Rows that make no sense without the words they quote, or say them again in other words. */
 const GOES_WITH_QUOTE = new Set(["outputs", "reasons", "quotes", "fact_sources", "proposals"]);
 /** A row whose short name is the person is about the person. */
-const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug" };
+const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug", watched_pages: "url" };
 
 type Run = (statements: D1PreparedStatement[]) => Promise<void>;
 
 /**
- * Walks through both databases and the uploads. Their contact records go last:
+ * Walks through both databases, the uploads and the watched pages. Their contact records go last:
  * they hold the name and the links that a second try needs if this one stops.
  */
 export async function sweep(env: Env, target: Target, zone: string, apply: boolean): Promise<Counts> {
@@ -136,6 +137,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
     const externalIds = new Set(records.filter((one) => one.sourceId === id).map((one) => one.externalId));
     counts.uploads += await cleanUploads(env, id, { emails: new Set(emails), externalIds, clean }, apply);
   }
+  counts.uploads += await cleanWatched(env, clean, apply);
 
   // A sync, or someone's edit, may have added a row behind us. The word search is cleaned after
   // its lines are gone, so that a search at this moment can't copy one into it again.

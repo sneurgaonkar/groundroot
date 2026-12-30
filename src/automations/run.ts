@@ -9,13 +9,14 @@ import { TryAgain } from "../connectors/types.ts";
 import { REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
-import { newId } from "../core/ids.ts";
+import { idFrom, newId } from "../core/ids.ts";
 import type { JobContext } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { automationRuns, automations, changes } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
+import { startDraft } from "../write/drafts.ts";
 import { eventsOf, OWN } from "./events.ts";
-import { changeTitle, noteFor, questionFor, type Happened } from "./words.ts";
+import { changeTitle, draftNote, noteFor, questionFor, recipeFor, type Happened } from "./words.ts";
 
 const HOUR = 60 * 60_000;
 /** An older event is no longer news, for example after Groundroot was off for a while. */
@@ -83,7 +84,7 @@ async function claim(db: Db, row: Row, event: Happened, now: Date, allowed: bool
 }
 
 /** Returns why it didn't work, or null. */
-async function act({ db, env, workspace }: JobContext, { then, names }: AutomationInput, event: Happened, post: Post): Promise<string | null> {
+async function act({ db, env, now, workspace }: JobContext, { when, then, names }: AutomationInput, event: Happened, post: Post): Promise<string | null> {
   try {
     if (then === "slack_note") return (await post({ env, db }, noteFor(event, names))) ? null : "automation_no_slack";
     if (then === "open_decision") {
@@ -91,6 +92,10 @@ async function act({ db, env, workspace }: JobContext, { then, names }: Automati
         kind: OWN, about: `${OWN}:${event.key}`, question: questionFor(event),
         optionA: { label: "Yes, we'll look into it" }, optionB: { label: "No, it's fine" }, evidence: [{ label: "Where it comes from", text: "An automation on the Clean-up page asked this." }],
       });
+      return null;
+    }
+    if (then === "start_draft") {
+      await startDraft({ db, now }, { id: await idFrom("", OWN, event.key), recipe: recipeFor(when), note: draftNote(event) });
       return null;
     }
     // One line for one event, also when two automations write it down.

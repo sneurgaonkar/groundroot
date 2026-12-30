@@ -1,5 +1,5 @@
 // Everything in one .zip that opens without Groundroot: each table as CSV, the
-// brain as Markdown, and the uploads that are still stored.
+// brain as Markdown, the uploads that are still stored and the watched pages.
 //
 // It is made in steps like a backup. A file in a .zip starts with its size and
 // checksum, which are known only at its end, so a table that takes several
@@ -24,6 +24,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock, takeLock } from "../ops/locks.ts";
 import { deleteAll, readRows } from "../ops/pages.ts";
 import { quote } from "../ops/tables.ts";
+import { watchedFiles } from "../signals/store.ts";
 import { COLUMNS } from "./columns.ts";
 
 defineErrors({
@@ -45,7 +46,7 @@ const STEP_BYTES = 8_000_000;
 
 type Table = { name: string; lastRow: number };
 type Upload = { sourceId: string; fileId: string; pieces: number; kind: "part" | "page" };
-type Plan = { tables: Table[]; uploads: Upload[] };
+type Plan = { tables: Table[]; uploads: Upload[]; /** Keys of the last text of each watched page. */ watched: string[] };
 /** Which of the plan's files, how far in it, and its checksum and size up to there. */
 type Position = { file: number; after: number; crc: number; size: number };
 type Part = { name: string; bytes: number };
@@ -142,18 +143,21 @@ async function makePlan(env: Env): Promise<Plan> {
   const { results: sources } = await env.DB.prepare("SELECT id FROM sources ORDER BY id").all<{ id: string }>();
   const uploads: Upload[] = [];
   for (const { id: sourceId } of sources) for (const one of await listUploads(env, sourceId)) uploads.push({ sourceId, ...one });
-  return { tables: names.map((name, i) => ({ name, lastRow: last[i]!.results[0]!.last })), uploads };
+  return { tables: names.map((name, i) => ({ name, lastRow: last[i]!.results[0]!.last })), uploads, watched: await watchedFiles(env) };
 }
 
 type File = { path: string; /** The next piece of its content, or null at the end. */ read(after: number): Promise<{ content: string; after: number } | null> };
 
-/** The files in order: the note, the tables, the uploads. The brain comes last, as many files in one go. */
+/** The files in order: the note, the tables, the uploads, the watched pages. The brain comes last, as many files in one go. */
 function fileOf(env: Env, plan: Plan, index: number): File | null {
   if (index === 0) return { path: "README.txt", read: async (after) => (after === 0 ? { content: README, after: 1 } : null) };
   const table = plan.tables[index - 1];
   if (table) return { path: `tables/${table.name}.csv`, read: (after) => tableCsv(env, table, after) };
   const upload = plan.uploads[index - 1 - plan.tables.length];
   if (upload) return { path: `uploads/${upload.sourceId}-${upload.fileId}.csv`, read: (after) => uploadCsv(env, upload, after) };
+  const watched = plan.watched[index - 1 - plan.tables.length - plan.uploads.length];
+  // A page that someone stopped watching meanwhile comes out empty.
+  if (watched) return { path: watched, read: async (after) => (after === 0 ? { content: (await (await env.FILES.get(watched))?.text()) ?? "", after: 1 } : null) };
   return null;
 }
 
@@ -272,6 +276,7 @@ const README = [
   "brain     Your approved facts and documents, as Markdown text files.",
   "uploads   The CSV files you uploaded that are still stored. A file that was imported",
   "          holds the records we made from it.",
+  "watched   The last text of each web page you watch, named by the \"id\" in watched_pages.csv.",
   "",
   "How to read the CSV files",
   "- The first line names the columns. Columns that end in _id point to the \"id\" column of another file.",

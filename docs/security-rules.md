@@ -94,6 +94,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
+| Campaigns | Yes, and change them | Yes, and change them | Read |
+| Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
 | Which tools are connected | Yes, and change them | Yes | No |
 | Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
 | Turning assistants on or off for the workspace | Yes | No | No |
@@ -150,6 +152,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
+| A watched page | Once when an owner or editor adds it, then once a day, or when one of them presses "Check now" | **The person**, by the same rules. At most 20 pages. Its `robots.txt` is read first each time. A page that says no, there or by refusing us, is left alone until a person asks again. A redirect may not leave the website |
 
 Nothing else goes out by itself. An assistant that a person connected asks for what it gets, and takes it to the company behind it. No page loads anything from another website.
 
@@ -176,4 +179,4 @@ Times are in UTC. A line can only hold codes, numbers and IDs, so nobody can wri
 
 ## Heavy work
 
-Syncs, exports, backups and deletions run in the background in small steps, one of each kind at a time. Each can stop and go on. A request has a limit for size, and each request that we send has one for time and size. Reading pages has no limit per person yet.
+Syncs, exports, backups and deletions run in the background in small steps, one of each kind at a time. Each can stop and go on. A request has a limit for size, and each request that we send has one for time and size. Adding or checking watched pages is limited to 30 in 15 minutes per person. Opening Groundroot's own pages has no limit per person yet.

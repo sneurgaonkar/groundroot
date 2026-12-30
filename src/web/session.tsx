@@ -78,3 +78,9 @@ export function SessionProvider({ loading, failed, children }: { loading: ReactN
   if (!shared) return loading;
   return <SessionContext value={shared}>{children}</SessionContext>;
 }
+
+/** Modules come and go, so nothing here links to one that isn't there. */
+export function useCanOpen() {
+  const { modules, person } = useSignedIn();
+  return (name: string) => modules.some((module) => module.name === name && module.enabled && module.roles.includes(person.role));
+}

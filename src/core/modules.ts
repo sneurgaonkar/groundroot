@@ -35,17 +35,17 @@ export async function listModules(db: Db, role: Role, list: readonly LoadedModul
   return [...list]
     .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
     .map(({ manifest }) => {
-      const { order: _order, enabledByDefault, menu, ...shown } = manifest;
+      const { order: _order, enabledByDefault, menu, showsWith = [], ...shown } = manifest;
       const dataReady = shown.needs.every((kind) => ready.has(kind));
       // A new install shows release 1, plus later modules once their data is there.
-      const early = shown.release === 1 || (shown.needs.length > 0 && dataReady);
+      const early = shown.release === 1 || (shown.needs.length > 0 && dataReady) || (dataReady && showsWith.some((kind) => ready.has(kind)));
       return { ...shown, menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early) };
     })
     .filter((view) => role === "owner" || (view.enabled && view.roles.includes(role)));
 }
 
 async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set<DataKind>> {
-  const kinds = [...new Set(list.flatMap((module) => module.manifest.needs))];
+  const kinds = [...new Set(list.flatMap(({ manifest }) => [...manifest.needs, ...(manifest.showsWith ?? [])]))];
   if (kinds.length === 0) return new Set();
   const row = await db.get<Record<string, number>>(sql`select ${sql.join(kinds.map((kind) => sql`exists(select 1 from ${TABLES[kind]}) as ${sql.identifier(kind)}`), sql`, `)}`);
   return new Set(kinds.filter((kind) => row[kind] === 1));
