@@ -328,7 +328,7 @@ test("the menu lists a module's other pages by section while it is open, and the
   const one = (name: string, title: string, section: string) => ({ name, title, section, description: `About ${title.toLowerCase()}.`, needs: [], reads: [], dataReady: name !== "ads" });
   const reports = { ...home!, name: "numbers", title: "Reports", pages: [one("deals", "Deals", "Sales"), one("leads", "Leads", "Sales"), one("ads", "Ads", "Marketing")] };
   await api({
-    session: { ...OWNER, modules: [home!, reports] }, module: numbersPage(undefined, { module: reports }),
+    session: { ...OWNER, modules: [home!, reports] }, module: ({ params }) => (params.name === "numbers" ? numbersPage(undefined, { module: reports }) : homePage()),
     subPage: ({ params }) => ({ ...homePage(), module: reports, page: { ...reports.pages.find((item) => item.name === params.page)!, needs: ["daily_metrics"] }, state: "needs_data", asOf: null, body: null }),
   });
   await page.goto("/");
