@@ -12,7 +12,8 @@ import type { Body } from "./output.ts";
 
 type Answer = Returns<"ask">["answer"];
 type Given = { key: number; answer: Answer; sealed: string };
-type Asking = { text: string; slow: boolean; stop: () => void };
+/** `found` is what was looked up, while the AI still writes. */
+type Asking = { text: string; slow: boolean; found: Answer | null; stop: () => void };
 
 const SLOW_MS = 8_000;
 const TOO_LONG_MS = 100_000;
@@ -45,12 +46,12 @@ export default function Screen({ body }: ScreenProps<Body>) {
     current.current = controller;
     setFieldError(null);
     setFailure(null);
-    setAsking({ text: question, slow: false, stop: () => { controller.abort(); box.current?.focus(); } });
+    setAsking({ text: question, slow: false, found: null, stop: () => { controller.abort(); box.current?.focus(); } });
     const slow = setTimeout(() => setAsking((now) => now && { ...now, slow: true }), SLOW_MS);
     const tooLong = setTimeout(() => controller.abort("too long"), TOO_LONG_MS);
     try {
       const { signal } = controller;
-      const given = ready ? await call("askReady", { body: { id: ready }, signal }) : await call("ask", { body: { question }, signal });
+      const given = ready ? await call("askReady", { body: { id: ready }, signal }) : await call("ask", { body: { question }, signal, onEarly: (found) => { if (!signal.aborted) setAsking((now) => now && { ...now, found }); } });
       if (signal.aborted) return;
       setAnswers((old) => [{ ...given, key: ++count.current }, ...old]);
       if (!ready) setText("");
@@ -104,10 +105,12 @@ export default function Screen({ body }: ScreenProps<Body>) {
         {asking && (
           <div className="asking">
             <p><strong>{asking.text}</strong></p>
-            <p className="muted">{asking.slow ? "Still working. The AI is slower than usual." : "Looking it up…"}</p>
+            <p className="muted">{asking.found ? "This is what we looked up. The AI is still checking that it answers your question, and writing it out." : asking.slow ? "Still working. The AI is slower than usual." : "Looking it up…"}</p>
           </div>
         )}
       </div>
+      {/* Outside the status above, so that a screen reader isn't read the same numbers twice. */}
+      {asking?.found && <div className="answer early"><AnswerBody answer={asking.found} /></div>}
       {asking && <Button onClick={asking.stop}>Stop</Button>}
       {answers.map((given, i) => <Shown key={given.key} given={given} newest={i === 0} onSaved={() => void saved.reload()} />)}
 

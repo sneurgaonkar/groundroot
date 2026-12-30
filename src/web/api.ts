@@ -1,7 +1,7 @@
 // The only way a screen talks to the Worker. Addresses, inputs and answers come
 // from src/core/contract.ts, and every way of failing becomes one ApiFailure.
 import type { z } from "zod";
-import { API, errorBody, type Api, type Returns } from "../core/contract.ts";
+import { API, errorBody, IN_PARTS, type Api, type Returns } from "../core/contract.ts";
 
 export class ApiFailure extends Error {
   constructor(readonly code: string, readonly what: string, readonly next: string, readonly ref?: string, readonly fields: Record<string, string> = {}) {
@@ -20,9 +20,10 @@ const unreadable = (status: number) => new ApiFailure(`unreadable_${status}`, "G
 const READ_TIMEOUT_MS = 30_000;
 
 export type Key = keyof Api;
+type EarlyOf<K extends Key> = Api[K] extends { early: infer E extends z.ZodType } ? { /** Gets a first part of the answer, if there is one. */ onEarly?: (early: z.output<E>) => void } : { onEarly?: undefined };
 type BodyOf<K extends Key> = Api[K] extends { body: infer B extends z.ZodType } ? { body: z.input<B> } : { body?: undefined };
 type QueryOf<K extends Key> = Api[K] extends { query: infer Q extends z.ZodType } ? { query?: z.input<Q> } : { query?: undefined };
-export type Input<K extends Key> = BodyOf<K> & QueryOf<K> & {
+export type Input<K extends Key> = BodyOf<K> & QueryOf<K> & EarlyOf<K> & {
   params?: Record<string, string>;
   /** A file sent as it is, in place of a JSON body. */
   file?: File;
@@ -38,6 +39,7 @@ export const listenForSignedOut = (listener: Listener): void => { onSignedOut = 
 export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { body: z.ZodType } ? [Input<K>] : [Input<K>?]): Promise<Returns<K>> {
   const { method, path, returns } = API[key];
   const { params = {}, body, query, file, signal, headers = {} } = (input ?? {}) as { [P in keyof Input<Key>]: Input<Key>[P] } & { body?: unknown; query?: Record<string, string | undefined> };
+  const onEarly = input?.onEarly as ((early: unknown) => void) | undefined;
 
   let address: string = path;
   for (const [name, value] of Object.entries(params)) address = address.replace(`:${name}`, encodeURIComponent(value));
@@ -52,6 +54,7 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
     init.body = file;
     init.headers = { ...headers, "content-type": "application/octet-stream" };
   }
+  if (onEarly) init.headers = { ...init.headers, accept: `${IN_PARTS}, application/json` };
   // Only reads give up by themselves: a change may still be running on the server.
   const timeout = method === "GET" && returns !== "file" ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined;
   const signals = [signal, timeout].filter((item) => item !== undefined);
@@ -59,18 +62,32 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
 
   let response: Response;
   let answer: unknown;
+  let failed = false;
   try {
     response = await fetch(address, init);
     if (response.ok && returns === "file") return response as Returns<K>;
-    answer = await response.json();
+    if (response.headers.get("content-type")?.startsWith(IN_PARTS)) {
+      const definition = API[key];
+      for await (const part of linesOf(response)) {
+        if ("early" in part && onEarly && "early" in definition) {
+          const early = definition.early.safeParse(part.early);
+          if (early.success) onEarly(early.data); // only a preview, so an odd one is left out
+        } else {
+          failed = "error" in part;
+          answer = failed ? part : part.done;
+        }
+      }
+      if (answer === undefined) throw offline(); // it broke off
+    } else answer = await response.json();
   } catch (error) {
     if (signal?.aborted) throw error;
     if (timeout?.aborted) throw slow();
+    if (error instanceof ApiFailure) throw error;
     if (error instanceof SyntaxError) throw unreadable(response!.status);
     throw offline();
   }
 
-  if (!response.ok) {
+  if (!response.ok || failed) {
     const parsed = errorBody.safeParse(answer);
     if (!parsed.success) throw unreadable(response.status);
     const { code, what, next, ref, fields } = parsed.data.error;
@@ -81,6 +98,19 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
   const parsed = returns.safeParse(answer);
   if (!parsed.success) throw unreadable(response.status);
   return parsed.data as Returns<K>;
+}
+
+/** One JSON object per line, as they come in. */
+async function* linesOf(response: Response): AsyncGenerator<Record<string, unknown>> {
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return; // Every line ends with a break, so what is left is half a line.
+    const lines = (rest + value).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) yield JSON.parse(line) as Record<string, unknown>;
+  }
 }
 
 /** Runs the server's own rules first, so a typing mistake is marked at once. */

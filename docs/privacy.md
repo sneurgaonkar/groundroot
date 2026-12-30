@@ -1,5 +1,7 @@
 # What is stored, where, and who touches it
 
+Short of time? Read [the one-page version](privacy-one-page.md).
+
 Groundroot runs in your own Cloudflare account. Its makers can't see your data, and the app sends them nothing: no usage numbers, no error reports.
 
 **Right now, use it with the sample company only.** It isn't ready for real customer data.

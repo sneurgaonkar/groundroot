@@ -462,6 +462,57 @@ describe("over HTTP", () => {
     expect([status, body.error?.code ?? body.code]).toEqual([409, "ai_off"]);
     expect(await db.select().from(outputs)).toEqual([]);
   });
+  describe("in parts", () => {
+    /** Asks like the page does, with a model whose second answer waits until the test lets it go. */
+    const inParts = async (write: (call: Call) => unknown, first: unknown = plan({ metric: "leads", period: "last_week" })) => {
+      let calls = 0;
+      let release!: () => void;
+      const held = new Promise<void>((done) => { release = done; });
+      const AI = { run: async (_model: string, body: Call) => { if (calls++ === 0) return says(first); await held; return says(write(body)); } };
+      const app = buildApp(askRoutes, { getActor: async () => ({ id: "u-editor", name: "x", email: "x@quillmere.example", role: "editor", sessionId: "s", twoStep: true }) });
+      const ctx = createExecutionContext();
+      const response = await app.fetch(new Request("https://hub.example/api/ask", { method: "POST", headers: { origin: "https://hub.example", "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ question: "How many leads last week?" }) }), { ...env, AI } as unknown as Env, ctx);
+      return { response, release, ctx };
+    };
+    const reader = (response: Response) => {
+      const lines = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      return { cancel: () => lines.cancel(), next: async () => { const { value } = await lines.read(); return value === undefined ? null : JSON.parse(value); } };
+    };
+    const written = (call: Call) => { const packet = material(call); return { answered: "all", missing: null, sentences: [`You got {{${idOf(packet, "New leads")}}} new leads.`] }; };
+
+    test("what was looked up comes before the AI has written, and the checked answer after it", async () => {
+      const { response, release, ctx } = await inParts(written);
+      expect(response.headers.get("content-type")).toBe("application/x-ndjson");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const { next } = reader(response);
+      const { early } = await next();
+      expect(API.ask.early.parse(early).kind).toBe("plain"); // the AI is still held here
+      expect(early.sealed).toBeUndefined();
+      release();
+      const { done } = await next();
+      expect(API.ask.returns.parse(done).answer.kind).toBe("answer");
+      expect(await next()).toBeNull();
+      await waitOnExecutionContext(ctx);
+      expect(await db.select().from(aiRuns)).toHaveLength(2);
+    });
+    test("an answer that finds nothing, or fails, before that is a normal one", async () => {
+      const { response } = await inParts(written, { ...plan(), missing: "other" });
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(((await response.json()) as any).answer.kind).toBe("not_found");
+      const off = await inParts(written, "not json");
+      off.release();
+      expect(off.response.headers.get("content-type")).toContain("application/json");
+    });
+    test("someone who leaves halfway breaks nothing", async () => {
+      const { response, release, ctx } = await inParts(written);
+      const { next, cancel } = reader(response);
+      await next();
+      await cancel();
+      release();
+      await waitOnExecutionContext(ctx);
+      expect(await db.select().from(aiRuns)).toHaveLength(2);
+    });
+  });
   test("a person can ask 20 questions in 15 minutes", async () => {
     const codes: number[] = [];
     for (let i = 0; i < 22; i++) codes.push((await request("reader", "POST", "/api/ask", { question: "How many followers do we have on LinkedIn?" }, { AI: { run: async () => says("x") } })).status);
