@@ -106,9 +106,11 @@ function toMeetings(items: readonly unknown[], calendar: string, calendars: read
   }, () => "event");
 }
 
+/** Shared calendars and rooms have addresses here, such as group.calendar.google.com. */
+const CALENDAR_ITSELF = /^(?:[a-z0-9-]+\.)*calendar\.google\.com$/;
 function guestsOf({ attendees, organizer }: z.output<typeof event>, calendar: string, own: ReadonlySet<string>): string[] {
   const coming = attendees.filter((guest) => !guest.self && !guest.resource && guest.responseStatus !== "declined").map((guest) => guest.email);
   // An organizer can hide the guest list, and is then the only one we see.
   return [...new Set([...coming, organizer?.email].flatMap((email) => email?.trim().toLowerCase() ?? []))]
-    .filter((email) => email.includes("@") && email.length <= 254 && email !== calendar && !own.has(domainOf(email)) && !domainOf(email).endsWith("calendar.google.com"));
+    .filter((email) => email.includes("@") && email.length <= 254 && email !== calendar && !own.has(domainOf(email)) && !CALENDAR_ITSELF.test(domainOf(email)));
 }

@@ -38,6 +38,11 @@ test("leaves out what isn't a meeting with someone from outside, without a word"
   expect(await read(null, MAYA)).toEqual({ records: [], skipped: [], next: null });
 });
 
+test("a shared calendar isn't a guest, and a name that only looks like one is", async () => {
+  onGoogle(() => list(...["team@group.calendar.google.com", "team@calendar.google.com", "ana@fakecalendar.google.com", "ana@calendar.google.com.larkhollow.example"].map((email, i) => event(`m${i}`, { attendees: [guest(MAYA, { self: true }), guest(email)] }))));
+  expect((await read(null, MAYA)).records.map((one) => one.guests)).toEqual([["ana@fakecalendar.google.com"], ["ana@calendar.google.com.larkhollow.example"]]);
+});
+
 test("a meeting that was moved keeps its ID, and one that hides its guests counts whoever set it up", async () => {
   const start = (hour: string) => ({ dateTime: `2027-03-02T${hour}:00:00-05:00` });
   const weekly = (hour: string) => event("weekly", { recurringEventId: "weekly", originalStartTime: start("10"), start: start(hour) });
