@@ -97,7 +97,7 @@ test("a sync that is stopped anywhere continues from the same place, with the ri
     if (here) expect(tool.reads.slice(read).map((one) => one.position)).toContain(here.at);
     if (here) expect(tool.reads.slice(read).filter((one) => one.action === `${unfinished.find((one) => !JSON.parse(one.position!).done)!.object}.page`)[0]!.position).toBe(here.at);
   }
-});
+}, 30_000); // It runs a whole sync for every place to stop at, which a busy computer needs time for.
 
 test("a read that began in an earlier run dates the numbers by its start", async () => {
   await addSource();
