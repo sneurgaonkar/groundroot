@@ -1,12 +1,12 @@
 import { env } from "cloudflare:workers";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import type { AskModel } from "../ai/index.ts";
 import { makeCall } from "./test-calls.ts";
 import { API } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
-import { auditEvents, changes, companies, deals, findings, jobs, outputs, quotes, reasons, sharedLinks, sources, user, workspace } from "../db/schema.ts";
+import { auditEvents, changes, companies, deals, findings, jobs, outputs, quotes, reasons, settingsSnapshots, sharedLinks, sources, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/weekly-review/job.ts";
 import { output } from "../modules/weekly-review/output.ts";
 import { problemsIn, read } from "./body.ts";
@@ -23,6 +23,18 @@ const page = async (role: "owner" | "editor" | "reader", query = {}) => output.p
 beforeEach(async () => {
   await addSample();
   await db.insert(user).values((["owner", "editor", "reader"] as const).map((role) => ({ id: `person-${role}`, name: `Maya ${role}`, email: `${role}@quillmere.example`, role })));
+});
+
+test("a pause that nobody logged is found in the campaign's own settings", async () => {
+  await db.delete(changes).where(eq(changes.id, STORIES.linkedinPause.changeId));
+  const drop = (await see((await makeWeek(21)).id))!;
+  expect(drop.findings[0]!.reasons.at(-1)).toMatchObject({ grade: "same_time", text: 'LinkedIn campaign "LinkedIn: clinic managers" was paused (Monday, January 25). That may be related.' });
+  expect(drop.findings.find((one) => one.title === "Ad spend")!.reasons.at(-1)!.grade).toBe("same_time");
+
+  // With a file a week, only the days in between are known.
+  await db.delete(settingsSnapshots).where(sql`${settingsSnapshots.day} not in ('2027-01-25', '2027-01-18')`);
+  const weekly = (await see((await makeWeek(21, { replace: true })).id))!;
+  expect(weekly.findings[0]!.reasons.at(-1)!.text).toBe('LinkedIn campaign "LinkedIn: clinic managers" was paused (between Monday, January 18 and Monday, January 25). That may be related.');
 });
 
 describe("the template review, with the AI off, tells each story of the sample", () => {

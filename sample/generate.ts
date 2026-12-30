@@ -2,7 +2,7 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, outputs, people, quotes, sources, utterances, watchedPages } from "../src/db/schema.ts";
+import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, outputs, people, quotes, settingsSnapshots, sources, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, LAST_NAMES, PAGE_CHANGE, PLANTED, REP, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
@@ -17,7 +17,7 @@ export type PersonRow = Omit<Row<typeof people>, "emailHash" | "emailEncrypted">
 export type MeetingRow = Omit<Row<typeof meetings>, "guestsHashJson"> & { guests: string[] };
 export type SampleRows = {
   sources: Row<typeof sources>[]; companies: Row<typeof companies>[]; people: PersonRow[]; campaigns: Row<typeof campaigns>[];
-  leads: Row<typeof leads>[]; deals: Row<typeof deals>[]; dealEvents: Row<typeof dealEvents>[]; dailyMetrics: Row<typeof dailyMetrics>[];
+  leads: Row<typeof leads>[]; deals: Row<typeof deals>[]; dealEvents: Row<typeof dealEvents>[]; dailyMetrics: Row<typeof dailyMetrics>[]; settingsSnapshots: Row<typeof settingsSnapshots>[];
   calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
   watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
@@ -170,11 +170,11 @@ const QUALIFIED = { LinkedIn: () => 4, "Google Ads": () => 3, "Organic search": 
 
 const SESSIONS = { LinkedIn: 520, "Google Ads": 910, "Organic search": 2_100, Referral: 380, Email: 290, Direct: 880 };
 const SEARCHES = { quillmere: 260, "quillmere shifts": 170, "clinic staff scheduling": 240, "nurse shift planner": 190, "medical office schedule template": 210, "staff scheduling software": 120 };
-/** Cents and clicks a week. */
+/** Cents and clicks a week, and the budget for a day in cents. */
 const ADS = [
-  { campaign: "linkedin-clinic-managers", source: "linkedin_ads", spend: 360_000, clicks: 430 },
-  { campaign: "google-brand", source: "google_ads", spend: 52_000, clicks: 310 },
-  { campaign: "google-scheduling", source: "google_ads", spend: 171_000, clicks: 520 },
+  { campaign: "linkedin-clinic-managers", source: "linkedin_ads", spend: 360_000, clicks: 430, budget: 60_000 },
+  { campaign: "google-brand", source: "google_ads", spend: 52_000, clicks: 310, budget: 10_000 },
+  { campaign: "google-scheduling", source: "google_ads", spend: 171_000, clicks: 520, budget: 30_000 },
 ];
 const WEB_DAYS = [17, 19, 18, 17, 15, 7, 7];
 const AD_DAYS = [16, 16, 16, 16, 16, 10, 10];
@@ -291,6 +291,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
 
   // Web, search and ad numbers, one row per day
   const metrics: SampleRows["dailyMetrics"] = [];
+  const settings: SampleRows["settingsSnapshots"] = [];
   const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number) => {
     const date = dayText(day);
     if (value > 0) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
@@ -310,8 +311,12 @@ export function generateSample(today: string, timeZone: string): SampleRows {
         measure(day, "search_console", "search_impressions", { query }, value * (query.includes("quillmere") ? 3 : 24) + (day % 5));
       });
     });
-    ADS.forEach(({ campaign, source, spend, clicks }) => {
+    ADS.forEach(({ campaign, source, spend, clicks, budget }) => {
       const off = paused && source === "linkedin_ads";
+      for (let n = 0; n < 7; n++) {
+        const day = dayText(start + n);
+        settings.push({ ...synced(`smp_set_${day}_${campaign}`), day, campaignRef: `${source}|${campaign}`, name: CAMPAIGNS.find((one) => one.linkTag === campaign)!.name, status: off ? "paused" : "running", budget, currency: "USD" });
+      }
       const days = off ? [1, 0, 0, 0, 0, 0, 0] : AD_DAYS;
       eachDay(off ? 18_400 : steady(spend, week, 0), days, (day, value) => measure(day, source, "ad_spend", { campaign, currency: "USD" }, value));
       eachDay(off ? 22 : steady(clicks, week, 3), days, (day, value) => measure(day, source, "ad_clicks", { campaign }, value));
@@ -437,7 +442,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       checklistJson: steps && steps.map(([text, done], i) => ({ id: `step_${i + 1}`, text, done })),
       linksJson: page && [{ id: "link_1", label: PLACES[page.place].label, url: `https://quillmere.example/${page.path}?utm_source=${PLACES[page.place].source}&utm_medium=${PLACES[page.place].medium}&utm_campaign=${campaign.linkTag}` }],
     })),
-    leads: [...leadRows.map(({ day: _day, ...lead }) => lead), ...imported], deals: dealRows, dealEvents: events, dailyMetrics: metrics,
+    leads: [...leadRows.map(({ day: _day, ...lead }) => lead), ...imported], deals: dealRows, dealEvents: events, dailyMetrics: metrics, settingsSnapshots: settings,
     calls: callRows, utterances: lines, meetings: meetingRows, changes: changeRows,
     watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", title: "Brindlecrew pricing", lastHash: null, lastSeenAt: time(LAST_DAY, 6 * 60 + 45), misses: 0, lastState: "ok", addedBy: null }],
     // No program can visit a made-up page, so what it changed is written down here.

@@ -46,6 +46,15 @@ export const dealRecord = z.object({
 });
 /** One number for one day. Metric names and dimensions are listed in tools.ts. */
 export const dayRecord = z.object({ day, source: short.min(1), metric: short.min(1), dimensions: z.record(z.string(), short), value: z.number(), isFinal: z.boolean() });
+/**
+ * What one ad campaign is set to on one day, so that a review can tell when that changed. `source` is the platform as in the
+ * daily numbers, and `name` is the campaign as it is called there. null means that the tool doesn't say.
+ */
+export const settingRecord = z.object({
+  day, source: short.min(1), campaignId: externalId, name: short.min(1), status: z.enum(["running", "paused", "ended"]).nullable(),
+  /** In minor units, for whatever time the platform means: usually a day. */
+  budget: z.number().int().nonnegative().nullable(), currency: z.string().regex(/^[A-Z]{3}$/).nullable(),
+});
 /** One meeting at one time. Guests are the addresses of everyone else, and only their fingerprints are kept. */
 export const meetingRecord = z.object({ externalId: z.string().min(1).max(1100), title: short.min(1), startsAt: instant, guests: z.array(z.string().max(254)).min(1).max(MOST_GUESTS) });
 /** One call with its words. Who the guests were decides which company it belongs to, in src/calls. */
@@ -62,6 +71,7 @@ export type ContactRecord = z.output<typeof contactRecord>;
 export type DealRecord = z.output<typeof dealRecord>;
 export type DealChange = z.output<typeof dealChange>;
 export type DayRecord = z.output<typeof dayRecord>;
+export type SettingRecord = z.output<typeof settingRecord>;
 export type MeetingRecord = z.output<typeof meetingRecord>;
 export type CallRecord = z.output<typeof callRecord>;
 
@@ -69,6 +79,8 @@ export type CallRecord = z.output<typeof callRecord>;
 export type Skipped = { ref: string; why: string };
 export type Page<T> = {
   records: T[];
+  /** Only from an ad platform, next to its days: what each campaign is set to. */
+  settings?: SettingRecord[];
   skipped: Skipped[];
   /** Where the next page starts. null at the end. It must work again after a stop, days later. */
   next: string | null;

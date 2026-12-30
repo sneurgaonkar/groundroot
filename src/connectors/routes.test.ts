@@ -72,7 +72,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "syncNow", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -319,6 +319,28 @@ test("another website, or other words for your own name, also drops the weeks sa
   await saveWeek();
   await choose("s1", "site-2", ["harbor", "lane"]);
   expect(await db.select().from(metricSnapshots)).toEqual([]);
+});
+
+test("an owner can have more days read again, and only where a tool adds to days that are over", async () => {
+  const set = (days: unknown) => send("PATCH", "/api/connections/s1/reload-days", { days });
+  await existing("google_analytics", "direct", { key: "k" });
+  expect(await shown("google_analytics")).toMatchObject({ reloadDays: 5, newestDay: null });
+  for (const days of [4, 91, 7.5, "30", null]) expect(await codeOf(set(days))).toBe("bad_input");
+  expect((await set(30)).body).toEqual({ ok: true });
+  await set(30);
+  expect((await only()).row.reloadDays).toBe(30);
+  expect((await shown("google_analytics"))!.reloadDays).toBe(30);
+  await set(5);
+  expect((await only()).row.reloadDays).toBeNull();
+  expect(await actions()).toEqual(["connection.reload_days", "connection.reload_days"]);
+
+  await db.update(sources).set({ status: "disconnected" });
+  expect(await codeOf(set(30))).toBe("not_connected");
+  expect((await shown("google_analytics"))!.reloadDays).toBeNull();
+  await db.update(sources).set({ status: "connected", route: "csv" });
+  expect(await codeOf(set(30))).toBe("reload_not_here");
+  await db.update(sources).set({ kind: "hubspot", route: "direct" });
+  expect(await codeOf(set(30))).toBe("reload_not_here");
 });
 
 test("sync now starts one, and says so when there is nothing to sync", async () => {

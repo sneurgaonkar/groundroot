@@ -5,6 +5,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { TOOLS, type ToolKind } from "../connectors/index.ts";
+import { LATE_AFTER_HOURS } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { AutomationInput } from "../core/api/automations.ts";
 import { formatDay, localDay } from "../core/dates.ts";
@@ -12,7 +13,6 @@ import type { JobContext } from "../core/module.ts";
 import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX, sources } from "../db/schema.ts";
 import { METRICS, presetPeriod, readBoard } from "../metrics/index.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
-import { LATE_AFTER_HOURS } from "../ops/alerts.ts";
 import type { Happened } from "./words.ts";
 
 const DAY = 24 * 60 * 60_000;
@@ -46,10 +46,10 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       return standouts.found.map(({ id, title, say }) => ({ key: `standout:${id}:${period.from}`, at: now, say: `${title} last week: ${say}`, name: null, next: "Open Numbers in Groundroot to see where the difference is." }));
     }
     case "sync_failed": {
-      const rows = await db.select({ id: alerts.id, at: alerts.openedAt, kind: sources.kind }).from(alerts).innerJoin(sources, eq(sources.id, alerts.subject))
-        .where(and(inArray(alerts.kind, ["sync_failed", "sync_late", "sync_stopped"]), gt(alerts.openedAt, since))).orderBy(desc(alerts.openedAt)).limit(MOST_EVENTS);
+      const rows = await db.select({ id: alerts.id, at: alerts.openedAt, alert: alerts.kind, kind: sources.kind }).from(alerts).innerJoin(sources, eq(sources.id, alerts.subject))
+        .where(and(inArray(alerts.kind, ["sync_failed", "sync_late", "sync_stopped", "sync_no_new_days"]), gt(alerts.openedAt, since))).orderBy(desc(alerts.openedAt)).limit(MOST_EVENTS);
       // The tool's own name, not the label someone typed.
-      return rows.map(({ id, at, kind }) => ({ key: `sync_failed:${id}`, at, say: `${Object.hasOwn(TOOLS, kind) ? TOOLS[kind as ToolKind].title : "A tool"} stopped syncing.`, name: null, next: "Open Connections in Groundroot to see why. Until then, its numbers stay as they are." }));
+      return rows.map(({ id, at, alert, kind }) => ({ key: `sync_failed:${id}`, at, say: `${Object.hasOwn(TOOLS, kind) ? TOOLS[kind as ToolKind].title : "A tool"} ${alert === "sync_no_new_days" ? "brings no new days any more" : "stopped syncing"}.`, name: null, next: "Open Connections in Groundroot to see why. Until then, its numbers stay as they are." }));
     }
     case "deal_stale": {
       const last = db.$with("last").as(db.select({ dealId: dealEvents.dealId, at: sql<number>`max(${dealEvents.happenedAt})`.as("at") }).from(dealEvents).groupBy(dealEvents.dealId));

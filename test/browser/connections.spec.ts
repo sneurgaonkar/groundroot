@@ -368,6 +368,35 @@ test("a file can be dropped, and a kind of record picked", async ({ page, api })
   await expect(dialog(page).getByText("more columns you can add")).toBeVisible();
 });
 
+test("a tool that brings no new days says so, and an owner has more days read again by keyboard", async ({ page, api }) => {
+  const web = (more = {}) => ({ google_analytics: connection("google_analytics", more) });
+  const server = await api({ session, module: connectionsPage(web({ late: true, newestDay: { day: "2027-02-22", stopped: true } })), reloadDays: () => { serve(server, web({ reloadDays: 30 })); return { ok: true }; } });
+  await page.goto(PATH);
+  const area = tool(page, "Google Analytics");
+  await expect(area.getByText("Updates work, but no new days come in.")).toBeVisible();
+  await expect(area.getByText("Newest day", { exact: true })).toBeVisible();
+  await expect(area.getByText("Feb 22, 2027", { exact: true })).toBeVisible();
+
+  await area.getByText("Data that arrives late: the last 5 days are read again").focus();
+  await page.keyboard.press("Enter");
+  const days = area.getByLabel("Days of Google Analytics to read again");
+  await days.selectOption("30 days");
+  const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/late.png`, fullPage: true });
+
+  server.now({ reloadDays: REFUSED });
+  await area.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect(area.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ reloadDays: () => { serve(server, web({ reloadDays: 30 })); return { ok: true }; } });
+  await area.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect(area.getByText("Data that arrives late: the last 30 days are read again")).toBeVisible();
+  await expect(area.getByText("Updates work, but no new days come in.")).toBeHidden();
+  expect(server.last("reloadDays")).toMatchObject({ params: { id: "src-google_analytics" }, body: { days: 30 } });
+});
+
 test("an update shows its progress by itself, says it once done, and rests while hidden", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot") }), syncNow: () => { serve(server, { hubspot: connection("hubspot", { sync: running() }) }); return { next: "syncing", id: "src-hubspot" }; } });
   await page.goto(PATH);

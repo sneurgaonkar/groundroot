@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { alertView, auditView, healthView } from "../core/contract.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { VERSION } from "../core/version.ts";
-import { aiRuns, alerts, appErrors, auditEvents, deals, jobs, sources, syncRuns, user } from "../db/schema.ts";
+import { aiRuns, alerts, appErrors, auditEvents, dailyMetrics, deals, jobs, sources, syncRuns, user } from "../db/schema.ts";
 import { checkAlerts, closeAlert, DATABASE_LIMIT_BYTES, openAlert, sendAlerts } from "./alerts.ts";
 import { csvCell } from "./audit.ts";
 import { recordError } from "./errors.ts";
@@ -76,6 +76,19 @@ test("a source is late after 26 hours without a good sync, unless it doesn't syn
   await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["sync_late:late", "sync_late:never"]);
   await db.update(sources).set({ lastOkAt: NOW });
+  await checkAlerts(env, db, NOW);
+  expect(await open()).toEqual([]);
+});
+
+test("syncs that work and bring no new days open an alert, and the next new day closes it", async () => {
+  await addWorkspace();
+  await db.insert(sources).values({ id: "ga", kind: "google_analytics", route: "direct", label: "Google Analytics", status: "connected", allowedActions: [], lastOkAt: NOW });
+  const visits = (n: number) => { const day = new Date(NOW.getTime() - n * 24 * HOUR * 60_000).toISOString().slice(0, 10); return { id: `d${n}`, sourceId: "ga", externalId: `d${n}`, day, source: "google_analytics", metric: "sessions", dimensionsJson: {}, value: 9, isFinal: true }; };
+  for (let start = 7; start < 70; start += 9) await db.insert(dailyMetrics).values(Array.from({ length: 9 }, (_, i) => visits(i + start)));
+  await checkAlerts(env, db, NOW);
+  expect(await open()).toEqual(["sync_no_new_days:ga"]);
+  expect((await call("GET", "/api/alerts", "owner")).body.alerts[0].what).toBe("Google Analytics syncs without an error, but it has brought no new days for longer than usual.");
+  await db.insert(dailyMetrics).values(visits(2));
   await checkAlerts(env, db, NOW);
   expect(await open()).toEqual([]);
 });

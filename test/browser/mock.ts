@@ -88,7 +88,9 @@ const access = (kind: Kind, route: string): Connection["access"] => ({
 });
 export const connection = (kind: Kind, more: Partial<Connection> = {}): Connection => ({
   id: `src-${kind}`, kind, route: TOOLS[kind].routes[0] ?? "csv", label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
-  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null, ...more,
+  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null,
+  newestDay: TOOLS[kind].objects.includes("days") ? { day: "2027-02-27", stopped: false } : null,
+  reloadDays: TOOLS[kind].objects.includes("days") && (more.route ?? TOOLS[kind].routes[0]) === "direct" && more.state !== "disconnected" ? 5 : null, ...more,
 });
 export const syncRun = (more: Partial<NonNullable<Connection["sync"]>> = {}): NonNullable<Connection["sync"]> =>
   ({ id: "run-1", status: "ok", started: at("2027-03-01", "08:00"), finished: at("2027-03-01", "08:10"), rowsIn: 1204, rowsSkipped: 0, missing: null, progress: [], ...more });
@@ -136,8 +138,8 @@ export const HEALTH: Returns<"health"> = {
     { name: "tries.forget", lastOkAt: at("2027-02-26", "09:00"), lastErrorCode: "internal", failuresInARow: 3 },
   ],
   sources: [
-    { id: "smp_s1", label: "Quillmere Shifts (sample)", kind: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10"), late: false },
-    { id: "s2", label: "Customer records", kind: "crm", status: "needs_attention", lastOkAt: at("2027-02-26"), late: true },
+    { id: "smp_s1", label: "Quillmere Shifts (sample)", kind: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10"), newestDay: null, late: false },
+    { id: "s2", label: "Customer records", kind: "crm", status: "needs_attention", lastOkAt: at("2027-02-26"), newestDay: null, late: true },
   ],
   errors: [{ code: "internal", route: "/api/modules/:name", version: "0.0.1", times: 4, lastSeen: at("2027-02-27") }],
 };

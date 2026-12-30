@@ -39,7 +39,7 @@ export const healthView = z.object({
   /** Plain row counts, not metrics: those come from src/metrics. Kinds with no rows are left out. */
   stored: z.array(z.object({ kind: z.enum(["companies", "leads", "deals", "calls", "meetings", "campaigns"]), rows: z.number() })),
   jobs: z.array(z.object({ name: z.string(), lastOkAt: instant.nullable(), lastErrorCode: z.string().nullable(), failuresInARow: z.number() })),
-  sources: z.array(z.object({ id, label: z.string(), kind: z.string(), status: z.string(), lastOkAt: instant.nullable(), late: z.boolean() })),
+  sources: z.array(z.object({ id, label: z.string(), kind: z.string(), status: z.string(), lastOkAt: instant.nullable(), /** For a tool with daily numbers. */ newestDay: z.iso.date().nullable(), late: z.boolean() })),
   errors: z.array(z.object({ code: z.string(), route: z.string(), version: z.string(), times: z.number(), lastSeen: instant })),
   aiSpendUsd: z.number(),
 });
@@ -68,6 +68,10 @@ export const connectionView = z.object({
   /** The address that the key signs in as, which the owner lets in at the tool. Only for owners, and only where there is one. */
   email: z.string().nullable(),
   lastOkAt: instant.nullable(), late: z.boolean(), access: accessNote, sync: syncView.nullable(),
+  /** For a tool with daily numbers. `stopped`: it syncs, and yet no new days come in. */
+  newestDay: z.object({ day: z.iso.date(), stopped: z.boolean() }).nullable(),
+  /** How many of the last days each sync reads again. null where an owner can't choose it. */
+  reloadDays: z.number().nullable(),
 });
 const helpLink = z.object({ title: z.string(), url: z.url() });
 /** What to paste, and how to get it. */
@@ -285,6 +289,8 @@ export const API = {
   suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },
   choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
+  /** How many of the last days each sync reads again, because the tool adds to them later. */
+  reloadDays: { method: "PATCH", path: "/api/connections/:id/reload-days", access: ["owner"], body: z.object({ days: z.number().int("Enter whole days.").min(5, "Pick 5 days or more.").max(90, "Pick 90 days or fewer.") }), returns: ok },
   /** `data=delete` also removes every row that came from it. */
   disconnect: { method: "DELETE", path: "/api/connections/:id", access: ["owner"], query: z.object({ data: z.enum(["keep", "delete"]) }), returns: ok },
   /** The body is the file itself. Answers with its columns, a few rows and our best guess at the match. */

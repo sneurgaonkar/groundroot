@@ -339,7 +339,7 @@ for (const [name, path, answers, open] of looks) {
 test("the late note shows like on every page", async ({ page, api }) => {
   await api(writing({ session: withWrite(OWNER), module: writePage({}, { state: "late" }) }));
   await page.goto("/m/write");
-  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
 });
 
 test("a saved answer becomes a draft: from Ask, by way of a recipe, for those who can write", async ({ page, api }) => {

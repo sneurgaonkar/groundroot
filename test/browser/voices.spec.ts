@@ -63,7 +63,7 @@ test("before the first call it says how to start, and offers nothing to filter",
 test("a page that is late says so and still shows what is there", async ({ page, api }) => {
   await api(answers({}, { module: pageOf(FULL, { state: "late", asOf: "2027-02-26T14:05:00.000Z" }) }));
   await page.goto("/m/voices");
-  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
   await expect(page.locator("blockquote")).toHaveCount(3);
 });
 

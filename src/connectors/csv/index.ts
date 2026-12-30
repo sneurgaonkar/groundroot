@@ -29,9 +29,9 @@ export const openCsv: OpenConnector = async ({ env }, source) => {
     const ready = await stored(load(env, source.id, fileId, "ready"));
     // One file holds one kind of record, so there is nothing to read of the others.
     if (ready.object !== object) return NOTHING;
-    const { records, skipped } = await stored(load(env, source.id, fileId, `page-${page}`));
+    const { records, skipped, settings } = await stored(load(env, source.id, fileId, `page-${page}`));
     // All of its days, whatever range a sync asks for: the owner chose this file, and it may correct an old month.
-    return { records, skipped, next: page + 1 < ready.pages ? `${fileId}:${page + 1}` : null };
+    return { records, skipped, ...(settings && { settings }), next: page + 1 < ready.pages ? `${fileId}:${page + 1}` : null };
   }
 
   return {

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
-import { bytes, dollars, number, plural, when, words } from "../format.ts";
+import { bytes, day, dollars, number, plural, when, words } from "../format.ts";
 import { Load, PageHead, Rows, Section, Tag } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
@@ -53,13 +53,13 @@ function Details({ health, timeZone }: { health: Returns<"health">; timeZone: st
           </dl>
         </Section>
       )}
-      <Section title="Tools" note="A tool is late when its last good update is more than 26 hours old.">
+      <Section title="Tools" note="A tool is late when its last good update is more than 26 hours old, or when its updates bring no new days for longer than usual.">
         <Rows
           empty="No tool is connected yet."
           items={health.sources.map((source) => ({
             id: source.id,
             title: source.label,
-            detail: <>{source.lastOkAt ? `Last updated ${when(source.lastOkAt, timeZone)}` : "Not loaded yet"}{(source.late || source.status === "needs_attention") && <>. <Link to="/m/connections">Fix it in Connections</Link></>}</>,
+            detail: <>{source.lastOkAt ? `Last updated ${when(source.lastOkAt, timeZone)}` : "Not loaded yet"}{source.newestDay && `. Newest day: ${day(source.newestDay)}`}{(source.late || source.status === "needs_attention") && <>. <Link to="/m/connections">Fix it in Connections</Link></>}</>,
             aside: <>{source.late && <Tag tone="warn">Late</Tag>}<Tag tone={source.status === "connected" ? "good" : source.status === "needs_attention" ? "bad" : "plain"}>{words(source.status)}</Tag></>,
           }))}
         />

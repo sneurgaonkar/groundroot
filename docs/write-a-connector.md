@@ -28,6 +28,7 @@ The shapes are in `src/connectors/types.ts`, and the names of daily numbers and 
 - Use `collect` for the records. One that doesn't fit is left out with its ID and a reason in our own words. It never stops the others, and the reason never holds a value from the record.
 - `null` means "the tool doesn't say". Never guess, and never use zero for a missing number.
 - Turn amounts into whole cents with `minorUnits` in `money.ts`, and source names into our channels with `channelOf` in `channels.ts`.
+- An ad platform can also send `settings` with a page of days: the name, status and budget of each campaign on that day. Send the campaign's own ID, and today's settings only, unless the tool keeps a history.
 - `next` is where the following page starts. It has to work days later, in a new connector, because a sync can stop and carry on.
 
 ## 4. The five functions
@@ -48,7 +49,7 @@ A failure is one of two kinds:
 ## 5. Make the app know it
 
 1. In `types.ts`, add your tool to `TOOL_KINDS`.
-2. In `tools.ts`, describe it in `TOOLS`: its title, what it brings and how it can be connected. The Connections page shows exactly this.
+2. In `tools.ts`, describe it in `TOOLS`: its title, what it brings and how it can be connected. The Connections page shows exactly this. For daily numbers, `daysBehind` says how late the newest day normally is, and Groundroot raises an alert when no new days come in. Leave it out if a day without activity has no row and that is normal, as with paused ads.
 3. In `index.ts`, open your connector in `openConnector`.
 4. In `access.ts`, add what it reads, or return your own note from `accessFor`.
 5. In `src/modules/connections/ways.ts`, write the steps for making the key. Use the names from the tool's own guide, and ask for the smallest right to read.

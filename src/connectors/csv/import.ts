@@ -6,8 +6,8 @@ import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
 import type { Upload } from "../tools.ts";
 import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
-import type { ContactRecord, DayRecord, Skipped, TableObject, ToolKind } from "../types.ts";
-import { convertRow, FORGOTTEN, readId, type Problem, type Setting } from "./convert.ts";
+import type { ContactRecord, DayRecord, SettingRecord, Skipped, TableObject, ToolKind } from "../types.ts";
+import { convertRow, FORGOTTEN, readId, type Problem, type Setting, type SettingSeen } from "./convert.ts";
 import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
 import type { Row } from "./table.ts";
 import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
@@ -15,7 +15,9 @@ import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
 export const PAGE_RECORDS = 500;
 const LISTED = 500;
 const DATES = ["day", "createdAt", "qualifiedAt", "closeDate"];
-const NUMBERS = ["amount", "spend", "sessions", "keyEvents", "clicks", "impressions"];
+/** A report whose newest day is older than this says little about what its campaigns are set to today. */
+const OLD_REPORT_DAYS = 8;
+const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "impressions"];
 
 /** Only the matched cells. The rest of the row is dropped as soon as a part is read. */
 type Matched = { n: number; values: Record<string, string>; fault?: Row["fault"]; total?: true };
@@ -132,6 +134,7 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();
+  const settings = new Map<string, SettingSeen>();
   const forgotten = await countForgotten(env);
   let pages = 0;
   let used = 0;
@@ -139,8 +142,8 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   /** The row each of these records came from. */
   let numbersOf: number[] = [];
   let skipped: Skipped[] = [];
-  const flush = async () => {
-    const [page, numbers] = [{ records, skipped }, numbersOf];
+  const flush = async (last: { settings?: SettingRecord[] } = {}) => {
+    const [page, numbers] = [{ records, skipped, ...last }, numbersOf];
     [records, skipped, numbersOf] = [[], [], []];
     if (object === "contacts") {
       const kept = new Set<unknown>(await leaveOutForgotten(env, source.kind, page.records as ContactRecord[]));
@@ -177,6 +180,7 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
           const text = JSON.stringify([key.day, key.source, key.metric, key.dimensions]);
           totals.set(text, (totals.get(text) ?? 0) + value);
         }
+        if (result.setting) noteSetting(settings, result.setting);
       }
     }
     for (const [text, value] of totals) {
@@ -186,6 +190,10 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
       await add({ day, source: origin, metric, dimensions, value: Math.round(value * 1e6) / 1e6, isFinal } satisfies DayRecord);
     }
     if (records.length + skipped.length > 0) await flush();
+    // A report by day repeats what a campaign is set to when the report is made, on every row. So it counts for today only, and not if the report is an old one.
+    const recent = [...settings.values()].some(({ day }) => day >= addDays(today, -OLD_REPORT_DAYS));
+    const set = (recent ? [...settings.values()] : []).map(({ source: origin, campaign, status, budget }) => ({ day: today, source: origin, campaignId: campaign.slice(0, 200), name: campaign, status, budget: budget?.amount ?? null, currency: budget?.currency ?? null }));
+    for (let i = 0; i < set.length; i += PAGE_RECORDS) await flush({ settings: set.slice(i, i + PAGE_RECORDS) });
   } finally {
     await saving.settle();
   }
@@ -197,6 +205,17 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   await save(env, source.id, fileId, "rejected", report.result());
   await save(env, source.id, fileId, "ready", { object, ...from, pages });
   return from;
+}
+
+/** The row of the newest day speaks for the campaign. If two rows of that day disagree, as those of two ad sets do, neither does. */
+function noteSetting(settings: Map<string, SettingSeen>, one: SettingSeen): void {
+  const key = JSON.stringify([one.source, one.campaign]);
+  const known = settings.get(key);
+  if (!known || known.day < one.day) settings.set(key, one);
+  else if (known.day === one.day) {
+    const sameBudget = known.budget?.amount === one.budget?.amount && known.budget?.currency === one.budget?.currency;
+    settings.set(key, { ...known, status: known.status === one.status ? known.status : null, budget: sameBudget ? known.budget : null });
+  }
 }
 
 /** An empty value means the same as none. */

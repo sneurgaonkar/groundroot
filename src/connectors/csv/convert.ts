@@ -4,9 +4,9 @@ import { z } from "zod";
 import { addDays } from "../../core/dates.ts";
 import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
 import type { Upload } from "../tools.ts";
-import { companyRecord, contactRecord, dealRecord, type TableObject, type ToolKind } from "../types.ts";
+import { companyRecord, contactRecord, dealRecord, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
-import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readYesNo, stageOutcome, type Reading } from "./values.ts";
+import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readStatus, readYesNo, stageOutcome, type Reading } from "./values.ts";
 
 export type Setting = {
   kind: ToolKind; upload: Upload; dates: DateReader; currency: string; today: string;
@@ -16,7 +16,9 @@ export type Setting = {
 /** `column` is our own name for it. null when the whole row is at fault. */
 export type Problem = { column: string | null; why: string };
 export type DayNumber = { day: string; source: string; metric: string; dimensions: Record<string, string>; value: number };
-export type Converted = { record: unknown } | { days: DayNumber[] } | { problem: Problem } | { note: Problem };
+/** What a campaign is set to, as one row says it. */
+export type SettingSeen = { source: string; campaign: string; day: string; status: SettingRecord["status"]; budget: { amount: number; currency: string } | null };
+export type Converted = { record: unknown } | { days: DayNumber[]; setting: SettingSeen | null } | { problem: Problem } | { note: Problem };
 
 const EMPTY = "this is empty";
 export const FORGOTTEN = "This person asked to be forgotten, so the row was left out.";
@@ -132,10 +134,11 @@ function deal(cells: Cells, { dates, currency, headingCurrency }: Setting) {
   };
 }
 
-function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: Setting): DayNumber[] {
+function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: Setting): { days: DayNumber[]; setting: SettingSeen | null } {
   const day = cells.need("day", dates.day);
   if (day > addDays(today, 1)) cells.stop("day", "this day is in the future"); // a report in UTC can be a day ahead
   const list: DayNumber[] = [];
+  let setting: SettingSeen | null = null;
   const add = (source: string, metric: string, dimensions: Record<string, string>, value: number | null) => {
     if (value !== null) list.push({ day, source, metric, dimensions, value });
   };
@@ -157,8 +160,11 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
     if (code && spend.currency !== code) cells.stop("currency", "this names another currency than the spend does");
     add(source, "ad_spend", { campaign, currency: spend.currency }, spend.amount);
     add(source, "ad_clicks", { campaign }, count("clicks"));
+    const status = cells.extra("status", readStatus);
+    const budget = isNoNumber(cells.text("budget")) ? null : cells.extra("budget", (value) => readMoney(value, code ?? headingCurrency.budget ?? currency));
+    if (status || budget) setting = { source, campaign, day, status, budget };
   }
-  return list;
+  return { days: list, setting };
 }
 
 const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
@@ -169,7 +175,7 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
   const cells = new Cells(row.values);
   if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   try {
-    if (object === "days") return { result: { days: days(cells, setting) }, notes: cells.notes };
+    if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     const record = object === "companies" ? company(cells) : object === "contacts" ? contact(cells, setting) : deal(cells, setting);
     const checked = SCHEMAS[object].safeParse(record);
     if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };

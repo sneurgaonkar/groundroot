@@ -15,6 +15,7 @@ export { readCampaignResults, type CampaignResult, type CampaignResults, type Pl
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
+export { settingChanges, type SettingChange } from "./settings.ts";
 export { USUAL_WEEKS } from "./usual.ts";
 export { readHeard, type Heard } from "./heard.ts";
 export { type PartMove, type Standout, type Standouts } from "./standouts.ts";

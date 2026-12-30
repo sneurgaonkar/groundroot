@@ -79,4 +79,21 @@ Each approval, and each time a definition loses its approved fact, raises the nu
 
 Every night at 4:45, after the tools have sent their data, each finished week is saved once for each version of a definition. A week that a tool is still filling in is marked "Not complete" and brought up to date until it is. After that it never changes. If records in the tool change later, the number for that week shows both what it is now and what it was then.
 
-"Late" means that a tool hasn't sent anything for more than 26 hours. "Not known" means that nothing was sent, which is not the same as zero.
+"Not known" means that nothing was sent, which is not the same as zero.
+
+## When a number is late
+
+"Late" means one of two things, on every page and in every alert:
+
+1. The tool had no good sync for more than 26 hours.
+2. Its syncs work, but the newest day in its data doesn't move.
+
+For the second one, the tool's answer looks the same whether nothing happened or something broke. So your own last eight weeks decide:
+
+- Google Analytics may be two days behind and Search Console three. That is normal for them.
+- A missing day only counts if that weekday had data in at least six of the eight weeks.
+- It takes three such days, in a gap longer than any other in those weeks.
+
+So a quiet weekend, a holiday, a new website, a tool you just connected and a site with few visits don't raise an alert. A website that is never empty does, three days after its data should have been there. Until then, days without data count as zero visits. A long break that is new for you, such as two weeks closed over New Year, can raise it once. It goes away with the next new day.
+
+Only Google Analytics and Search Console are judged by their days. An ad spend file has no days while every campaign is paused. A CRM, calls and calendars have no days at all, and a week without a new deal is normal. For them, the first rule counts, and once a week Groundroot compares how many records it has with the CRM.

@@ -92,7 +92,7 @@ test("the list while it loads, when it fails, and without a calendar", async ({ 
   server.now({ module: page_({ calendar: "late" }, { state: "late" }) });
   await page.reload();
   await expect(page.getByText("The calendar hasn't been read for over a day.")).toBeVisible();
-  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
   server.now({ module: page_({ calendar: "old_file", briefs: { today: { day: "2027-03-01", meetings: 0 }, tomorrow: { day: "2027-03-02", meetings: 0 }, next: "2027-03-08" } }) });
   await page.reload();
   await expect(page.getByText("The uploaded calendar file is over a week old.")).toBeVisible();

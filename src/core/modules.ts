@@ -2,6 +2,7 @@
 // through one address. No module is named here: see docs/write-a-module.md.
 import { eq, exists, or, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, sources, workspace } from "../db/schema.ts";
@@ -13,8 +14,6 @@ import { route, type Role, type Route } from "./http.ts";
 import { MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest } from "./module.ts";
 
 type View = z.output<typeof moduleView>;
-
-const LATE_AFTER_MS = 26 * 60 * 60_000;
 
 /** Tables filled by a source, and tables people fill in here. */
 const SYNCED = { companies, leads, deals, daily_metrics: dailyMetrics, calls, meetings } satisfies Partial<Record<DataKind, unknown>>;
@@ -55,10 +54,10 @@ async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set
 export async function freshness(db: Db, needs: readonly DataKind[], now: Date): Promise<{ asOf: string | null; late: boolean }> {
   const tables = needs.flatMap((kind) => (kind in SYNCED ? [SYNCED[kind as keyof typeof SYNCED]] : []));
   if (needs.length > 0 && tables.length === 0) return { asOf: null, late: false };
-  const found = await db
-    .select({ kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
+  const [found, days] = await Promise.all([db
+    .select({ id: sources.id, kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
     .from(sources)
-    .where(or(...tables.map((table) => exists(db.select({ one: sql`1` }).from(table).where(eq(table.sourceId, sources.id))))));
+    .where(or(...tables.map((table) => exists(db.select({ one: sql`1` }).from(table).where(eq(table.sourceId, sources.id)))))), newestDays(db)]);
   // Slack brings no data, nor does a connection that was never finished.
   const feeding = found.filter((source) => source.route === "sample" || (syncs(source.kind) && !(source.status === "disconnected" && source.lastOkAt === null)));
   // A tool that was replaced keeps its history but shouldn't mark the page late forever.
@@ -67,8 +66,7 @@ export async function freshness(db: Db, needs: readonly DataKind[], now: Date): 
   const times = used.map((source) => source.lastOkAt?.getTime() ?? null);
   return {
     asOf: times.length === 0 || times.includes(null) ? null : new Date(Math.min(...(times as number[]))).toISOString(),
-    // An upload doesn't go stale by itself. A new source gets a day to finish its first load.
-    late: used.some((source) => source.route !== "sample" && source.route !== "csv" && now.getTime() - (source.lastOkAt ?? source.createdAt).getTime() > LATE_AFTER_MS),
+    late: used.some((source) => isLate(source, now, days)),
   };
 }
 

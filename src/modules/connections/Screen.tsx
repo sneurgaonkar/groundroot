@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "../../core/module.ts";
 import { call } from "../../web/api.ts";
-import { plural, when } from "../../web/format.ts";
+import { Form, SelectField } from "../../web/form.tsx";
+import { day, plural, when } from "../../web/format.ts";
 import { Button, Confirm, ErrorNote, LateNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
@@ -141,6 +142,7 @@ function Tool({ tool, act, refresh }: ToolProps) {
       {isOwner && !deleting && (isUploadedCalls(tool)
         ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
         : <Actions tool={tool} act={act} refresh={refresh} />)}
+      {isOwner && !deleting && connection.reloadDays !== null && <ReadAgain title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
       {shared}
     </Section>
   );
@@ -161,12 +163,18 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
-      {(connection.choice || connection.email) && (
+      {(connection.choice || connection.email || connection.newestDay) && (
         <dl className="facts">
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
+          {connection.newestDay && <div><dt>Newest day</dt><dd>{day(connection.newestDay.day)}</dd></div>}
         </dl>
+      )}
+      {!problem && connection.newestDay?.stopped && (
+        <LateNote title="Updates work, but no new days come in.">
+          {tool.title} has sent nothing newer than {day(connection.newestDay.day)}. Look there: if it has newer days, press Sync now. If it has none either, check that it still measures your website. After a quiet time, this note goes away with the next new day.
+        </LateNote>
       )}
       {problem && <LateNote title={problem.what}>{problem.next}</LateNote>}
       {state === "needs_choice" && <p>{choiceWords(tool).left}{connection.route === "csv" && " Until then, your file stays in use."}</p>}
@@ -181,6 +189,28 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
         </LateNote>
       )}
     </>
+  );
+}
+
+const CHOICES = [5, 14, 30, 60, 90];
+
+/** Tools add to days that are over. How far back that goes differs from company to company. */
+function ReadAgain({ title, id, days, refresh }: { title: string; id: string; days: number; refresh: () => Promise<void> }) {
+  const { say } = useSignedIn();
+  const options = [...new Set([...CHOICES, days])].sort((a, b) => a - b).map((one) => ({ value: String(one), label: one === CHOICES[0] ? `${one} days (standard)` : `${one} days` }));
+  return (
+    <details className="more">
+      <summary>Data that arrives late: the last {days} days are read again</summary>
+      <Form submit="Save" busyLabel="Saving…" onSubmit={async (read) => {
+        const chosen = Number(read("days"));
+        await call("reloadDays", { params: { id }, body: { days: chosen } });
+        await refresh();
+        say(`From the next update on, ${title} is read again for the last ${chosen} days.`);
+      }}>
+        <SelectField name="days" label={`Days of ${title} to read again`} options={options} value={String(days)}
+          hint="Pick more if your key actions are often counted days after the visit. Each update then takes a little longer." />
+      </Form>
+    </details>
   );
 }
 

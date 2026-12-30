@@ -38,7 +38,7 @@ const LOGGED: Record<string, string[]> = {
   startBackup: ["backup.start"], downloadBackup: ["backup.download"], restore: ["backup.restore"], confirmRestored: ["backup.restore_checked"],
   loadSample: ["sample.load"], removeSample: ["sample.remove"],
   connect: ["connection.connect"], choose: ["connection.choose"],
-  syncNow: ["connection.sync"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
+  syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
   saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],

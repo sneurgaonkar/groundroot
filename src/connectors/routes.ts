@@ -6,7 +6,7 @@ import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
 import { auditInsert } from "../core/audit.ts";
-import { isOwner } from "../core/auth/guard.ts";
+import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { API, type nextStep } from "../core/contract.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { route, type Route, type SignedIn } from "../core/http.ts";
@@ -18,6 +18,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { startDelete, startSync } from "../sync/index.ts";
 import { calendarChoice, calendarsOf } from "./google/calendar.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
+import { RELOAD_DAYS, reloads } from "./late.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
@@ -41,6 +42,7 @@ defineErrors({
   choice_gone: { status: 409, what: "That website isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
+  reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
   not_connected: { status: 409, what: "This tool isn't connected right now.", next: "Press Connect first." },
   load_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
   file_not_deleted: { status: 503, what: "Groundroot has stopped using the file, but the copy it keeps couldn't be deleted just now.", next: "Press Delete its data to try again. If you'd rather keep the numbers, the copy goes away with your next upload." },
@@ -273,6 +275,20 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         // False means that one was running already, which is what was asked for.
         if (await helpers.startSync(ctx.env, ctx.db, source.id)) await audit(ctx, "connection.sync", source.id).run();
         return { next: "syncing", id: source.id };
+      },
+    }),
+
+    route({
+      ...API.reloadDays,
+      handler: async (ctx) => {
+        const source = await findSource(ctx.db, ctx.params.id);
+        if (!reloads(source)) throw new AppError("reload_not_here");
+        if (source.status === "disconnected") throw new AppError("not_connected");
+        const { days } = ctx.body;
+        // The standard is kept as nothing, so that it can change with a later version.
+        const reloadDays = days === RELOAD_DAYS.standard ? null : days;
+        if (reloadDays !== source.reloadDays) await changeIf(ctx.db, byOwner(ctx), [ctx.db.update(sources).set({ reloadDays }).where(eq(sources.id, source.id)), audit(ctx, "connection.reload_days", source.id)]);
+        return { ok: true };
       },
     }),
 

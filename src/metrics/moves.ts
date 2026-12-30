@@ -55,6 +55,8 @@ export type WeekMoves = {
   week: Period;
   /** Everything here comes from the sample company. */
   sample: boolean;
+  /** Where ad spend comes from, if it is of the same kind as the rest: the sample or a real tool. */
+  spendFrom: string | null;
   moves: RealMove[];
   /** Unusual too, and left out because five is the most. */
   more: string[];
@@ -86,8 +88,10 @@ export async function readMoves(ctx: MetricsContext, weekStart: string): Promise
   const ids = new Set(unusual.map((card) => card.definition.id));
   const real = unusual.filter(({ definition: { id } }) => !spoiled.has(id) && !(SAME_THING[id] && ids.has(SAME_THING[id])));
   const shown = real.slice(0, MOST_MOVES);
+  const sample = Object.values(setup.sources).length > 0 && Object.values(setup.sources).every((source) => source.route === "sample");
+  const { spend } = setup.sources;
   return {
-    week, sample: Object.values(setup.sources).length > 0 && Object.values(setup.sources).every((source) => source.route === "sample"),
+    week, sample, spendFrom: spend && (spend.route === "sample") === sample ? spend.id : null,
     moves: await withSplits(ctx, setup, week, shown), more: real.slice(MOST_MOVES).map((card) => card.definition.title), problems,
     notFinal: cards.filter((card) => card.value !== null && (card.late || !card.complete)).map((card) => card.definition.title),
     late: [...new Set(Object.values(setup.sources).filter((source) => isLate(source, ctx.now)).map((source) => source.label))],

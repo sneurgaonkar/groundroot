@@ -174,6 +174,14 @@ test("each fact has a source, and its quote is in the document or call", () => {
 
 // --- The planted stories ---
 
+test("the campaigns' settings agree with their spend and with what was logged", () => {
+  expect(rows.settingsSnapshots).toHaveLength(26 * 7 * 3);
+  const paused = rows.settingsSnapshots.filter((row) => row.status === "paused").map((row) => row.day);
+  const logged = rows.changes.filter((change) => change.kind === "campaign" && change.channel === "LinkedIn").map((change) => change.happenedOn);
+  expect(paused).toHaveLength(7);
+  expect([paused[0], addDays(paused.at(-1)!, 1)]).toEqual(logged);
+});
+
 test("weeks 20, 25 and 26 have no logged change", () => {
   const weeks = rows.changes.map((change) => daysBetween(totals[0]!.start, mondayOf(change.happenedOn)) / 7 + 1);
   for (const week of [STORIES.ordinaryWeek.week, 25, STORIES.noReason.week]) expect(weeks).not.toContain(week);

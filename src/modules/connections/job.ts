@@ -1,10 +1,10 @@
 import { inArray, sql } from "drizzle-orm";
 import { accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
+import { isLate, newestDays, RELOAD_DAYS, reloads, type NewestDays } from "../../connectors/late.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";
-import { isLate } from "../../ops/alerts.ts";
 import type { Body, Connection, ToolShown } from "./output.ts";
 import { fileWay, keyWay } from "./ways.ts";
 
@@ -18,10 +18,11 @@ export const job = defineJob<Body>({
     // Uploaded calls can't be connected here, only deleted.
     const kinds = all.filter((kind) => TOOLS[kind].routes.length > 0 || own.some((row) => row.kind === kind));
     const ids = own.map((row) => row.id);
-    const [runs, codes, deleting] = await Promise.all([
+    const [runs, codes, deleting, days] = await Promise.all([
       latestSyncs(db, ids),
       lastSyncErrors(db, ids),
       Promise.all(ids.map((id) => db.get<{ yes: number }>(sql`select ${isDeleting(db, id)} as yes`))),
+      newestDays(db),
     ]);
     const tools = await Promise.all(kinds.map(async (kind): Promise<ToolShown> => {
       const { title, description, brings, routes, choice, uploads } = TOOLS[kind];
@@ -36,14 +37,14 @@ export const job = defineJob<Body>({
           access: accessFor(kind, route),
         })),
         uploads: uploads.map(({ object, title, columns }) => ({ object, title, columns: columns.map(({ name, label, help, required, perFile }) => ({ name, label, help, required, ...(perFile && { perFile: [...perFile] }) })) })),
-        connection: source ? await show(ctx, kind, source, deleting[at]!.yes === 1, runs.get(source.id) ?? null, codes.get(source.id)) : null,
+        connection: source ? await show(ctx, kind, source, deleting[at]!.yes === 1, runs.get(source.id) ?? null, codes.get(source.id), days) : null,
       };
     }));
     return { tools };
   },
 });
 
-async function show({ env, now, role }: ReadContext, kind: ToolKind, source: SourceRow, deleting: boolean, run: Connection["sync"], code: string | undefined): Promise<Connection | null> {
+async function show({ env, now, role }: ReadContext, kind: ToolKind, source: SourceRow, deleting: boolean, run: Connection["sync"], code: string | undefined, days: NewestDays): Promise<Connection | null> {
   const saved = routeOf(source);
   const retired = saved === "retired";
   // The page offers the best way there is now, and says why the old one ended.
@@ -70,10 +71,11 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
   return {
     id: source.id, kind, route, label: source.label, state, problem,
     choice: TOOLS[kind].choice ? settings.choice?.label ?? null : null, email: role === "owner" ? keyEmail(kind, settings) : null, brandWords: settings.brandWords ?? null,
-    lastOkAt: source.lastOkAt?.toISOString() ?? null, late: TOOLS[kind].objects.length > 0 && isLate(source, now), access: accessFor(kind, route),
+    lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
     sync: deleting ? { id: "delete", status: "running", started: source.updatedAt.toISOString(), finished: null, rowsIn: 0, rowsSkipped: 0, missing: null, progress: [] }
       : off && run?.status === "running" ? null : run,
+    newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? RELOAD_DAYS.standard : null,
   };
 }
 const words = ({ what, next }: AppError) => ({ what, next });

@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { limitUsd, spentUsd } from "../ai/limit.ts";
 import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
+import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { API } from "../core/contract.ts";
@@ -17,7 +18,6 @@ import { codeOf, recordError } from "./errors.ts";
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 export const DATABASE_LIMIT_BYTES = 10_000_000_000; // Cloudflare's limit for one D1 database
-export const LATE_AFTER_HOURS = 26;
 /** One missed weekly backup, plus a day. */
 const BACKUP_LATE_DAYS = 8;
 
@@ -35,6 +35,7 @@ const KINDS = {
   failed_sign_ins: { what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
   sync_failed: { what: (s) => `The last sync of ${s} failed.`, next: "Open Connections, check that it is still connected, and try the sync again." },
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
+  sync_no_new_days: { what: (s) => `${s} syncs without an error, but it has brought no new days for longer than usual.`, next: "Look in the tool itself. If it has newer days, press Sync now in Connections. If it has none either, check that it still measures your website. If it was only a quiet time, this note goes away with the next new day." },
   sync_stopped: { what: (s) => `Groundroot can't read ${s} any more, so it stopped syncing it.`, next: "Open Connections to see why and connect it again. Until then, its numbers stay as they are." },
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
   backup_restored: { what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there. Automations are off, private links are gone, and no call comes in until an owner confirms the consent again." },
@@ -51,21 +52,17 @@ export const openAlert = (db: Db, kind: AlertKind, subject = "", now = new Date(
 export const closeAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>
   db.update(alerts).set({ closedAt: now }).where(and(eq(alerts.kind, kind), eq(alerts.subject, subject), isNull(alerts.closedAt)));
 
-/** Sample data and uploaded files don't sync by themselves, so they are never late. Slack is only written to. */
 const connectedTools = and(notInArray(sources.route, ["sample", "csv"]), ne(sources.status, "disconnected"));
-export const isLate = (source: Pick<typeof sources.$inferSelect, "kind" | "route" | "status" | "lastOkAt" | "createdAt">, now: Date): boolean =>
-  syncs(source.kind) && source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" &&
-  now.getTime() - (source.lastOkAt ?? source.createdAt).getTime() > LATE_AFTER_HOURS * HOUR;
 
 /** Alerts that are true or false at any moment. The check below opens and closes them. */
-const CHECKED: AlertKind[] = ["backup_failed", "transcripts_not_deleted", "repeated_errors", "database_size", "ai_limit", "failed_sign_ins", "sync_failed", "sync_late", "sync_stopped"];
+const CHECKED: AlertKind[] = ["backup_failed", "transcripts_not_deleted", "repeated_errors", "database_size", "ai_limit", "failed_sign_ins", "sync_failed", "sync_late", "sync_no_new_days", "sync_stopped"];
 
 /** News about a person, not a problem that ends. It goes away by itself after a week. */
 const NEWS: AlertKind[] = ["new_owner", "two_step_reset"];
 
 export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   const dayAgo = new Date(now.getTime() - DAY);
-  const [connected, failedRuns, [errors], [backup], [expiry], [setUp], [burst], size, spent] = await Promise.all([
+  const [connected, failedRuns, [errors], [backup], [expiry], [setUp], [burst], size, spent, days] = await Promise.all([
     db.select().from(sources).where(connectedTools),
     db.select({ sourceId: syncRuns.sourceId }).from(syncRuns)
       .where(and(eq(syncRuns.status, "failed"), sql`${syncRuns.started} = (select max(later.started) from sync_runs later where later.source_id = ${syncRuns.sourceId} and later.status <> 'running')`)),
@@ -79,6 +76,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
     ) where happened_at - ninth_before <= ${15 * 60_000} limit 1`),
     databaseBytes(db),
     spentUsd(db, now),
+    newestDays(db),
   ]);
   if (!setUp) return;
 
@@ -86,7 +84,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   const failed = new Set(failedRuns.map((run) => run.sourceId));
   // One alert per source, the one that says the most: a sync that failed also makes a source late.
   for (const source of connected.filter((one) => syncs(one.kind))) {
-    const kind = source.status === "needs_attention" ? "sync_stopped" : failed.has(source.id) ? "sync_failed" : isLate(source, now) ? "sync_late" : null;
+    const kind = source.status === "needs_attention" ? "sync_stopped" : failed.has(source.id) ? "sync_failed" : isSyncLate(source, now) ? "sync_late" : days.get(source.id)?.stopped ? "sync_no_new_days" : null;
     if (kind) wanted.push({ kind, subject: source.id });
   }
   const lastBackup = Math.max((backup?.lastOkAt ?? setUp.createdAt).getTime(), setUp.createdAt.getTime());

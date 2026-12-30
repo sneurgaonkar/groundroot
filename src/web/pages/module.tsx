@@ -62,7 +62,7 @@ function Module({ name }: { name: string }) {
           return (
             <>
               {data.state === "late" && (
-                <LateNote title="Late: some of this is more than 26 hours old.">
+                <LateNote title="Late: some of this is older than it should be.">
                   {asOf ? `The oldest part is from ${when(asOf, workspace.timeZone)}.` : "At least one tool hasn't finished sending its data."}{" "}
                   {isOwner ? <Link to="/health">See which tool in Health</Link> : "An owner can see which tool in Health."}
                 </LateNote>

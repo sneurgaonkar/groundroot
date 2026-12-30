@@ -2,7 +2,7 @@
 // encrypted, because it holds customer records.
 import { decryptBytes, encryptBytes } from "../../core/crypto.ts";
 import { AppError } from "../../core/errors.ts";
-import type { ObjectName, Skipped } from "../types.ts";
+import type { ObjectName, SettingRecord, Skipped } from "../types.ts";
 import "./errors.ts";
 import type { Row } from "./table.ts";
 
@@ -10,7 +10,7 @@ import type { Row } from "./table.ts";
 export type Waiting = { object: ObjectName; columns: string[]; rows: number; parts: number };
 /** The finished records, a page per sync step. */
 export type Ready = { object: ObjectName; match: Record<string, string>; fixed: Record<string, string>; pages: number };
-export type ReadyPage = { records: unknown[]; skipped: Skipped[] };
+export type ReadyPage = { records: unknown[]; skipped: Skipped[]; settings?: SettingRecord[] };
 export type Rejected = { rows: Skipped[]; more: number };
 type Kinds = { waiting: Waiting; ready: Ready; rejected: Rejected; [part: `part-${number}`]: Row[]; [page: `page-${number}`]: ReadyPage };
 
