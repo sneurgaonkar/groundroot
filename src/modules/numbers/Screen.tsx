@@ -1,16 +1,17 @@
 // The numbers of one period, and behind each one its weeks, parts and rows.
 // What is open is in the address, so any view can be shared or bookmarked.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { bridgePart, metricId, presetName } from "../../core/contract.ts";
 import type { ScreenProps } from "../../core/module.ts";
 import { formatValue } from "../../metrics/format.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { Field, Form } from "../../web/form.tsx";
-import { day, days, number, plural, when } from "../../web/format.ts";
-import { Button, Empty, ErrorNote, LateNote, Load, Section, Tag } from "../../web/parts.tsx";
+import { days, plural, when } from "../../web/format.ts";
+import { Empty, ErrorNote, LateNote, Load, Section, Tag } from "../../web/parts.tsx";
+import { Behinds, Detail, List } from "../../web/behind.tsx";
 import { useSignedIn } from "../../web/session.tsx";
-import { useAction, useLoad } from "../../web/use.ts";
+import { useLoad } from "../../web/use.ts";
 import { BridgeTable, NumberCard, shown, WeekColumns } from "./charts.tsx";
 import type { Body } from "./output.ts";
 import { Standouts } from "./standouts.tsx";
@@ -152,22 +153,6 @@ function Notes({ cards }: { cards: Card[] }) {
   const known = cards.filter((card) => card.value !== null).length;
   return <List notes={[...said].map(([note, titles]) => (titles.length === known && known > 1 ? note : `${titles.join(", ")}: ${note}`))} />;
 }
-function List({ notes }: { notes: string[] }) {
-  return notes.length === 0 ? null : <ul className="notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul>;
-}
-
-/** Takes focus when it opens, so a keyboard or screen reader lands on what was asked for. */
-function Detail({ title, back, children }: { title: string; back: string; children: ReactNode }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [title]);
-  return (
-    <div className="stack detail">
-      <p><Link to={back}>Back to all numbers</Link></p>
-      <h2 ref={heading} tabIndex={-1}>{title}</h2>
-      {children}
-    </div>
-  );
-}
 
 function Behind({ card, back }: { card: Card; back: string }) {
   const { definition, period, comparison, value, parts, notes, asOf, late, complete } = card;
@@ -180,7 +165,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
   const top = Math.max(...split.map((one) => one.value), 1);
   const way = (difference: number) => (difference === 0 ? "None" : `${difference > 0 ? "+" : "−"}${shown(card, Math.abs(difference))}`);
   return (
-    <Detail title={definition.title} back={back}>
+    <Detail title={definition.title} back={back} to="all numbers">
       <div>
         <p className="card-value">{shown(card, value)}</p>
         <p className="muted">{days(period)}. {comparison.say}</p>
@@ -224,45 +209,10 @@ function Behind({ card, back }: { card: Card; back: string }) {
 function BehindBridge({ part, bridge, back }: { part: keyof typeof PARTS; bridge: NonNullable<Body["bridge"]>; back: string }) {
   const value = part === "pushed" ? bridge.pushedValue : bridge[part];
   return (
-    <Detail title={PARTS[part]} back={`${back}#bridge`}>
+    <Detail title={PARTS[part]} back={`${back}#bridge`} to="all numbers">
       <div><p className="card-value">{formatValue(value, "money", bridge.currency)}</p><p className="muted">{days(bridge.period)}</p></div>
       <List notes={bridge.notes} />
       <Section title="Deals behind it"><Behinds from={(after) => call("bridgeRows", { params: { part }, query: { ...bridge.period, after } })} unit="money" /></Section>
     </Detail>
-  );
-}
-
-type Found = Awaited<ReturnType<typeof call<"numberRows">>>;
-/** Rows a page at a time. Asking for more keeps what is there, also when it fails. */
-function Behinds({ from, unit }: { from: (after?: string) => Promise<Found>; unit: "count" | "money" | "rate" }) {
-  const [pages, setPages] = useState<Found[]>([]);
-  const { busy, failure, run } = useAction();
-  const next = pages.at(-1)?.next ?? undefined;
-  const more = (after?: string) => run(async () => { const page = await from(after); setPages((old) => (after ? [...old, page] : [page])); });
-  useEffect(() => { void more(); }, []); // Another number or part is another component, by its key.
-  const rows = pages.flatMap((page) => page.rows);
-  const [first] = pages;
-  if (!first) return failure ? <ErrorNote failure={failure} retry={() => void more()} busy={busy} /> : <p role="status" className="muted">Loading the rows…</p>;
-  if (rows.length === 0) return <p className="muted">There are no rows in these days.</p>;
-  return (
-    <>
-      <p className="muted" role="status">{rows.length < first.total ? `Showing ${number(rows.length)} of ${plural(first.total, "row")}.` : plural(first.total, "row")}</p>
-      <div className="scroll" tabIndex={0} role="region" aria-label="Rows">
-        <table className="table">
-          <thead><tr><th scope="col">{rows[0]!.kind === "deal" ? "Deal" : rows[0]!.kind === "lead" ? "Company" : "What"}</th><th scope="col">Day</th>{unit !== "rate" && <th scope="col" className="num">{unit === "money" ? "Value" : "Count"}</th>}</tr></thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="wrap">{row.title}{row.detail && <span className="muted under">{row.detail}</span>}</td>
-                <td>{day(row.on)}</td>
-                {unit !== "rate" && <td className="num">{formatValue(row.value, unit, first.currency)}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {failure && <ErrorNote failure={failure} />}
-      {next && <div className="actions"><Button onClick={() => void more(next)} busy={busy} busyLabel="Loading…">Show more</Button></div>}
-    </>
   );
 }

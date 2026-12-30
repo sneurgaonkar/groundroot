@@ -4,7 +4,7 @@ import { Section } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
 /** What is unusual, before anything else. Every sentence comes from src/metrics. Home leads with the same. */
-export function Standouts({ of, days, to, more }: { of: Body["standouts"]; days?: string; to: (metric: string) => string | null; /** Where to read on. */ more?: ReactNode }) {
+export function Standouts({ of, days, to, more }: { of: Omit<Body["standouts"], "found"> & { found: (Omit<Body["standouts"]["found"][number], "id"> & { id: string })[] }; days?: string; to: (metric: string) => string | null; /** Where to read on. */ more?: ReactNode }) {
   const { found, say, held } = of;
   return (
     <Section title="What stands out" note={`${days ? `${days}, against` : "Against"} the usual level of the eight weeks before.`}>

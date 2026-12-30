@@ -210,8 +210,9 @@ test("a cleared quote reaches a reader, and one that isn't cleared doesn't", asy
 
 test("an assistant is told which page shows something, with its address, and only pages its person can open", async () => {
   const text = await read("reader", "find_page", { text: "pipeline and spend" });
-  expect(text).toContain("- Numbers, under Pages: Leads, pipeline, visits and spend");
+  expect(text).toContain("- Numbers, under Pages: Look up one number: leads, pipeline, visits or spend");
   expect(text).toContain(`${ORIGIN}/m/numbers`);
+  expect(await read("reader", "find_page", { text: "visitors and landing pages" })).toContain(`${ORIGIN}/m/reports/website`);
   expect(await read("owner", "find_page", { text: "connections" })).toContain(`${ORIGIN}/m/connections`);
   expect(await read("reader", "find_page", { text: "connections" })).not.toContain("/m/connections");
 });

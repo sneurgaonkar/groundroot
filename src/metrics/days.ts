@@ -52,7 +52,8 @@ const brandOf = (terms: readonly string[] | null): SQL => sql`case when d.metric
     when exists (select 1 from json_each(${JSON.stringify(terms ?? [])}) t where instr(lower(d.dimensions_json ->> 'query'), lower(t.value)) > 0) then 'yes' else 'no' end`;
 /** A campaign shows by its name. The ad platform may only know the tag in its links. */
 const labelOf = sql`coalesce(case d.metric when 'ad_spend' then coalesce((select name from campaigns where link_tag = d.dimensions_json ->> 'campaign' order by id limit 1), d.dimensions_json ->> 'campaign')
-    when 'search_clicks' then d.dimensions_json ->> 'query' else d.dimensions_json ->> 'channel' end, '')`;
+    when 'search_clicks' then d.dimensions_json ->> 'query'
+    when 'page_sessions' then d.dimensions_json ->> 'page' when 'page_key_events' then d.dimensions_json ->> 'page' when 'device_sessions' then d.dimensions_json ->> 'device' else d.dimensions_json ->> 'channel' end, '')`;
 
 /** `wanted` says for each metric which source it is read from. */
 export const daySums = ({ db }: Read, wanted: readonly { metric: string; sourceId: string }[], periods: readonly Period[], terms: readonly string[] | null): Promise<DaySum[]> =>

@@ -9,7 +9,9 @@ import type { Body } from "./output.ts";
 
 type Card = Body["cards"][number];
 /** What a line of weeks needs. Follow-ups draws one from its own weeks. */
-export type Trend = Pick<Card, "currency"> & { definition: Pick<Card["definition"], "unit">; trend: Pick<Card["trend"][number], "weekStart" | "value" | "complete">[] };
+export type Trend = { definition: Pick<Card["definition"], "unit">; currency: string | null; trend: Pick<Card["trend"][number], "weekStart" | "value" | "complete">[] };
+/** What a week by week chart needs. Reports have some that aren't on the Numbers page. */
+export type Weekly = Trend & { definition: Pick<Card["definition"], "title">; comparison: Pick<Card["comparison"], "usual"> };
 export const shown = (card: Omit<Trend, "trend">, value: number | null): string => (value === null ? "Not known" : formatValue(value, card.definition.unit, card.currency));
 
 /** In words what the small line shows. */
@@ -57,7 +59,7 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
 }
 
 /** Weeks as columns, with the usual level as a line and every value in the table below it. */
-export function WeekColumns({ card }: { card: Card }) {
+export function WeekColumns({ card }: { card: Weekly }) {
   const { trend, comparison, definition } = card;
   const [at, setAt] = useState<number | null>(null);
   const usual = comparison.usual;

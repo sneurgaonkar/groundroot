@@ -223,4 +223,40 @@ export async function dealRows(ctx: Read, sourceId: string, part: DealPart, span
   ${after ? sql`where c.value < ${after.value} or (c.value = ${after.value} and r.id > ${after.id})` : sql``}
   order by c.value desc, r.id limit ${size}`);
 }
+/** The deals that were open at a moment, each with its stage then and since when it was in it. Needs the ledger. */
+const placed = (sourceId: string, moment: number): SQL => sql`
+  open_then as materialized (
+    select id, a1 as amount from (select id, max(at), a1, s1 from steps where at < ${moment} group by id) where s1 = ${raw(OPEN)}),
+  staged as materialized (
+    select o.id, o.amount, d.id as deal, d.pipeline_id, d.stage_id, d.stage as stage_now, coalesce(e.new_value, d.stage) as stage, coalesce(e.happened_at, d.created_on) as since
+    from open_then o join deals d on d.rowid = o.id left join deal_events e on e.id = (
+      select id from deal_events where deal_id = d.id and field = 'stage' and happened_at < ${moment} order by happened_at desc, id desc limit 1)),
+  -- Two pipelines can have stages of the same name, so a name counts only within the deal's own pipeline. A deal that
+  -- came from a file, or before we kept pipelines, has none, and then its stage is known by name alone.
+  placed as materialized (
+    select x.*, coalesce(s.name, x.stage) as stage_name, s.id as known_stage, s.position, p.id as known_pipeline, p.name as pipeline_name, p.position as pipeline_position,
+      cast((${moment} - x.since) / 86400000 as integer) as days
+    from staged x left join stages s on s.id = case when x.stage = x.stage_now and x.stage_id is not null then x.stage_id
+      else (select id from stages where source_id = ${sourceId} and pipeline_id = x.pipeline_id and (name = x.stage or external_id = x.stage) order by position limit 1) end
+    left join pipelines p on p.id = coalesce(s.pipeline_id, x.pipeline_id))`;
+
+/** `key` tells a stage apart from one with the same name in another pipeline. */
+const stageKey = sql.raw("coalesce(known_stage, coalesce(known_pipeline, '') || ':' || stage_name)");
+export type StageStock = { key: string; stage: string; pipeline: string | null; deals: number; value: number; /** The middle one. */ days: number };
+/** What was open at a moment, by pipeline and stage, in the CRM's own order. */
+export const stageTotals = (ctx: Read, sourceId: string, moment: number): Promise<StageStock[]> => ctx.db.all<StageStock>(sql`
+  with ${ledger(ctx, sourceId)}, ${placed(sourceId, moment)},
+  ranked as (select *, ${stageKey} as stage_key, row_number() over (partition by ${stageKey} order by days) as n, count(*) over (partition by ${stageKey}) as deals from placed)
+  select stage_key as key, stage_name as stage, pipeline_name as pipeline, max(deals) as deals, coalesce(sum(amount), 0) as value, avg(case when n in ((deals + 1) / 2, (deals + 2) / 2) then days end) as days
+  from ranked group by stage_key order by pipeline_position is null, max(pipeline_position), pipeline_name, max(position) is null, max(position), stage_name`);
+
+export type StageRow = { id: string; title: string; company: string | null; at: number; value: number; days: number; total: number };
+export const stageRows = (ctx: Read, sourceId: string, moment: number, key: string, page: { after: Cursor | null; size: number }): Promise<StageRow[]> => ctx.db.all<StageRow>(sql`
+  with ${ledger(ctx, sourceId)}, ${placed(sourceId, moment)},
+  chosen as (select deal as id, coalesce(amount, 0) as value, since as at, days from placed where ${stageKey} = ${key})
+  select c.id, r.name as title, o.name as company, c.at, c.value, c.days, (select count(*) from chosen) as total
+  from chosen c join deals r on r.id = c.id left join companies o on o.id = r.company_id
+  ${page.after ? sql`where c.value < ${page.after.value} or (c.value = ${page.after.value} and c.id > ${page.after.id})` : sql``}
+  order by c.value desc, c.id limit ${page.size}`);
+
 export const DEAL_STATE = { OPEN, LOST, WON, DELETED } as const;

@@ -21,6 +21,7 @@ import { jobs, sources, syncCursors, syncRuns, user, workspace } from "../db/sch
 import { closeAlert, openAlert } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
+import { reportsAfterSync } from "../reports/saved.ts";
 import { closeCursor, countSaved, findGone, forgetUnchosen, hasUnchosen, removeGone, removeUnchosen, routeRow } from "./gone.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
@@ -158,6 +159,8 @@ async function readAll(job: Job): Promise<SyncResult> {
   const status = plan.code || (failed.length > 0 && !progress) ? "failed"
     : failed.length > 0 || outcomes.some((one) => one.skipped > 0 || one.kept) ? "partial" : "ok";
   await steps.run("finish", () => finish(job, { status, outcomes, attention, planCode: plan.code, gap }));
+  // Activity is in no report.
+  if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
   return { status };
 }
 
@@ -259,7 +262,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -332,6 +335,10 @@ const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams):
     SELECT 1 FROM sync_runs r JOIN sources s ON s.id = r.source_id WHERE s.route <> 'sample' AND s.kind IN (SELECT value FROM json_each(?3)) AND r.status IN ('ok', 'partial') GROUP BY r.source_id
     HAVING min(r.finished) > (SELECT max(started) FROM sync_runs WHERE source_id = ?1 AND id <> ?2 AND status IN ('ok', 'partial'))) AS yes`)
     .bind(sourceId, runId, JSON.stringify(Object.entries(TOOLS).filter(([, tool]) => tool.objects.includes("companies")).map(([kind]) => kind))).first<number>("yes")) === 1;
+
+/** Was this website read before we kept its visitors, pages and devices? Then its first weeks are read again, once. */
+const visitorsAreNew = async ({ DB }: Env, { id, kind }: SourceRow): Promise<boolean> =>
+  kind === "google_analytics" && (await DB.prepare("SELECT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'sessions') AND NOT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'device_sessions') AS yes").bind(id).first<number>("yes")) === 1;
 
 /** On Monday night everything is read again, because a search can't say what was deleted. Otherwise only what is new. */
 function changedSince(lastRead: Date | null, now: Date, zone: string, byDay: boolean): string | null {
@@ -406,6 +413,8 @@ type Ending = { status: "ok" | "partial" | "failed"; outcomes: Outcome[]; attent
 
 async function finish(job: Job, { status, outcomes, attention, planCode, gap }: Ending): Promise<true> {
   const { db, params: { sourceId, runId } } = job;
+  // Saved before, and only the answer got lost: the lock is free by now, and nobody took it from us.
+  if ((await db.select({ status: syncRuns.status }).from(syncRuns).where(eq(syncRuns.id, runId)))[0]?.status === status) return true;
   const { source, zone } = await load(job);
   const now = job.now();
   const code = attention ?? outcomes.find((one) => one.code !== null)?.code ?? null;
@@ -435,6 +444,10 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   ]);
   return true;
 }
+
+/** null once the tool was disconnected: then the reports stay as they are until someone looks. */
+const kindFor = async ({ db, params }: Job): Promise<string | null> =>
+  (await db.select({ kind: sources.kind }).from(sources).where(and(eq(sources.id, params.sourceId), ne(sources.status, "disconnected"))))[0]?.kind ?? null;
 
 const sum = (outcomes: Outcome[], key: "rowsIn" | "skipped") => outcomes.reduce((total, one) => total + one[key], 0);
 

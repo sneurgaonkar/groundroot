@@ -69,7 +69,7 @@ function Search({ now }: { now: string }) {
     void navigate(typed ? `/m/accounts?${new URLSearchParams({ search: typed })}` : "/m/accounts");
   };
   return (
-    <form role="search" key={now} onSubmit={submit} className="find">
+    <form role="search" aria-label="Companies" key={now} onSubmit={submit} className="find">
       <div className="field">
         <label htmlFor={id}>Find a company</label>
         <input id={id} name="search" type="search" defaultValue={now} maxLength={100} autoComplete="off" />

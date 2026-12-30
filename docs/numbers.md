@@ -2,6 +2,8 @@
 
 Code counts every number, never AI. Each one opens to the rows behind it. Owners, editors and readers all see them, and no row ever names a person.
 
+The [reports](reports.md) are the quickest way in. Numbers is the place to look up one of them.
+
 | Number | What it counts |
 |---|---|
 | New leads | Contacts created in your CRM. Contacts that came from an import are left out, and the page says how many. |

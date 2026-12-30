@@ -76,7 +76,8 @@ test("a repeated step doesn't count its page twice", async () => {
 
 test("a sync that is stopped anywhere continues from the same place, with the right counts", async () => {
   const whole = await (async () => { await addSource("whole"); await sync(crm(), { id: "whole" }); return (await sync(crm(), { id: "whole" })).steps.length; })();
-  for (let stop = 1; stop < whole; stop++) {
+  // The last step makes the reports, and by then the sync itself is done.
+  for (let stop = 1; stop < whole - 1; stop++) {
     const id = `s${stop}`;
     await addSource(id);
     const tool = fakeConnector(crm());
@@ -327,10 +328,11 @@ test("a file without an upload says what to do", async () => {
 
 describe("daily numbers", () => {
   const web = { kind: "google_analytics" };
+  const phones = day("2027-01-05", { metric: "device_sessions", dimensions: { device: "Phone" } });
   const ranges = (tool: ReturnType<typeof fakeConnector>) => tool.reads.map(({ from, to }) => [from, to]);
   test("load 26 weeks first, then the last five days again, and further back after a gap", async () => {
     await addSource("s1", web);
-    const tool = fakeConnector({ days: [day("2027-01-11")] });
+    const tool = fakeConnector({ days: [day("2027-01-11"), phones] });
     await sync(tool);
     await sync(tool, { now: later(1) });
     await sync(tool, { now: later(11) });
@@ -342,7 +344,7 @@ describe("daily numbers", () => {
 
   test("a number added two days late shows up with the next sync, and an owner can have more days read again", async () => {
     await addSource("s1", web);
-    const script: Script = { days: [day("2026-12-20"), day("2027-01-09"), day("2027-01-11")] };
+    const script: Script = { days: [day("2026-12-20"), day("2027-01-09"), day("2027-01-11"), phones] };
     await sync(script);
     script.days!.push(day("2027-01-09", { metric: "key_events", value: 1 }), day("2026-12-20", { metric: "key_events", value: 1 }));
     await sync(script, { now: later(1) });
@@ -355,12 +357,12 @@ describe("daily numbers", () => {
 
   test("days a tool held back while its syncs worked are read as soon as it has them", async () => {
     await addSource("s1", web);
-    const script: Script = { days: [day("2027-01-11")] };
+    const script: Script = { days: [day("2027-01-11"), phones] };
     await sync(script);
     for (let n = 1; n <= 14; n++) await sync(script, { now: later(n) });
     script.days!.push(day("2027-01-13"), day("2027-01-25"));
     await sync(script, { now: later(15) });
-    expect(await count("daily_metrics")).toBe(3);
+    expect(await count("daily_metrics")).toBe(4);
   });
 
   test("what a campaign is set to is kept for each day, and a repeat changes nothing", async () => {
@@ -378,18 +380,30 @@ describe("daily numbers", () => {
     ]);
   });
 
+  test("a website that was read before we kept visitors, pages and devices is read from the start once more", async () => {
+    await addSource("s1", web);
+    const script: Script = { days: [day("2027-01-05")] };
+    const tool = fakeConnector(script);
+    await sync(tool);
+    script.days = [day("2027-01-05"), phones];
+    await sync(tool, { now: later(1) });
+    await sync(tool, { now: later(2) });
+    // The third one is an ordinary read again: five days back from the first day without visits.
+    expect(ranges(tool)).toEqual([["2026-07-13", "2027-01-11"], ["2026-07-13", "2027-01-12"], ["2027-01-01", "2027-01-13"]]);
+  });
+
   test("a revised number replaces the old one, and one that is gone goes, but not when nothing comes back", async () => {
     await addSource("s1", web);
-    const script: Script = { days: [day("2027-01-05"), day("2027-01-11"), day("2027-01-11", { dimensions: { channel: "Direct" }, value: 3, isFinal: false })] };
+    const script: Script = { days: [phones, day("2027-01-05"), day("2027-01-11"), day("2027-01-11", { dimensions: { channel: "Direct" }, value: 3, isFinal: false })] };
     await sync(script);
-    script.days = [day("2027-01-05", { value: 99 }), day("2027-01-11", { value: 12.5 })];
+    script.days = [phones, day("2027-01-05", { value: 99 }), day("2027-01-11", { value: 12.5 })];
     await sync(script, { now: later(1) });
-    const rows = await db.select({ day: dailyMetrics.day, value: dailyMetrics.value, dimensions: dailyMetrics.dimensionsJson, final: dailyMetrics.isFinal }).from(dailyMetrics).orderBy(dailyMetrics.day);
+    const rows = await db.select({ day: dailyMetrics.day, value: dailyMetrics.value, dimensions: dailyMetrics.dimensionsJson, final: dailyMetrics.isFinal }).from(dailyMetrics).where(eq(dailyMetrics.metric, "sessions")).orderBy(dailyMetrics.day);
     // January 5 is outside the five days, so it stays as it was.
     expect(rows).toEqual([{ day: "2027-01-05", value: 10, dimensions: { channel: "Email" }, final: true }, { day: "2027-01-11", value: 12.5, dimensions: { channel: "Email" }, final: true }]);
     script.days = [];
     await sync(script, { now: later(2) });
-    expect(await count("daily_metrics")).toBe(2);
+    expect(await count("daily_metrics")).toBe(3);
   });
 
   test("the same campaign on two platforms stays two numbers", async () => {

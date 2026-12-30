@@ -2,7 +2,7 @@
 // unusual, how far off they are, and which part most of that is in. All of it
 // is arithmetic. It says where a difference is, and never why it is there.
 import { formatValue } from "./format.ts";
-import type { MetricId, MetricValue, Part, Unit } from "./types.ts";
+import type { MetricId, Part, Unit } from "./types.ts";
 import type { Card } from "./board.ts";
 
 export const MOST_STANDOUTS = 3;
@@ -15,14 +15,17 @@ export const STANDOUT_ORDER: readonly MetricId[] = [
 
 /** `difference` is `value` less `usual`. Together the parts add up to the number, its usual level and its difference. */
 export type PartMove = { label: string; value: number; usual: number; difference: number };
-export type Standout = { id: MetricId; title: string; state: "above" | "below"; say: string; where: string | null };
-export type Standouts = {
+export type Standout<Id extends string = MetricId> = { id: Id; title: string; state: "above" | "below"; say: string; where: string | null };
+export type Standouts<Id extends string = MetricId> = {
   /** "none" means compared and found ordinary. "nothing" means there was nothing to compare, and `say` tells why. */
   state: "found" | "none" | "nothing";
-  say: string; found: Standout[];
+  say: string; found: Standout<Id>[];
   /** Numbers that are left out, because what they come from is late or not all there yet. */
   held: string[];
 };
+
+/** What the rule needs to know about a number. The reports have a few numbers of their own, and they are judged the same way. `expected` is the usual level for the whole period. */
+export type Judged<Id extends string = MetricId> = Omit<Card, "definition"> & { definition: { id: Id; title: string; unit: Unit }; expected: number | null };
 
 /** Splits a level by each part's share of the weeks it comes from, in steps that add up to it exactly. */
 export function usualParts(usual: number, weeks: readonly (readonly Part[])[], unit: Unit): Part[] {
@@ -61,7 +64,7 @@ export function sizeOf(difference: number, unit: Unit, currency: string | null):
   return `${points} ${points === "1" ? "point" : "points"}`;
 }
 
-function where({ definition: { unit }, currency, against }: Card, difference: number): string | null {
+function where({ definition: { unit }, currency, against }: Judged<string>, difference: number): string | null {
   const [largest] = against.filter((part) => Math.sign(part.difference) === Math.sign(difference));
   if (!largest) return null;
   const way = (value: number) => `${sizeOf(value, unit, currency)} ${value > 0 ? "more" : unit === "count" ? "fewer" : "less"}`;
@@ -75,7 +78,7 @@ function where({ definition: { unit }, currency, against }: Card, difference: nu
 /** For a period longer than a week, the usual level counts for each of its weeks. */
 export const expectedOf = (usual: number, weeks: number): number => tidy(usual * weeks);
 
-function standoutOf(card: Card, expected: number): Standout {
+function standoutOf<Id extends string>(card: Judged<Id>, expected: number): Standout<Id> {
   const { definition: { id, title, unit }, currency, comparison } = card;
   const show = (value: number) => formatValue(value, unit, currency);
   const difference = unit === "rate" ? card.value! - expected : tidy(card.value! - expected);
@@ -92,21 +95,22 @@ function standoutOf(card: Card, expected: number): Standout {
 }
 
 /** A number is only called ordinary or unusual when everything it comes from is here. */
-const settled = (card: MetricValue) => !card.late && card.complete;
+const settled = (card: Pick<Card, "late" | "complete">) => !card.late && card.complete;
 
-export function standoutsOf(all: readonly (Card & { expected: number | null })[]): Standouts {
+/** `order` says which ones are named first when there are more than fit. */
+export function standoutsOf<Id extends string>(all: readonly Judged<Id>[], order: readonly string[] = STANDOUT_ORDER): Standouts<Id> {
   // Next to a real tool, the made-up company's ups and downs are nobody's news.
   const cards = all.filter((card) => !card.sample);
-  const judged = judge(cards);
+  const judged = judge(cards, order);
   return cards.length === all.length ? judged : { ...judged, say: `${judged.say} Numbers from the sample company are left out here.`.trim() };
 }
 
-function judge(cards: readonly (Card & { expected: number | null })[]): Standouts {
+function judge<Id extends string>(cards: readonly Judged<Id>[], order: readonly string[]): Standouts<Id> {
   const known = cards.filter((card) => card.value !== null);
   const comparable = known.filter((card) => card.comparison.usual !== null);
   const held = comparable.filter((card) => !settled(card)).map((card) => card.definition.title);
   const compared = comparable.filter(settled);
-  const unusual = compared.filter((card) => card.comparison.state !== "usual").sort((a, b) => STANDOUT_ORDER.indexOf(a.definition.id) - STANDOUT_ORDER.indexOf(b.definition.id));
+  const unusual = compared.filter((card) => card.comparison.state !== "usual").sort((a, b) => order.indexOf(a.definition.id) - order.indexOf(b.definition.id));
   const found = unusual.slice(0, MOST_STANDOUTS).map((card) => standoutOf(card, card.expected!));
   const base = { found, held };
   if (known.length === 0) return { ...base, state: "nothing", say: "There are no numbers for these days yet." };

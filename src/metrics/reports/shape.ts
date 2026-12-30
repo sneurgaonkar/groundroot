@@ -1,0 +1,65 @@
+// What every report is made of, so that all of them read the same: one
+// sentence, up to five numbers, one trend, what stands out, then the tables.
+import { addDays, formatDay } from "../../core/dates.ts";
+import type { Comparison } from "../board.ts";
+import { formatValue } from "../format.ts";
+import { presetPeriod } from "../periods.ts";
+import type { Judged, Standouts } from "../standouts.ts";
+import type { MetricsContext, MetricValue, Period, Unit, WeekPoint } from "../types.ts";
+
+export const REPORTS = ["website", "pipeline", "funnel"] as const;
+export type ReportId = (typeof REPORTS)[number];
+
+/** Which rows a number opens. */
+export type Opens = { show: string; part: string | null; from: string; to: string };
+export type ReportNumber = {
+  id: string; title: string; unit: Unit; currency: string | null;
+  value: number | null; /** The same over the 28 days before. */ before: number | null;
+  state: Comparison["state"]; say: string; late: boolean; complete: boolean; sample: boolean; notes: string[]; opens: Opens;
+};
+export type Trend = { title: string; note: string; unit: Unit; currency: string | null; /** For one week. */ usual: number | null; points: Pick<WeekPoint, "weekStart" | "value" | "complete">[] };
+export type ColumnUnit = Unit | "days";
+/** `opens` has one entry for each value: the rows behind it, or null. */
+export type ReportRow = { label: string; total?: boolean; values: (number | null)[]; opens: (Opens | null)[] };
+export type ReportTable = { id: string; title: string; note: string | null; /** What the rows are, such as "Channel". */ rowTitle: string; columns: { title: string; unit: ColumnUnit }[]; /** Draws the first column to scale. */ bars: boolean; rows: ReportRow[] };
+export type Report = {
+  report: ReportId; period: Period; before: Period; currency: string;
+  /** The one thing to know first. */
+  main: string;
+  numbers: ReportNumber[]; trend: Trend | null; standouts: Standouts<string>; tables: ReportTable[]; notes: string[];
+  /** The last good sync of the oldest source behind it. */
+  asOf: string | null;
+};
+
+/** Four whole weeks, and the four before them. Whole weeks have the same weekdays, so the two can be put side by side. */
+export function windows(ctx: MetricsContext): { period: Period; before: Period } {
+  const period = presetPeriod(ctx, "last_4_weeks");
+  return { period, before: { from: addDays(period.from, -28), to: addDays(period.from, -1) } };
+}
+
+/** A metric of ours, or a number that only a report has. */
+export type ReportCard = Judged<string> & { definition: { id: string; title: string; unit: Unit } };
+
+/** Half a period isn't the same as the whole one, so a number from before is only there if all its days are. */
+export const whole = (number: Pick<MetricValue, "value" | "complete"> | undefined): number | null => (number?.complete ? number.value : null);
+
+export const numberOf = (card: ReportCard, before: number | null, opens: Partial<Opens> = {}): ReportNumber => {
+  const { definition: { id, title, unit }, currency, value, comparison, late, complete, sample, notes, period } = card;
+  return { id, title, unit, currency, value, before, state: comparison.state, say: comparison.say, late, complete, sample, notes, opens: { show: id, part: null, ...period, ...opens } };
+};
+
+/** The first unusual number, or how the most important one is doing. A small difference is never called a change. */
+export function mainOf(first: ReportCard, standouts: Standouts<string>, { to }: Period): string {
+  const [found] = standouts.found;
+  if (found) return `${found.title}: ${found.say}`;
+  const { definition: { title, unit }, value, currency, comparison, notes } = first;
+  if (value === null) return notes[0] ?? comparison.say;
+  const now = `${title}: ${formatValue(value, unit, currency)} in the four weeks up to ${formatDay(to)}.`;
+  return standouts.state === "none" ? `Nothing is out of the ordinary. ${now}` : `${now} ${comparison.say}`;
+}
+
+export const trendOf = (card: ReportCard, note: string): Trend => ({ title: card.definition.title, note, unit: card.definition.unit, currency: card.currency, usual: card.comparison.usual, points: card.trend.map(({ weekStart, value, complete }) => ({ weekStart, value, complete })) });
+
+/** What several numbers say is said once, under the report. */
+export const notesOf = (cards: readonly ReportCard[]): string[] => [...new Set(cards.flatMap((card) => (card.value === null && cards.some((one) => one.value !== null) ? card.notes.map((note) => `${card.definition.title}: ${note}`) : card.notes)))];
+export const oldest = (cards: readonly { asOf: string | null }[]): string | null => (cards.some((card) => card.asOf === null) ? null : cards.map((card) => card.asOf!).sort()[0] ?? null);

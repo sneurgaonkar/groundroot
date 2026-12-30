@@ -10,12 +10,13 @@ import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, 
 
 export * from "./types.ts";
 export { formatValue } from "./format.ts";
-export { checkPeriod, presetPeriod, PRESETS, type Preset } from "./periods.ts";
+export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
 export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
 export { settingChanges, type SettingChange } from "./settings.ts";
+export { buildReport, feeding, REPORT_VERSION, reportRows, REPORTS, reportsWith, type Report, type ReportId } from "./reports/index.ts";
 export { USUAL_WEEKS } from "./usual.ts";
 export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
 export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";

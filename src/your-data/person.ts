@@ -164,6 +164,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   counts.mentions += await cleanOwners(env, target, run);
   await run(byIds("DELETE FROM activities WHERE id IN (SELECT value FROM json_each(?1))", activities));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
+  // A copy of a report holds no name, but it was counted with them in it.
+  await run([DB.prepare("DELETE FROM report_cache")]);
   return counts;
 }
 

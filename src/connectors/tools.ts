@@ -154,8 +154,19 @@ export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TO
  * `key_events` have the dimension `channel`. `search_clicks` and
  * `search_impressions` have `brand`: "yes", "no" or "unknown". `ad_spend` is in
  * minor units (cents) and has `campaign` and `currency`. `ad_clicks` has `campaign`.
+ *
+ * The next ones split the same visits another way, so they have names of their
+ * own and are never added to `sessions`: `page_sessions` and `page_key_events`
+ * have `page`, `device_sessions` has `device`. `visitors_7_days` and
+ * `visitors_28_days` count different people over the days that end on that day.
+ * They are never added up over days.
  */
-export const DAY_METRICS = ["sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks"] as const;
+export const DAY_METRICS = [
+  "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks",
+  "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
+] as const;
+/** The part of a day that belongs to none of the named pages or devices. */
+export const REST = "All others";
 
 /** One vocabulary for channels, whatever a tool calls them, so that spend, visits and leads line up. */
 export const CHANNELS = ["LinkedIn", "Google Ads", "Other ads", "Organic search", "Organic social", "Email", "Referral", "Direct", "Events", "Import", "Other"] as const;
