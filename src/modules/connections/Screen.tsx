@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScreenProps } from "../../core/module.ts";
+import { Link } from "react-router";
 import { call } from "../../web/api.ts";
 import { Form, SelectField } from "../../web/form.tsx";
 import { day, plural, when } from "../../web/format.ts";
@@ -12,7 +13,7 @@ import { Notices } from "./channels.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, choiceWords, bringsData, isRunning, isUploadedCalls } from "./words.ts";
+import { asRunning, choiceWords, bringsData, isAsked, isRunning, isUploadedCalls } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | Start };
@@ -155,7 +156,7 @@ function Tool({ tool, act, refresh }: ToolProps) {
 function Updated({ tool }: { tool: ToolShown }) {
   const { workspace } = useSignedIn();
   const { connection } = tool;
-  if (!connection || !bringsData(tool)) return null;
+  if (!connection || !bringsData(tool) || isAsked(tool)) return null;
   if (!connection.lastOkAt) return connection.state === "connected" && !isRunning(connection) ? <span className="muted">Nothing loaded yet</span> : null;
   return <span className="muted">{connection.route === "csv" ? "Last upload" : "Last updated"} {when(connection.lastOkAt, workspace.timeZone)}</span>;
 }
@@ -254,6 +255,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
     : state === "needs_attention" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : route === "csv" ? <Button label={`Upload a newer file: ${title}`} onClick={() => act({ step: "file" })}>Upload a newer file</Button>
+    : isAsked(tool) ? <Link className="button" to="/m/signals/answers">Open AI answers</Link>
     : !bringsData(tool) ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say("Sent. Look in the channel you picked in Slack."); })}>Send a test note</Button>
     : <Button busy={busy || loading} busyLabel="Updating…" label={`Sync now: ${title}`} onClick={() => void run(async () => { await call("syncNow", { params: id }); await refresh(); })}>Sync now</Button>;
 
@@ -264,7 +266,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
       {failure && <ErrorNote failure={failure} />}
       <div className="actions">
         {main}
-        {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+        {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
         {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
         {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
         {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
@@ -290,7 +292,7 @@ function WhoSees() {
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
         <div><dt>The tools themselves</dt><dd>HubSpot, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for, and if you connect its channels, one notice in each. The data comes straight from them to you, with no other company in between.</dd></div>
-        <div><dt>AI</dt><dd>No company that makes AI models gets anything. Cloudflare runs the models in your own account. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. With Slack channels, it reads the kept sentences once, at night. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
+        <div><dt>AI</dt><dd>No company that makes AI models gets any of your data. Cloudflare runs the models in your own account. Only if an owner connects OpenAI, Anthropic or Perplexity and switches it on does that company get something: the questions on your list under AI answers, and nothing with them. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. With Slack channels, it reads the kept sentences once, at night. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>
     </Section>

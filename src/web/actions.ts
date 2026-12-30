@@ -8,6 +8,7 @@ import { followupsActions } from "../core/api/followups.ts";
 import { writeActions } from "../core/api/write.ts";
 import { campaignsActions } from "../core/api/campaigns.ts";
 import { groupsActions } from "../core/api/groups.ts";
+import { answersActions } from "../core/api/answers.ts";
 import { signalsActions } from "../core/api/signals.ts";
 import { cleanupActions } from "../core/api/cleanup.ts";
 import { automationsActions } from "../core/api/automations.ts";
@@ -26,6 +27,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   ...writeActions,
   ...campaignsActions,
   ...groupsActions,
+  ...answersActions,
   ...signalsActions,
   ...cleanupActions,
   ...automationsActions,

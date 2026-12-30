@@ -87,7 +87,7 @@ test("the sample company loads and fills Home", async () => {
 
 test("the reports open with the sample: a main point, tables, and the rows behind a number", async () => {
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".standouts .standout")).toHaveCount(6);
+  await expect(owner.locator(".standouts .standout")).toHaveCount(7);
   for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["paid", "Paid media", "Platforms", "Leads from ads"], ["search", "Search", "Just below the first page", "Other search clicks"], ["content", "Content", "Refresh: 6", "Clicks on articles"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
     await owner.goto(`${HUB}/m/reports/${name}`);
     await expect(owner.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -399,7 +399,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
@@ -415,6 +415,14 @@ test("the Playbook follows the facts, and a reader has no way to Keep current", 
   await owner.goto(`${HUB}/m/brain/keep-current`);
   await expect(owner.getByRole("heading", { level: 1, name: "Keep current" })).toBeVisible();
   await expect(owner.getByRole("alert")).toHaveCount(0);
+});
+
+test("AI answers and the AI assistants report show what the sample holds", async () => {
+  await owner.goto(`${HUB}/m/signals/answers`);
+  await expect(owner.getByRole("group", { name: "Who comes up" }).getByRole("row", { name: /Brindlecrew/ })).toContainText("9 of 12");
+  await expect(owner.locator("blockquote")).toHaveText("Quillmere Shifts takes about three months to set up.");
+  await owner.goto(`${HUB}/m/reports/assistants`);
+  await expect(owner.getByRole("group", { name: "Which assistant" }).getByRole("row", { name: /ChatGPT/ })).toBeVisible();
 });
 
 test("Voices finds a quote in the sample, opens its call and marks it safe", async () => {

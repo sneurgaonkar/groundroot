@@ -59,6 +59,10 @@ const ALLOWED = {
     ["POST", /^https:\/\/bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[a-z][a-z0-9-]{4,29}\/queries$/],
     ["GET", /^https:\/\/bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[a-z][a-z0-9-]{4,29}\/queries\/[\w-]{1,1024}$/],
   ],
+  // Each may list its models and answer one question. What a question may hold is checked too: see onlyAsks.
+  openai: [["GET", /^https:\/\/api\.openai\.com\/v1\/models$/], ["POST", /^https:\/\/api\.openai\.com\/v1\/responses$/]],
+  anthropic: [["GET", /^https:\/\/api\.anthropic\.com\/v1\/models$/], ["POST", /^https:\/\/api\.anthropic\.com\/v1\/messages$/]],
+  perplexity: [["GET", /^https:\/\/api\.perplexity\.ai\/v1\/models$/], ["POST", /^https:\/\/api\.perplexity\.ai\/v1\/agent$/]],
   /** For the connector in _template. No real address can end in ".example". */
   example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],
 } as const satisfies Record<string, readonly Rule[]>;
@@ -97,11 +101,24 @@ const onlyColumns = (body: unknown): boolean => {
     && typeof asked.query === "string" && /^SELECT `\w+`(?:, `\w+`)* FROM `[a-z][a-z0-9-]{4,29}\.\w+\.[\w-]+`$/.test(asked.query);
 };
 
+/** A model gets one question, its limits and the search of the web. No other field, no other tool, and the provider isn't to keep it where it can be told so. */
+const FIELDS: Partial<Record<Service, readonly string[]>> = {
+  openai: ["model", "input", "tools", "max_tool_calls", "max_output_tokens", "store"], anthropic: ["model", "max_tokens", "messages", "tools"], perplexity: ["effort", "input", "tools", "max_output_tokens", "store"],
+};
+const MOST_ASKED = 300;
+function onlyAsks(service: Service, body: unknown): boolean {
+  const { input, messages, tools, store, ...rest } = (body ?? {}) as Record<string, any>;
+  const question = service === "anthropic" ? (messages?.length === 1 && messages[0] && Object.keys(messages[0]).length === 2 && messages[0].role === "user" ? messages[0].content : null) : input;
+  return Object.keys(body ?? {}).every((field) => FIELDS[service]!.includes(field)) && typeof question === "string" && question.length <= MOST_ASKED
+    && tools?.length === 1 && /^web_search(_\d{8})?$/.test(tools[0].type) && Object.values(rest).every((value) => ["string", "number"].includes(typeof value)) && (service === "anthropic" || store === false);
+}
+
 /** Asked right before every request leaves. Returns the address exactly as it was checked. */
 export function checkAllowed(service: Service, method: string, address: string, body?: unknown): string {
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))) throw new AppError("tool_action_refused");
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+    || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

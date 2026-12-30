@@ -2,9 +2,10 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addArticles } from "./articles.ts";
+import { answersFor } from "./answers.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
@@ -28,6 +29,7 @@ export type SampleRows = {
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
   searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
+  aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[];
 };
 
 // --- Chance, always the same ---
@@ -350,7 +352,13 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const paused = week === 21;
     Object.entries(SESSIONS).forEach(([channel, usual], n) => {
       const total = paused && channel === "LinkedIn" ? 46 : steady(usual, week, n) * growth;
-      eachDay(total, WEB_DAYS, (day, value) => { measure(day, "google_analytics", "sessions", { channel }, value); web.push({ day, metric: "sessions", channel, value }); });
+      const visits = (day: number, from: string, value: number) => { measure(day, "google_analytics", "sessions", { channel: from }, value); web.push({ day, metric: "sessions", channel: from, value }); };
+      eachDay(total, WEB_DAYS, (day, value) => {
+        // More of them every week: a fifth of what other websites send at first, and close to half in the end.
+        const fromAi = channel === "Referral" ? Math.round(value * (0.2 + week * 0.01)) : 0;
+        visits(day, channel, value - fromAi);
+        if (fromAi > 0) visits(day, "AI assistants", fromAi);
+      });
     });
     const others = new Map<number, number>();
     Object.entries(SEARCHES).forEach(([query, usual], n) => {
@@ -376,7 +384,9 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   // Every lead from a web channel filled in the demo form, so both tools agree. Events happen offline.
   const forms = new Map<string, number>();
   for (const lead of leadRows) if (lead.source !== "Events") forms.set(`${lead.day}|${lead.source}`, (forms.get(`${lead.day}|${lead.source}`) ?? 0) + 1);
-  for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
+  let referred = 0;
+  // The CRM has one name for everyone another website sent. The analytics tool knows which of them came from an AI assistant: every third one.
+  for (const [key, count] of forms) { const [day, source] = key.split("|"), channel = source === "Referral" && ++referred % 3 === 0 ? "AI assistants" : source; measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
   addWeb(web, LAST_DAY, measure, split);
   addAds([...ads, ...platformLeads(leadRows, ADS)], LAST_DAY, measure, split);
 
@@ -565,6 +575,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", title: "Brindlecrew pricing", lastHash: null, lastSeenAt: time(LAST_DAY, 6 * 60 + 45), misses: 0, lastState: "ok", addedBy: null }],
     // No program can visit a made-up page, so what it changed is written down here.
     outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
+    ...answersFor(today, (day) => at(day, 6 * 60 + 45), (key) => factRows.find((row) => row.key === key)!.id!),
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
     owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,
     ...website,

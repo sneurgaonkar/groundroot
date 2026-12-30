@@ -1,4 +1,6 @@
 import { and, desc, eq, gte } from "drizzle-orm";
+import { monthlyRound, ROUND_TABLES } from "../../answers/ask.ts";
+import { readAnswers } from "../../answers/view.ts";
 import { aiState, askModel } from "../../ai/index.ts";
 import { defineJob } from "../../core/module.ts";
 import { companies, outputs, SAMPLE_PREFIX, user, watchedPages } from "../../db/schema.ts";
@@ -14,8 +16,10 @@ const DAY = 86_400_000;
 export const job = defineJob<Body>({
   // After the morning's syncs, and before people start.
   schedule: { at: "06:45" },
-  tables: ["watched_pages", "outputs", "module_settings", "ai_runs", "workspace"],
-  async read({ db, env, now, workspace, role }) {
+  tables: [...new Set(["watched_pages", "outputs", "module_settings", "ai_runs", "workspace", ...ROUND_TABLES])],
+  async read(ctx) {
+    if (ctx.page === "answers") return readAnswers(ctx);
+    const { db, env, now, workspace, role } = ctx;
     const canEdit = role !== "reader";
     const recently = new Date(now.getTime() - HIDDEN_DAYS * DAY);
     const kindOf = (kind: string) => and(eq(outputs.module, MODULE), eq(outputs.kind, kind));
@@ -42,6 +46,9 @@ export const job = defineJob<Body>({
   },
   async run({ db, env, now }) {
     await dropOrphans(env, db, now);
-    return checkAll({ env, db, ask: askModel, fetcher: (url, init) => fetch(url, init), recipe: await loadRecipe(db) }, now);
+    const pages = await checkAll({ env, db, ask: askModel, fetcher: (url, init) => fetch(url, init), recipe: await loadRecipe(db) }, now);
+    // Last, because it can take minutes. It asks only what this month still lacks.
+    const answers = await monthlyRound({ env, db, now, ask: askModel });
+    return { status: pages.status === "ok" && answers.status === "ok" ? "ok" : "partial", inputIds: [...pages.inputIds, ...answers.inputIds] };
   },
 });

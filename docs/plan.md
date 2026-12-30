@@ -267,6 +267,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
 | Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. Copying out isn't built: it needs a new rule first |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
+| OpenAI, Anthropic and Perplexity, for AI answers | Pasted key | Paid by the question. Their terms allow a customer to store answers. Google's [forbid it](https://ai.google.dev/gemini-api/terms) for answers that rest on its search |
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
 | Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
 | Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
@@ -538,6 +539,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
 | Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
+| Ask AI models the buyer questions that this month still lacks | Daily, each question once a month | Try tomorrow, at most 40 calls a month for each company. Stop on a wrong key or no credit, and say so |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |
 | Delete expired transcripts | Nightly | Red banner |
 

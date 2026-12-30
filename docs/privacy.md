@@ -59,6 +59,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Files in the library under Write: the text, what it is for, who added it and who approved it. Keys and personal data that we recognize are refused before anything is saved | Main database | Until the author or an owner deletes them. Forgetting a person takes their name out |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
+| Questions your buyers ask, that you type in for AI models, and who added each | Main database | Until you delete the question |
+| What AI models answered, once a month, with the pages they cite, the companies they name and the sentences about you that a person looked at | Main database | Until you delete the question, or the data of that connection |
 | Companies you hid from the list of active ones | Main database | 30 days |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | An export you asked for, encrypted while it waits | Your file storage (R2) | One day. It is also deleted when you forget someone |
@@ -91,6 +93,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | HubSpot, Google, Fireflies or Fathom, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
+| OpenAI, Anthropic or Perplexity, once an owner switches it on | The questions on your list, once a month, and that they came with your key. No name of your company, no data and no instruction goes with them. OpenAI and Perplexity are asked not to store them. What else they keep is in your agreement with them |
 | A calendar file you upload | Only Cloudflare |
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
 | Slack channels, with the token of an app you make | That Groundroot reads the channels you picked, and one fixed notice in each. It has the messages already. The token could read every channel the app is in, so invite it only where you want it |
@@ -102,7 +105,7 @@ No other company stands in between. Groundroot only reads with a key, and an add
 
 ## What the AI sees
 
-Eleven things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Seven work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
+Thirteen things use AI on Cloudflare. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Nine work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; one line about what changed on a page you watch; and comparing what AI models say about you with your facts. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -119,6 +122,7 @@ Eleven things use AI. Four only when you start them: a question you type or pick
 | Reading new calls | What both sides said on each new call, once, in pieces. Only calls where someone confirmed that people agreed. Lines with an email, a phone number or a link are left out. No title, company or speaker's name goes with it |
 | Comparing calls with your facts | Your approved facts, and up to 200 quotes of the last 30 days, without the company |
 | Looking for what may have to change in the Brain | What both sides said on new calls, each line with "customer", "sales", "team" or "product" in place of the speaker. Lines with an email, a phone number or a link are left out. Also the changes you logged, the names of new stages, pipelines and forms, new lines on your own web pages, and your facts and drafts, internal ones too. No company and no speaker's name goes with it |
+| Comparing what AI models say about you | Your approved public facts, and the sentences about your company from those answers. Sentences with a link or a contact detail are left out |
 | Search by meaning | Each quote and customer line once, and the words you search for |
 
 Never sent: emails and phone numbers from your contacts, the names of contacts, keys, calls that nobody confirmed the agreement for, or data that your role can't see. If someone says a person's name on a call, that name is sent with the line, and the AI points at it so that code can take it out of the quote.
@@ -140,7 +144,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
-- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, in Fireflies, in Fathom, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
+- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, in Fireflies, in Fathom, in your Slack app, or at the AI company. [Connect your tools](connect.md#disconnect-and-delete) says where.
 - **One call:** open it on the Voices page and delete it, with everything taken from it. [Bring in your calls](calls.md#delete-one-call) says what goes.
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.

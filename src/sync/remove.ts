@@ -1,7 +1,7 @@
 // Removes a source and every row and file that came from it, a few hundred rows
 // at a time. What belongs to a source is read from the database itself, so a
 // new table can't be forgotten. Stopping and starting again is safe.
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notLike, sql } from "drizzle-orm";
 import { forgetIndex } from "../groups/check.ts";
 import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
@@ -10,7 +10,7 @@ import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetReports } from "../reports/saved.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
-import { alerts, auditEvents, jobs, outputs, proposals, SAMPLE_PREFIX, sitePages, sources } from "../db/schema.ts";
+import { aiAnswers, alerts, auditEvents, jobs, outputs, proposals, SAMPLE_PREFIX, sitePages, sources } from "../db/schema.ts";
 import { REPLACED } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { keepLock } from "../ops/locks.ts";
@@ -58,6 +58,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         // The counts from this file stand on our own pages, which have no source.
         ...(source.kind === "seo_files" ? [db.update(sitePages).set({ linksIn: null, linksOn: null, updatedAt: sql`${sitePages.updatedAt}` }).where(sql`${sitePages.linksIn} is not null and ${sitePages.id} not glob ${`${SAMPLE_PREFIX}*`}`)] : []),
         ...(source.kind === "search_console" ? forgetIndex(db) : []),
+        // What an AI model answered is kept by the name of its company, not by a source.
+        db.delete(aiAnswers).where(and(eq(aiAnswers.provider, source.kind), notLike(aiAnswers.id, `${SAMPLE_PREFIX}%`))),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
         forgetReports(db),

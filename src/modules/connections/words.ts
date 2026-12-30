@@ -12,11 +12,15 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channel
   ? { label: "Steps", pick: "Set the steps", change: "Change the steps, or who counts", left: "The key works. Say what counts as a signup, and loading starts." }
   : choice?.what === "tables"
   ? { label: "Tables", pick: "Name the tables", change: "Change tables or columns", left: "The key works. Name the tables it may read, and loading starts." }
+  : choice?.what === "model" ? { label: "Model", pick: "Pick the model", change: "Change model", left: "The key works. Pick the model, and then switch it on under AI answers." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
 
 /** What is picked from a list, in the middle of a sentence. */
-export const picksWhat = ({ choice }: ToolShown): string => (choice?.what === "account" ? "ad account" : "website");
+export const picksWhat = ({ choice }: ToolShown): "ad account" | "model" | "website" => (choice?.what === "account" ? "ad account" : choice?.what === "model" ? "model" : "website");
+export const withArticle = (what: string): string => `${/^[aeiou]/.test(what) ? "an" : "a"} ${what}`;
 
+/** Its models are asked questions, and only their answers are kept. */
+export const isAsked = (tool: Pick<ToolShown, "kind">): boolean => ["openai", "anthropic", "perplexity"].includes(tool.kind);
 /** Slack only gets notes. Everything else leaves data here. */
 export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => tool.kind !== "slack";
 /** Files that people upload on the Voices page. Here they can only be deleted. */
@@ -34,6 +38,9 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   bigquery: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   posthog: "The key itself keeps working until you delete it in PostHog, under Personal API keys.",
   slack_channels: "The token itself keeps working until you delete the app in Slack.",
+  openai: "The key itself keeps working until you delete it in your OpenAI account.",
+  anthropic: "The key itself keeps working until you delete it in the Claude Console.",
+  perplexity: "The key itself keeps working until you delete it in your Perplexity account.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
 };
 

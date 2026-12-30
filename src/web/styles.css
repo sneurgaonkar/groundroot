@@ -713,3 +713,7 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .evidence blockquote { margin: 0; }
 .unread { display: grid; gap: 0.25rem; }
 .playbook-find ~ .fact-list, .playbook-find ~ .more + .fact-list { margin-top: 1rem; }
+
+/* --- AI answers --- */
+.model-text { white-space: pre-wrap; max-width: 42rem; padding-inline-start: 0.875rem; border-inline-start: 3px solid var(--line); }
+.cited { margin: 0.75rem 0; padding-inline-start: 1.5rem; list-style: decimal; font-size: var(--small); }

@@ -133,7 +133,8 @@ describe("what stays with the team", () => {
     const reading = Object.entries(files).filter(([, code]) => /\bfrom\(facts\)|(leftJoin|innerJoin)\(facts\b|\bfrom facts\b|internal: true/i.test(code)).map(([file]) => file).toSorted();
     // Read each new one before you add it here: may what it reads reach a draft, a shared link or an assistant?
     expect(reading).toEqual([
-      "/src/ask/lookups.ts", "/src/brain/approval.ts", "/src/brain/checks.ts", "/src/brain/facts.ts", "/src/brain/routes.ts", "/src/brain/transfer.ts", "/src/connectors/fathom/index.ts", "/src/current/count.ts", "/src/current/gather.ts", "/src/current/messages.ts", "/src/current/page.ts", "/src/current/pick.ts", "/src/current/run.ts", "/src/followups/routes.ts", "/src/metrics/definitions.ts", "/src/metrics/followups.ts", "/src/metrics/moves.ts", "/src/metrics/reports/words.ts", "/src/modules/home/job.ts", "/src/review/draft.ts", "/src/review/view.ts", "/src/site/address.ts", "/src/sync/fake-connector.ts", "/src/voices/against.ts", "/src/voices/names.ts", "/src/write/material.ts",
+      // The first two compare only public facts with what an AI model says in public, and read the names of competitors.
+      "/src/answers/against.ts", "/src/answers/names.ts", "/src/ask/lookups.ts", "/src/brain/approval.ts", "/src/brain/checks.ts", "/src/brain/facts.ts", "/src/brain/routes.ts", "/src/brain/transfer.ts", "/src/connectors/fathom/index.ts", "/src/current/count.ts", "/src/current/gather.ts", "/src/current/messages.ts", "/src/current/page.ts", "/src/current/pick.ts", "/src/current/run.ts", "/src/followups/routes.ts", "/src/metrics/definitions.ts", "/src/metrics/followups.ts", "/src/metrics/moves.ts", "/src/metrics/reports/words.ts", "/src/modules/home/job.ts", "/src/review/draft.ts", "/src/review/view.ts", "/src/site/address.ts", "/src/sync/fake-connector.ts", "/src/voices/against.ts", "/src/voices/names.ts", "/src/write/material.ts",
     ]);
   });
 });

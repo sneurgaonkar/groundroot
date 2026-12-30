@@ -25,7 +25,7 @@ const unchanged = (db: Db, source: SourceRow) => exists(db.select({ id: sources.
   .where(and(eq(sources.id, source.id), eq(sources.status, source.status), source.secretEncrypted === null ? isNull(sources.secretEncrypted) : eq(sources.secretEncrypted, source.secretEncrypted))));
 
 type Save = {
-  values?: Partial<Pick<SourceRow, "route" | "status" | "activityKinds" | "writesOn" | "writeSecretEncrypted">>;
+  values?: Partial<Pick<SourceRow, "route" | "status" | "activityKinds" | "allowedActions" | "writesOn" | "writeSecretEncrypted">>;
   settings: ConnectionSettings;
   alongside: BatchItem<"sqlite">[];
   /** Refuse while a sync is running. */

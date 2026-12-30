@@ -5,6 +5,7 @@ import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { sources } from "../db/schema.ts";
 import { accessFor } from "./access.ts";
+import { answersConnector } from "./answers/index.ts";
 import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
 import { fathomConnector } from "./fathom/index.ts";
@@ -26,7 +27,7 @@ import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./sl
 import { TOOLS } from "./tools.ts";
 import { bigquery, projectOf } from "./warehouse/bigquery.ts";
 import { warehouseConnector } from "./warehouse/index.ts";
-import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
+import { isAnswerKind, type Connector, type ConnectionSettings, type SourceRow, type ToolKind } from "./types.ts";
 
 export { accessFor } from "./access.ts";
 export { sameStage } from "./hubspot/map.ts";
@@ -34,8 +35,9 @@ export { retireOldConnections } from "./retired.ts";
 export { recordLink } from "./hubspot/links.ts";
 export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 export { ACTIVITY_WORDS, TOOLS } from "./tools.ts";
-export { ACTIVITY_KINDS } from "./types.ts";
-export type { Connector, SourceRow, ToolKind } from "./types.ts";
+export { ACTIVITY_KINDS, ANSWER_KINDS, isAnswerKind } from "./types.ts";
+export { askProvider, MOST_SEARCHES, MOST_TOKENS_OUT, STOPS_ASKING, type Said } from "./answers/index.ts";
+export type { AnswerKind, Connector, SourceRow, ToolKind } from "./types.ts";
 
 export type ConnectorContext = { env: Env; db: Db };
 /** Tests pass their own, so nothing leaves the machine. */
@@ -58,6 +60,7 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);
+  if (isAnswerKind(kind)) return answersConnector(kind, settings);
   if (kind === "slack") return slackConnector(settings);
   if (kind === "slack_channels") return channelsConnector(settings, () => pickerFor(db));
   if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: readRules(signupRulesJson), zone: timeZone }; });

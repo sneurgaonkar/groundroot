@@ -51,6 +51,13 @@
       "reads": ["search_rows"]
     },
     {
+      "name": "assistants",
+      "title": "AI assistants",
+      "section": "Marketing",
+      "description": "How many visits come from AI assistants such as ChatGPT, on which page they start, and whether they convert.",
+      "needs": ["daily_metrics"]
+    },
+    {
       "name": "pipeline",
       "title": "Pipeline",
       "section": "Sales",

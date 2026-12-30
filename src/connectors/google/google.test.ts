@@ -44,6 +44,35 @@ describe("Google Analytics", () => {
     for (const record of page.records) expect(DAY_METRICS).toContain(record.metric);
   });
 
+  test("visits from AI assistants get a channel of their own from the given day on, by where they came from", async () => {
+    const triple = (date: string, channel: string, third: string, sessions: string, keyEvents: string) => ({ dimensionValues: [{ value: date }, { value: channel }, { value: third }], metricValues: [{ value: sessions }, { value: keyEvents }] });
+    const asked: any[] = [];
+    onGoogle((sent) => {
+      const names = (sent.body?.dimensions ?? []).map((one: { name: string }) => one.name);
+      if (names.length < 3) return answers({ sessionDefaultChannelGroup: [
+        row("20260611", "Referral", "50", "2"), row("20260612", "Referral", "40", "4"), row("20260612", "AI Assistant", "9", "0"), row("20260612", "Unassigned", "6", "1"), row("20260612", "Paid Other", "5", "1"), row("20260613", "Direct", "3", "0"),
+      ] })(sent);
+      asked.push(sent.body);
+      const rows = names[2] === "sessionSource"
+        ? [triple("20260612", "Referral", "www.Perplexity.ai", "12", "1"), triple("20260612", "AI Assistant", "chatgpt.com", "7", "0"), triple("20260612", "AI Assistant", "newcomer.example", "2", "0"), triple("20260612", "Unassigned", "chatgpt.com", "6", "1"), triple("20260612", "Paid Other", "chatgpt.com", "5", "1"), triple("20260612", "Referral", "chatgpt.com.evil.example", "9", "0")]
+        : [triple("20260612", "Referral", "/pricing", "12", "1"), triple("20260612", "AI Assistant", "/", "9", "0"), triple("20260612", "Unassigned", "(not set)", "6", "1"), triple("20260612", "Paid Other", "/ad", "5", "1")];
+      return json({ rowCount: rows.length, rows });
+    });
+    const { records } = await (await open("google_analytics", settings)).read("days.page", { ...days, assistantsFrom: "2026-06-12" });
+    const of = (metric: string, day: string) => Object.fromEntries(records.filter((one) => one.metric === metric && one.day === day).map((one) => [Object.values(one.dimensions)[0], one.value]));
+    expect(of("sessions", "2026-06-11")).toEqual({ Referral: 50 }); // the day before stays as it was
+    expect(of("sessions", "2026-06-12")).toEqual({ Referral: 28, Other: 0, "Other ads": 5, "AI assistants": 27 });
+    expect(of("key_events", "2026-06-12")).toMatchObject({ Referral: 3, Other: 0, "Other ads": 1, "AI assistants": 2 });
+    expect(of("ai_sessions", "2026-06-12")).toEqual({ Perplexity: 12, ChatGPT: 13, "All others": 2 });
+    expect(of("ai_page_sessions", "2026-06-12")).toEqual({ "/pricing": 12, "/": 9, "All others": 6 });
+    expect(of("ai_page_key_events", "2026-06-12")).toEqual({ "/pricing": 1, "All others": 1 });
+    // A day without such a visit says so, and the day before the first one says nothing.
+    expect([of("ai_sessions", "2026-06-13"), of("ai_sessions", "2026-06-11")]).toEqual([{ "All others": 0 }, {}]);
+    expect(asked.map((one) => one.dateRanges)).toEqual([[{ startDate: "2026-06-12", endDate: "2026-06-14" }], [{ startDate: "2026-06-12", endDate: "2026-06-14" }]]);
+    const pattern = new RegExp(asked[0].dimensionFilter.orGroup.expressions[0].filter.stringFilter.value, "i");
+    expect(["chatgpt.com", "www.perplexity.ai", "claude.ai"].every((one) => pattern.test(one)) && !["chatgpt.com.evil.example", "google", "copilotx"].some((one) => pattern.test(one))).toBe(true);
+  });
+
   test("pages and devices add up to the day, with one row for the rest", async () => {
     const top = ["/", "/pricing", "(not set)", "(other)", "", "/thanks/maya@quillmere.example", `/${"a".repeat(300)}`].map((value) => ({ dimensionValues: [{ value }], metricValues: [{ value: "9" }] }));
     const sent = reports(onGoogle(answers({

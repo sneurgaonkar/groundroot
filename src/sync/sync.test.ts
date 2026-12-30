@@ -392,6 +392,21 @@ describe("daily numbers", () => {
     expect(ranges(tool)).toEqual([["2026-07-13", "2027-01-11"], ["2026-07-13", "2027-01-12"], ["2027-01-01", "2027-01-13"]]);
   });
 
+  test("visits from AI assistants are split from the first day for a new website, and from the next whole week for one we knew", async () => {
+    await addSource("s1", web);
+    const script: Script = { days: [day("2027-01-05"), phones] };
+    const tool = fakeConnector(script);
+    const asked = () => tool.reads.map((read) => (read as { assistantsFrom?: string }).assistantsFrom);
+    await sync(tool); // nothing was here before
+    await sync(tool, { now: later(1) }); // visits, and no day that was split: as after an update
+    await sync(tool, { now: later(5) });
+    script.days!.push(day("2027-01-18", { metric: "ai_sessions", dimensions: { assistant: "All others" }, value: 0 }));
+    await sync(tool, { now: later(9) });
+    await sync(tool, { now: later(20) });
+    // Mondays, but for the very first day.
+    expect(asked()).toEqual(["2026-07-13", "2027-01-11", "2027-01-11", "2027-01-18", "2027-01-18"]);
+  });
+
   test("a revised number replaces the old one, and one that is gone goes, but not when nothing comes back", async () => {
     await addSource("s1", web);
     const script: Script = { days: [phones, day("2027-01-05"), day("2027-01-11"), day("2027-01-11", { dimensions: { channel: "Direct" }, value: 3, isFinal: false })] };

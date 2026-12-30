@@ -1,7 +1,7 @@
 // The Signals page: its states, every flow in it, and how it looks and reads.
 import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
-import type { Body } from "../../src/modules/signals/output.ts";
+import type { ChangesBody as Body } from "../../src/modules/signals/output.ts";
 import { looksRight } from "./looks.ts";
 import { type Answers, expect, HOME, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 

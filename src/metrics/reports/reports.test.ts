@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { totalsBetween } from "../../../sample/answer-key.ts";
 import { generateSample, type SampleRows } from "../../../sample/generate.ts";
 import { loadSample } from "../../../sample/load.ts";
-import { ARTICLE_KEY, funnelKey, reportWeeks, SEARCH_KEY, searchSum, stagesKey, websiteKey } from "../../../sample/report-key.ts";
+import { ARTICLE_KEY, assistantsKey, funnelKey, reportWeeks, SEARCH_KEY, searchSum, stagesKey, websiteKey } from "../../../sample/report-key.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { openDb } from "../../db/index.ts";
 import { companies, dailyMetrics, deals, facts, leads, sources, workspace } from "../../db/schema.ts";
@@ -48,6 +48,20 @@ describe("the sample company", () => {
     expect(sum(column(report, "pages", 2) as Record<string, number>)).toBe(sum(now.actions));
     // Visitors are never added up: 28 days hold fewer people than four weeks one by one.
     expect(report.numbers[0]!.value!).toBeLessThan(report.trend!.points.slice(-4).reduce((all, point) => all + point.value!, 0));
+  });
+
+  test("the AI assistants report matches the answer key, and the channel it was taken from", async () => {
+    const report = await buildReport(ctx, "assistants");
+    const [now, then] = [assistantsKey(rows, period), assistantsKey(rows, before)];
+    expect(report.numbers.map((one) => [one.id, one.value, one.before])).toEqual([["ai_sessions", now.visits, then.visits], ["ai_key_events", now.actions, then.actions]]);
+    for (const [name, table, actions] of [["assistants", now.assistants, now.assistantActions], ["pages", now.pages, now.pageActions]] as const) {
+      const [shown, shownActions] = [column(report, name, 0), column(report, name, 2)];
+      for (const [label, value] of Object.entries(table)) if (label !== "All others") expect([shown[label], shownActions[label]], label).toEqual([value, actions[label] ?? 0]);
+      expect([sum(shown as Record<string, number>), sum(shownActions as Record<string, number>)], name).toEqual([now.visits, now.actions]);
+    }
+    const all = websiteKey(rows, period);
+    expect(table(report, "convert").rows.map((row) => row.values)).toEqual([[now.visits, now.actions], [sum(all.channels) - now.visits, sum(all.actions) - now.actions]].map(([visits, actions]) => [visits, actions, Math.round((actions! / visits!) * 1000) / 10]));
+    expect(report.notes.join()).not.toContain("on their own from");
   });
 
   test("the pipeline report matches the answer key, and its parts add up", async () => {
@@ -159,7 +173,7 @@ describe("what connected tools do that the sample doesn't", () => {
 
   test("with nothing connected, each report says what to do", async () => {
     const ctx = await open();
-    for (const [id, words] of [["website", "Connect Google Analytics"], ["pipeline", "Connect your CRM"], ["funnel", "Connect your CRM"]] as const) {
+    for (const [id, words] of [["website", "Connect Google Analytics"], ["assistants", "Connect Google Analytics"], ["pipeline", "Connect your CRM"], ["funnel", "Connect your CRM"]] as const) {
       const report = await buildReport(ctx, id);
       expect(report.main).toContain(words);
       expect([report.tables, report.trend]).toEqual([[], null]);
@@ -174,6 +188,24 @@ describe("what connected tools do that the sample doesn't", () => {
     expect(report.numbers.slice(0, 2).map((one) => one.value)).toEqual([null, 40]);
     expect(report.notes.join(" ")).toContain("Connect Google Analytics directly");
     expect(report.tables.map((one) => one.id)).toEqual(["channels"]);
+  });
+
+  test("a website that had visits before says from which week those from AI assistants stand on their own, and compares nothing until it can", async () => {
+    const ctx = await open();
+    await source("Website", "google_analytics");
+    const day = (on: string, metric: string, dimensionsJson: Record<string, string>, value: number) => ({ id: `${on}${metric}${Object.values(dimensionsJson)}`, sourceId: "Website", externalId: `${on}${metric}${Object.values(dimensionsJson)}`, day: on, source: "google_analytics", metric, dimensionsJson, value, isFinal: true });
+    const days = Array.from({ length: 120 }, (_, i) => addDays("2026-12-28", -i));
+    const save = async (rows: ReturnType<typeof day>[]) => { for (let i = 0; i < rows.length; i += 9) await db.insert(dailyMetrics).values(rows.slice(i, i + 9)); };
+    await save(days.map((on) => day(on, "sessions", { channel: "Referral" }, 40)));
+    const none = await buildReport(ctx, "assistants");
+    expect([none.numbers.map((one) => one.value), none.tables, none.main]).toEqual([[null, null], [], expect.stringContaining("from the first whole week")]);
+    // Two of the four weeks are split.
+    await save(days.filter((on) => on >= "2026-12-14").flatMap((on) => [day(on, "sessions", { channel: "AI assistants" }, 5), day(on, "ai_sessions", { assistant: "ChatGPT" }, 5), day(on, "ai_page_sessions", { page: "/" }, 5)]));
+    const some = await buildReport(ctx, "assistants");
+    expect(some.numbers[0]).toMatchObject({ value: 70, before: null, complete: false, state: "too_early" });
+    expect(some.notes.join(" ")).toContain("on their own from the week of Dec 14, 2026");
+    expect(some.trend!.points.map((point) => point.value).slice(-3)).toEqual([null, 35, 35]);
+    expect(some.tables.map((one) => one.id)).toEqual(["assistants", "pages"]);
   });
 
   test("a deal without a pipeline goes by the name of its stage", async () => {

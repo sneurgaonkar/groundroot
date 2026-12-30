@@ -13,6 +13,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 - From PostHog, if people can start your product by themselves: when they signed up and did each setup step. Names and emails only as fingerprints.
 - From your calls, if you want: transcripts from Fireflies, Fathom or files. They are deleted 180 days after the call, or after the days you set.
 - What you add yourself: facts, documents, uploaded files, drafts, and what you ask under Ask. A chat there belongs to the person who asked, and an owner can't open it. It is deleted 90 days after its last question, or after the days you set.
+- Questions your buyers ask, and what AI models answer to them, if an owner turns that on.
 - The last text of public web pages you choose to watch, and what changed on them.
 - Your team's names, emails and roles, and a log of who did what.
 - Quotes from calls, if you add calls.
@@ -25,7 +26,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 | Your team | What their role allows: owner, editor or reader |
 | Anyone who can open your Cloudflare account | Nearly everything. Keep that list short |
 | Cloudflare | It runs the app, the storage and the AI. It says it doesn't train AI models on your text |
-| The tools you connect | That Groundroot reads from them. Slack gets only the notes, and one notice in each channel that is read. No other company stands in between |
+| The tools you connect | That Groundroot reads from them. Slack gets only the notes, and one notice in each channel that is read. An AI company you connect gets only the questions on your list. No other company stands in between |
 | Someone with a private link | One approved weekly review, or one approved leadership summary if an owner made the link, for 14 days. Customer names are hidden unless an owner decides otherwise |
 
 **What does the AI get?** Your question and the few rows that answer it, which can include customers' words. For the weekly review and the leadership summary, only numbers and the changes you logged. For a meeting brief, the company's deal and up to three quotes. For a draft: what you type, approved facts, and quotes marked safe to use. If you watch web pages, the lines that changed on them. Each night, new calls, if the people on them agreed. Never your contacts' emails, or keys. An owner can turn the AI off.

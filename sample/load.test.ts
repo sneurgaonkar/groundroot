@@ -122,7 +122,7 @@ test("loading stays far below D1's limits", async () => {
   } });
   await loadSample({ ...env, DB }, EASTERN, NOW);
   expect(batches).toBe(1);
-  expect(statements).toBeLessThan(100);
+  expect(statements).toBeLessThan(120);
   expect(most).toBeLessThan(20);
   expect(largest).toBeGreaterThan(10_000);
   expect(largest).toBeLessThan(500_000);

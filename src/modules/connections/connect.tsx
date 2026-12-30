@@ -12,7 +12,7 @@ import { Tables } from "./tables.tsx";
 import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
-import { bringsData, isUploadedCalls, picksWhat } from "./words.ts";
+import { bringsData, isAsked, isUploadedCalls, picksWhat, withArticle } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "file" };
 export type Next = Returns<"connect">;
@@ -27,7 +27,7 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
     setId(next.id);
     await refresh();
     if (next.next === "choose") return setAt({ step: "choose" });
-    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
+    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : isAsked(tool) ? `${tool.title} is connected. Nothing is asked until you switch it on under Signals, AI answers.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
     onClose();
   }, [refresh, say, onClose, tool]);
 
@@ -61,7 +61,7 @@ export function Access({ tool, route }: { tool: ToolShown; route: string }) {
     <div className="stack access">
       {access.reads.length > 0 && <div><h3>What Groundroot reads</h3><ul>{access.reads.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {access.wider && <div><h3>What the key allows</h3><p>{access.wider}</p></div>}
-      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : tool.kind === "slack_channels" ? "Groundroot only reads, apart from one fixed notice in each channel, which you post with a button. It has its own short list of what it may ask for, and refuses everything else." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
+      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : isAsked(tool) ? "Groundroot sends one question at a time from your list, up to a fixed number each month. It refuses to send anything else." : tool.kind === "slack_channels" ? "Groundroot only reads, apart from one fixed notice in each channel, which you post with a button. It has its own short list of what it may ask for, and refuses everything else." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
       {access.passesThrough.length > 0 && <div><h3>Who sees it on the way</h3><ul>{access.passesThrough.map((item) => <li key={item.name}><strong>{item.name}:</strong> {item.sees}</li>)}</ul></div>}
     </div>
   );
@@ -113,7 +113,7 @@ function Choose({ tool, id, go, onClose }: { tool: ToolShown; id: string; go: (n
   if (data?.choices.length === 0) {
     return (
       <Step title={`Let Groundroot into ${tool.title}`}>
-        <p>The key works, but it can't see {picksWhat(tool) === "website" ? "a website" : "an ad account"} yet. Add this address, then look again. It can take a few minutes to show up.</p>
+        <p>{isAsked(tool) ? "The key works, but it may not use any model yet. Allow the models for this key in your account there, then look again." : `The key works, but it can't see ${withArticle(picksWhat(tool))} yet. Add this address, then look again. It can take a few minutes to show up.`}</p>
         {data.email && <LetIn email={data.email} help={help} />}
         {list.failure && <ErrorNote failure={list.failure} />}
         <div className="actions"><Button onClick={onClose}>Close for now</Button>{again("main")}</div>
@@ -170,7 +170,7 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
   const names = useNames(id, tool.choice!.asksBrandWords ? picked : "", tool.connection?.brandWords ?? []);
   const found = choices.filter((choice) => choice.id === picked || choice.label.toLowerCase().includes(search.trim().toLowerCase()));
   // Another website's daily numbers would mix with these.
-  const replaces = now !== null && picked !== "" && choices.find((choice) => choice.id === picked)?.label !== now;
+  const replaces = !isAsked(tool) && now !== null && picked !== "" && choices.find((choice) => choice.id === picked)?.label !== now;
   return (
     <Form submit={replaces ? "Switch and replace the numbers" : "Save"} busyLabel="Saving…" onCancel={onClose} onSubmit={async (read) => {
       if (!picked) throw new ApiFailure("nothing_picked", `No ${picksWhat(tool)} is picked yet.`, "Pick one from the list, then save.");
@@ -178,9 +178,9 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
       if (tool.choice!.asksBrandWords && brandWords.length === 0) throw checkFields({ brandWords: "Enter at least one, such as your company's name." });
       await go(await call("choose", { params: { id }, body: { choiceId: picked, ...(tool.choice!.asksBrandWords && { brandWords }) } }));
     }}>
-      {choices.length > MANY && <Field name="search" label={`Find ${picksWhat(tool) === "website" ? "a website" : "an ad account"}`} value={search} onChange={(event) => setSearch(event.target.value)} autoComplete="off" hint={`${found.length} of ${choices.length} shown.`} />}
+      {choices.length > MANY && <Field name="search" label={`Find ${withArticle(picksWhat(tool))}`} value={search} onChange={(event) => setSearch(event.target.value)} autoComplete="off" hint={`${found.length} of ${choices.length} shown.`} />}
       <fieldset className="field">
-        <legend>{picksWhat(tool) === "website" ? "Websites" : "Ad accounts"}</legend>
+        <legend>{{ website: "Websites", "ad account": "Ad accounts", model: "Models" }[picksWhat(tool)]}</legend>
         <div className="choices">
           {found.map((choice) => <label key={choice.id} className="check"><input type="radio" name={name} value={choice.id} checked={choice.id === picked} onChange={() => setPicked(choice.id)} />{choice.label}</label>)}
         </div>

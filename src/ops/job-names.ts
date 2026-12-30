@@ -35,7 +35,7 @@ export const MODULE_JOBS: Record<string, string> = {
   "clean-up": "Looks for deals and contacts to tidy up, and lists what it would change. A person approves each change.",
   "leadership-summary": "Starts the draft of last month's summary.",
   reports: "Makes the content report again after the look at your website, and words the reasons in it.",
-  signals: "Looks at each page you watch and notes what changed.",
+  signals: "Looks at each page you watch and notes what changed. If you switched it on, it also asks AI models the questions on your list that this month still lacks.",
   voices: "Starts reading the calls that are new.",
   "weekly-review": "Starts the draft of last week's review.",
 };

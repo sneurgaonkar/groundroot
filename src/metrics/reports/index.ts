@@ -9,6 +9,7 @@ import { prepare, NO_CHANNEL } from "../read.ts";
 import { deals, numbered, page, readCursor, ROWS_AT_ONCE, rowsBehind } from "../rows.ts";
 import { allOf, pickSources } from "../sources.ts";
 import { METRICS, type BridgePart, type MetricId, type MetricsContext, type Period, type RowPage, type Unit } from "../types.ts";
+import { assistants } from "./assistants.ts";
 import { companyRows, funnel, funnelSources, STEPS, type Step } from "./funnel.ts";
 import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
@@ -24,9 +25,9 @@ import { isOwn, wordsOf, type OwnId } from "./words.ts";
 export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
-export const REPORT_VERSION = 2;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, pipeline, funnel, signups };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
+export const REPORT_VERSION = 3;
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, assistants, pipeline, funnel, signups };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
@@ -52,7 +53,7 @@ export function reportsWith(show: string): ReportId[] {
   if (show === "found_clicks") return ["search", "content"];
   if (show === "found_views") return ["search"];
   if (show.startsWith("article_")) return ["content"];
-  if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : ["website"];
+  if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : show.startsWith("ai_") ? ["assistants"] : ["website"];
   return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
 }
 

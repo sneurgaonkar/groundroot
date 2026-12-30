@@ -89,6 +89,24 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whoever has the key can ask PostHog anything about the project you allow, but can change nothing. To end the access for good, also delete the key in PostHog.",
   },
+  openai: {
+    company: "OpenAI",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The names of its models, so that you can pick one"],
+    wider: "Whoever has the key can use OpenAI's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in your OpenAI account.",
+    sees: "The questions on your list, word for word, and which model you picked. Nothing about your company or your data is sent with them. Groundroot asks it not to store them.",
+  },
+  anthropic: {
+    company: "Anthropic",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The names of its models, so that you can pick one"],
+    wider: "Whoever has the key can use Anthropic's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in the Claude Console.",
+    sees: "The questions on your list, word for word, and which model you picked. Nothing about your company or your data is sent with them.",
+  },
+  perplexity: {
+    company: "Perplexity",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The list of its models, only to see that the key works"],
+    wider: "Whoever has the key can use Perplexity's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in your Perplexity account.",
+    sees: "The questions on your list, word for word. Nothing about your company or your data is sent with them. Groundroot asks it not to store them.",
+  },
 };
 
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {

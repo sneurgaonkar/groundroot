@@ -6,8 +6,12 @@ import type { IndexState } from "../core/api/groups.ts";
 import type { sources } from "../db/schema.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
+/** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
+export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
+export type AnswerKind = (typeof ANSWER_KINDS)[number];
+export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS as readonly string[]).includes(kind);
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
 export type SourceRow = typeof sources.$inferSelect;
@@ -147,7 +151,8 @@ export type Reads = {
   "companies.page": { params: Position; gives: Page<CompanyRecord> };
   "contacts.page": { params: Position; gives: Page<ContactRecord> };
   "deals.page": { params: Position; gives: Page<DealRecord> };
-  "days.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
+  /** `assistantsFrom`: the first day on which visits from AI assistants get a channel of their own. Left out, no day does. */
+  "days.page": { params: Position & { from: string; to: string; assistantsFrom?: string }; gives: Page<DayRecord> };
   "meetings.page": { params: Position & { from: string; to: string }; gives: Page<MeetingRecord> };
   /** `from` and `to` are moments here, because a call has a time. */
   "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
@@ -200,7 +205,7 @@ export type Connector = {
 export const connectionSettings = z.object({
   /** A key as text. For Google it is a small piece of JSON, and for Slack it is the address that notes go to. */
   key: z.string().optional(),
-  /** The web property or site. For a calendar, the addresses of all calendars with a space between them, and for Slack channels their IDs. For PostHog it is the project, and the label says how many steps were set. */
+  /** The web property or site. For a calendar, the addresses of all calendars with a space between them, and for Slack channels their IDs. For PostHog it is the project, and the label says how many steps were set. For a company that runs AI models, the model. */
   choice: z.object({ id: z.string(), label: z.string() }).optional(),
   /** The picked Slack channels, by ID. A channel is read only from `at`, once its notice is "posted". "unsure": Slack gave no clear answer, so an owner has to look. */
   channels: z.record(z.string(), z.object({ label: z.string(), notice: z.enum(["none", "unsure", "posted"]), at: z.iso.datetime().nullable() })).optional(),
