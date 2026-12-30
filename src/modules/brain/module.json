@@ -1,0 +1,10 @@
+{
+  "name": "brain",
+  "title": "Brain",
+  "description": "What your company says is true, who approved it and what needs an answer.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 20
+}

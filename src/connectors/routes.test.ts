@@ -6,7 +6,7 @@ import { API, nextStep } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
-import { appErrors, auditEvents, companies, dailyMetrics, jobs, sources, syncCursors, user } from "../db/schema.ts";
+import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { buildConnectionRoutes, type ConnectionHelpers } from "./routes.ts";
@@ -274,6 +274,19 @@ test("another website: its numbers replace the old ones, in one step", async () 
   expect((await choose("s1", "site-2", ["harbor"])).body.next).toBe("syncing");
   expect(await db.select().from(dailyMetrics)).toEqual([]);
   expect((await only()).settings.choice).toEqual(SITES[1]);
+});
+
+test("another website, or other words for your own name, also drops the weeks saved from the old ones", async () => {
+  await existing("search_console", "corsair", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] });
+  const saveWeek = () => db.insert(metricSnapshots).values({ id: "w1", weekStart: "2027-02-22", metric: "brand_clicks", dimensionsJson: { source: "s1" }, value: 7, definitionVersion: 1, complete: true });
+  await saveWeek();
+  expect((await choose("s1", "site-1", ["harbor"])).body.next).toBe("done");
+  expect(await db.select().from(metricSnapshots)).toHaveLength(1);
+  await choose("s1", "site-1", ["harbor", "lane"]);
+  expect(await db.select().from(metricSnapshots)).toEqual([]);
+  await saveWeek();
+  await choose("s1", "site-2", ["harbor", "lane"]);
+  expect(await db.select().from(metricSnapshots)).toEqual([]);
 });
 
 test("signing in again keeps the choice if the account still has it, and asks if not", async () => {

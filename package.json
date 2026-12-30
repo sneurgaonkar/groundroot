@@ -28,6 +28,8 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "npm run generate && npm run build:web",
+    "evals": "npm run generate && vitest run --config evals/vitest.config.ts",
+    "evals:live": "npm run evals -- --mode live",
     "test:browser": "playwright test --trace off",
     "check:licenses": "node scripts/check-licenses.mjs",
     "notices": "node scripts/check-licenses.mjs --write",

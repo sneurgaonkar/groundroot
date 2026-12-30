@@ -29,6 +29,8 @@ export type JobContext = Omit<ReadContext, "role">;
 export type ModuleJob<Body> = {
   /** Local time in the workspace's zone. Never between 1:00 and 3:00. null if it never runs by itself. */
   schedule: { at: `${number}:${number}`; weekday?: 0 | 1 | 2 | 3 | 4 | 5 | 6 } | null;
+  /** false when no tool's data is on the page, so it has no "as of" and is never late. */
+  synced?: false;
   /** Reads the rows behind the page. It must not write. */
   read(ctx: ReadContext): Promise<Body>;
   /** The scheduled work. Safe to repeat. Returns the ids it used. */

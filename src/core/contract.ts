@@ -65,6 +65,95 @@ export const nextStep = z.discriminatedUnion("next", [z.object({ next: z.literal
 export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
 const ok = z.object({ ok: z.literal(true) });
 
+// --- Numbers ---
+// Money is in whole minor units (cents), and a rate is a share from 0 to 1.
+export const metricId = z.enum(["leads", "qualified_leads", "deals_created", "deals_created_value", "open_pipeline", "pushed_deals", "pushed_value", "won_revenue", "win_rate", "sessions", "key_events", "brand_clicks", "non_brand_clicks", "ad_spend", "cost_per_qualified_lead"]);
+export const periodView = z.object({ from: z.iso.date(), to: z.iso.date() });
+export const definitionView = z.object({
+  id: metricId, title: z.string(), unit: z.enum(["count", "money", "rate"]), version: z.number(), text: z.string(), factKey: z.string().nullable(),
+  splitBy: z.enum(["channel", "campaign", "query"]).nullable(), better: z.enum(["up", "down"]).nullable(),
+});
+export const numberCard = z.object({
+  definition: definitionView, period: periodView, currency: z.string().nullable(), value: z.number().nullable(),
+  parts: z.array(z.object({ label: z.string(), value: z.number() })), asOf: instant.nullable(), late: z.boolean(), complete: z.boolean(), notes: z.array(z.string()),
+  /** Against the middle of the eight whole weeks before. `say` is the whole sentence. */
+  comparison: z.object({ state: z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "unknown"]), usual: z.number().nullable(), say: z.string() }),
+  trend: z.array(z.object({ weekStart: z.iso.date(), value: z.number().nullable(), complete: z.boolean(), definitionVersion: z.number() })),
+});
+export const bridgeView = z.object({
+  period: periodView, currency: z.string(), openAtStart: z.number(), new: z.number(), raised: z.number(), lowered: z.number(), won: z.number(), lost: z.number(), openAtEnd: z.number(),
+  pushedDeals: z.number(), pushedValue: z.number(), notes: z.array(z.string()),
+});
+export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), bridge: bridgeView.nullable() });
+export const presetName = z.enum(["this_week", "last_week", "last_4_weeks", "quarter_to_date"]);
+export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pushed"]);
+export const rowsView = z.object({
+  /** The number's definition, or null for a part of the bridge. */
+  definition: definitionView.nullable(), period: periodView, currency: z.string(),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
+  total: z.number(), next: z.string().nullable(),
+});
+const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
+
+// --- Brain ---
+export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+export const factType = z.enum(FACT_TYPE_NAMES);
+/** The type, a dot and a short name, such as "price.standard". */
+export const factKey = z.string().max(100).regex(new RegExp(`^(${FACT_TYPE_NAMES.join("|")})\\.[a-z0-9]+(_[a-z0-9]+)*$`), "Use the type, a dot and a short name in small letters, such as price.standard.");
+const plainValue = z.union([z.string().max(2000), z.number(), z.boolean()]);
+/** The part of a fact that code can read: names, each with a plain value or a list of them. */
+export const factValue = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,59}$/, "Use small letters, digits and _."), z.union([plainValue, z.array(plainValue).max(100)])).refine((value) => Object.keys(value).length <= 20, "Use 20 details or fewer.");
+const statement = z.string().trim().min(1, "Write the fact in a sentence.").max(2000, "Use 2,000 characters or fewer.");
+const factId = z.string().min(1).max(64);
+export const factView = z.object({
+  id: factId, key: z.string(), type: factType, statement: z.string(), value: factValue.nullable(), status: z.enum(["draft", "approved", "retired"]),
+  owner: z.object({ id, name: z.string() }).nullable(), reviewBy: z.iso.date().nullable(),
+  approvedAt: instant.nullable(), approvedByName: z.string().nullable(), createdAt: instant, questioned: z.boolean(),
+  /** The newest draft or approved version of this key. Sent back with an edit, so that nobody overwrites what they haven't seen. */
+  newest: factId.nullable(),
+  sources: z.array(z.object({ kind: z.string(), label: z.string(), link: z.url().nullable(), quote: z.string().nullable(), seenAt: instant })),
+});
+const side = z.object({ label: z.string(), detail: z.string().nullable(), then: z.string() });
+export const decisionView = z.object({ id, kind: z.string(), question: z.string(), askedAt: instant, facts: z.array(z.string()), a: side, b: side, evidence: z.array(z.object({ label: z.string(), text: z.string() })) });
+const slug = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use small letters, digits and -, such as price-list.");
+const docTitle = z.string().trim().min(1, "Give it a title.").max(200, "Use 200 characters or fewer.");
+const markdown = z.string().max(200_000, "Use 200,000 characters or fewer.");
+export const documentRow = z.object({ slug: z.string(), title: z.string(), version: z.number(), savedAt: instant, savedByName: z.string().nullable() });
+export const factFile = z.object({ key: factKey, type: factType, statement, value: factValue.nullable(), ownerId: id.nullable(), reviewBy: z.iso.date("Choose a date.").nullable() });
+export const documentFile = z.object({ slug, title: docTitle, markdown });
+/** One file of an import. "same" needs nothing, and "refused" says why. `seen` goes back with the import. */
+const looked = { path: z.string(), state: z.enum(["new", "changed", "same", "refused"]), note: z.string().nullable() };
+export const importPreview = z.object({
+  facts: z.array(z.object({ ...looked, asksApproval: z.boolean(), now: z.string().nullable(), file: factFile.nullable(), seen: factId.nullable() })),
+  documents: z.array(z.object({ ...looked, file: documentFile.nullable(), seen: z.number().nullable() })),
+});
+
+// --- Ask ---
+/** A piece of an answer. Everything but "text" was filled in by code and points at its source. */
+export const answerPart = z.object({ kind: z.enum(["text", "number", "quote", "fact", "change"]), text: z.string(), source: z.string().nullable() });
+export const answerSource = z.object({
+  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change"]),
+  label: z.string(), detail: z.string().nullable(),
+  /** An address inside the app that opens the rows. Null when no page shows them yet. */
+  link: z.string().startsWith("/").nullable(),
+});
+export const answerView = z.object({
+  /** "plain" is put together by code from the same rows, without the AI's words. */
+  kind: z.enum(["answer", "plain", "not_found", "refused"]),
+  question: z.string(),
+  lines: z.array(z.array(answerPart)),
+  /** What a reader needs to know, such as a late source. */
+  notes: z.array(z.string()),
+  table: z.object({ title: z.string(), rows: z.array(z.object({ label: z.string(), value: z.string() })) }).nullable(),
+  sources: z.array(answerSource),
+  /** For not_found and refused: what to do instead. */
+  next: z.string().nullable(),
+  askedAt: instant, sample: z.boolean(),
+});
+/** `sealed` is the same answer, signed. Sending it back is the only way to save it, so nobody can save words that weren't checked. */
+export const askedView = z.object({ answer: answerView, sealed: z.string() });
+export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
+
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
   session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
@@ -118,6 +207,40 @@ export const API = {
   importFile: { method: "POST", path: "/api/connections/:id/imports", access: ["owner"], body: z.object({ fileId: z.string().regex(/^[0-9a-f]{32}$/), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)), fixed: z.record(z.string().max(60), z.string().max(300)).optional() }), returns: nextStep },
   rejectedRows: { method: "GET", path: "/api/connections/:id/rejected", access: ["owner"], returns: z.object({ rows: z.array(rejectedRow), more: z.number() }) },
   sendTestNote: { method: "POST", path: "/api/connections/:id/test-note", access: ["owner"], returns: ok },
+  // --- Numbers ---
+  /** Either a named period, or both `from` and `to`. */
+  numbers: { method: "GET", path: "/api/numbers", access: ["owner", "editor", "reader"], query: z.object({ period: presetName.optional(), from: z.iso.date("Pick a first day.").optional(), to: z.iso.date("Pick a last day.").optional() }), returns: numbersBoard },
+  numberRows: { method: "GET", path: "/api/numbers/:metric/rows", access: ["owner", "editor", "reader"], query: rowsQuery.extend({ part: z.string().max(500).optional() }), returns: rowsView },
+  bridgeRows: { method: "GET", path: "/api/bridge/:part/rows", access: ["owner", "editor", "reader"], query: rowsQuery, returns: rowsView },
+
+  // --- Brain ---
+  // The page itself is a module. Readers get approved facts there, and only an owner or editor changes anything.
+  /** Adds a fact, or a new version of one. `basedOn` is the version being edited. With `approve`, the person approves it in the same step. */
+  saveFact: { method: "POST", path: "/api/brain/facts", access: ["owner", "editor"], body: factFile.extend({ basedOn: factId.nullable(), seen: factId.nullable(), approve: z.boolean() }), returns: z.object({ id: factId }) },
+  /** `replaces` is the approved version the person saw next to the draft. */
+  approveFact: { method: "POST", path: "/api/brain/facts/:id/approve", access: ["owner", "editor"], body: z.object({ replaces: factId.nullable() }), returns: ok },
+  retireFact: { method: "POST", path: "/api/brain/facts/:id/retire", access: ["owner", "editor"], returns: ok },
+  factHistory: { method: "GET", path: "/api/brain/facts/:id/history", access: ["owner", "editor"], returns: z.object({ versions: z.array(factView) }) },
+  answerDecision: { method: "POST", path: "/api/brain/decisions/:id", access: ["owner", "editor"], body: z.object({ answer: z.enum(["a", "b", "neither"]), reason: z.string().trim().max(500, "Use 500 characters or fewer.").nullable() }).refine((body) => body.answer !== "neither" || !!body.reason, { path: ["reason"], error: "Say why, so that others understand it later." }), returns: ok },
+  document: { method: "GET", path: "/api/brain/documents/:slug", access: ["owner", "editor", "reader"], query: z.object({ version: z.string().regex(/^\d{1,6}$/).optional() }), returns: z.object({ slug: z.string(), title: z.string(), markdown: z.string(), version: z.number(), versions: z.array(documentRow) }) },
+  /** `seen` is the version being edited, or null for a new document. */
+  saveDocument: { method: "POST", path: "/api/brain/documents", access: ["owner", "editor"], maxBytes: 1_500_000, body: documentFile.extend({ seen: z.number().int().nullable() }), returns: z.object({ version: z.number() }) },
+  exportBrain: { method: "GET", path: "/api/brain/export", access: ["owner", "editor"], returns: "file" },
+  /** The body is the .zip or .md file itself. Nothing is saved. */
+  previewImport: { method: "POST", path: "/api/brain/import/preview", access: ["owner", "editor"], returns: importPreview },
+  /** What the person chose from the preview. `approve` is their own approval of that one fact. */
+  importBrain: { method: "POST", path: "/api/brain/import", access: ["owner", "editor"], maxBytes: 16_000_000, body: z.object({ facts: z.array(factFile.extend({ seen: factId.nullable(), approve: z.boolean() })).max(1000), documents: z.array(documentFile.extend({ seen: z.number().int().nullable() })).max(200) }), returns: z.object({ facts: z.number(), approved: z.number(), documents: z.number() }) },
+  /** Reads a few pages of a public website and adds what it finds as drafts. */
+  suggestFacts: { method: "POST", path: "/api/brain/website", access: ["owner", "editor"], body: z.object({ address: z.string().trim().min(1, "Enter your website's address.").max(500) }), returns: z.object({ added: z.number(), known: z.number(), dropped: z.number(), pages: z.array(z.object({ url: z.string(), read: z.boolean(), note: z.string().nullable() })) }) },
+
+  // --- Ask ---
+  ask: { method: "POST", path: "/api/ask", access: ["owner", "editor", "reader"], body: z.object({ question: z.string().trim().min(3, "Type a question.").max(500, "Use 500 characters or fewer.") }), returns: askedView },
+  /** A ready-made question. It uses no AI. */
+  askReady: { method: "POST", path: "/api/ask/ready", access: ["owner", "editor", "reader"], body: z.object({ id: readyQuestion }), returns: askedView },
+  answers: { method: "GET", path: "/api/answers", access: ["owner", "editor", "reader"], returns: z.object({ answers: z.array(z.object({ id, answer: answerView })) }) },
+  saveAnswer: { method: "POST", path: "/api/answers", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(100_000) }), returns: z.object({ id }) },
+  deleteAnswer: { method: "DELETE", path: "/api/answers/:id", access: ["owner", "editor", "reader"], returns: ok },
+
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;
 export type Api = typeof API;

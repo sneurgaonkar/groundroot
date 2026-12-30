@@ -1,0 +1,150 @@
+// The Ask page: asking, what an answer opens, saving, and every way it can stop.
+import { ANSWER, given, PLAIN, stop } from "./answers.ts";
+import { askPage, expect, NEVER, READER, Refusal, REFUSED, test, withAsk } from "./mock.ts";
+
+const OFF = new Refusal(409, "ai_off", "The AI is switched off here, so nothing was sent to it.", "Use the ready-made questions below. They work without AI.");
+const LIMIT = new Refusal(429, "ai_limit", "This month's AI spending limit is used up.", "Use the ready-made questions, which are free.");
+const MANY = new Refusal(429, "too_many_tries", "That was too many tries.", "Wait 15 minutes, then try again.");
+
+test("asking by keyboard moves to the answer, and its numbers open their rows", async ({ page, api }) => {
+  const server = await api({ session: withAsk(READER) });
+  await page.goto("/m/ask");
+  const box = page.getByRole("textbox", { name: "Your question" });
+  await box.focus();
+  await page.keyboard.type("how many leads");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("last week?");
+  await page.keyboard.press("Enter");
+  expect(server.last("ask").body).toEqual({ question: "how many leads\nlast week?" });
+  const answer = page.getByRole("article", { name: ANSWER.question });
+  await expect(answer.getByRole("heading", { level: 2 })).toBeFocused();
+  await expect(answer).toContainText("You got 311 new leads last week."); // 31, and the mark of source 1
+  await expect(answer).toContainText("First call with Marlow Clinics");
+  await expect(answer).toContainText("Late: New leads may be missing the newest days.");
+  await expect(answer).toContainText("Sample data was loaded, so this can include the made-up company.");
+  await expect(box).toHaveValue("");
+  await answer.getByRole("link", { name: "31", exact: true }).click();
+  await expect(page).toHaveURL("/m/numbers?metric=leads&from=2027-02-22&to=2027-02-28");
+});
+
+test("an empty question is marked, and nothing is sent", async ({ page, api }) => {
+  const server = await api({ session: withAsk() });
+  await page.goto("/m/ask");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Your question" });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAccessibleDescription(/Type a question\./);
+  expect(server.sent.filter((item) => item.key === "ask")).toEqual([]);
+});
+
+test("a ready-made question needs no AI", async ({ page, api }) => {
+  const server = await api({ session: withAsk() });
+  await page.goto("/m/ask");
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  expect(server.last("askReady").body).toEqual({ id: "leads_week" });
+  await expect(page.getByRole("article").getByRole("listitem").first()).toContainText("New leads, last week: 31");
+  await page.getByText("New leads, week by week").click();
+  await expect(page.getByRole("table")).toContainText("Feb 22 to Feb 28, 2027");
+  expect(server.sent.filter((item) => item.key === "ask")).toEqual([]);
+});
+
+test("a slow answer says so, and can be stopped", async ({ page, api }) => {
+  await page.clock.install();
+  await api({ session: withAsk(), ask: NEVER });
+  await page.goto("/m/ask");
+  const box = page.getByRole("textbox", { name: "Your question" });
+  await box.fill("how many leads?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "how many leads?" })).toContainText("Looking it up…");
+  await page.clock.runFor(9_000);
+  await expect(page.getByText("Still working. The AI is slower than usual.")).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Still working")).toBeHidden();
+  await expect(page.getByRole("alert")).toBeHidden();
+  // The question is still there to change.
+  await expect(box).toHaveValue("how many leads?");
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.clock.runFor(101_000);
+  await expect(page.getByRole("alert")).toContainText("This is taking too long.");
+});
+
+test("off, at its limit, refused, not found and failed each say what to do next", async ({ page, api }) => {
+  const server = await api({ session: withAsk(), module: askPage({ ai: "limit" }) });
+  await page.goto("/m/ask");
+  await expect(page.getByText("This month's AI limit is used up.")).toBeVisible();
+  await expect(page.getByRole("textbox")).toBeHidden();
+  await expect(page.getByRole("button", { name: PLAIN.question })).toBeVisible();
+
+  const ask = async () => { await page.getByRole("textbox").fill("How many leads will we get?"); await page.keyboard.press("Enter"); };
+  server.now({ module: askPage(), ask: given(stop("refused", "I can't predict that. I only show what has already happened.", "Ask how the number moved over the last 12 weeks.")) });
+  await page.reload();
+  await ask();
+  await expect(page.getByRole("article")).toContainText("Ask how the number moved over the last 12 weeks.");
+  await expect(page.getByRole("article").getByRole("button")).toHaveCount(0);
+
+  for (const [answer, words] of [[REFUSED, "Try again."], [MANY, "Wait 15 minutes, then try again."]] as const) {
+    server.now({ ask: answer });
+    await ask();
+    await expect(page.getByRole("alert")).toContainText(words);
+    await expect(page.getByRole("alert")).toBeFocused();
+    await expect(page.getByRole("textbox")).toHaveValue("How many leads will we get?");
+  }
+  // The server found out that the AI is off or used up. The box goes, and the ready questions stay.
+  for (const [answer, words] of [[OFF, "Typed questions are off."], [LIMIT, "This month's AI limit is used up."]] as const) {
+    server.now({ ask: answer });
+    await page.reload();
+    await ask();
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByRole("textbox")).toBeHidden();
+    await expect(page.getByRole("button", { name: PLAIN.question })).toBeVisible();
+  }
+});
+
+test("saving keeps the signed answer, and deleting asks first", async ({ page, api }) => {
+  const server = await api({ session: withAsk(), saveAnswer: REFUSED });
+  await page.goto("/m/ask");
+  await expect(page.getByText("Nothing saved yet.")).toBeVisible();
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ saveAnswer: { id: "o1" }, answers: { answers: [{ id: "o1", answer: PLAIN }] } });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. It's in the list below.")).toBeVisible();
+  expect(server.last("saveAnswer").body).toEqual({ sealed: "signed.answer" });
+
+  const saved = page.getByRole("region", { name: "Saved answers" });
+  await saved.getByText(PLAIN.question).click();
+  await saved.getByRole("button", { name: `Delete the answer to: ${PLAIN.question}` }).click();
+  server.now({ answers: { answers: [] } });
+  await page.getByRole("dialog").getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByText("The saved answer is deleted.")).toBeVisible();
+  await expect(saved).toContainText("Nothing saved yet.");
+  expect(server.last("deleteAnswer").params).toEqual({ id: "o1" });
+});
+
+test("a fact opens in the Brain, but only while that page is on", async ({ page, api }) => {
+  const fact = given({ ...ANSWER, lines: [[{ kind: "fact", text: "The Standard plan is $9.", source: "s1" }]], sources: [{ id: "s1", kind: "fact", label: "Approved fact: price standard", detail: null, link: "/m/brain?fact=price.standard" }] });
+  const server = await api({ session: withAsk(), askReady: fact });
+  await page.goto("/m/ask");
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  await expect(page.getByRole("article")).toContainText("Approved fact: price standard");
+  await expect(page.getByRole("article").getByRole("link")).toHaveCount(0);
+  const session = withAsk();
+  server.now({ session: { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "brain", title: "Brain" }] } });
+  await page.reload();
+  await page.getByRole("button", { name: PLAIN.question }).click();
+  await expect(page.getByRole("link", { name: "The Standard plan is $9." })).toHaveAttribute("href", "/m/brain?fact=price.standard");
+});
+
+test("copying takes the sources along", async ({ page, api, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await api({ session: withAsk(), ask: given(ANSWER) });
+  await page.goto("/m/ask");
+  await page.getByRole("button", { name: "How did new leads change last week" }).click();
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByText("Copied, with its sources.")).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain("You got 31 new leads last week.\nMarlow Clinics said: \"We found you through a colleague.\"");
+  expect(text).toMatch(/- New leads, last week \(Feb 22 to Feb 28, 2027\): http.*\/m\/numbers\?metric=leads/);
+});

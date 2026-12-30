@@ -9,6 +9,7 @@ import { dailyMetrics, sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
 import { openSettings, routeInDatabase, routeOf, sealSettings } from "./settings.ts";
+import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetPosition, isBusy, isDeleting } from "../sync/index.ts";
 import { TOOLS } from "./tools.ts";
 import type { ConnectionSettings, RouteName, SourceRow, ToolKind } from "./types.ts";
@@ -105,6 +106,8 @@ export async function switchRoute(
     alongside: [
       ...(startOver ? [forgetPosition(db, source.id)] : []),
       ...(otherSite ? [db.delete(dailyMetrics).where(eq(dailyMetrics.sourceId, source.id))] : []),
+      // The weeks saved so far were counted from the old site, or split by the old words.
+      ...(otherSite || otherWords ? [forgetWeeks(db, source.id)] : []),
       ...alongside,
     ],
   });

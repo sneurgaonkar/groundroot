@@ -3,6 +3,7 @@
 // new table can't be forgotten. Stopping and starting again is safe.
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { AppError } from "../core/errors.ts";
+import { forgetWeeks } from "../metrics/snapshots.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 import { alerts, auditEvents, jobs, sources } from "../db/schema.ts";
@@ -33,6 +34,7 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
       await stillMine();
       await db.batch([
         db.delete(sources).where(eq(sources.id, sourceId)),
+        forgetWeeks(db, sourceId),
         db.update(alerts).set({ closedAt: now(), sentTo: REPLACED }).where(and(eq(alerts.subject, sourceId), isNull(alerts.closedAt))),
         db.delete(jobs).where(inArray(jobs.name, [syncLock(sourceId), deleteLock(sourceId)])),
         db.insert(auditEvents).values({ id: `${runId}-delete`, happenedAt: now(), actorId: null, action: "source.delete", targetKind: "source", targetId: sourceId, result: "ok" }),

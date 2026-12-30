@@ -4,3 +4,7 @@ interface __BaseEnv_Env {
   SETUP_CODE: string;
   ENCRYPTION_SECRET: string;
 }
+interface __BaseEnv_Env {
+  /** Optional. US dollars of AI a month, 20 if left out. 0 turns the AI off. */
+  AI_MONTHLY_LIMIT_USD?: string;
+}

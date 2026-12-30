@@ -1,7 +1,7 @@
 import { and, desc, eq, exists, inArray, isNull, max, ne, not, or } from "drizzle-orm";
 import type { Db } from "../../db/index.ts";
 import { closeAlert, openAlert } from "../../ops/alerts.ts";
-import { auditEvents, invites, session, user } from "../../db/schema.ts";
+import { auditEvents, invites, outputs, session, user } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { AppError, defineErrors } from "../errors.ts";
@@ -66,6 +66,8 @@ export const peopleRoutes: Route[] = [
         // The invite they once used still holds their email.
         db.delete(invites).where(inArray(invites.email, theirEmail)),
         closeAlert(db, "new_owner", id),
+        // Only they could see or delete their saved answers, so nobody could afterwards.
+        db.delete(outputs).where(eq(outputs.subjectRef, `user:${id}`)),
         // Their sessions and password go with them. Audit rows keep the id, which now leads to no name.
         db.delete(user).where(eq(user.id, id)),
         auditInsert(db, { actorId: actor.id, action: "person.remove", targetKind: "person", targetId: id, result: "ok", ipHash }),

@@ -63,6 +63,8 @@ jobs:
       - run: npm ci
       - name: Run the tests in Cloudflare's local runtime
         run: npm run test:unit
+      - name: Ask the eval questions, with saved answers from the AI
+        run: npm run evals
 
   browser:
     name: browser and accessibility tests

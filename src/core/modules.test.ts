@@ -93,6 +93,14 @@ test("uploads, the sample and replaced tools never make a page late", async () =
   expect((await ask([fake("one", { needs: ["deals"] })], "GET", "one", "owner")).body).toMatchObject({ state: "ready", asOf: old.toISOString(), sample: true });
 });
 
+test("a page with no tool's data on it never shows a tool's age", async () => {
+  await addSource("old", { lastOkAt: new Date(Date.now() - 27 * HOUR) });
+  const one = fake("one");
+  expect((await ask([one], "GET", "one", "reader")).body).toMatchObject({ state: "late" });
+  one.job.synced = false;
+  expect((await ask([one], "GET", "one", "reader")).body).toMatchObject({ state: "ready", asOf: null });
+});
+
 test("Slack, the platform's key and an unfinished sign-in bring no data, so they never make a page late", async () => {
   const none = { lastOkAt: null, createdAt: new Date(0) };
   await addSource("slack", { kind: "slack", ...none }, false);

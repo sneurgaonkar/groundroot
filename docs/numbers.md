@@ -1,0 +1,72 @@
+# What the numbers mean
+
+Code counts every number, never AI. Each one opens to the rows behind it. Owners, editors and readers all see them, and no row ever names a person.
+
+| Number | What it counts |
+|---|---|
+| New leads | Contacts created in your CRM. Contacts that came from an import are left out, and the page says how many. |
+| Qualified leads | Contacts that sales accepted, counted on the day their stage first became qualified. |
+| Deals created | New deals, on the day they were created. |
+| Value of new deals | The first amount each deal was given, on the day it got it. |
+| Open pipeline | The value of every deal that was open at the end of the period. |
+| Pushed deals | Open deals whose close date moved to a later month. Each deal counts once. |
+| Value of pushed deals | What those deals are worth. |
+| Won revenue | The value of deals, on the day they were won. |
+| Win rate | Deals won as a share of deals won or lost, over the 90 days that end with the period. One week is too short to say anything. |
+| Visits | Visits to your website, as your analytics tool counts them. |
+| Key actions | Actions on your website that you marked as important, such as a demo request. |
+| Search clicks with your name | Clicks from Google where the search had your company or product name in it. |
+| Other search clicks | Clicks from Google where it didn't. |
+| Ad spend | What you spent on ads, as the ad platforms report it. |
+| Cost per qualified lead | Ad spend divided by the qualified leads from the same channels. Channels without spend are left out. |
+
+## Days, weeks and quarters
+
+A day starts at midnight in your workspace's time zone, also when the clocks change. Weeks start on the day you picked in Settings, and quarters follow your fiscal year.
+
+## Above or below the usual
+
+"Usual" is the middle one of the eight whole weeks before. A count is above or below it only when it is at least five and at least 20% away, and luck alone would rarely do that. Money and rates have to be further away than those weeks normally move. This says that a number moved. It never says why.
+
+## The pipeline bridge
+
+It explains how the value of open deals went from the start of a period to its end:
+
+open at the start + new + raised − lowered − won − lost = open at the end
+
+It always adds up, because all parts come from the same history. Some deals need a rule:
+
+- **Won or lost, then opened again.** In the same period, it counts as if it never closed. Later, its value comes back through "raised".
+- **Deleted, or merged into another deal.** It leaves through "lowered" on that day. It isn't lost. If it was also created in that period, it isn't counted at all.
+- **Changed after it closed.** A new amount changes nothing.
+- **No history,** such as from an uploaded file. It counts at the amount we know, from the day it was created until it closed. The page says how many deals that is.
+- **No amount.** It adds nothing, and the page says how many there are.
+- **Another currency.** It is left out and counted. Amounts in different currencies are never added up.
+
+Moved close dates are shown next to the bridge. They change when money may come, not how much is open.
+
+Deals that were deleted before Groundroot was connected can't be seen, so older weeks can be slightly off.
+
+## When two tools have the same thing
+
+Only one tool is used for each kind of number, so nothing counts twice. A real tool wins over the sample company, one that is connected over one that isn't, HubSpot over another CRM, and then the one you connected first. The page names the tool it uses.
+
+## Your own definitions
+
+An approved fact in Brain can replace the wording of a number, and for some also its rule:
+
+| Fact | What its rule may say |
+|---|---|
+| `definition.lead` | `{ "leave_out": "imports" }` or `{ "leave_out": "nothing" }` |
+| `definition.brand_search_terms` | `{ "contains": ["your name", "your product"] }` |
+| `definition.qualified_lead`, `definition.won`, `definition.lost` | Only the standard rule for now. |
+
+A rule that Groundroot can't follow is never half followed. The number is counted the standard way, and a note says so.
+
+Each approval, and each time a definition loses its approved fact, raises the number's version by one.
+
+## Saved weeks
+
+Every night at 4:45, after the tools have sent their data, each finished week is saved once for each version of a definition. A week that a tool is still filling in is marked "Not complete" and brought up to date until it is. After that it never changes. If records in the tool change later, the number for that week shows both what it is now and what it was then.
+
+"Late" means that a tool hasn't sent anything for more than 26 hours. "Not known" means that nothing was sent, which is not the same as zero.

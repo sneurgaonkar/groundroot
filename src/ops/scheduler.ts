@@ -2,6 +2,7 @@
 // this every 15 minutes. Each call works out the latest time each job was due,
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
+import { checkBrain } from "../brain/checks.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -15,6 +16,7 @@ import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { tidyUp } from "./tidy.ts";
+import { saveWeeks } from "../metrics/snapshots.ts";
 
 export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
 type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
@@ -29,11 +31,14 @@ const MONDAY = { at: "04:00", weekday: 1 } as const;
 /** The day whose night is due counts, not the day it is: Sunday's sync may run late, on Monday. */
 const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => weekdayOf(lastDue(NIGHTLY, timeZone, now).key.slice(0, 10)) === MONDAY.weekday;
 
+// Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
   { name: "sync_sources", schedule: NIGHTLY, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
+  { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },
+  { name: "check_facts", schedule: { at: "05:30" }, run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 

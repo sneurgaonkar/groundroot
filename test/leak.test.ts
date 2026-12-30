@@ -32,7 +32,7 @@ const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessio
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";
-const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, null];
+const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, "company.zebrafinch", "1", null];
 function sample(schema: any): unknown {
   if (schema.shape) return Object.fromEntries(Object.entries(schema.shape).map(([key, field]) => [key, sample(field)]));
   const leaf = [...LEAVES, ...(schema.options ?? [])].find((value) => schema.safeParse(value).success);
@@ -62,7 +62,7 @@ function brokenEnv(): Env {
       return key === "batch" || key === "exec" ? fail : Reflect.get(db, key);
     },
   });
-  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken(), SYNC: broken() } as unknown as Env;
+  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken(), SYNC: broken(), AI: broken() } as unknown as Env;
 }
 /** Starting a real backup would outlive the test, so the starter is a stand-in. */
 const workingEnv = (): Env => ({ ...env, BACKUP: { create: async () => ({ id: "backup-1" }), get: async () => ({ id: "backup-1", status: async () => ({ status: "running" }) }) }, SYNC: { create: async () => ({ id: "sync-1" }) } }) as unknown as Env;
