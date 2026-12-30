@@ -6,35 +6,22 @@ import { expect, test } from "vitest";
 import { loadSample } from "../sample/index.ts";
 import { askModel, type AskModel } from "../src/ai/index.ts";
 import { answerQuestion, type Plan } from "../src/ask/answer.ts";
-import type { LookupForm } from "../src/ask/lookups.ts";
 import { suggestNamesWith } from "../src/brain/names.ts";
 import { suggestFacts } from "../src/brain/suggest.ts";
 import { openDb } from "../src/db/index.ts";
 import { modules } from "../src/modules/index.gen.ts";
 import { workspace } from "../src/db/schema.ts";
 import { grade, type Ran } from "./grade.ts";
-import { HAND_MADE, HAND_MADE_NAMES, HAND_MADE_WEBSITE } from "./hand-made.ts";
+import { asTheAi, HAND_MADE, HAND_MADE_NAMES, HAND_MADE_WEBSITE } from "./hand-made.ts";
 import { openRecorder } from "./recorder.ts";
 import { answerKey, NAMES, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
 
+const sent = (content: unknown) => ({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } });
 /** A hand-made plan or text, as the AI would have sent it. */
 function byHand(id: string, body: { messages: { content: string }[] }): unknown {
-  if (id === WEBSITE.id) return { choices: [{ message: { content: JSON.stringify(HAND_MADE_WEBSITE) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
-  if (id === NAMES.id) return { choices: [{ message: { content: JSON.stringify(HAND_MADE_NAMES) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
-  const made = HAND_MADE[id];
-  if (!made) throw new Error(`There is no hand-made answer for ${id}.`);
-  const material = JSON.parse(body.messages[1]!.content.split("\n")[1]!);
-  const blank: LookupForm = { kind: "metric", metric: null, period: null, from: null, to: null, compare: null, part: null, weeks: null, words: null, topic: null, text: null, fact_type: null };
-  const content = !("packet" in material)
-    ? { refuse: made.refuse ?? null, missing: made.missing ?? null, lookups: (made.lookups ?? []).map((form) => ({ ...blank, ...form })) }
-    : { answered: "all", missing: null, sentences: made.sentences!.map((sentence) => sentence.replace(/\[([^\]]+)\]/g, (_, name: string) => {
-      const { facts, quotes } = material.packet as { facts: Record<string, { label: string }>; quotes: Record<string, { company: string }> };
-      if (name === "company") return Object.values(quotes)[0]!.company;
-      const found = name === "quote" ? Object.keys(quotes)[0] : Object.entries(facts).find(([, fact]) => fact.label.startsWith(name))?.[0];
-      if (!found) throw new Error(`${id}: no fact starts with "${name}". There is: ${Object.values(facts).map((fact) => fact.label).join(" | ")}`);
-      return `{{${found}}}`;
-    })) };
-  return { choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } };
+  if (id === WEBSITE.id) return sent(HAND_MADE_WEBSITE);
+  if (id === NAMES.id) return sent(HAND_MADE_NAMES);
+  return sent(asTheAi(id, HAND_MADE[id], body));
 }
 
 test("the questions", { timeout: 3_600_000 }, async () => {

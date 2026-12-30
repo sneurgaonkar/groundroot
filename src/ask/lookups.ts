@@ -1,6 +1,6 @@
 // The fixed list of things Ask can look up. The AI fills in this form and
 // nothing else. Code checks it, runs it and never turns any of it into a query.
-import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 import { readFacts } from "../brain/index.ts";
 import { outside, STATE_NAMES } from "../brain/playbook.ts";
@@ -426,12 +426,13 @@ async function whoKnows(db: Db, type: (typeof FACT_TYPES)[number] | null): Promi
   return most ? ` ${most.name} looks after your facts of this kind, so ask them first.` : "";
 }
 
-const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+/** Not LIKE, which stops with an error at a text of more than 50 bytes. */
+const contains = (column: SQLWrapper, text: string) => sql`instr(lower(${column}), lower(${text})) > 0`;
 const several = (names: string[]) => nothing("Several match that name.", `Ask again with the full name: ${new Intl.ListFormat("en-US", { type: "disjunction" }).format(names)}.`);
 
 async function lookCompany(ctx: LookupContext, text: string): Promise<Found> {
   const { db, workspace, now, doors } = ctx;
-  const rows = await db.select().from(companies).where(sql`${companies.name} LIKE ${like(text)} ESCAPE '\\'`).orderBy(sql`length(${companies.name})`, asc(companies.name)).limit(6);
+  const rows = await db.select().from(companies).where(contains(companies.name, text)).orderBy(sql`length(${companies.name})`, asc(companies.name)).limit(6);
   const exact = rows.filter((row) => simple(row.name) === simple(text));
   const [company] = exact.length > 0 ? exact : rows;
   if (!company) return nothing(`I can't find a company with that name.`, "Check the spelling, or look for it in your CRM.");
@@ -487,7 +488,7 @@ async function lookCampaign(ctx: LookupContext, text: string | null): Promise<Fo
   const picked = scored.filter((item) => item.score === best).map((item) => item.campaign);
   const shown = picked.slice(0, 8);
   const logged = wanted.size > 0
-    ? await db.select().from(changes).where(sql`${changes.title} LIKE ${like(shown[0]!.name)} ESCAPE '\\'`).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(3)
+    ? await db.select().from(changes).where(contains(changes.title, shown[0]!.name)).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(3)
     : [];
   return {
     facts: shown.flatMap((campaign) => {
