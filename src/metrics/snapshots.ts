@@ -4,6 +4,7 @@
 // says so and is brought up to date. Once complete, nothing rewrites it.
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { newId } from "../core/ids.ts";
+import type { Db } from "../db/index.ts";
 import { metricSnapshots, SAMPLE_PREFIX } from "../db/schema.ts";
 import { CATALOG } from "./definitions.ts";
 import { lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
@@ -17,6 +18,8 @@ const WEEKS_KEPT = 26;
 function madeWith(ctx: MetricsContext, { sources }: Setup, id: MetricId): Record<string, string> {
   return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => sources[family]?.id ?? "none").join("+"), zone: ctx.workspace.timeZone };
 }
+/** Drops the copies that a source had a part in: its data is removed, or it now stands for another website. Returns a statement that hasn't run. */
+export const forgetWeeks = (db: Db, sourceId: string) => db.delete(metricSnapshots).where(sql`${sourceId} in (select value from json_each('["' || replace(${metricSnapshots.dimensionsJson} ->> 'source', '+', '","') || '"]'))`);
 const key = (weekStart: string, id: MetricId) => `${weekStart}|${id}`;
 
 export type Saved = { value: number | null; at: Date };

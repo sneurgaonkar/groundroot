@@ -2,7 +2,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { alerts, appErrors, auditEvents, calls, companies, deals, jobs, leads, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { alerts, appErrors, auditEvents, calls, companies, deals, jobs, leads, metricSnapshots, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
@@ -53,6 +53,15 @@ test("another source's rows stay and lose only their link, and a customer's quot
   expect(await db.select().from(leads)).toMatchObject([{ id: "lead", companyId: null }]);
   expect(await db.select().from(calls)).toMatchObject([{ id: "theirs", companyId: null, dealId: null }]);
   expect(await db.select().from(quotes)).toMatchObject([{ id: "q2", companyId: null }]);
+});
+
+test("the weeks that a source's records were counted into go with it, and no others do", async () => {
+  await addSource("a");
+  await addSource("ab");
+  const week = (id: string, source: string) => ({ id, weekStart: "2027-02-22", metric: id, dimensionsJson: { currency: "USD", source, zone: "America/New_York" }, value: 1, definitionVersion: 1, complete: true });
+  await db.insert(metricSnapshots).values([week("alone", "a"), week("with another", "ab+a"), week("other", "ab"), week("none", "none")]);
+  await remove("a");
+  expect((await db.select().from(metricSnapshots)).map((one) => one.id).sort()).toEqual(["none", "other"]);
 });
 
 test("a removal that is stopped anywhere goes on, with thousands of rows and a step repeated", async () => {
