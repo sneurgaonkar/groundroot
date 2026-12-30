@@ -5,6 +5,7 @@ import { day, number, plural } from "../../web/format.ts";
 import { Button, ErrorNote, LateNote } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
+import type { LeftOut } from "../../voices/topics.ts";
 import type { Body } from "./output.ts";
 
 type State = NonNullable<Body["reading"]>;
@@ -81,5 +82,29 @@ export function Reading({ reading: { ai, waiting, failed, calls }, onRead }: { r
         </details>
       )}
     </div>
+  );
+}
+
+const WHY: Record<LeftOut, string> = {
+  internal: "No customer is marked on it, so it looks like a call among your own team",
+  no_show: "Nobody but your side spoke, so it looks like the customer didn't come",
+  too_short: "Fewer than 20 words were said",
+  one_speaker: "The transcript doesn't tell the speakers apart, so we can't know who said what",
+};
+
+export function LeftOutCalls({ count, calls }: State["leftOut"]) {
+  return (
+    <details className="more">
+      <summary>{plural(count, "call")} left out</summary>
+      <div className="stack">
+        <p className="muted">No quotes come from these, and they aren't counted. If one was with a customer, open it under Calls and say who the customers are.</p>
+        <ul className="rows">
+          {calls.map(({ id, title, company, day: on, why }) => (
+            <li key={id}><div className="row-main"><span className="row-title">{title}</span><span className="muted">{company ?? "Company not known"}, {day(on)}</span><span>{WHY[why]}.</span></div></li>
+          ))}
+        </ul>
+        {count > calls.length && <p className="muted">And {number(count - calls.length)} more.</p>}
+      </div>
+    </details>
   );
 }

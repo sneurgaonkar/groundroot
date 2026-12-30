@@ -30,6 +30,8 @@ export async function openRecorder(area: string | null, byHand: (id: string, bod
   const { mode, recording } = await post<Files>("/start", { area });
   const kind = mode === "live" ? "live answers from the AI" : recording ? `answers the AI gave on ${recording.recordedOn}` : "HAND-MADE answers. They test our code, not the AI";
   let stale = 0;
+  /** Cases that are newer than the recording. Hand-made answers stand in, and the report says so. */
+  const byHandOnly = new Set<string>();
   const saved: Recording["answers"] = {};
   /** Runs one case with its own AI, and counts what it used. */
   const run = async <A = null>(question: Case, work: (ai: { env: Env; timeoutMs: number }) => Promise<{ wrong: string[]; answer: A | null }>): Promise<Result<A>> => {
@@ -38,6 +40,8 @@ export async function openRecorder(area: string | null, byHand: (id: string, bod
     // A question that waits for a file must not look like a slow AI, or the app would go on to its second model.
     const waiting = new Promise<never>((_, reject) => { giveUp = reject; });
     waiting.catch(() => {});
+    const isNew = mode === "recorded" && recording !== null && !Object.hasOwn(recording.answers, question.id);
+    if (isNew) byHandOnly.add(question.id);
     const mine: Saved[] = (saved[question.id] = []);
     const AI = { run: async (model: string, body: { messages: { content: string }[] }) => {
       const hash = await hashOf({ model, body });
@@ -46,7 +50,7 @@ export async function openRecorder(area: string | null, byHand: (id: string, bod
         const found = await post<typeof answer | null>("/ask", { hash, question: question.id, model, body });
         if (!found) { giveUp(new Waiting()); return new Promise(() => {}); }
         answer = found;
-      } else if (recording) {
+      } else if (recording && !isNew) {
         const next = recording.answers[question.id]?.[used.calls];
         if (!next) throw new Error("not recorded");
         if (next.hash !== hash) stale++;
@@ -90,7 +94,8 @@ export async function openRecorder(area: string | null, byHand: (id: string, bod
   const lines = (results: readonly Result<unknown>[]): string[] => results.map(({ question, used, wrong }) => [
     `${wrong === null ? "WAITS" : wrong.length > 0 ? "WRONG" : "right"}  ${question.id}: ${question.text}`,
     `       ${used.calls} AI calls, ${used.tokensIn + used.tokensOut} tokens, $${used.cost.toFixed(5)}, ${(used.ms / 1000).toFixed(1)} s`,
+    ...(byHandOnly.has(question.id) ? ["       HAND-MADE answer: the real AI hasn't been asked this yet"] : []),
     ...(wrong ?? []).map((problem) => `       - ${problem}`),
   ].join("\n"));
-  return { mode, recording, kind, run, report, lines, stale: () => stale, known: new Set(recording?.wrong) };
+  return { mode, recording, kind, run, report, lines, stale: () => stale, byHandOnly, known: new Set(recording?.wrong) };
 }

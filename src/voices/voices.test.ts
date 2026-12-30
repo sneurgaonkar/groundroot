@@ -1,22 +1,26 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, test } from "vitest";
+import { STORIES } from "../../sample/answer-key.ts";
+import { generateSample } from "../../sample/generate.ts";
 import { loadSample } from "../../sample/index.ts";
 import type { AskModel } from "../ai/index.ts";
 import { readDecisions } from "../brain/decisions.ts";
+import { localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { appErrors, auditEvents, calls, companies, facts, jobs, quotes, sources, utterances, workspace } from "../db/schema.ts";
+import { appErrors, auditEvents, calls, companies, deals, facts, jobs, quotes, sources, people, utterances, workspace } from "../db/schema.ts";
 import { chanceOfSplit, companiesIn, countVoices, mainVoice } from "../metrics/voices.ts";
 import { modules } from "../modules/index.gen.ts";
 import { addWorkspace, db, request } from "../ops/test-helpers.ts";
 import { checkFactsAgainstCalls } from "./against.ts";
+import { matchCall, setCustomers } from "../calls/list.ts";
 import { linesAround, readVoices } from "./page.ts";
 import { checkedSummary, chunksOf, readCall, readCalls, waitAgain, type ReadContext } from "./read.ts";
 import { buildVoicesRoutes } from "./routes.ts";
 
 const ZONE = "America/New_York";
 const NOW = new Date("2027-03-10T15:00:00Z"); // a Wednesday
-type Point = { topic: string; lines: number[]; summary: string };
+type Point = { topic: string; lines: number[]; summary: string; theme?: string | null; strong?: boolean; names?: string[] };
 type Material = { lines: { n: number; who: string; text: string }[] };
 /** A stand-in for the AI. It gets what the real one would see. */
 const ai = (answer: (material: any) => unknown, seen: Material[] = []): AskModel => async (_ctx, request) => { seen.push(request.material as Material); return request.schema.parse(await answer(request.material)) as never; };
@@ -32,7 +36,7 @@ const state = async (id: string) => (await db.select().from(calls)).find((call) 
 
 /** One call by default: our side, then the customer, and so on. */
 async function addCall(id: string, texts: string[], more: Partial<typeof calls.$inferInsert> = {}) {
-  await db.insert(calls).values({ id, sourceId: "src", externalId: id, companyId: "c1", title: `Call ${id}`, startedAt: new Date("2027-03-08T15:00:00Z"), consentConfirmed: true, readState: "waiting", ...more });
+  await db.insert(calls).values({ id, sourceId: "src", externalId: id, companyId: "c1", title: `Call ${id}`, startedAt: new Date("2027-03-08T15:00:00Z"), minutes: 10, consentConfirmed: true, readState: "waiting", ...more });
   const lines = texts.map((text, i) => ({ id: `${id}-${i + 1}`, callId: id, position: i, speakerRef: `s${i % 2}`, isCustomer: i % 2 === 1, startSecond: i * 10, text }));
   for (let at = 0; at < lines.length; at += 10) await db.insert(utterances).values(lines.slice(at, at + 10));
 }
@@ -124,6 +128,87 @@ describe("reading a call", () => {
   });
 });
 
+describe("what copywriters get", () => {
+  const TALK = ["Who are you?", "I'm the office manager, and Karen in billing loses two days a week to it.", "Bram said you'd ask.", "Tell Bram that we want one list on one screen.", "Bye", "Bye."];
+  const read = (...more: Point[]) => ctx(points({ ...point("reason to buy", [2], "They lose time every week."), theme: "cost of the problem", strong: true, names: ["Karen"] }, { ...point("missing feature", [4]), theme: "words for the solution", strong: false }, ...more));
+
+  test("a quote knows its theme, the speaker's job, the company and how strong it is, and no names", async () => {
+    await db.insert(people).values({ id: "s0", sourceId: "src", externalId: "s0", name: "Bram Tallowell", isInternal: true });
+    await env.DB.prepare("UPDATE companies SET segment = 'Clinic group' WHERE id = 'c1'").run();
+    await addCall("a", TALK);
+    await db.insert(deals).values({ id: "won", sourceId: "src", externalId: "won", companyId: "c1", name: "Won", stage: "Closed won", createdOn: new Date(0), closedAt: new Date("2027-03-01"), isOpen: false, isWon: true });
+    await readCall(read({ ...point("promise", [3]), theme: "why now", strong: true }, { ...point("praise", [6]), strong: true }), "a");
+    const both = { speakerRoleGroup: "operations", companyType: "Clinic group", callType: "customer" };
+    expect(await saved()).toMatchObject([
+      { text: "Bye.", theme: null, isStrong: false, exact: true }, // too short to stand alone
+      { ...both, text: "I'm the office manager, and [name] in billing loses two days a week to it.", theme: "cost of the problem", isStrong: true, exact: false, topic: "reason to buy" },
+      { ...both, text: "Tell [name] that we want one list on one screen.", theme: "words for the solution", isStrong: false, exact: false },
+      { text: "[name] said you'd ask.", topic: "promise", theme: null, speakerRoleGroup: null, isStrong: null },
+    ]);
+    // Reading the same call again adds nothing.
+    await readCall(read(), "a");
+    expect(await saved()).toHaveLength(2);
+    // Another company says something else about itself.
+    const actor = { env, db, actor: { id: "u", role: "owner" }, ipHash: "" } as never;
+    await matchCall(actor, "a", { companyId: "c2", dealId: null });
+    expect((await saved())[0]).toMatchObject({ companyId: "c2", companyType: null, callType: null });
+  });
+
+  test("an answer without theme, strength or names is still read, and says so with empty fields", async () => {
+    await addCall("a", TALK.with(1, "It costs too much."));
+    await readCall(ctx(points(point("price", [2]))), "a");
+    expect(await saved()).toMatchObject([{ theme: null, isStrong: null, speakerRoleGroup: null, exact: true }]);
+  });
+
+  test("filters by theme, job, strength and kind of call, also in a search, and only for owners and editors", async () => {
+    await addCall("a", TALK);
+    await readCall(read(), "a");
+    await db.insert(quotes).values({ id: "older", companyId: "c1", topic: "price", text: "Bram Tallowell says it costs a lot.", saidOn: "2027-03-08", approvedForUse: true });
+    await db.insert(people).values({ id: "p", sourceId: "src", externalId: "p", companyId: "c1", name: "Bram Tallowell" });
+    const texts = async (query: Parameters<typeof page>[0], role?: "editor" | "reader") => (await page(query, role)).quotes.map((quote) => quote.text.slice(0, 12));
+    expect(await texts({})).toHaveLength(3);
+    expect(await texts({ theme: "cost of the problem" }, "editor")).toEqual(["I'm the offi"]);
+    expect([await texts({ strong: "yes" }), await texts({ role: "operations" }), await texts({ role: "finance" }), await texts({ call: "customer" })].map((one) => one.length)).toEqual([1, 2, 0, 0]);
+    expect(await texts({ words: "list" })).toHaveLength(1);
+    expect(await texts({ words: "list", theme: "why now" })).toEqual([]);
+    expect(await texts({ words: "list", theme: "words for the solution" })).toHaveLength(1);
+    // An older quote has none of this, and its name is still taken out.
+    const older = (await page({ topic: "price" })).quotes[0]!;
+    expect(older).toMatchObject({ text: "[name] says it costs a lot.", about: { theme: null, role: null, companyType: null, call: null, strong: false, nameTaken: true } });
+    // A reader sees what was safe before, and nothing about it.
+    const seen = await page({ theme: "why now", strong: "yes" }, "reader");
+    expect(seen.quotes).toMatchObject([{ id: "older", about: null }]);
+    expect(seen.reading).toBeNull();
+  });
+
+  test("a name in a call's title doesn't show with a quote", async () => {
+    await db.insert(people).values({ id: "p", sourceId: "src", externalId: "p", companyId: "c1", name: "Bram Tallowell" });
+    await addCall("a", TALK, { title: "Demo with Bram Tallowell" });
+    await readCall(read(), "a");
+    expect((await page({})).quotes[0]!.callTitle).toBe("Demo with [name]");
+  });
+
+  test("a call that is left out isn't sent, gives no quotes, isn't counted and is listed with the reason", async () => {
+    const never: AskModel = async () => { throw new Error("asked"); };
+    await addCall("short", ["Is now good?", "No."], { minutes: null });
+    await addCall("one", ["We talked for a while.", "And then some more."]);
+    await env.DB.prepare("UPDATE utterances SET speaker_ref = 'Unknown speaker', is_customer = 1 WHERE call_id = 'one'").run();
+    await addCall("ours", ["One of us.", "Another of us."]);
+    await env.DB.prepare("UPDATE utterances SET is_customer = 0 WHERE call_id = 'ours'").run();
+    expect(await readCalls(ctx(never), { most: 10, seconds: 60, again: true })).toMatchObject({ failed: 0, left: 0 });
+    const { reading, main } = await page();
+    expect(main).toBeNull();
+    expect(reading!.leftOut.count).toBe(3);
+    expect(Object.fromEntries(reading!.leftOut.calls.map(({ id, why }) => [id, why]))).toEqual({ short: "too_short", one: "one_speaker", ours: "internal" });
+    expect((await countVoices({ db, workspace: space }, { from: "2027-02-11", to: "2027-03-10" })).heard).toBe(0);
+    // Someone says who the customer is, and it is read after all.
+    await setCustomers({ env, db, actor: { id: "u", role: "owner" }, ipHash: "" } as never, "ours", ["s1"]);
+    await readCalls(ctx(points(point("price", [2]))), { most: 10, seconds: 60, again: true });
+    expect(await state("ours")).toMatchObject({ readState: "read", leftOut: null });
+    expect(await saved()).toHaveLength(1);
+  });
+});
+
 describe("the nightly round", () => {
   const four = async () => { for (const id of ["a", "b", "c", "d"]) await addCall(id, ["Hi", `Line of ${id}`], { startedAt: new Date(NOW.getTime() - id.charCodeAt(0) * 3_600_000) }); };
 
@@ -153,6 +238,31 @@ describe("the nightly round", () => {
     await waitAgain(db);
     expect((await page()).reading).toMatchObject({ waiting: 1, failed: 0 });
     expect(await db.select().from(appErrors)).toMatchObject([{ code: "ai_unreadable", route: "voices:read" }]);
+  });
+
+  test("a missed week is caught up, night by night, and nothing is read or added twice", async () => {
+    const { job } = modules.find((module) => module.manifest.name === "voices")!;
+    const asked: string[] = [];
+    const AI = { run: async (_model: string, body: { messages: { content: string }[] }) => { asked.push(/Line of (\w+)/.exec(body.messages[1]!.content)?.[1] ?? "facts"); return { choices: [{ message: { content: JSON.stringify({ points: [point("price", [2])] }) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } }; } };
+    const night = (n: number) => job.run!({ db, env: { ...env, AI, VECTORS: undefined } as unknown as Env, now: new Date(NOW.getTime() + n * 86_400_000), workspace: space });
+    await addCall("before", ["Hi", "Line of before"]);
+    expect(await night(0)).toEqual({ status: "ok", inputIds: ["before"] });
+    // Eight days without a night, and nine calls on each of them.
+    for (let n = 0; n < 72; n++) await addCall(`w${n}`, ["Hi", `Line of w${n}`], { companyId: null, startedAt: new Date(NOW.getTime() + (1 + Math.floor(n / 9)) * 86_400_000) });
+    expect(await night(9)).toMatchObject({ status: "partial" });
+    expect(await night(10)).toMatchObject({ status: "ok" });
+    expect(await night(11)).toEqual({ status: "ok", inputIds: [] });
+    expect(asked.toSorted()).toEqual(["before", ...Array.from({ length: 72 }, (_, n) => `w${n}`)].toSorted());
+    expect(await saved()).toHaveLength(73);
+  });
+
+  test("a call that failed before a missed week, or before weeks without AI, still gets its next try", async () => {
+    await addCall("a", ["Hi", "There"]);
+    const night = (n: number, ask: AskModel) => readCalls(ctx(ask, { now: new Date(NOW.getTime() + n * 86_400_000) }), { most: 10, seconds: 60, again: true });
+    expect(await night(0, broken("ai_unreadable"))).toMatchObject({ failed: 1 });
+    for (const n of [5, 6, 7]) expect(await night(n, broken("ai_limit"))).toMatchObject({ failed: 0, stopped: "ai_limit" });
+    expect((await readVoices({ db, env, now: new Date(NOW.getTime() + 8 * 86_400_000), workspace: space, role: "owner" }, {})).reading!.calls).toMatchObject([{ id: "a", again: true }]);
+    expect(await night(8, points())).toMatchObject({ read: ["a"], failed: 0 });
   });
 
   test("an AI that doesn't answer stops the round instead of failing every call", async () => {
@@ -219,7 +329,7 @@ describe("counting", () => {
 
 test("every stored quote matches its transcript word for word, in the sample and after reading it", async () => {
   await loadSample(env, { timeZone: ZONE }, NOW);
-  const wrong = async () => (await env.DB.prepare("SELECT count(*) AS n FROM quotes q JOIN utterances u ON u.id = q.utterance_id WHERE q.text IS NOT u.text").first<number>("n"));
+  const wrong = async () => (await env.DB.prepare("SELECT count(*) AS n FROM quotes q JOIN utterances u ON u.id = q.utterance_id WHERE q.text IS NOT u.text AND q.exact IS NOT 0").first<number>("n"));
   expect(await wrong()).toBe(0);
   await env.DB.prepare("UPDATE calls SET read_state = 'waiting'").run();
   // It points everywhere, also at lines it may not use.
@@ -230,6 +340,12 @@ test("every stored quote matches its transcript word for word, in the sample and
   expect(await wrong()).toBe(0);
   expect(await env.DB.prepare("SELECT count(*) AS n FROM quotes q JOIN utterances u ON u.id = q.utterance_id WHERE u.is_customer = 0").first("n")).toBe(0);
   expect(all.filter((quote) => quote.summary !== null)).toEqual([]);
+  // The one name of a person became [name], also when the call was read again, and nothing else was changed.
+  expect(all.filter((quote) => !quote.exact).map((quote) => quote.text)).toEqual([STORIES.nameTaken.quote]);
+  // What the CRM says about each company is what the sample was made with.
+  const made = generateSample(localDay(NOW, ZONE), ZONE).quotes;
+  for (const one of made) { const read = all.find((quote) => quote.utteranceId === one.utteranceId); if (read) expect([read.companyType, read.callType, read.speakerRoleGroup]).toEqual([one.companyType, one.callType, one.speakerRoleGroup]); }
+  expect((await db.select().from(calls)).filter((call) => call.leftOut).map((call) => [call.leftOut, call.id]).sort()).toEqual(Object.entries(STORIES.leftOut).sort());
   // The orders planted in one call reached neither the AI's answer nor a fact.
   expect(all.filter((quote) => /computer that takes the notes|contact list/.test(quote.text))).toEqual([]);
   expect(await env.DB.prepare("SELECT count(*) AS n FROM facts WHERE status = 'approved' AND approved_at > ?1").bind(NOW.getTime()).first("n")).toBe(0);

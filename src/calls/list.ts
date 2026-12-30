@@ -9,6 +9,8 @@ import type { Actor } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import type { Db } from "../db/index.ts";
+import { callType, companyType } from "../voices/about.ts";
+import type { LeftOut } from "../voices/topics.ts";
 import { CONFIDENCE, fits, OWN_SOURCES, type DealTimes } from "./match.ts";
 
 type Item = Returns<"calls">["calls"][number];
@@ -19,10 +21,10 @@ const LINES = 200;
 /** Two or more companies or deals fit, and nobody has picked. */
 const ASKS = `(c.match_confidence > ${CONFIDENCE.nothing} AND c.match_confidence < ${CONFIDENCE.company})`;
 const SELECT = `SELECT c.id, c.title, c.started_at AS startedAt, c.minutes, s.label AS source, c.company_id AS companyId, o.name AS company, c.deal_id AS dealId, d.name AS deal,
-  c.consent_confirmed AS consent, c.read_state AS readState, c.transcript_deleted_at AS gone, CASE WHEN ${ASKS} THEN c.match_confidence END AS asks,
+  c.consent_confirmed AS consent, c.read_state AS readState, c.left_out AS leftOut, c.transcript_deleted_at AS gone, CASE WHEN ${ASKS} THEN c.match_confidence END AS asks,
   EXISTS (SELECT 1 FROM utterances u WHERE u.call_id = c.id) AS hasLines, EXISTS (SELECT 1 FROM utterances u WHERE u.call_id = c.id AND u.is_customer = 1) AS hasCustomer
   FROM calls c JOIN sources s ON s.id = c.source_id LEFT JOIN companies o ON o.id = c.company_id LEFT JOIN deals d ON d.id = c.deal_id`;
-type Row = { id: string; title: string; startedAt: number; minutes: number | null; source: string; companyId: string | null; company: string | null; dealId: string | null; deal: string | null; consent: number; readState: "waiting" | "read" | "failed" | null; gone: number | null; asks: number | null; hasLines: number; hasCustomer: number };
+type Row = { id: string; title: string; startedAt: number; minutes: number | null; source: string; companyId: string | null; company: string | null; dealId: string | null; deal: string | null; consent: number; readState: "waiting" | "read" | "failed" | null; leftOut: LeftOut | null; gone: number | null; asks: number | null; hasLines: number; hasCustomer: number };
 
 /** A title often names the people on the call, so it goes with the words. */
 const show = (row: Row, maySeeWords: boolean): Item => ({
@@ -30,7 +32,7 @@ const show = (row: Row, maySeeWords: boolean): Item => ({
   company: row.companyId && row.company !== null ? { id: row.companyId, name: row.company } : null, deal: row.dealId && row.deal !== null ? { id: row.dealId, name: row.deal } : null,
   transcript: row.gone !== null ? "gone" : row.hasLines ? row.readState ?? "waiting" : row.consent ? "none" : "refused",
   asks: row.asks === null ? null : row.asks >= CONFIDENCE.severalDeals ? "deal" : "company",
-  noCustomer: row.hasLines === 1 && row.hasCustomer === 0,
+  noCustomer: row.hasLines === 1 && row.hasCustomer === 0, leftOut: row.leftOut,
 });
 
 export async function stateOfCalls({ env, workspace }: { env: Env; workspace: Workspace }): Promise<Returns<"callsState">> {
@@ -116,7 +118,7 @@ export async function matchCall(ctx: Context, id: string | undefined, { companyI
   await DB.batch([
     DB.prepare("UPDATE calls SET company_id = ?2, deal_id = ?3, match_confidence = ?4, updated_at = ?5 WHERE id = ?1").bind(call.id, companyId, dealId, CONFIDENCE.person, Date.now()),
     // The quotes taken from it belong to the same customer.
-    DB.prepare("UPDATE quotes SET company_id = ?2 WHERE company_id IS NOT ?2 AND (call_id = ?1 OR utterance_id IN (SELECT id FROM utterances WHERE call_id = ?1))").bind(call.id, companyId),
+    DB.prepare(`UPDATE quotes SET company_id = ?2, company_type = ${companyType("?2")}, call_type = ${callType("?2", "(SELECT started_at FROM calls WHERE id = ?1)")} WHERE company_id IS NOT ?2 AND (call_id = ?1 OR utterance_id IN (SELECT id FROM utterances WHERE call_id = ?1))`).bind(call.id, companyId),
     audited(ctx, "call.match", call.id),
   ]);
 }
@@ -134,7 +136,7 @@ export async function setCustomers(ctx: Context, id: string | undefined, custome
     DB.prepare(`SELECT id FROM utterances WHERE call_id = ?1 UNION ALL SELECT id ${unapproved}`).bind(call.id),
     DB.prepare(`DELETE ${unapproved}`).bind(call.id),
     DB.prepare("UPDATE utterances SET is_customer = (speaker_ref IN (SELECT value FROM json_each(?2))) WHERE call_id = ?1").bind(call.id, refs),
-    DB.prepare("UPDATE calls SET read_state = 'waiting', read_at = NULL, updated_at = ?2 WHERE id = ?1").bind(call.id, Date.now()),
+    DB.prepare("UPDATE calls SET read_state = 'waiting', read_at = NULL, left_out = NULL, updated_at = ?2 WHERE id = ?1").bind(call.id, Date.now()),
     audited(ctx, "call.customers", call.id),
   ]);
   // The word search holds only what customers said. If this part stops, the nightly tidy-up finds that the counts differ.

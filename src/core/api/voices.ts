@@ -1,6 +1,6 @@
 // Voices: calls, quotes and their search. Part of the agreement in ../contract.ts.
 import { z } from "zod";
-import { PROMISE, TOPICS } from "../../voices/topics.ts";
+import { CALL_TYPES, LEFT_OUT, PROMISE, ROLE_GROUPS, THEMES, TOPICS } from "../../voices/topics.ts";
 
 const instant = z.iso.datetime();
 const id = z.string().min(1).max(64);
@@ -11,6 +11,8 @@ export const WHENS = ["4w", "13w", "26w"] as const;
 export const voiceQuery = z.object({
   /** "promise" is what our own side said it would do. */
   topic: z.enum([...TOPICS, PROMISE]).optional(), company: id.optional(), when: z.enum(WHENS).optional(),
+  /** These four work only for owners and editors. For a reader they change nothing. */
+  theme: z.enum(THEMES).optional(), role: z.enum(ROLE_GROUPS).optional(), call: z.enum(CALL_TYPES).optional(), strong: z.literal("yes").optional(),
   words: z.string().trim().max(200, "Use 200 characters or fewer.").optional(),
   /** How many came before, for the next page. */
   after: z.string().regex(/^\d{1,5}$/).optional(),
@@ -20,6 +22,11 @@ export const quoteView = z.object({
   id: id.nullable(), lineId: id.nullable(),
   topic: z.enum([...TOPICS, PROMISE]).nullable(), text: z.string(), /** Written by the AI. */ summary: z.string().nullable(),
   companyId: id.nullable(), company: z.string(), callTitle: z.string().nullable(), day: z.iso.date().nullable(), second: z.number().nullable(), safe: z.boolean(),
+  /** For whoever writes copy. Null for a reader, and for a line that isn't a quote. Each part can be empty, as it is for quotes from before this was read. */
+  about: z.object({
+    theme: z.enum(THEMES).nullable(), role: z.enum(ROLE_GROUPS).nullable(), companyType: z.string().nullable(), call: z.enum(CALL_TYPES).nullable(),
+    strong: z.boolean(), /** A person's name was replaced with [name]. */ nameTaken: z.boolean(),
+  }).nullable(),
 });
 export const voicesView = z.object({
   canEdit: z.boolean(), /** May open the lines around a quote. */ canOpen: z.boolean(),
@@ -39,6 +46,8 @@ export const voicesView = z.object({
   reading: z.object({
     ai: z.enum(["on", "off", "limit"]), waiting: z.number(), failed: z.number(),
     calls: z.array(z.object({ id, title: z.string(), company: z.string().nullable(), day: z.iso.date(), /** Whether the next night tries again. */ again: z.boolean() })),
+    /** Calls of this period that give no quotes, and why. */
+    leftOut: z.object({ count: z.number(), calls: z.array(z.object({ id, title: z.string(), company: z.string().nullable(), day: z.iso.date(), why: z.enum(LEFT_OUT) })) }),
   }).nullable(),
 });
 export const callLine = z.object({ id, who: z.enum(["customer", "us"]), text: z.string(), second: z.number().nullable(), isIt: z.boolean() });

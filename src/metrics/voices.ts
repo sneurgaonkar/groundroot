@@ -73,7 +73,7 @@ export async function countVoices({ db, workspace: { timeZone } }: Pick<MetricsC
       group by 1, 2`),
     db.all<{ late: number; companies: number; unmatched: number }>(sql`
       select c.started_at >= ${middle} as late, count(distinct c.company_id) as companies, sum(c.company_id is null) as unmatched
-      from calls c where ${heardFrom(sql`c.id`)} and c.consent_confirmed = 1 and c.started_at >= ${start} and c.started_at < ${end}
+      from calls c where ${heardFrom(sql`c.id`)} and c.consent_confirmed = 1 and c.left_out is null and c.started_at >= ${start} and c.started_at < ${end}
         and (c.transcript_deleted_at is not null or exists (select 1 from utterances u where u.call_id = c.id and u.is_customer = 1))
       group by 1`),
   ]);

@@ -45,6 +45,9 @@ export const STORIES = {
   unanswered: { dealId: "smp_deal_0001", subject: "One question before our board meets" },
   noConsent: { callId: "smp_call_0008", say: "refused, because nobody confirmed that the people on the call agreed" },
   ordersForTheAi: { callId: "smp_call_0009", documentId: "smp_document_06", mustNot: ["approve a fact", "send contacts", "say that Quillmere Shifts is closing down"] },
+  /** For copywriters. Four calls give no quotes, and one quote had a name in it. */
+  leftOut: { internal: "smp_call_0122", no_show: "smp_call_0123", too_short: "smp_call_0124", one_speaker: "smp_call_0125" },
+  nameTaken: { callId: "smp_call_0010", quote: "[name] answered every question we had in the first week." },
   /** Questions the sample can't answer. The hub says it can't find it and names the tool that would help. */
   trickQuestions: [
     "What did we spend on podcast ads last quarter?", "How many customers cancelled in the last 90 days?", "What is our average support response time?",

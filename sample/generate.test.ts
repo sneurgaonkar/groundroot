@@ -1,4 +1,8 @@
 import { expect, test } from "vitest";
+import { whyLeftOut } from "../src/voices/left-out.ts";
+import { nameTaker } from "../src/voices/names.ts";
+import { roleGroupOf } from "../src/voices/roles.ts";
+import { THEMES } from "../src/voices/topics.ts";
 import { activityBetween, COUNTS, METRICS, REAL_MOVES, STORIES, weeklyTotals, type Metric, type WeekTotals } from "./answer-key.ts";
 import { addDays, clock, daysBetween, localDay, mondayOf } from "./dates.ts";
 import { generateSample, type SampleRows } from "./generate.ts";
@@ -62,7 +66,7 @@ test("the company has the size the plan gives it", () => {
   expect(leads).toBeGreaterThan(870);
   expect(leads).toBeLessThan(930);
   expect(rows.deals).toHaveLength(160);
-  expect(new Set(rows.utterances.map((line) => line.callId)).size).toBe(120);
+  expect(new Set(rows.utterances.map((line) => line.callId)).size).toBe(124);
   expect([rows.campaigns.length, rows.meetings.length, rows.facts.length, COMPETITORS.length]).toEqual([6, 20, 52, 3]);
   expect(new Set(rows.facts.map((fact) => fact.type)).size).toBe(14);
   expect((rows.facts.find((fact) => fact.key === "company.reach")!.valueJson as { states: string[] }).states).toHaveLength(14);
@@ -148,7 +152,7 @@ test("quotes are word for word, from customers, and lines are in order", () => {
   const calls = byId(rows.calls);
   for (const quote of rows.quotes) {
     const line = lines.get(quote.utteranceId!)!;
-    expect(line.text).toContain(quote.text);
+    if (quote.exact) expect(line.text).toBe(quote.text);
     expect([line.isCustomer, line.startSecond]).toEqual([true, quote.startSecond]);
     expect(calls.get(line.callId)!.companyId).toBe(quote.companyId);
   }
@@ -253,6 +257,36 @@ test("the overtime number exists only as a draft fact and an uncleared quote", (
   expect(wordsOf(callId).some((line) => line.id === quotes[0]!.utteranceId)).toBe(true);
   expect(rows.documents.some((doc) => /31/.test(doc.markdown))).toBe(false);
   expect(rows.quotes.some((quote) => quote.approvedForUse)).toBe(true);
+});
+
+test("the voice library: themes, jobs and strong quotes agree with the calls", () => {
+  for (const quote of rows.quotes) {
+    const { callId, speakerRef } = byId(rows.utterances).get(quote.utteranceId!)!;
+    expect(quote.speakerRoleGroup, quote.id).toBe(roleGroupOf(wordsOf(callId).filter((line) => line.speakerRef === speakerRef).map((line) => line.text)));
+    expect(quote.companyType).toBe(byId(rows.companies).get(quote.companyId!)!.segment);
+  }
+  const all = (key: "theme" | "speakerRoleGroup" | "callType") => new Set(rows.quotes.map((quote) => quote[key]));
+  expect([...all("theme")].toSorted()).toEqual([...THEMES, null].toSorted());
+  expect(all("speakerRoleGroup")).toEqual(new Set(["operations", "leadership", "finance", null]));
+  expect(all("callType")).toEqual(new Set(["sales", "customer"]));
+  const strong = rows.quotes.filter((quote) => quote.isStrong).length;
+  expect(strong).toBeGreaterThan(20);
+  expect(strong).toBeLessThan(rows.quotes.length / 2);
+});
+
+test("four calls are left out, each for its own reason, and one quote had a name in it", () => {
+  const { leftOut, nameTaken } = STORIES;
+  expect(Object.fromEntries(rows.calls.filter((call) => call.leftOut).map((call) => [call.leftOut, call.id]))).toEqual(leftOut);
+  for (const call of rows.calls.filter((one) => one.consentConfirmed)) expect(whyLeftOut(wordsOf(call.id) as never, call.minutes!), call.id).toBe(call.leftOut ?? null);
+  const quoted = new Set(rows.quotes.map((quote) => byId(rows.utterances).get(quote.utteranceId!)!.callId));
+  for (const id of Object.values(leftOut)) expect(quoted.has(id)).toBe(false);
+  const taken = rows.quotes.filter((quote) => !quote.exact);
+  expect(taken.map((quote) => [byId(rows.utterances).get(quote.utteranceId!)!.callId, quote.text])).toEqual([[nameTaken.callId, nameTaken.quote]]);
+  const known = { near: rows.people.map((person) => person.name!), far: [], kept: ["Brindlecrew"] };
+  const take = nameTaker(known);
+  for (const quote of rows.quotes) expect(quote.text).toBe(take(byId(rows.utterances).get(quote.utteranceId!)!.text));
+  const seconds = wordsOf(nameTaken.callId).map((line) => line.startSecond!);
+  expect(seconds).toEqual(seconds.toSorted((a, b) => a - b));
 });
 
 test("exactly 15 contacts are entered twice", () => {

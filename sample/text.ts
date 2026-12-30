@@ -25,8 +25,8 @@ export const ACTIVITY = {
 };
 
 export type Topic = "reason to buy" | "objection" | "price" | "competitor" | "timing" | "missing feature" | "praise";
-/** [the customer is speaking, words, topic when the words are worth quoting] */
-export type Line = [customer: boolean, text: string, topic?: Topic];
+/** [the customer is speaking, words, topic when the words are worth quoting, the sentence they were made from if a name or number was put in] */
+export type Line = [customer: boolean, text: string, topic?: Topic, from?: string];
 
 export const REP = {
   open: ["Thanks for making the time. What made you want to look at scheduling now?", "Good to meet you. Can you walk me through how you build the schedule today?", "Thanks for joining. Before I show anything, what isn't working for you?", "Hello again. Last time we talked about coverage. Where are things now?"],
@@ -48,6 +48,37 @@ export const CUSTOMER = {
     praise: ["The open shift alert filled a gap in eleven minutes last week.", "My Sunday nights are mine again.", "Setup was easier than I expected.", "The front desk learned it in one morning.", "I like that I can see all three sites on one screen.", "Your support person called me back in ten minutes."],
   } satisfies Record<Topic, string[]>,
 };
+
+type Theme = "how they do it today" | "cost of the problem" | "why now" | "the result they want" | "words for the solution" | "tools they use";
+/** For copywriters: what a quote is about beyond its topic, and whether it stands by itself. A quote that isn't here has no theme and isn't strong. */
+export const LIBRARY: Record<string, { theme: Theme | null; strong?: true }> = {
+  "I spend about six hours a week just moving names around.": { theme: "cost of the problem", strong: true },
+  "Last month we had an exam room closed because nobody noticed the gap.": { theme: "cost of the problem", strong: true },
+  "We're opening a second site, and I can't do this by hand for both.": { theme: "why now", strong: true },
+  "Two nurses quit, and both said the schedule was the reason.": { theme: "cost of the problem", strong: true },
+  "I need to see who has the right license before I give them a shift.": { theme: "the result they want" },
+  "We paid for agency staff on days when our own people were free.": { theme: "cost of the problem", strong: true },
+  "People text me at ten at night to trade shifts.": { theme: "how they do it today", strong: true },
+  "Our nurses like the paper on the wall, and I worry they'll push back.": { theme: "how they do it today" },
+  "We tried a tool like this three years ago, and nobody used it.": { theme: "tools they use" },
+  "We also have a demo with {rival} next week.": { theme: "tools they use" },
+  "We looked at {rival} last year and didn't go ahead.": { theme: "tools they use" },
+  "Our current contract ends in about two months.": { theme: "why now" },
+  "I'd like this running before the holidays.": { theme: "why now" },
+  "I'd want it to send hours to our payroll system without a file.": { theme: "the result they want" },
+  "I'd need a way to block a shift when someone's license runs out.": { theme: "words for the solution" },
+  "The open shift alert filled a gap in eleven minutes last week.": { theme: "the result they want", strong: true },
+  "My Sunday nights are mine again.": { theme: "the result they want", strong: true },
+  "The front desk learned it in one morning.": { theme: "the result they want", strong: true },
+  "I like that I can see all three sites on one screen.": { theme: "words for the solution", strong: true },
+  "We need a better way to cover sick days across two sites.": { theme: "words for the solution" },
+  "Better than I hoped. We've cut overtime by 31 percent since the night team moved over.": { theme: "the result they want", strong: true },
+  "Brindlecrew has a big calendar view. My boss used Brindlecrew at her last job, so she keeps saying Brindlecrew.": { theme: "tools they use" },
+};
+/** At the end of some calls the customer says what their job is. Only then does a quote know it. */
+export const JOBS = [
+  { says: "I'm the office manager here.", group: "operations" }, { says: "I'm the owner, so it ends up with me.", group: "leadership" }, { says: "I'm the finance manager, so I ask about every bill.", group: "finance" },
+] as const;
 
 // --- Planted calls. The answer key says what the hub must do with each. ---
 
@@ -86,6 +117,19 @@ export const PLANTED = {
     [true, "Ask me again later. I'd need our director to say yes first."],
   ],
 } satisfies Record<string, Line[] | Line[][]>;
+
+/** A customer names one of our own people. In the quote the name becomes [name]. */
+export const WITH_A_NAME: Line[] = [
+  [false, "And how was the setup itself?"],
+  [true, "{rep} answered every question we had in the first week.", "praise"],
+];
+/** Calls that no quote comes from. `why` is what Voices says about each. */
+export const LEFT_OUT: { why: "internal" | "no_show" | "too_short" | "one_speaker"; title: string; script: [speaker: "rep" | "other rep" | "customer" | "nobody knows", text: string][] }[] = [
+  { why: "internal", title: "Getting ready for the call", script: [["rep", "Before they join, who shows the week view?"], ["other rep", "I'll do that, and you take the questions about price."], ["rep", "Good. They run two sites, so let's start with the open shifts."], ["other rep", "Then I'll have the reference clinics ready as well."]] },
+  { why: "no_show", title: "Demo", script: [["rep", "Hello, can you hear me? It looks like I'm the only one here. I'll wait a few more minutes and then send a new time."]] },
+  { why: "too_short", title: "Quick question", script: [["rep", "Hi, is now a good time?"], ["customer", "Sorry, no. Call me tomorrow."]] },
+  { why: "one_speaker", title: "Follow-up call", script: [["nobody knows", "Thanks for coming back to us. What did your team think of the trial?"], ["nobody knows", "They liked it, and they want to know if it works on older phones. It does, on any phone from the last six years."]] },
+];
 
 /** The words of the call whose consent nobody confirmed. Never loaded: it is here so a test can offer it to the hub and see it refused. */
 export const REFUSED_TRANSCRIPT = "Rep: Is it okay if this call is recorded?\nCustomer: I'd rather you didn't.\nRep: Understood.\nCustomer: We're cutting the evening team next month, and please keep that private.";

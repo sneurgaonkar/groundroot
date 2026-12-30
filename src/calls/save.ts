@@ -8,6 +8,7 @@ import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { cleaner } from "../your-data/clean.ts";
 import { countForgotten, onTheList, recordPrint } from "../your-data/forgotten.ts";
+import { callType, companyType } from "../voices/about.ts";
 import { CONFIDENCE, directoryFor, emailFor, matchOf, type Directory, type Guest, type Match } from "./match.ts";
 import { tidyLines, type Line } from "./transcript.ts";
 
@@ -73,7 +74,7 @@ function matchAgain(DB: D1Database, sourceId: string, found: readonly ({ externa
   const OPEN = `source_id = ?1 AND external_id = ?2 AND company_id IS NULL AND match_confidence < ${CONFIDENCE.person}`;
   return found.flatMap(({ externalId, companyId, dealId, confidence }) => [
     // The quotes first, while the call still has no company. A company or deal may be deleted between the matching and this batch.
-    DB.prepare(`UPDATE quotes SET company_id = (SELECT id FROM companies WHERE id = ?3) WHERE company_id IS NULL AND EXISTS (SELECT 1 FROM calls c
+    DB.prepare(`UPDATE quotes SET company_id = (SELECT id FROM companies WHERE id = ?3), company_type = ${companyType("?3")}, call_type = ${callType("?3", "(SELECT started_at FROM calls WHERE source_id = ?1 AND external_id = ?2)")} WHERE company_id IS NULL AND EXISTS (SELECT 1 FROM calls c
       WHERE c.id = coalesce(quotes.call_id, (SELECT u.call_id FROM utterances u WHERE u.id = quotes.utterance_id)) AND c.source_id = ?1 AND c.external_id = ?2 AND c.company_id IS NULL AND c.match_confidence < ${CONFIDENCE.person})`).bind(sourceId, externalId, companyId),
     DB.prepare(`UPDATE calls SET company_id = (SELECT id FROM companies WHERE id = ?3), deal_id = (SELECT id FROM deals WHERE id = ?4), match_confidence = ?5, updated_at = ?6 WHERE ${OPEN}`).bind(sourceId, externalId, companyId, dealId, confidence, Date.now()),
   ]);

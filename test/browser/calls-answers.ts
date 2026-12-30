@@ -6,7 +6,7 @@ import { type Answers, askModule, CALLS_STATE, OWNER } from "./mock.ts";
 const at = (day: string) => `${day}T17:00:00.000Z`;
 type Item = Returns<"calls">["calls"][number];
 const LARK = { id: "c1", name: "Larkhollow Clinic" };
-const item = (id: string, title: string, more: Partial<Item> = {}): Item => ({ id, title, startedAt: at("2027-02-26"), minutes: 30, source: "Fireflies", company: LARK, deal: { id: "d1", name: "Larkhollow, 40 seats" }, transcript: "read", asks: null, noCustomer: false, ...more });
+const item = (id: string, title: string, more: Partial<Item> = {}): Item => ({ id, title, startedAt: at("2027-02-26"), minutes: 30, source: "Fireflies", company: LARK, deal: { id: "d1", name: "Larkhollow, 40 seats" }, transcript: "read", asks: null, noCustomer: false, leftOut: null, ...more });
 export const ITEMS: Item[] = [
   item("k1", "Shift planning with Larkhollow", { deal: null, asks: "deal", transcript: "waiting" }),
   item("k2", "Fennimore, first call", { company: null, deal: null, source: "Uploaded calls", noCustomer: true, minutes: null }),
@@ -33,7 +33,7 @@ export const withVoices = (session: Returns<"session"> = OWNER): Returns<"sessio
 /** The Voices page before anything was read, so that the part about calls stands alone. */
 const NOTHING_READ: Body = {
   canEdit: true, canOpen: true, when: "4w", period: { from: "2027-02-02", to: "2027-03-01" }, main: null, topics: [], unmatched: 0, companies: [],
-  quotes: [], more: false, hidden: false, leftOut: 0, finished: true, meaning: "none", reading: { ai: "on", waiting: 0, failed: 0, calls: [] },
+  quotes: [], more: false, hidden: false, leftOut: 0, finished: true, meaning: "none", reading: { ai: "on", waiting: 0, failed: 0, calls: [], leftOut: { count: 0, calls: [] } },
 };
 export const VOICES_PAGE: Returns<"module"> = { module: voices, state: "ready", asOf: null, sample: false, body: NOTHING_READ };
 export const CALLS: Answers = {

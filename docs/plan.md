@@ -739,7 +739,7 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 
 ## The sample company
 
-**Quillmere Shifts** is a made-up US company that sells staff scheduling software to clinics. It is based in Ohio, sells in dollars to customers in 14 states, and has staff in the Eastern, Central and Pacific time zones. It has 45 staff, 26 weeks of history, about 900 leads, 160 deals, 120 short call transcripts, web, search and ad numbers, six campaigns, 20 upcoming meetings, three made-up competitors and 30 brain facts. Generate it from a fixed seed. Use `.example` domains and invented names, and check that no name matches a real company in that market.
+**Quillmere Shifts** is a made-up US company that sells staff scheduling software to clinics. It is based in Ohio, sells in dollars to customers in 14 states, and has staff in the Eastern, Central and Pacific time zones. It has 45 staff, 26 weeks of history, about 900 leads, 160 deals, 124 short call transcripts, web, search and ad numbers, six campaigns, 20 upcoming meetings, three made-up competitors and 30 brain facts. Generate it from a fixed seed. Use `.example` domains and invented names, and check that no name matches a real company in that market.
 
 | Planted story | What the hub must do |
 | --- | --- |
