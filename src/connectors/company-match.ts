@@ -1,13 +1,8 @@
 // Which company someone belongs to, by the domain of their work address. It
 // never guesses: no match, or two different companies, means "we don't know".
+import { domainOf, FREE_MAIL } from "../core/domains.ts";
 import { jsonChunks } from "../db/bulk.ts";
 
-/** Mail services anyone can use, so the domain says nothing about where someone works. */
-export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
-
-export const domainOf = (email: string): string => email.slice(email.lastIndexOf("@") + 1).trim().toLowerCase();
-/** The domains of the workspace's own team. An owner who signs in with a free address doesn't make everyone else on it a colleague. */
-export const ownDomainsOf = (emails: readonly string[]): Set<string> => new Set(emails.map(domainOf).filter((domain) => !FREE_MAIL.has(domain)));
 /** Everyone who isn't on the team, each address once. */
 export const outsiders = (emails: readonly string[], ownDomains: ReadonlySet<string>): string[] =>
   [...new Set(emails.map((email) => email.trim().toLowerCase()))].filter((email) => !ownDomains.has(domainOf(email))).sort();

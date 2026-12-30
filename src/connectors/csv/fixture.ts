@@ -6,7 +6,7 @@ import { openDb } from "../../db/index.ts";
 import { sources, workspace } from "../../db/schema.ts";
 import { sealSettings } from "../settings.ts";
 import { TOOLS } from "../tools.ts";
-import type { Connector, ObjectName, SourceRow, ToolKind } from "../types.ts";
+import type { Connector, TableObject, SourceRow, ToolKind } from "../types.ts";
 import { importUpload } from "./import.ts";
 import { openCsv } from "./index.ts";
 import { guessMatch } from "./table.ts";
@@ -21,7 +21,7 @@ export async function addSource(kind: ToolKind, values: Partial<typeof sources.$
   return row!;
 }
 
-export async function csvFixture(kind: ToolKind, object: ObjectName, content: string | Uint8Array, now = new Date()): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
+export async function csvFixture(kind: ToolKind, object: TableObject, content: string | Uint8Array, now = new Date()): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
   const db = openDb(env);
   const source = await addSource(kind);
   const upload = TOOLS[kind].uploads.find((one) => one.object === object)!;

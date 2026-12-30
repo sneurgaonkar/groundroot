@@ -32,6 +32,16 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whoever has the key can see every calendar that is shared with the service account, descriptions included. It can change nothing. Each person can stop sharing in their own calendar settings at any time. To end the access for good, also delete the key in Google Cloud.",
   },
+  fireflies: {
+    company: "Fireflies",
+    reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],
+    wider: "A key sees what its owner sees in Fireflies. The key of a team admin also sees the team's calls. An older kind of key can also change things there, so make one that may only read meetings if your account offers that. To end the access for good, also delete the key in Fireflies.",
+  },
+  fathom: {
+    company: "Fathom",
+    reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],
+    wider: "A key sees the calls that its owner recorded, and the ones shared with them or their team. To end the access for good, also delete the key in Fathom.",
+  },
   slack: {
     company: "Slack",
     reads: ["Nothing. It only posts its own notes, to the one channel you pick in Slack"],
@@ -44,6 +54,7 @@ export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
   const direct = DIRECT[kind];
   if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
+  if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

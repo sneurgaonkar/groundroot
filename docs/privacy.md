@@ -26,6 +26,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | From a calendar: the title, start time and guests of meetings with someone from outside your company. Guests only as one-way fingerprints of their emails. Never descriptions, places or links. A calendar file isn't kept | Main database | Until you delete the connection's data. A coming meeting goes when it's canceled or its calendar isn't shared any more |
 | The addresses of the calendars you picked, encrypted with the key | Main database | Until you disconnect the tool |
 | Meeting briefs: the AI's summary and questions with IDs in place of facts, names and quotes, and which records were used. The page reads the rest fresh each time | Main database | 30 days after the meeting. Sooner if the meeting or a record it used is deleted |
+| Calls from Fireflies, Fathom or your own files: title, day, company, who spoke and what they said. Emails of guests are only used to find the company, and not saved with the call | Main database | The words: 180 days after the call, or the number of days you set. That the call took place stays, until you delete it |
+| Uploaded transcripts, as they came. Encrypted | Your file storage (R2) | As long as the words of that call |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
@@ -61,12 +63,12 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 
 | If you connect | It sees |
 | --- | --- |
-| HubSpot or Google, with a key | It has the data already. It sees that Groundroot asks for it |
+| HubSpot, Google, Fireflies or Fathom, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | A calendar file you upload | Only Cloudflare |
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
-| A CSV file you upload | Only Cloudflare. It goes straight to your own account |
+| A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
 No other company stands in between. A key can only read, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
@@ -104,7 +106,8 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
-- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
+- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, in Fireflies, in Fathom, or in your Slack app. [Connect your tools](connect.md#disconnect-and-delete) says where.
+- **One call:** open it on the Voices page and delete it, with everything taken from it. [Bring in your calls](calls.md#delete-one-call) says what goes.
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
 - **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
@@ -115,7 +118,7 @@ After something is deleted, it can still be in backups you downloaded, in older 
 
 ### Take it with you
 
-An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded files that are still stored, and the last text of the pages you watch. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. Transcript files of calls aren't in it. Groundroot doesn't store any yet, and the lines of each call are in a table.
+An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded CSV files that are still stored, and the last text of the pages you watch. The words of your calls are in a table. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. The transcript files themselves aren't in it.
 
 ### Forget a person
 
@@ -148,7 +151,8 @@ What it can't do:
 - **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
-- **Quotes whose call was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.
+- An **uploaded transcript** often holds only names, so a new one that they speak in can come in later. Calls from a recorder are recognized by the email.
+- **Quotes whose transcript was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.
 - Someone who **signs in to Groundroot** has to be removed under People first.
 
 What still holds them:

@@ -2,6 +2,7 @@
 // at a time. What belongs to a source is read from the database itself, so a
 // new table can't be forgotten. Stopping and starting again is safe.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { openDb } from "../db/index.ts";
@@ -15,6 +16,7 @@ import { deleteLock, LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts"
 import type { Steps, SyncResult } from "./run.ts";
 
 const ROUNDS_PER_STEP = 20;
+const CALLS_PER_STEP = 100;
 
 export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps: Steps, now: () => Date): Promise<SyncResult> {
   const db = openDb(env);
@@ -22,6 +24,12 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
     if (!(await keepLock(db, deleteLock(sourceId), runId, now(), LOCK_MINUTES))) throw new AppError("sync_lost_lock");
   };
   try {
+    // What was said on its calls first: the word search holds copies, and it is told apart only by the lines themselves.
+    let after: string | null = "";
+    for (let n = 1; after !== null; n++) {
+      const at: string = after;
+      after = await steps.run(`calls ${n}`, async () => { await stillMine(); return removeCalls(env, sourceId, at, now()); });
+    }
     for (let n = 1, more = true; more; n++) more = await steps.run(`files ${n}`, async () => { await stillMine(); return removeFiles(env, sourceId); });
     let from: number | null = 0;
     for (let n = 1; from !== null; n++) {
@@ -60,13 +68,15 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
 async function removeFiles(env: Env, sourceId: string): Promise<boolean> {
   const { objects, truncated } = await env.FILES.list({ prefix: `uploads/${sourceId}/` });
   if (objects.length > 0) await env.FILES.delete(objects.map(({ key }) => key));
-  const { results } = await env.DB.prepare(`SELECT id, file_key FROM calls WHERE source_id = ?1 AND file_key IS NOT NULL LIMIT ${ROWS_AT_ONCE}`).bind(sourceId).all<{ id: string; file_key: string }>();
-  if (results.length > 0) {
-    await env.FILES.delete(results.map((row) => row.file_key));
-    // Only after the file is gone, so a stop in between can't leave a file that nothing points to.
-    await env.DB.prepare("UPDATE calls SET file_key = NULL WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(results.map((row) => row.id))).run();
-  }
-  return truncated || results.length === ROWS_AT_ONCE;
+  return truncated;
+}
+
+/** Some calls' transcripts, files, quotes and copies. Returns the last call it did, or null at the end. */
+async function removeCalls(env: Env, sourceId: string, after: string, now: Date): Promise<string | null> {
+  const { results } = await env.DB.prepare(`SELECT id FROM calls WHERE source_id = ?1 AND id > ?2 ORDER BY id LIMIT ${CALLS_PER_STEP}`).bind(sourceId, after).all<{ id: string }>();
+  // The day matters only for quotes that stay, and here none does.
+  if (results.length > 0) await removeTranscripts(env, results.map(({ id }) => id), { keepApproved: false, zone: "UTC", now });
+  return results.length === CALLS_PER_STEP ? results.at(-1)!.id : null;
 }
 
 /** Goes through the list of statements from number `from`. Returns where to go on, or null at the end. */
@@ -84,8 +94,7 @@ async function removeRows(db: D1Database, sourceId: string, from: number): Promi
 async function statements(db: D1Database): Promise<string[]> {
   const tables = (await readTables(db)).filter(({ name }) => name !== "sources");
   const owned = new Set(tables.filter(({ columns }) => columns.includes("source_id")).map(({ name }) => name));
-  // A quote holds a customer's words from a call, and would outlive it with an empty link.
-  const list = [`DELETE FROM quotes WHERE id IN (SELECT q.id FROM quotes q JOIN utterances u ON u.id = q.utterance_id JOIN calls c ON c.id = u.call_id WHERE c.source_id = ?1 LIMIT ${ROWS_AT_ONCE})`];
+  const list: string[] = [];
   for (const { name, parents } of tables.toReversed()) {
     const table = quote(name);
     for (const parent of parents.filter((one) => owned.has(one.table))) {

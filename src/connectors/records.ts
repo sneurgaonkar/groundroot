@@ -2,13 +2,14 @@
 // left out and named, and never stops the others.
 import type { z } from "zod";
 import { AppError } from "../core/errors.ts";
-import type { Skipped } from "./types.ts";
+import { callRecord, type CallRecord, type Skipped } from "./types.ts";
 
 /** What the owner reads for each field that can be wrong. Never the value itself. */
 const LABELS: Record<string, string> = {
   externalId: "ID", name: "name", domain: "website domain", employees: "number of employees", segment: "segment", email: "email address",
   companyExternalId: "company", createdAt: "created date", qualifiedAt: "qualified date", source: "source", campaign: "campaign", ownerRef: "owner",
   stage: "stage", amount: "amount", currency: "currency", closedAt: "closed date", closeDate: "close date", history: "history", day: "day", value: "number",
+  title: "title", startedAt: "start time", minutes: "length", guests: "guest list", lines: "transcript",
 };
 
 /** The records that fit `schema`, and a note for each one that doesn't. `make` returns null for something that isn't a record at all. */
@@ -24,6 +25,13 @@ export function collect<T>(items: readonly unknown[], schema: z.ZodType<T>, make
     skipped.push({ ref: refOf(item) ?? `row ${index + 1}`, why: label ? `Its ${label} is missing or can't be read.` : "It isn't in a form we can read." });
   });
   return { records, skipped };
+}
+
+/** Calls, apart from the ones whose words aren't there yet. Those are named, and a later sync looks again. */
+export function collectCalls(items: readonly unknown[], make: (item: unknown) => object | null, refOf: (item: unknown) => string | null, isReady: (item: unknown) => boolean): { records: CallRecord[]; skipped: Skipped[] } {
+  const { records, skipped } = collect(items.filter(isReady), callRecord, make, refOf);
+  const early = items.filter((item) => !isReady(item)).map((item) => ({ ref: refOf(item) ?? "A call", why: "It has no transcript yet. The next syncs look again for five days." }));
+  return { records, skipped: [...skipped, ...early] };
 }
 
 /** Checks the outer shape of an answer. */

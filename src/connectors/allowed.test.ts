@@ -26,14 +26,16 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     ...["POST", "PUT", "PATCH", "DELETE"].flatMap((method) => [`${method} ${CALENDAR}/events`, `${method} ${CALENDAR}/events/1`]), `POST ${CALENDAR}/events/quickAdd`, `POST ${CALENDAR}/events/import`, `POST ${CALENDAR}/events/watch`, `POST ${CALENDAR}/events/1/move`, `POST ${CALENDAR}/clear`,
     `GET ${CALENDAR}/events/1`, `GET ${CALENDAR}/events/1/instances`, `GET ${CALENDAR}/acl`, `POST ${CALENDAR}/acl`, `GET ${CALENDAR}`, "GET https://www.googleapis.com/calendar/v3/users/me/calendarList", "POST https://www.googleapis.com/calendar/v3/users/me/calendarList", "GET https://www.googleapis.com/calendar/v3/users/me/settings", "POST https://www.googleapis.com/calendar/v3/freeBusy", "POST https://www.googleapis.com/calendar/v3/calendars",
   ],
+  fireflies: ["GET https://api.fireflies.ai/graphql", "DELETE https://api.fireflies.ai/graphql", "POST https://api.fireflies.ai/upload", "POST https://app.fireflies.ai/graphql"],
+  fathom: ["POST https://api.fathom.ai/external/v1/webhooks", "DELETE https://api.fathom.ai/external/v1/webhooks/1", "POST https://api.fathom.ai/external/v1/meetings", "GET https://api.fathom.ai/external/v1/teams", "GET https://api.fathom.ai/external/v1/team_members", "GET https://api.fathom.ai/external/v1/recordings/1/transcript"],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, slack: `POST ${SLACK_ADDRESS}` };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}` };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up" }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -60,4 +62,12 @@ describe("what may leave", () => {
     for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
     expect(sent).toHaveLength(1);
   });
+});
+
+test("Fireflies has one address for everything, so only a question for transcripts may leave", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (query?: unknown) => send("fireflies", "https://api.fireflies.ai/graphql", { method: "POST", key: "made-up", ...(query !== undefined && { body: { query } }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  for (const query of [undefined, 4, "", "mutation { deleteTranscript(id: \"1\") { id } }", "{ transcripts { id } }", "query A { users { email } }", "query A { transcripts(limit: 1) { id } } mutation B { deleteTranscript(id: \"1\") { id } }", "subscription { transcripts { id } }"]) expect(await ask(query), String(query)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask("query A($skip: Int) { transcripts(skip: $skip) { id } }")).toBeNull();
 });

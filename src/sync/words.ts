@@ -13,8 +13,8 @@ defineErrors({
 });
 
 export const EXAMPLES = 20;
-export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings" };
-const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"] };
+export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls" };
+const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"] };
 /** What a calendar leaves out can be a whole calendar. */
 const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"] };
 const amount = (n: number, object: ObjectName, nouns = NOUNS) => `${n.toLocaleString("en-US")} ${nouns[object][n === 1 ? 0 : 1]}`;

@@ -12,9 +12,11 @@ export const job = defineJob<Body>({
   schedule: null,
   async read(ctx) {
     const { db } = ctx;
-    const kinds = Object.keys(TOOLS) as ToolKind[];
-    const rows = await db.select().from(sources).where(inArray(sources.kind, kinds)).limit(50);
+    const all = Object.keys(TOOLS) as ToolKind[];
+    const rows = await db.select().from(sources).where(inArray(sources.kind, all)).limit(50);
     const own = rows.filter((row) => row.route !== "sample");
+    // Uploaded calls can't be connected here, only deleted.
+    const kinds = all.filter((kind) => TOOLS[kind].routes.length > 0 || own.some((row) => row.kind === kind));
     const ids = own.map((row) => row.id);
     const [runs, codes, deleting] = await Promise.all([
       latestSyncs(db, ids),

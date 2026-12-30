@@ -57,7 +57,7 @@ export const importRoute = (start: typeof startSync) => route({
     const source = await findSource(db, params.id);
     const upload = uploadFor(source.kind, object);
     const repeated = !(await find(env, source.id, fileId, "waiting"));
-    const { match, fixed } = await importUpload(env, source, { fileId, object, upload, match: wanted, fixed: typed, workspace: await getWorkspace(db), now: new Date() });
+    const { match, fixed } = await importUpload(env, source, { fileId, object: upload.object, upload, match: wanted, fixed: typed, workspace: await getWorkspace(db), now: new Date() });
     const settings = await openSettings(env, source);
     await switchRoute({ env, db }, source, { route: "csv", settings: { ...settings, matches: { ...settings.matches, [object]: match }, fixed: { ...settings.fixed, [object]: fixed }, file: { id: fileId, object } } }, {
       openConnector,

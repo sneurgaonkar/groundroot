@@ -9,6 +9,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 - From your CRM: companies, contacts and deals. Contacts' emails are encrypted.
 - From Google: daily totals. Nothing about single visitors.
 - From calendars that people share: title, time and guests of meetings with outsiders. Guests' emails only as fingerprints.
+- From your calls, if you want: transcripts from Fireflies, Fathom or files. They are deleted 180 days after the call, or after the days you set.
 - What you add yourself: facts, documents, uploaded files, saved answers and drafts.
 - The last text of public web pages you choose to watch, and what changed on them.
 - Your team's names, emails and roles, and a log of who did what.
@@ -40,6 +41,6 @@ To delete what came from one tool, disconnect it under **Connections** and choos
 
 **What is left after that?** Backups for about eight weeks when you forget a person, Cloudflare's own undo for up to 30 days, files you downloaded, and what the tools hold themselves. Delete those there. The activity log stays, without names.
 
-**Before you start:** your company decides what goes in, and privacy and call recording laws apply to you. Don't use Groundroot for patient data.
+**Before you start:** your company decides what goes in, and privacy and call recording laws apply to you. No transcript comes in until an owner confirms that everyone on your calls agrees to it. Don't use Groundroot for patient data.
 
 **Something looks wrong?** Report a security problem as [SECURITY.md](../SECURITY.md) says. For anything else, ask in GitHub Discussions, without customer data.

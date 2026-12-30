@@ -115,6 +115,31 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       links: [],
     }],
   ),
+  // https://guide.fireflies.ai/articles/3737786777-fireflies-api-overview-get-api-key and https://docs.fireflies.ai/fundamentals/authorization
+  fireflies: {
+    label: "Fireflies API key", heading: "Copy your key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads finished transcripts every night, starting with the last 26 weeks. It never records or joins a call.",
+    steps: [
+      "Sign in to Fireflies as the person whose calls you want. The key of a team admin also sees the team's calls.",
+      "Open Integrations, then Fireflies API, and press Get API Key. It is also in Settings, under Developer settings.",
+      "Copy your API key. If you are offered a key with chosen rights, one that may only read meetings is enough.",
+      "Paste it below.",
+    ],
+    links: [{ title: "Open Fireflies", url: "https://app.fireflies.ai/login" }, { title: "Read Fireflies' guide", url: "https://guide.fireflies.ai/articles/3737786777-fireflies-api-overview-get-api-key" }],
+    trouble: [{ title: "I'm on the free plan", text: "It works. Fireflies answers a limited number of requests a day, so a long history may take a few nights. Each night goes on where the last one stopped.", links: [{ title: "See Fireflies' limits", url: "https://docs.fireflies.ai/fundamentals/limits" }] }],
+  },
+  // https://developers.fathom.ai/quickstart and https://developers.fathom.ai/faq
+  fathom: {
+    label: "Fathom API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads finished transcripts every night, starting with the last 26 weeks. It never records or joins a call.",
+    steps: [
+      "Sign in to Fathom as the person whose calls you want. The key sees the calls they recorded, and the ones shared with them or their team.",
+      "Open User Settings and find API Access.",
+      "Make a new key, copy it, and paste it below.",
+    ],
+    links: [{ title: "Open API Access in Fathom", url: "https://fathom.video/customize#api-access-header" }, { title: "Read Fathom's guide", url: "https://developers.fathom.ai/quickstart" }],
+    trouble: [{ title: "Some of our calls are missing", text: "A key sees only what its owner sees. In Fathom, share the calls of your team with that person, or connect with the key of someone who can see them all.", links: [] }],
+  },
   slack: {
     label: "Slack webhook address", heading: "Make an address for one channel, then paste it", submit: "Connect and send a first note", isFile: false, letIn: null,
     how: "Slack gives you an address that can only post, and only to one channel. Groundroot sends its notes there and can read nothing in Slack.",

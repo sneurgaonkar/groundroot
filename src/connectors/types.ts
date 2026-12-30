@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { sources } from "../db/schema.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "slack"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
@@ -12,9 +12,11 @@ export type SourceRow = typeof sources.$inferSelect;
 
 // --- What a connector may be asked to do. Anything else is refused. ---
 
-export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings"] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls"] as const;
 export type ObjectName = (typeof OBJECTS)[number];
-export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "meetings.page", "count", "choices"] as const;
+/** What a table can hold. Transcripts have an upload of their own, in src/calls. */
+export type TableObject = Exclude<ObjectName, "calls">;
+export const ACTIONS = ["companies.page", "contacts.page", "deals.page", "days.page", "meetings.page", "calls.page", "count", "choices"] as const;
 export type Action = (typeof ACTIONS)[number];
 
 // --- The records. Every answer is checked against these before anyone uses it. ---
@@ -46,12 +48,22 @@ export const dealRecord = z.object({
 export const dayRecord = z.object({ day, source: short.min(1), metric: short.min(1), dimensions: z.record(z.string(), short), value: z.number(), isFinal: z.boolean() });
 /** One meeting at one time. Guests are the addresses of everyone else, and only their fingerprints are kept. */
 export const meetingRecord = z.object({ externalId: z.string().min(1).max(1100), title: short.min(1), startsAt: instant, guests: z.array(z.string().max(254)).min(1).max(MOST_GUESTS) });
+/** One call with its words. Who the guests were decides which company it belongs to, in src/calls. */
+export const callRecord = z.object({
+  externalId, title: short.nullable(), startedAt: instant, minutes: z.number().int().positive().nullable(),
+  /** The tool itself says that nobody from outside was on it. */
+  internalOnly: z.boolean(),
+  /** `internal`: whether the tool counts them as the owner's own team. null when it doesn't say. */
+  guests: z.array(z.object({ name: short.nullable(), email: short.nullable(), internal: z.boolean().nullable() })).max(2_000),
+  lines: z.array(z.object({ speaker: z.string(), email: short.nullable(), startSecond: z.number().int().nonnegative().nullable(), text: z.string() })).min(1),
+});
 export type CompanyRecord = z.output<typeof companyRecord>;
 export type ContactRecord = z.output<typeof contactRecord>;
 export type DealRecord = z.output<typeof dealRecord>;
 export type DealChange = z.output<typeof dealChange>;
 export type DayRecord = z.output<typeof dayRecord>;
 export type MeetingRecord = z.output<typeof meetingRecord>;
+export type CallRecord = z.output<typeof callRecord>;
 
 /** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
 export type Skipped = { ref: string; why: string };
@@ -71,6 +83,8 @@ export type Reads = {
   "deals.page": { params: Position; gives: Page<DealRecord> };
   "days.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
   "meetings.page": { params: Position & { from: string; to: string }; gives: Page<MeetingRecord> };
+  /** `from` and `to` are moments here, because a call has a time. */
+  "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
   /** How many records the tool itself says it has. null when it can't say. */
   count: { params: { object: ObjectName }; gives: number | null };
   /** What the owner can pick from once the key works, such as a web property. */

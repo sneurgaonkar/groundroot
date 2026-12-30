@@ -96,6 +96,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
 | Campaigns | Yes, and change them | Yes, and change them | Read |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
+| Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
+| Confirming consent for calls, and how long they stay | Yes | No | No |
 | Which tools are connected | Yes, and change them | Yes | No |
 | Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
 | Turning assistants on or off for the workspace | Yes | No | No |
@@ -117,6 +119,7 @@ Three things belong to one person, whatever the role: saved answers, sessions an
 | --- | --- | --- |
 | Records from a tool | A table as text (CSV). 90 MB, 100,000 rows, 1,000 columns | Workbooks, zips, PDFs and web pages, by their content |
 | Calendar | A calendar file (.ics). 20 MB, 50,000 events | Anything else, by its content |
+| Transcripts | `.txt`, `.vtt`, `.srt`, `.docx`. 5 MB, 20,000 lines, 100 speakers. From a `.docx` only the text of its body is unpacked, 20 MB at most | Other files, by their content. Macros, pictures and links to outside parts are never opened |
 | Brain import | `.md`, or a `.zip` of them. 10 MB unpacked, 2,000 files, 1 MB each | Other folders, tags, anchors and anything our own export doesn't write |
 | Restore | Our own encrypted backup | Anything changed, cut or made with another key |
 
@@ -149,6 +152,8 @@ Never use these keys for anything outside the app, and never use one secret for 
 | HubSpot: `api.hubapi.com` | Connecting and syncing | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
 | HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
+| Fireflies: `api.fireflies.ai` | Connecting and syncing | The same. Only questions that read transcripts |
+| Fathom: `api.fathom.ai` | Connecting and syncing | The same |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |

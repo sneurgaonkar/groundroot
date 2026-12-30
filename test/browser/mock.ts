@@ -87,15 +87,15 @@ const access = (kind: Kind, route: string): Connection["access"] => ({
   passesThrough: [...(route === "direct" ? [{ name: TOOLS[kind].title, sees: "That Groundroot asks for it, and when." }] : []), { name: "Cloudflare", sees: "Everything, in your own account." }],
 });
 export const connection = (kind: Kind, more: Partial<Connection> = {}): Connection => ({
-  id: `src-${kind}`, kind, route: TOOLS[kind].routes[0]!, label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
-  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0]!), sync: null, ...more,
+  id: `src-${kind}`, kind, route: TOOLS[kind].routes[0] ?? "csv", label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
+  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null, ...more,
 });
 export const syncRun = (more: Partial<NonNullable<Connection["sync"]>> = {}): NonNullable<Connection["sync"]> =>
   ({ id: "run-1", status: "ok", started: at("2027-03-01", "08:00"), finished: at("2027-03-01", "08:10"), rowsIn: 1204, rowsSkipped: 0, missing: null, progress: [], ...more });
 /** The whole page, with the given tools connected and the rest not. */
 export function connectionsPage(connected: Partial<Record<Kind, Connection>> = {}, { shared = null, ...more }: Partial<Returns<"module">> & { shared?: string | null } = {}): Returns<"module"> {
   const body: ConnectionsBody = {
-    tools: (Object.keys(TOOLS) as Kind[]).map((kind) => {
+    tools: (Object.keys(TOOLS) as Kind[]).filter((kind) => TOOLS[kind].routes.length > 0 || connected[kind]).map((kind) => {
       const { title, description, brings, routes, choice, uploads } = TOOLS[kind];
       return {
         kind, title, description, brings, choice, connection: connected[kind] ?? null,
@@ -157,6 +157,7 @@ export const FOUND: Returns<"lookUpPerson"> = {
   names: ["Odalys Vantrell"], untraceable: 3,
   counts: { records: 1, leads: 1, meetings: 2, lines: 41, quotes: 3, mentions: 6, answers: 1, uploads: 0 },
 };
+export const CALLS_STATE: Returns<"callsState"> = { consent: { at: at("2027-02-01"), by: "Maya Ortiz" }, keepDays: 180, stored: 3, questions: 1 };
 export const TOKEN = "made-up-token-made-up-token-made-up-token";
 
 const DEFAULTS: Answers = {
@@ -178,6 +179,7 @@ const DEFAULTS: Answers = {
     { id: "s2", startedAt: at("2027-02-27", "14:10"), lastUsedAt: at("2027-03-01", "02:45"), here: false },
   ] },
   health: HEALTH,
+  callsState: CALLS_STATE,
   backups: BACKUPS,
   yourData: YOUR_DATA,
   assistant: ASSISTANT,

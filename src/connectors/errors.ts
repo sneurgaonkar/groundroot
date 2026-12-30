@@ -25,6 +25,8 @@ export const TOOL_ERRORS = defineErrors({
   slack_address_gone: { status: 409, what: "Slack no longer accepts notes at this address.", next: "In your Slack app, open Incoming Webhooks and add a new webhook. Then connect Slack again under Connections with the new address." },
   slack_channel_gone: { status: 409, what: "The Slack channel for notes is gone or archived.", next: "In your Slack app, open Incoming Webhooks and add a new webhook for another channel. Then connect Slack again under Connections with the new address." },
   slack_not_allowed: { status: 409, what: "Your Slack workspace doesn't allow notes in this channel.", next: "Ask a Slack admin to allow it, or add a webhook for another channel. Then connect Slack again under Connections." },
+  fireflies_key_wrong: { status: 409, what: "Fireflies didn't accept the key.", next: "In Fireflies, open Settings, then Developer settings. Copy the key again, or make a new one, and paste it under Connections." },
+  fathom_key_wrong: { status: 409, what: "Fathom didn't accept the key.", next: "In Fathom, open User Settings, then API Access. Make a new key and paste it under Connections." },
   hubspot_key_wrong: { status: 409, what: "HubSpot didn't accept the service key.", next: "In HubSpot, open Development, then Keys, then Service keys. Copy the key again and paste it under Connections." },
   hubspot_needs_companies: { status: 409, what: "The HubSpot key isn't allowed to read companies.", next: "In HubSpot, edit the service key, add the scope crm.objects.companies.read, and try again." },
   hubspot_needs_contacts: { status: 409, what: "The HubSpot key isn't allowed to read contacts.", next: "In HubSpot, edit the service key, add the scope crm.objects.contacts.read, and try again." },

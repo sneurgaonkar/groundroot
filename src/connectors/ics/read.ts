@@ -2,7 +2,7 @@
 // are all it looks at. Every other line, such as a description, is dropped the
 // moment it is read.
 import { AppError, defineErrors } from "../../core/errors.ts";
-import { domainOf } from "../company-match.ts";
+import { domainOf } from "../../core/domains.ts";
 import { MOST_GUESTS, type MeetingRecord, type Skipped } from "../types.ts";
 import { occurrences, readRule, readTime } from "./repeat.ts";
 import { zoneOf, type ClockChange, type ToInstant } from "./zones.ts";
