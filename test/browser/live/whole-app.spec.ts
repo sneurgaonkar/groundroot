@@ -214,7 +214,7 @@ test("a draft without AI: an outline, a claim that is marked, and a reader who s
   await expect(reader.getByRole("article")).toContainText("The Standard plan is $9 per person per month.");
 });
 
-test("a chat without AI: it stays, goes on and opens again for its person only", async () => {
+test("a chat without AI: it stays, and opens again for its person only", async () => {
   await owner.goto(`${HUB}/m/ask`);
   await owner.getByRole("button", { name: "How many new leads did we get last week?" }).click();
   await expect(owner.getByRole("article")).toHaveCount(1);
