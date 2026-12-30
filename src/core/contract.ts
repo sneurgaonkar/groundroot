@@ -11,6 +11,7 @@ import { cleanupApi } from "./api/cleanup.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { leadershipApi } from "./api/leadership.ts";
+import { opsApi } from "./api/ops.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
@@ -325,6 +326,7 @@ export const API = {
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,
+  ...opsApi,
   ...assistantApi,
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },

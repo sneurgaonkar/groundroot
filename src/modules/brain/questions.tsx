@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { call } from "../../web/api.ts";
 import { Form, TextAreaField } from "../../web/form.tsx";
 import { dayOf } from "../../web/format.ts";
@@ -10,16 +11,22 @@ export function Questions() {
   const { body, done } = useBrain();
   const { timeZone } = useSignedIn().workspace;
   const [dismiss, setDismiss] = useState<string | null>(null);
-  if (body.questions.length === 0) return null;
+  // The morning message links to one question.
+  const wanted = useSearchParams()[0].get("question");
+  const linked = useRef<HTMLLIElement>(null);
+  useEffect(() => { linked.current?.focus(); linked.current?.scrollIntoView(); }, [wanted]);
+  const gone = body.canEdit && wanted !== null && !body.questions.some(({ id }) => id === wanted) && <p className="note" role="status">The question you followed a link to isn't open any more. Someone answered it, or the facts changed.</p>;
+  if (body.questions.length === 0) return gone || null;
   const answer = async (id: string, which: "a" | "b" | "neither", reason: string | null, message: string) => {
     await call("answerDecision", { params: { id }, body: { answer: which, reason } });
     await done(message);
   };
   return (
     <Section title="Needs your answer" note="The facts below stay in use until someone answers.">
+      {gone}
       <ul className="questions">
         {body.questions.map((item) => (
-          <li key={item.id} className="question">
+          <li key={item.id} className="question" ref={item.id === wanted ? linked : undefined} tabIndex={item.id === wanted ? -1 : undefined}>
             <h3>{item.question}</h3>
             {item.evidence.length > 0 && <dl className="details">{item.evidence.map((one, i) => <div key={i}><dt>{one.label}</dt><dd>{one.text}</dd></div>)}</dl>}
             <div className="sides">

@@ -14,6 +14,7 @@ import type { Db } from "../db/index.ts";
 import { alerts, appErrors, auditEvents, jobs, sources, syncRuns, user, workspace } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
 import { codeOf, recordError } from "./errors.ts";
+import { JOBS } from "./job-names.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -30,21 +31,22 @@ const KINDS = {
   database_size: { what: () => "The database is more than 70% full.", next: "Remove tools or calls you no longer need. At 100%, nothing new can be saved." },
   ai_limit: { what: () => "The AI has used more than 80% of this month's spending limit.", next: "At 100% it stops until the first of next month, and the rest keeps working. To raise the limit, change AI_MONTHLY_LIMIT_USD in Cloudflare." },
   upgrade_failed: { what: () => "The last update didn't go through.", next: "In Cloudflare, open this Worker, then its builds, and read the last lines of the newest one. They say what to fix. Then retry the build." },
-  new_owner: { what: (s) => `${s} is now an owner.`, next: "If you didn't expect this, open People and change their role. This note goes away after a week." },
-  two_step_reset: { what: (s) => `${s}'s two-step sign-in was reset by an owner.`, next: "If you didn't expect this, open the Activity log to see who did it. This note goes away after a week." },
-  failed_sign_ins: { what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
+  new_owner: { urgent: true, what: (s) => `${s} is now an owner.`, next: "If you didn't expect this, open People and change their role. This note goes away after a week." },
+  two_step_reset: { urgent: true, what: (s) => `${s}'s two-step sign-in was reset by an owner.`, next: "If you didn't expect this, open the Activity log to see who did it. This note goes away after a week." },
+  failed_sign_ins: { urgent: true, what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
   sync_failed: { what: (s) => `The last sync of ${s} failed.`, next: "Open Connections, check that it is still connected, and try the sync again." },
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
   sync_no_new_days: { what: (s) => `${s} syncs without an error, but it has brought no new days for longer than usual.`, next: "Look in the tool itself. If it has newer days, press Sync now in Connections. If it has none either, check that it still measures your website. If it was only a quiet time, this note goes away with the next new day." },
   sync_stopped: { what: (s) => `Groundroot can't read ${s} any more, so it stopped syncing it.`, next: "Open Connections to see why and connect it again. Until then, its numbers stay as they are." },
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
-  backup_restored: { what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there. Automations are off, private links are gone, and no call comes in until an owner confirms the consent again." },
-} as const satisfies Record<string, { what: (subject: string) => string; next: string }>;
+  backup_restored: { urgent: true, what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there. Automations are off, private links are gone, and no call comes in until an owner confirms the consent again." },
+} as const satisfies Record<string, { what: (subject: string) => string; next: string; /** Someone may be in who shouldn't be, or people who were forgotten are back. It never waits for the morning message. */ urgent?: true }>;
 export type AlertKind = keyof typeof KINDS;
 /** After a rollback, the database can hold an alert that this version has no words for. */
 const FROM_A_NEWER_VERSION = { what: (_: string) => "A newer version of Groundroot found a problem that this version can't describe.", next: "Open Health in Settings, and update Groundroot again when you can." };
 
-const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", expire_transcripts: "Deleting old transcripts", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync", weekly_review: "Weekly review", leadership_summary: "Leadership summary", save_weeks: "Saving the finished weeks", check_facts: "Nightly check of the facts", search_by_meaning: "Search by meaning", sync_calendars: "Afternoon calendar sync", morning_briefs: "Morning meeting briefs" };
+/** What waits for the morning message while that is on. A kind that this version doesn't know isn't in it, so it goes out at once. */
+export const CAN_WAIT = (Object.keys(KINDS) as AlertKind[]).filter((kind) => !("urgent" in KINDS[kind]));
 
 /** Both return a statement that hasn't run, so it can go in the same batch() as the change. `subject` is an id, never a name. */
 export const openAlert = (db: Db, kind: AlertKind, subject = "", now = new Date()) =>
@@ -109,29 +111,42 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
 }
 
 /** What `sent_to` holds: empty until the first note is out. */
-const SENT = "slack";
+export const SENT = "slack";
 /** Slack didn't answer in time, so the note may have arrived. It is sent once more, and not for ever. */
-const MAYBE_SENT = "slack, not sure";
-const SENT_BOTH = "slack, closed";
+export const MAYBE_SENT = "slack, not sure";
+export const SENT_BOTH = "slack, closed";
 /** Nobody hears that this one is over. */
 export const REPLACED = "replaced";
 const NOTES_AT_ONCE = 20;
 
-/** Tells the owner's Slack channel about each problem once, and once when it is over. */
+/** Open, and Slack hasn't heard of it for sure. */
+export const notYetSaid = and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT)));
+/** Over, and Slack only knows that it began. */
+export const overAndSaid = and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, [...NEWS, "backup_restored"]));
+
+/** The words of alerts for a text that leaves Groundroot: the tool's own name, not the label someone typed, and no person's name. */
+export async function wordsOutside(db: Db, list: readonly { subject: string }[]): Promise<(alert: { kind: string; subject: string }) => { what: string; next: string }> {
+  const names = jobNames();
+  const tools = await db.select({ id: sources.id, kind: sources.kind }).from(sources).where(inArray(sources.id, list.map((alert) => alert.subject)));
+  for (const { id, kind } of tools) if (Object.hasOwn(TOOLS, kind)) names.set(id, TOOLS[kind as ToolKind].title);
+  return (alert) => {
+    if (alert.kind.startsWith("sync_") && !names.has(alert.subject)) names.set(alert.subject, "A tool");
+    return wordsFor(alert, names);
+  };
+}
+
+/** Tells the owner's Slack channel about each problem once, and once when it is over. With the morning message on, only what is urgent. */
 export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postNote = postNote): Promise<void> {
+  const [space] = await db.select({ morning: workspace.morningNote }).from(workspace).limit(1);
   const waiting = await db.select().from(alerts)
     // News about a person goes away by itself, and the note about a backup is closed by hand. Neither is news.
-    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, [...NEWS, "backup_restored"]))))
+    .where(and(space?.morning ? notInArray(alerts.kind, CAN_WAIT) : undefined, or(notYetSaid, overAndSaid)))
     .orderBy(asc(alerts.openedAt)).limit(NOTES_AT_ONCE);
   if (waiting.length === 0) return;
-  // The tool's own name, not the label someone typed, and no person's name: this text leaves Groundroot.
-  const names = jobNames();
-  const tools = await db.select({ id: sources.id, kind: sources.kind }).from(sources).where(inArray(sources.id, waiting.map((alert) => alert.subject)));
-  for (const { id, kind } of tools) if (Object.hasOwn(TOOLS, kind)) names.set(id, TOOLS[kind as ToolKind].title);
+  const words = await wordsOutside(db, waiting);
   const mark = async (id: string, sentTo: string) => void await db.update(alerts).set({ sentTo, updatedAt: now }).where(eq(alerts.id, id));
   for (const alert of waiting) {
-    if (alert.kind.startsWith("sync_") && !names.has(alert.subject)) names.set(alert.subject, "A tool");
-    const { what, next } = wordsFor(alert, names);
+    const { what, next } = words(alert);
     try {
       if (!(await post({ env, db }, alert.closedAt ? `No longer a problem: ${what}` : `${what} ${next}`))) return; // no channel is set
       await mark(alert.id, alert.closedAt ? SENT_BOTH : SENT);
@@ -144,7 +159,7 @@ export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postN
   }
 }
 
-const jobNames = () => new Map<string, string>([...Object.entries(CORE_JOBS), ...modules.map(({ manifest }) => [`module:${manifest.name}`, manifest.title] as const)]);
+const jobNames = () => new Map<string, string>([...Object.entries(JOBS).map(([name, { title }]) => [name, title] as const), ...modules.map(({ manifest }) => [`module:${manifest.name}`, manifest.title] as const)]);
 
 function wordsFor(alert: { kind: string; subject: string }, names: Map<string, string>): { subject: string; what: string; next: string } {
   const words = Object.hasOwn(KINDS, alert.kind) ? KINDS[alert.kind as AlertKind] : FROM_A_NEWER_VERSION;

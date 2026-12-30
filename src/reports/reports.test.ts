@@ -5,7 +5,7 @@ import { loadSample, removeSample } from "../../sample/load.ts";
 import { API } from "../core/contract.ts";
 import { appErrors, dailyMetrics, deals, facts, reportCache, sources, workspace } from "../db/schema.ts";
 import { openPages } from "../core/modules.ts";
-import { findPages } from "../core/page-list.ts";
+import { findPages } from "../core/find-pages.ts";
 import { reportsWith, type MetricsContext } from "../metrics/index.ts";
 import { job } from "../modules/reports/job.ts";
 import { output } from "../modules/reports/output.ts";

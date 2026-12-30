@@ -21,6 +21,7 @@ import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { asJob } from "./identity.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
+import { MORNING, MORNING_TABLES, sendMorning } from "./morning.ts";
 import { tidyUp } from "./tidy.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
@@ -71,9 +72,11 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
   { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },
-  { name: "send_alerts", tables: ["alerts", "sources"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
+  { name: "send_alerts", tables: ["alerts", "sources", "workspace"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
   // After the alerts, because a tool that stopped syncing can set one off.
   { name: "automations", module: "clean-up", tables: [...NUMBERS, "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten"], run: (context) => runAutomations(context) },
+  // Last, so that it knows all of this morning's news.
+  { name: MORNING, tables: MORNING_TABLES, run: (context) => sendMorning(context) },
 ];
 
 /** When US clocks change, the hour from 2 to 3 AM is skipped and the hour from 1 to 2 AM happens twice. */

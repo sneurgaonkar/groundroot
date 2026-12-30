@@ -2,6 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { AppError } from "../core/errors.ts";
 import type { ReadContext } from "../core/module.ts";
 import { automationRuns, automations, user } from "../db/schema.ts";
+import { HELD } from "./errors.ts";
 import { readAutomation } from "./run.ts";
 import type { AutomationRow } from "./shapes.ts";
 
@@ -21,7 +22,7 @@ export async function readAutomations({ db }: Pick<ReadContext, "db">): Promise<
     const mine = runs.filter((run) => run.automationId === row.id);
     return {
       id: row.id, on: row.enabled, by, sentence: row.name, rule: readAutomation(row), total: mine[0]?.total ?? 0,
-      runs: mine.map(({ id, at, status, errorCode }) => ({ id, at: at.toISOString(), done: status === "running" ? null : status === "ok", problem: errorCode ? problemOf(errorCode) : null })),
+      runs: mine.map(({ id, at, status, errorCode }) => ({ id, at: at.toISOString(), done: status === "running" ? null : status === "ok", waits: errorCode === HELD, problem: errorCode && errorCode !== HELD ? problemOf(errorCode) : null })),
     };
   });
 }

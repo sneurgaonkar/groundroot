@@ -13,6 +13,7 @@ const pages: { path: string; title: string; key: keyof Answers; answers: Answers
   { path: "/people", title: "People", key: "people", answers: { people: { people: [], invites: [] } }, empty: "No links are waiting to be used.", next: { role: "button", name: "Invite someone" } },
   { path: "/activity", title: "Activity log", key: "audit", answers: { audit: { events: [], before: null } }, empty: "Nothing has happened yet" },
   { path: "/health", title: "Health", key: "health", answers: { health: EMPTY_HEALTH }, empty: "No tool is connected yet." },
+  { path: "/runs", title: "Runs", key: "runs", answers: { runs: { runs: [], before: null, nightly: [], late: null } }, empty: "Nothing has run yet" },
   { path: "/your-data", title: "Your data", key: "yourData", answers: { yourData: YOUR_DATA }, empty: "No export yet.", next: { role: "button", name: "Make an export" } },
   { path: "/assistant", title: "Your AI assistant", key: "assistant", answers: { assistant: NO_KEYS }, empty: "No keys yet.", next: { role: "button", name: "Make a key" } },
   { path: "/settings", title: "Settings", key: "backups", answers: { backups: { backups: [], running: false } }, empty: "No backup yet.", next: { role: "button", name: "Back up now" } },

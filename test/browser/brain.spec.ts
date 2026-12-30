@@ -386,3 +386,11 @@ for (const [name, body, open] of looks) {
     expect(small).toEqual([]);
   });
 }
+
+test("a link to one question goes to it, and says when it is closed", async ({ page, api }) => {
+  await api(answers(FULL));
+  await page.goto(`/m/brain?question=${QUESTION.id}`);
+  await expect(page.getByRole("listitem").filter({ hasText: QUESTION.question }).first()).toBeFocused();
+  await page.goto("/m/brain?question=gone");
+  await expect(page.getByRole("status").filter({ hasText: "isn't open any more" })).toBeVisible();
+});

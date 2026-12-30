@@ -54,7 +54,7 @@ function Automation({ row }: { row: AutomationRow }) {
               {runs.map((one) => (
                 <li key={one.id}>
                   <div className="row-main"><span>{moment(one.at, workspace.timeZone)}</span>{one.problem && <span className="muted">{one.problem.what}</span>}</div>
-                  <div className="row-aside"><Tag tone={one.done === null ? "plain" : one.done ? "good" : "bad"}>{one.done === null ? "Working" : one.done ? "Done" : "Not done"}</Tag></div>
+                  <div className="row-aside"><Tag tone={one.waits || one.done === null ? "plain" : one.done ? "good" : "bad"}>{one.waits ? "In the next morning message" : one.done === null ? "Working" : one.done ? "Done" : "Not done"}</Tag></div>
                 </li>
               ))}
             </ul>

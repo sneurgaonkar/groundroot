@@ -80,7 +80,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | A calendar file you upload | Only Cloudflare |
-| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. Groundroot can read nothing there |
+| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
 No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.

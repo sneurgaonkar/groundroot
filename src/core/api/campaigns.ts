@@ -1,7 +1,7 @@
 // Campaigns, tagged links and the launch list. Part of the agreement in ../contract.ts.
 import { z } from "zod";
 import { LONGEST_TAG, PLACE_IDS } from "../../campaigns/links.ts";
-import { CHANNELS } from "../../connectors/tools.ts";
+import { CHANNELS } from "../../connectors/channel-names.ts";
 
 const EDIT = ["owner", "editor"] as const;
 const id = z.string().min(1).max(64);

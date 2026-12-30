@@ -4,6 +4,7 @@ import type { Returns } from "../../core/contract.ts";
 import { call, checkFields, download } from "../api.ts";
 import { CallSettings } from "../calls/settings.tsx";
 import { ChatSettings } from "../chats.tsx";
+import { MorningSettings } from "../morning.tsx";
 import { kindsInWords } from "../../core/page-list.ts";
 import { currencyChoices, MONTHS, WEEKDAYS, zoneChoices } from "../choices.ts";
 import { CheckField, Field, Form, PasswordField, SelectField } from "../form.tsx";
@@ -14,7 +15,7 @@ import { useAction, useLoad } from "../use.ts";
 import { TwoStepSettings } from "./two-step-settings.tsx";
 
 /** The parts of this page, in its order. */
-const FOR_ALL = [["workspace", "Workspace"], ["calls", "Calls"], ["chats", "Chats with Ask"], ["modules", "Modules"], ["sample", "Sample company"], ["backups", "Backups"], ["your-data", "Your data"]] as const;
+const FOR_ALL = [["workspace", "Workspace"], ["calls", "Calls"], ["chats", "Chats with Ask"], ["morning", "Morning message"], ["modules", "Modules"], ["sample", "Sample company"], ["backups", "Backups"], ["your-data", "Your data"]] as const;
 const FOR_YOU = [["assistant", "Your AI assistant"], ["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] as const;
 
 export default function Settings() {
@@ -25,7 +26,7 @@ export default function Settings() {
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
       <nav aria-label="On this page"><ul className="jumps">{(isOwner ? [...FOR_ALL, ...FOR_YOU] : FOR_YOU).map(([id, title]) => <li key={id}><a href={`#${id}`}>{title}</a></li>)}</ul></nav>
-      {isOwner && <><Workspace /><CallSettings /><ChatSettings /><Modules /><Sample /><Backups /><YourData /></>}
+      {isOwner && <><Workspace /><CallSettings /><ChatSettings /><MorningSettings /><Modules /><Sample /><Backups /><YourData /></>}
       <Assistant />
       <Password onChanged={() => setChanges((n) => n + 1)} />
       <TwoStepSettings />

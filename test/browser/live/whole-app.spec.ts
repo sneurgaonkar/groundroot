@@ -118,7 +118,7 @@ test("an invited reader joins, and sees only what a reader may", async () => {
   await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Settings"]);
   // The server refuses too, not only the menu.
-  expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403]);
+  expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health", "/api/runs"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403, 403]);
 
   const second = await reader.context().browser()!.newContext();
   const late = await second.newPage();
@@ -303,10 +303,16 @@ test("the activity log tells the story, and Health is well", async () => {
   await expect(owner.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
   await expect(owner.getByRole("region", { name: "What is stored" })).toContainText(/Deals\s*160/);
   await expect(owner.getByRole("alert")).toHaveCount(0);
+  await owner.getByRole("link", { name: "Runs" }).click();
+  await expect(owner.getByRole("heading", { name: "Nightly work" })).toBeVisible();
+  // On your own computer Slack isn't connected.
+  await owner.goto(`${HUB}/settings#morning`);
+  await owner.getByRole("switch", { name: "Send one morning message" }).click();
+  await expect(owner.getByRole("alert")).toContainText("Slack isn't connected");
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

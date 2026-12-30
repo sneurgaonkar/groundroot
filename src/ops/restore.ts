@@ -19,6 +19,7 @@ import { readBackup, type Row, type Start } from "./backup-format.ts";
 import { openAlert } from "./alerts.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { takeLock } from "./locks.ts";
+import { MORNING } from "./morning.ts";
 import { asStatement, quote, readTables, type Table } from "./tables.ts";
 
 const LOCK = "restore";
@@ -50,6 +51,9 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
       env.DB.prepare("DELETE FROM shared_links"),
       env.DB.prepare("UPDATE automations SET enabled = 0"),
       env.DB.prepare("UPDATE workspace SET calls_consent_at = NULL, calls_consent_by = NULL"),
+      // Its links would lead to the install that the backup came from.
+      env.DB.prepare("UPDATE workspace SET morning_note = 0"),
+      env.DB.prepare("DELETE FROM module_settings WHERE id = ?").bind(MORNING),
       // Whoever was forgotten after the backup was made is back, and only the owner can know who that was.
       asStatement(env, openAlert(db, "backup_restored", counts.madeAt)),
       env.DB.prepare("DELETE FROM jobs WHERE name = ?").bind(LOCK),

@@ -28,6 +28,7 @@ export const PAGES: { name: string; path: string; shows: string }[] = [
   { name: "Your data", path: "/your-data", shows: "#export .section-body > *" },
   { name: "Activity log", path: "/activity", shows: ".events li" },
   { name: "Health", path: "/health", shows: ".facts dd" },
+  { name: "Runs", path: "/runs", shows: ".section-body > *" },
 ];
 
 /** Notes the moment at which the content is on the screen: the next frame after it is in the page. */

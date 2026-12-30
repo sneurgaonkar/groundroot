@@ -110,7 +110,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Clean-up: approving changes, undo, automations | Yes | Yes | No |
 | Clean-up: letting Groundroot change close dates | Yes, with the password | No | No |
 | Problems and waiting work on Home | Yes | Some | No |
-| People, activity log, health, backups, settings, your data | Yes | No | No |
+| People, activity log, health, runs, backups, settings, the morning message, your data | Yes | No | No |
 
 Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity, and an export leaves out who did an activity.
 

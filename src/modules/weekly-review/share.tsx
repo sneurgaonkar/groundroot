@@ -12,7 +12,7 @@ import type { Body } from "./output.ts";
 
 type Work = NonNullable<Body["work"]>;
 type Done = (message: string) => Promise<void>;
-export const SLACK_SAID = { off: "", sent: " The short version is in Slack.", failed: " It didn't reach Slack. See why below.", unsure: " Slack didn't answer in time. Look in the channel." };
+export const SLACK_SAID = { off: "", morning: " It is in the next morning message in Slack.", sent: " The short version is in Slack.", failed: " It didn't reach Slack. See why below.", unsure: " Slack didn't answer in time. Look in the channel." };
 
 export function SlackPart({ slack: { on, connected }, isOwner, review, done }: { slack: Work["slack"]; isOwner: boolean; review: Review | null; done: Done }) {
   const flip = useAction();

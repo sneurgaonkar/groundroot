@@ -2,7 +2,7 @@
 // which the server already picked, so nothing typed here leaves the browser.
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { findPages } from "../core/page-list.ts";
+import { findPages } from "../core/find-pages.ts";
 import { usePages } from "./session.tsx";
 
 /** What it finds takes the place of the menu, given as `children`, until the box is empty again. */

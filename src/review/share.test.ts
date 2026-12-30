@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { TryAgain } from "../connectors/types.ts";
 import { API } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { attempts, auditEvents, calls, companies, findings, outputs, people, quotes, reasons, sharedLinks, sources, user, utterances, workspace } from "../db/schema.ts";
+import { reviewsForMorning } from "./digest.ts";
 import { makeMask } from "./mask.ts";
 import { loadReview, type Loaded } from "./store.ts";
 import { makeCall } from "./test-calls.ts";
@@ -151,6 +152,21 @@ describe("Slack", () => {
     expect((await makeCall("owner", API.approveReview, { id }, { rev: 0 }, async () => { throw error(); })).body).toEqual({ ok: true, slack: state });
     expect(await loadReview(db, id)).toMatchObject({ status: "approved", body: { slack: { state } } });
     expect((await makeCall("editor", API.sendReview, { id }, undefined, async () => true)).body.slack).toBe("sent");
+  });
+
+  test("with the morning message on, an approval waits for it, and a person can still send it now", async () => {
+    await connect();
+    await db.update(workspace).set({ reviewToSlack: true, morningNote: true });
+    const { id } = await makeWeek(26);
+    await db.update(outputs).set({ bodyJson: sql`json_set(${outputs.bodyJson}, '$.sample', json('false'))` });
+    const texts: string[] = [];
+    const post = async (_: unknown, text: string) => { texts.push(text); return true; };
+    expect((await makeCall("owner", API.approveReview, { id }, { rev: 0 }, post)).body.slack).toBe("morning");
+    expect(texts).toEqual([]);
+    expect(await reviewsForMorning(db, new Date())).toMatchObject([{ id }]);
+    expect((await makeCall("owner", API.sendReview, { id }, undefined, post)).body.slack).toBe("sent");
+    expect(texts).toHaveLength(1);
+    expect(await reviewsForMorning(db, new Date())).toEqual([]);
   });
 
   test("two at the same moment send one note, and with the switch off none goes out", async () => {
