@@ -116,7 +116,7 @@ export async function makeBrief(ctx: BriefContext, meetingId: string, person: Pe
   const body: Stored = { inputs: now.inputs, ...await write(ctx, meeting, now.made) };
   const at = new Date();
   // The meeting can be gone by now: canceled, or deleted with its calendar.
-  const save = db.insert(outputs).select(sql`SELECT ${briefId(meetingId)}, ${at.getTime()}, ${at.getTime()}, ${MODULE}, ${KIND}, ${meetingId}, ${JSON.stringify(body)}, ${JSON.stringify(now.made.uses)}, 'draft', NULL, NULL, ${person?.id ?? null} WHERE EXISTS (SELECT 1 FROM meetings WHERE id = ${meetingId})`)
+  const save = db.insert(outputs).select(sql`SELECT ${briefId(meetingId)}, ${at.getTime()}, ${at.getTime()}, ${MODULE}, ${KIND}, ${meetingId}, ${JSON.stringify(body)}, ${JSON.stringify(now.made.uses)}, 'draft', NULL, NULL, ${person?.id ?? null}, NULL, NULL WHERE EXISTS (SELECT 1 FROM meetings WHERE id = ${meetingId})`)
     .onConflictDoUpdate({ target: outputs.id, set: { bodyJson: body, sourcesJson: now.made.uses, updatedAt: at } });
   await db.batch([save, ...log]);
   return present(meeting, now, { bodyJson: body, updatedAt: at });
