@@ -12,7 +12,7 @@ import { connectionState } from "./manage.ts";
 export type Line = { key: string; url: string; plugin: PluginId; tenant: string };
 
 const success = z.object({ data: z.unknown() });
-const refusal = z.object({ error: z.string().optional(), code: z.string().optional(), providerStatus: z.number().optional(), body: z.unknown() });
+const refusal = z.object({ error: z.string().optional(), code: z.string().optional(), providerStatus: z.number().optional(), body: z.unknown().optional() });
 
 export async function callTool(line: Line, operation: string, args: Record<string, unknown>, purpose: Purpose = "read"): Promise<unknown> {
   checkAllowed(line.plugin, operation, args, purpose);
