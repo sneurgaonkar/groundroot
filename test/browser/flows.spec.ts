@@ -229,7 +229,7 @@ test("a new password needs the current one", async ({ page, api }) => {
   await expect(page.getByText("Enter your current password.")).toBeVisible();
   await page.getByLabel("Current password", { exact: true }).fill("the old one");
   await page.getByRole("button", { name: "Change password" }).click();
-  await expect(page.getByText("Your password is changed. Your other devices are signed out.")).toBeVisible();
+  await expect(page.getByText("Your password is changed. Your other devices are signed out, and your keys for AI assistants have ended.")).toBeVisible();
   await expect(page.getByLabel("New password", { exact: true })).toHaveValue("");
   expect(server.last("changePassword").body).toEqual({ current: "the old one", next: "tangerine bicycle parade" });
 });

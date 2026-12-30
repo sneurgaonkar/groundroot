@@ -194,7 +194,7 @@ test("a new phone, new backup codes and turning it off each take the password an
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("That code isn't right");
   server.now({ turnOffTwoStep: () => { server.now({ session: READER }); return { ok: true }; } });
   await page.getByRole("dialog").getByRole("button", { name: "Turn it off" }).click();
-  await expect(page.getByText("Two-step sign-in is off. Your other devices are signed out.")).toBeVisible();
+  await expect(page.getByText("Two-step sign-in is off. Your other devices are signed out, and your keys for AI assistants have ended.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Set it up" })).toBeVisible();
 });
 

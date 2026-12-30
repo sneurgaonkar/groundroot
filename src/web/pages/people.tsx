@@ -97,7 +97,7 @@ export default function PeoplePage() {
           await call("endPersonSessions", { params: { id: open.person.id } });
           await done(`${open.person.name} is signed out everywhere.`);
         }}>
-          <p>For a lost laptop, or a device that isn't theirs any more. Their password stays the same, so they can sign in again. If someone else may know it, also reset their password.</p>
+          <p>For a lost laptop, or a device that isn't theirs any more. Their keys for AI assistants end too. Their password stays the same, so they can sign in again. If someone else may know it, also reset their password.</p>
         </Confirm>
       )}
       {open?.kind === "remove" && (

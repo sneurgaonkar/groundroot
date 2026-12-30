@@ -35,7 +35,7 @@ export function TwoStepSettings() {
             await call("turnOffTwoStep", { body: { password: read("password"), code: read("code") } });
             close();
             await refresh();
-            say("Two-step sign-in is off. Your other devices are signed out.");
+            say("Two-step sign-in is off. Your other devices are signed out, and your keys for AI assistants have ended.");
           }}>
             <p>Your password alone lets anyone in again. Your backup codes stop working.</p>
             <Both email={person.email} />

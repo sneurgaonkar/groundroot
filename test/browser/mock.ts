@@ -3,6 +3,7 @@
 import { test as base, expect, type Page, type Request } from "@playwright/test";
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
+import { ASSISTANT } from "./assistant-answers.ts";
 import { ANSWER, ASK, given, PLAIN } from "./answers.ts";
 import { BOARD, LEAD_ROWS, LOST_ROWS, NO_NUMBERS } from "./board.ts";
 import { TOOLS } from "../../src/connectors/tools.ts";
@@ -179,6 +180,7 @@ const DEFAULTS: Answers = {
   health: HEALTH,
   backups: BACKUPS,
   yourData: YOUR_DATA,
+  assistant: ASSISTANT,
   lookUpPerson: FOUND,
   forgetPerson: { counts: FOUND.counts },
   lookUpLink: { purpose: "invite", email: "sam.whitlock@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" },

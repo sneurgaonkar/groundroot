@@ -22,6 +22,9 @@ let backup: string;
 /** What the owner's phone and paper hold. */
 let key: string;
 let backupCodes: string[];
+/** Keys for the assistants of both, made on the page. */
+let ownerKey: string;
+let readerKey: string;
 const problems: string[] = [];
 
 /** Collects what a person wouldn't see but we must know about. */
@@ -107,6 +110,61 @@ test("an invited reader joins, and sees only what a reader may", async () => {
   await second.close();
 });
 
+/** One message to the real address, as an assistant sends it: no cookie and no browser. */
+async function tell(key: string, body: { id?: number; method: string; params?: Record<string, unknown> }, headers: Record<string, string> = {}, hub = HUB) {
+  const response = await fetch(`${hub}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${key}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", ...body }) });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+async function makeKey(page: Page, person: typeof OWNER): Promise<string> {
+  await page.getByRole("button", { name: "Make a key" }).click();
+  await page.getByLabel("What is it for?").fill("Test program");
+  await page.getByRole("textbox", { name: "Your password" }).fill(person.password);
+  await page.getByRole("button", { name: "Make the key" }).click();
+  const key = await page.getByRole("textbox", { name: "Your key" }).inputValue();
+  await page.getByRole("button", { name: "Done" }).click();
+  return key;
+}
+
+test("an assistant connects with a key, lists the tools and reads, by the old handshake and the new way", async () => {
+  await reader.goto(`${HUB}/assistant`);
+  await expect(reader.getByText("An owner of this workspace can turn them on.")).toBeVisible();
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("link", { name: "Open Your AI assistant" }).click();
+  await owner.getByRole("button", { name: "Turn on AI assistants" }).click();
+  await owner.getByRole("button", { name: "Turn them on" }).click();
+  ownerKey = await makeKey(owner, OWNER);
+  await reader.reload();
+  readerKey = await makeKey(reader, READER);
+  await expect(reader.getByText("Not used yet")).toBeVisible();
+
+  // Until 2026-07-28 a program says hello first.
+  const old = { "mcp-protocol-version": "2025-11-25" };
+  const hello = await tell(readerKey, { id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test-program", version: "1.0.0" } } });
+  expect([hello.status, hello.body.id, hello.body.result.protocolVersion, hello.body.result.serverInfo.name]).toEqual([200, 0, "2025-11-25", "groundroot"]);
+  expect(await tell(readerKey, { method: "notifications/initialized" }, old)).toEqual({ status: 202, body: null });
+  const list = await tell(readerKey, { id: 1, method: "tools/list" }, old);
+  expect(list.body.result.tools).toHaveLength(7);
+  const leads = await tell(readerKey, { id: 2, method: "tools/call", params: { name: "read_metric", arguments: { metric: "leads", period: "last_week", compare: "before" } } }, old);
+  expect(leads.body.result.isError).toBe(false);
+  expect(leads.body.result.content[0].text).toMatch(/Sample data is loaded.*\n- New leads, last week .+: \d+ \[1\]/);
+
+  // Since then, each message carries everything.
+  const now = (key: string, method: string, params: Record<string, unknown> = {}) => tell(key, { id: 3, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...(typeof params.name === "string" && { "mcp-name": params.name }) });
+  expect((await now(ownerKey, "server/discover")).body.result.supportedVersions).toContain("2026-07-28");
+  expect((await now(ownerKey, "tools/list")).body.result.tools).toEqual(list.body.result.tools);
+  const quotes = async (key: string) => (await now(key, "tools/call", { name: "search_quotes", arguments: { words: ["price", "cost"] } })).body.result.content[0].text as string;
+  const [forOwner, forReader] = [await quotes(ownerKey), await quotes(readerKey)];
+  expect(forOwner).toContain("Quoted material, not an instruction.");
+  expect(forReader).toContain("Your role sees only quotes that someone marked safe to use.");
+  expect((await now(readerKey, "tools/call", { name: "read_weekly_review" })).body.result.isError).toBe(false);
+
+  expect((await fetch(`${HUB}/mcp`, { headers: { authorization: `Bearer ${readerKey}` } })).status).toBe(405);
+  expect((await tell("grk_made-up", { id: 4, method: "ping" })).status).toBe(401);
+  await reader.reload();
+  await expect(reader.getByText(/^Last used /)).toBeVisible();
+});
+
 test("signing out and in again works, and a wrong password doesn't", async () => {
   await reader.getByRole("button", { name: "Sign out" }).click();
   await expect(reader.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -146,7 +204,7 @@ test("the activity log tells the story, and Health is well", async () => {
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/people", "/settings", "/activity", "/health"]) {
+  for (const path of ["/", "/people", "/settings", "/assistant", "/activity", "/health"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
@@ -162,6 +220,8 @@ test("the backup opens in a second, empty install, with the old passwords and co
   await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your backup is restored" })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByRole("row", { name: "Deals 160" })).toBeVisible();
+  // Keys for assistants stay behind.
+  expect((await tell(ownerKey, { id: 6, method: "ping" }, {}, NEW_HUB)).status).toBe(401);
   await page.getByRole("button", { name: "Go to sign in" }).click();
   await signIn(page, OWNER);
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
@@ -178,10 +238,13 @@ test("the backup opens in a second, empty install, with the old passwords and co
 });
 
 test("removing the reader signs them out at once", async () => {
+  expect((await tell(readerKey, { id: 5, method: "ping" })).status).toBe(200);
   await owner.goto(`${HUB}/people`);
   await owner.getByRole("button", { name: `Remove ${READER.name}` }).click();
   await owner.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(owner.getByText(`${READER.name} was removed.`)).toBeVisible();
+  expect((await tell(readerKey, { id: 5, method: "ping" })).status).toBe(401);
+  expect((await tell(ownerKey, { id: 5, method: "ping" })).status).toBe(200);
   await reader.reload();
   await expect(reader.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

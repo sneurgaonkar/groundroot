@@ -1,4 +1,5 @@
 // Every page in its four states: loading, empty, error, and late or partial.
+import { NO_KEYS } from "./assistant-answers.ts";
 import { NO_NUMBERS } from "./board.ts";
 import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withAsk, withNumbers, YOUR_DATA } from "./mock.ts";
 
@@ -13,6 +14,7 @@ const pages: { path: string; title: string; key: keyof Answers; answers: Answers
   { path: "/activity", title: "Activity log", key: "audit", answers: { audit: { events: [], before: null } }, empty: "Nothing has happened yet" },
   { path: "/health", title: "Health", key: "health", answers: { health: EMPTY_HEALTH }, empty: "No tool is connected yet." },
   { path: "/your-data", title: "Your data", key: "yourData", answers: { yourData: YOUR_DATA }, empty: "No export yet.", next: { role: "button", name: "Make an export" } },
+  { path: "/assistant", title: "Your AI assistant", key: "assistant", answers: { assistant: NO_KEYS }, empty: "No keys yet.", next: { role: "button", name: "Make a key" } },
   { path: "/settings", title: "Settings", key: "backups", answers: { backups: { backups: [], running: false } }, empty: "No backup yet.", next: { role: "button", name: "Back up now" } },
 ];
 
