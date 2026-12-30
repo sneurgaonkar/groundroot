@@ -43,6 +43,8 @@ test("every table comes back with the same rows and the same content", async () 
     expect(content.count, table).toBeGreaterThan(0);
     // The backup's own row was still marked as running inside the backup.
     if (table === "jobs") expect(after[table]!.count).toBe(jobsBefore);
+    // One that was ended since would work again, so everyone makes a new one.
+    else if (table === "personal_keys") expect(after[table]!.count).toBe(0);
     else expect(after[table], table).toEqual(content);
     if (table !== "audit_events") expect(body.counts[table], table).toBe(content.count);
   }
@@ -134,7 +136,8 @@ test("a restore that died halfway is cleared and started over, although audit ro
   await db.update(jobs).set({ lockedUntil: new Date(0) }).where(eq(jobs.name, "restore"));
   expect((await restore(file)).status).toBe(200);
   const after = await contents(auditIds);
-  for (const table of Object.keys(before)) if (table !== "jobs") expect(after[table], table).toEqual(before[table]);
+  for (const table of Object.keys(before)) if (table !== "jobs" && table !== "personal_keys") expect(after[table], table).toEqual(before[table]);
+  expect(after.personal_keys!.count).toBe(0);
 });
 
 test("setting up from scratch after a restore that died first clears what it left", async () => {

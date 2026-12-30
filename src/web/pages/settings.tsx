@@ -18,6 +18,7 @@ export default function Settings() {
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
       {isOwner && <><Workspace /><Modules /><Sample /><Backups /><YourData /></>}
+      <Assistant />
       <Password onChanged={() => setChanges((n) => n + 1)} />
       <TwoStepSettings />
       <Devices again={`${changes} ${person.twoStep}`} />
@@ -171,6 +172,14 @@ function YourData() {
   );
 }
 
+function Assistant() {
+  return (
+    <Section title="Your AI assistant" id="assistant" note="Let Claude, Cursor or another assistant of your own read what you can read here.">
+      <div className="actions"><Link className="button plain" to="/assistant">Open Your AI assistant</Link></div>
+    </Section>
+  );
+}
+
 function Password({ onChanged }: { onChanged: () => void }) {
   const { say, person } = useSignedIn();
   return (
@@ -180,7 +189,7 @@ function Password({ onChanged }: { onChanged: () => void }) {
         await call("changePassword", { body: { current: read("current"), next: read("next") } });
         form.reset();
         onChanged();
-        say("Your password is changed. Your other devices are signed out.");
+        say("Your password is changed. Your other devices are signed out, and your keys for AI assistants have ended.");
       }}>
         <input type="text" name="username" autoComplete="username" value={person.email} readOnly hidden />
         <PasswordField name="current" label="Current password" />
@@ -233,7 +242,7 @@ function Devices({ again }: { again: string }) {
       )}
       {asking && (
         <Confirm title="Sign out everywhere?" yes="Sign out everywhere" busyLabel="Signing out…" onClose={() => setAsking(false)} onYes={async () => { await call("signOutEverywhere"); await refresh(); }}>
-          <p>You're signed out on every device, this one included. Your password stays the same.</p>
+          <p>You're signed out on every device, this one included, and your keys for AI assistants end. Your password stays the same.</p>
         </Confirm>
       )}
     </Section>

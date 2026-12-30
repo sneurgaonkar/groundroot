@@ -2,11 +2,12 @@ import { createExecutionContext, createMessageBatch, createScheduledController, 
 import { env } from "cloudflare:workers";
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { TOOLS } from "../src/assistant/tools.ts";
 import { auditInsert } from "../src/core/audit.ts";
 import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
-import { calls, companies, people, sources, user, utterances, workspace } from "../src/db/schema.ts";
+import { calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
 import { TryAgain } from "../src/connectors/types.ts";
 import { sendAlerts } from "../src/ops/alerts.ts";
 import { recordError } from "../src/ops/errors.ts";
@@ -31,7 +32,7 @@ const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessio
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";
-const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, "company.zebrafinch", "1", "forget", null];
+const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, true, "company.zebrafinch", "1", "forget", "2.0", null];
 function sample(schema: any): unknown {
   if (schema.shape) return Object.fromEntries(Object.entries(schema.shape).map(([key, field]) => [key, sample(field)]));
   const leaf = [...LEAVES, ...(schema.options ?? [])].find((value) => schema.safeParse(value).success);
@@ -136,6 +137,25 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
       expect(await leaksFrom(() => exercise(definition))).toEqual([]);
     });
   }
+
+  test("every question an assistant can ask, with a right and a broken database", async () => {
+    await seed();
+    const db = openDb(env);
+    await db.insert(moduleSettings).values({ id: "assistant", enabled: true });
+    await db.insert(personalKeys).values({ id: "s1", userId: owner.id, label: LINE, keyHash: "h", lastFour: "abcd", expiresAt: new Date(Date.now() + 86_400_000) });
+    const definition = routes.find(({ method, path }) => method === "POST" && path === API.mcp.path)!;
+    const app = buildApp([definition], { getActor: async () => owner });
+    const answers: number[] = [];
+    const counted = { fetch: async (request: Request, where: Env, ctx: ExecutionContext) => { const response = await app.fetch(request, where, ctx); answers.push(response.status); return response; } };
+    expect(await leaksFrom(async () => {
+      for (const where of [workingEnv(), brokenEnv()]) {
+        for (const { name, input } of TOOLS) {
+          for (const filled of [goodInput(input), { [NAME]: LINE }]) await send(definition, where, counted, { param: "", body: JSON.stringify({ jsonrpc: "2.0", id: LINE, method: "tools/call", params: { name, arguments: filled } }) });
+        }
+      }
+    })).toEqual([]);
+    expect(answers).toEqual([...Array(2 * TOOLS.length).fill(200), ...Array(2 * TOOLS.length).fill(500)]);
+  });
 
   // Sign-in brings the setup route. Until then this shows as skipped, not as passed.
   const setup = routes.find(({ path }) => path === API.setup.path);

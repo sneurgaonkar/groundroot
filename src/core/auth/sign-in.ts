@@ -2,6 +2,7 @@
 import { and, desc, eq, gt, isNull, ne, notExists, sql } from "drizzle-orm";
 import { clearUnfinishedRestore } from "../../ops/restore.ts";
 import { account, invites, jobs, session, sources, user, workspace } from "../../db/schema.ts";
+import { endKeysOf } from "../../assistant/keys.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { emailFingerprint } from "../crypto.ts";
@@ -118,6 +119,7 @@ export const signInRoutes: Route[] = [
       await db.batch([
         db.delete(session).where(eq(session.userId, actor.id)),
         endCodeSteps(db, actor.id),
+        endKeysOf(db, actor.id),
         auditInsert(db, { actorId: actor.id, action: "sign_out_everywhere", result: "ok", ipHash }),
       ]);
       forgetCookie(ctx);
@@ -164,6 +166,7 @@ export const signInRoutes: Route[] = [
         db.delete(session).where(and(eq(session.userId, actor.id), ne(session.id, actor.sessionId))),
         renewed.change,
         endCodeSteps(db, actor.id),
+        endKeysOf(db, actor.id),
         forgetCodeTries(db, actor.id),
         db.delete(invites).where(and(eq(invites.userId, actor.id), isNull(invites.usedAt))),
         auditInsert(db, { actorId: actor.id, action: "password.change", targetKind: "person", targetId: actor.id, result: "ok", ipHash }),

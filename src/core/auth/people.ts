@@ -2,6 +2,7 @@ import { and, desc, eq, exists, inArray, isNull, max, ne, not, or } from "drizzl
 import type { Db } from "../../db/index.ts";
 import { closeAlert, openAlert } from "../../ops/alerts.ts";
 import { auditEvents, invites, outputs, session, user } from "../../db/schema.ts";
+import { endKeysOf } from "../../assistant/keys.ts";
 import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { AppError, defineErrors } from "../errors.ts";
@@ -64,6 +65,7 @@ export const peopleRoutes: Route[] = [
       await changeIf(db, { no_access: isOwner(db, actor.id), not_found: personExists(db, id) }, [
         db.delete(session).where(eq(session.userId, id)),
         endCodeSteps(db, id),
+        endKeysOf(db, id),
         auditInsert(db, { actorId: actor.id, action: "person.sign_out", targetKind: "person", targetId: id, result: "ok", ipHash }),
       ]);
       return { ok: true };

@@ -253,6 +253,10 @@ h3:focus { outline: none; }
 .within { padding-inline-start: 1rem; border-inline-start: 2px solid var(--line); }
 .example { color: var(--ink); }
 
+/* --- Your AI assistant --- */
+.clients .more[open] { margin-bottom: 1.25rem; }
+.snippet { margin: 0.5rem 0 0; padding: 0.75rem 1rem; background: var(--ground); border-radius: 6px; white-space: pre-wrap; }
+
 /* --- Two-step sign-in --- */
 /* Always dark on light, with room around it, or phones can't read it. */
 .qr { width: min(100%, 14rem); height: auto; border-radius: 6px; shape-rendering: crispEdges; }

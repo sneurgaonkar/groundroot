@@ -100,9 +100,9 @@ export async function answerReady(ctx: AskContext, question: string, lookups: re
 const plainText = (text: string): Part => ({ kind: "text", text, source: null });
 
 async function blankAnswer({ db, now }: AskContext, question: string): Promise<Answer> {
-  const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
-  return { kind: "plain", question, lines: [], notes: [], table: null, sources: [], next: null, askedAt: now.toISOString(), sample: sample !== undefined };
+  return { kind: "plain", question, lines: [], notes: [], table: null, sources: [], next: null, askedAt: now.toISOString(), sample: await sampleLoaded(db) };
 }
+export const sampleLoaded = async (db: Db): Promise<boolean> => (await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1)).length > 0;
 
 /** Runs the lookups. The answer it gives is already complete, only without prose. */
 async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null): Promise<{ answer: Answer; gathered: Gathered | null }> {

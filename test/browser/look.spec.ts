@@ -4,6 +4,7 @@ import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, PLAIN } from "./answers.ts";
+import { ASSISTANT_OFF, MADE, NO_KEYS } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
@@ -56,6 +57,13 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["link dialog", "/people", { resetLink: link }, click("Reset password of Dev Kowalczyk", "Make the link")],
   ["remove dialog", "/people", {}, click("Remove Dev Kowalczyk")],
   ["settings", "/settings"],
+  ["your AI assistant", "/assistant", {}, async (page) => { for (const item of await page.locator("summary").all()) await item.click(); }],
+  ["your AI assistant, switched off", "/assistant", { assistant: ASSISTANT_OFF }],
+  ["your AI assistant, for a reader without keys", "/assistant", { session: READER, assistant: NO_KEYS }],
+  ["turn on assistants dialog", "/assistant", { assistant: ASSISTANT_OFF }, click("Turn on AI assistants")],
+  ["make a key dialog", "/assistant", {}, click("Make a key")],
+  ["a key that was made", "/assistant", { makeKey: MADE }, async (page) => { await click("Make a key")(page); await page.getByLabel("What is it for?").fill("Claude"); await password(page); await click("Make the key")(page); await page.getByLabel("Your key", { exact: true }).waitFor(); }],
+  ["end a key dialog", "/assistant", {}, click("End the key Claude on my laptop")],
   ["your data", "/your-data"],
   ["your data after a restore, with an export", "/your-data", { yourData: { ...EXPORT_READY, restored: { madeAt: "2027-02-21T09:00:00.000Z" } } }],
   ["your data when the export failed", "/your-data", { yourData: { ...EXPORT_READY, export: { state: "failed", readyAt: null, expiresAt: null, bytes: null, problem: { what: "The last export stopped partway.", next: "Start a new one." } } } }],

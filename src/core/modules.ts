@@ -52,7 +52,7 @@ async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set
 }
 
 /** How old the page's data is: the oldest good sync among the sources that fill its tables. */
-async function freshness(db: Db, needs: readonly DataKind[], now: Date): Promise<{ asOf: string | null; late: boolean }> {
+export async function freshness(db: Db, needs: readonly DataKind[], now: Date): Promise<{ asOf: string | null; late: boolean }> {
   const tables = needs.flatMap((kind) => (kind in SYNCED ? [SYNCED[kind as keyof typeof SYNCED]] : []));
   if (needs.length > 0 && tables.length === 0) return { asOf: null, late: false };
   const found = await db

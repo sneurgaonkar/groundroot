@@ -36,7 +36,11 @@ function refuse(code: string): Response {
   return Response.json({ error: { code, what, next, ref } }, { status, headers: API_HEADERS });
 }
 
-export const isApi = (request: Request): boolean => /^\/(api(\/|$)|healthz$)/.test(new URL(request.url).pathname);
+/**
+ * Assistants look for sign-in addresses under /.well-known. There are none, and
+ * the start page in their place would send them in circles.
+ */
+export const isApi = (request: Request): boolean => /^\/(api(\/|$)|healthz$|mcp$|\.well-known\/)/.test(new URL(request.url).pathname);
 
 /** The headers of these answers come from src/web/public/_headers. */
 export async function servePage(request: Request, env: Env): Promise<Response> {

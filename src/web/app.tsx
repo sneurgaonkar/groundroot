@@ -18,6 +18,7 @@ const pages = {
   "/two-step": later(() => import("./pages/two-step.tsx")),
   "/people": later(() => import("./pages/people.tsx")),
   "/settings": later(() => import("./pages/settings.tsx")),
+  "/assistant": later(() => import("./pages/assistant.tsx")),
   "/your-data": later(() => import("./pages/your-data.tsx")),
   "/activity": later(() => import("./pages/activity.tsx")),
   "/health": later(() => import("./pages/health.tsx")),
@@ -112,6 +113,7 @@ export function App() {
                   <Route path="/m/:name" element={<modulePage.Page />} />
                   {draw("/people")}
                   {draw("/settings")}
+                  {draw("/assistant")}
                   {draw("/your-data")}
                   {draw("/activity")}
                   {draw("/health")}

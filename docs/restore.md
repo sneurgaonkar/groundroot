@@ -24,6 +24,8 @@ This works only on a new install, before its first account exists. It never over
 
 What was added after the backup was made is not in it. Data from connected tools can be synced again. Notes and edits made in Groundroot since then are gone.
 
+Keys for [AI assistants](assistant.md) don't come back. Everyone who uses one makes a new key.
+
 ### People you had forgotten
 
 A backup holds what was there on its day. If you [forgot someone](privacy.md#forget-a-person) after it was made, restoring it brings them back, and the list that kept them out doesn't know them yet. Groundroot can't tell who they are, because it never keeps a list of names. So:
@@ -36,7 +38,7 @@ Keep that record of requests outside Groundroot, with the date and nothing more 
 
 ## Use Cloudflare's undo
 
-Cloudflare can put the main database back to any minute in the last 30 days on the paid plan, or 7 days on the free plan. **Everything saved since that minute is lost.** Nobody can do half of it.
+Cloudflare can put the main database back to any minute in the last 30 days on the paid plan, or 7 days on the free plan. **Everything saved since that minute is lost.** Nobody can do half of it. A key for an AI assistant that was ended since then works again, so go through the keys under **Settings, Your AI assistant** afterward and end those once more.
 
 This needs a terminal, so ask someone who is comfortable with one. In a folder with your copy of the code:
 

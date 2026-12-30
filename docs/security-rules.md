@@ -4,7 +4,7 @@ The rules the app is built to, in one place: what each limit, lifetime and key i
 
 ## Ways in
 
-There are five, and no others. None has a default account or a default password.
+There are six, and no others. None has a default account or a default password.
 
 | Way in | What it takes |
 | --- | --- |
@@ -13,6 +13,7 @@ There are five, and no others. None has a default account or a default password.
 | Sign in | Email and password. Then a code, for everyone who has two-step sign-in |
 | Invite link | A random link from an owner. Works once, for 7 days |
 | Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
+| Personal key, for an AI assistant | A key that a person made for themselves, in a header. It opens only `/mcp`, which only reads, and only after an owner turned assistants on. Off by default |
 
 **Owners and editors must have two-step sign-in.** Until it's set up, the server refuses them everything else. Readers choose for themselves, because they can't change anything. ASVS level 2 asks for it from everyone, so that point stays open in [the security check](security-check.md#still-open).
 
@@ -38,6 +39,8 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Setup code | 10 in 15 minutes, 100 in total | An address, and everyone |
 | Opening private links | 30 in 15 minutes | An address |
 | Ask | 20 in 15 minutes, and 100 | A person, and an address |
+| Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
+| Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | AI cost | $20 a month, unless changed | The workspace |
 
@@ -57,6 +60,21 @@ A try is counted before it is checked, so that many sent at once can't get past.
 - A new password, and turning two-step sign-in on or off, end all other sessions and give this one a new value. A copied cookie stops working.
 - Ending one session takes the password. Signing out everywhere doesn't, so that someone who forgot it can still lock out a thief.
 
+## Personal keys
+
+| Rule | Value | Why |
+| --- | --- | --- |
+| Life | 90 days unless chosen otherwise, a year at most | An assistant that asks for a new key each week wouldn't be used |
+| At the same time | 10 for each person | One for each assistant, so one can end alone |
+| Making one | The password again | A key outlives the session that made it |
+| Role | The person's role at each call | A changed role, or a removed person, counts at once |
+
+- They start with `grk_`, so that programs that look for leaked secrets can recognize them. The page shows a key once. Only its fingerprint and last four characters are kept.
+- Signing out everywhere, a new password, a reset link, a change to two-step sign-in, and an owner signing someone out all end that person's keys.
+- Owners and editors without two-step sign-in can't use one.
+- A cookie counts for nothing at `/mcp`, and a key counts for nothing anywhere else. A key in an address isn't read. A call from another website's page is refused, and no header allows one.
+- A restored backup brings no keys back, because one that was ended since would work again. Cloudflare's undo does bring them back, so [Get your data back](restore.md) says to check.
+
 ## Who may do what
 
 Every route names its roles in `src/core/contract.ts`. A route without a rule refuses everyone.
@@ -67,8 +85,12 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Which tools are connected | Yes, and change them | Yes | No |
+| Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
+| Turning assistants on or off for the workspace | Yes | No | No |
 | Problems and waiting work on Home | Yes | Some | No |
 | People, activity log, health, backups, settings, your data | Yes | No | No |
+
+An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 
 Three things belong to one person, whatever the role: saved answers, sessions and two-step sign-in. Asking for someone else's says "not found" or does nothing, and never says whether it exists.
 
@@ -95,11 +117,11 @@ One secret, `ENCRYPTION_SECRET`, lives only in Cloudflare's secret store. The pe
 | Saved keys of tools, contact emails, files, exports, backups, two-step setup | AES-256-GCM, a random start value each time, tied to its place |
 | Asking Google for a token | RS256 (RSA with SHA-256), signed with the pasted key. Good for an hour, for reading only, and never saved |
 | Two-step keys and backup codes | XChaCha20-Poly1305, from Better Auth |
-| Sessions, signed answers, private links, addresses, forgotten people | HMAC with SHA-256 |
+| Sessions, signed answers, private links, personal keys, addresses, forgotten people | HMAC with SHA-256 |
 | Passwords | scrypt, N 16,384, r 16, p 1, with a random salt, from Better Auth |
 | Codes from the phone | TOTP: HMAC with SHA-1, a 160-bit key, 6 digits. One is taken for up to 30 seconds before and after its own half minute |
 | Backup codes | 10 of 50 bits each |
-| Private links and session values | 256 random bits, or 32 random letters and digits |
+| Private links, personal keys and session values | 256 random bits, or 32 random letters and digits |
 
 Never use these keys for anything outside the app, and never use one secret for two environments.
 
@@ -115,13 +137,13 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
 
-Nothing else goes out. No page loads anything from another website.
+Nothing else goes out by itself. An assistant that a person connected asks for what it gets, and takes it to the company behind it. No page loads anything from another website.
 
 ## How careful we are with what
 
 | Level | What | Rules |
 | --- | --- | --- |
-| Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
+| Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, personal keys, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
 | Personal | Contacts, emails, calls, quotes, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
 | Company | Numbers, facts, documents, deals, settings | Only to people signed in. Never in a log |
 | Record | Activity log, errors, job results | Codes and IDs only |

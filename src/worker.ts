@@ -1,3 +1,4 @@
+import { getKeyActor } from "./assistant/keys.ts";
 import { getActor } from "./core/auth/index.ts";
 import { buildApp } from "./core/http.ts";
 import { checkConnection, isApi, servePage } from "./core/pages.ts";
@@ -8,7 +9,7 @@ import { routes } from "./routes.ts";
 export { BackupWorkflow } from "./ops/workflow.ts";
 export { SyncWorkflow } from "./sync/workflow.ts";
 
-const app = buildApp(routes, { getActor });
+const app = buildApp(routes, { getActor: (request, env, by) => (by === "key" ? getKeyActor : getActor)(request, env) });
 
 export default {
   fetch: (request, env, ctx) => checkConnection(request) ?? (isApi(request) ? app.fetch(request, env, ctx) : servePage(request, env)),
