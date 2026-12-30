@@ -58,10 +58,14 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
     ...synced(context, one.externalId), companyId: one.companyExternalId, createdOn: new Date(one.createdAt), qualifiedOn: one.qualifiedAt && new Date(one.qualifiedAt),
     source: one.source, campaign: one.campaign, createdByImport: one.createdByImport,
   }));
+  // A merge makes one contact of several, under a new ID. Its old leads would count the same person again.
+  const here = new Set(ids);
+  const merged = [...new Set(contacts.flatMap((one) => one.mergedFrom))].filter((id) => !here.has(id));
   return [
+    ...[...jsonChunks(merged)].map((chunk) => DB.prepare("DELETE FROM leads WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
     ...markSeen(DB, people, sourceId, ids, now), ...saveRows(DB, people, personRows, { links: { companyId: companies }, noisy: ["emailEncrypted"] }),
     ...markSeen(DB, leads, sourceId, ids, now), ...saveRows(DB, leads, leadRows, { links: { companyId: companies } }),
-    ...(await guardContacts(context.env, context.tool, contacts.map(({ externalId, email }, i) => ({ externalId, email, ids: [leadRows[i]!.id, ...(saved.has(externalId) ? [] : [personRows[i]!.id])] })))),
+    ...(await guardContacts(context.env, context.tool, contacts.map(({ externalId, email, mergedFrom }, i) => ({ externalId, email, mergedFrom, ids: [leadRows[i]!.id, ...(saved.has(externalId) ? [] : [personRows[i]!.id])] })))),
   ];
 }
 

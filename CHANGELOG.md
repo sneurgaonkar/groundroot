@@ -12,6 +12,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Quillmere Shifts, a made-up company, to look around in.
 - A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data.
 - Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.
+- Contacts that you merge in HubSpot count as one lead, and merging can't bring back a person who was forgotten.
 - Numbers: leads, pipeline, visits, search and spend, each with its usual level, its last weeks and the rows behind it. A bridge shows why the open pipeline changed.
 - Ask: type a question about your numbers, customers or campaigns. Each answer shows where it comes from, and says so when it can't know. The numbers show first, while the sentence is still being written. Ready-made questions work without AI. AI use stops at $20 a month unless you change the limit.
 - Home shows what waits for you, last week's few numbers that matter, and the first steps.

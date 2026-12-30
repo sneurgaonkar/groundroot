@@ -17,8 +17,10 @@ export const emailPrint = (secret: string, email: string): Promise<string> => fi
 /** By tool and not by source, because both ways to connect a tool, and a new connection to it, know a record by the same ID. */
 export const recordPrint = (secret: string, tool: string, table: "contacts" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
 
-const contactPrints = (secret: string, tool: string, { externalId, email }: { externalId: string; email: string | null }): Promise<string[]> =>
-  Promise.all([recordPrint(secret, tool, "contacts", externalId), ...(email ? [emailPrint(secret, email)] : [])]);
+/** mergedFrom: a merge gives a contact a new ID, which must not bring back someone who was forgotten under an old one. */
+type Contact = { externalId: string; email: string | null; mergedFrom?: readonly string[] };
+const contactPrints = (secret: string, tool: string, { externalId, email, mergedFrom = [] }: Contact): Promise<string[]> =>
+  Promise.all([...[externalId, ...mergedFrom].map((id) => recordPrint(secret, tool, "contacts", id)), ...(email ? [emailPrint(secret, email)] : [])]);
 
 /** Which of these fingerprints are on the list. */
 export async function onTheList(db: D1Database, prints: readonly string[]): Promise<Set<string>> {
@@ -38,7 +40,7 @@ export async function isForgotten({ DB, ENCRYPTION_SECRET }: Keys, email: string
 }
 
 /** The same contacts without the ones on the list. */
-export async function leaveOutForgotten<T extends { externalId: string; email: string | null }>({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, contacts: readonly T[]): Promise<T[]> {
+export async function leaveOutForgotten<T extends Contact>({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, contacts: readonly T[]): Promise<T[]> {
   const prints = await Promise.all(contacts.map((one) => contactPrints(secret, tool, one)));
   const listed = await onTheList(DB, prints.flat());
   return listed.size === 0 ? [...contacts] : contacts.filter((_, i) => !prints[i]!.some((print) => listed.has(print)));
@@ -49,7 +51,7 @@ export async function leaveOutForgotten<T extends { externalId: string; email: s
  * the check above and this batch, so the rows it has just added are checked once
  * more. Rows that were there before are left to the forgetting itself.
  */
-export async function guardContacts({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, added: readonly { externalId: string; email: string | null; ids: string[] }[]): Promise<D1PreparedStatement[]> {
+export async function guardContacts({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, added: readonly (Contact & { ids: string[] })[]): Promise<D1PreparedStatement[]> {
   const rows = (await Promise.all(added.map(async ({ ids, ...one }) => (await contactPrints(secret, tool, one)).flatMap((print) => ids.map((id) => [id, print]))))).flat();
   return [...jsonChunks(rows)].flatMap((chunk) => ["people", "leads"].map((table) =>
     DB.prepare(`DELETE FROM ${table} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk)));

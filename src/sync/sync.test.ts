@@ -383,6 +383,26 @@ describe("records that are gone from the tool", () => {
     expect(await count("deal_events", "field = 'deleted'")).toBe(0);
   });
 
+  test("contacts merged at the tool count as one lead, also when they are merged again", async () => {
+    await addSource();
+    await sync({ companies: range(4, company), contacts: range(4, (n) => contact(n)) });
+    // HubSpot gives the merged contact a new ID and lists the old ones.
+    const once = { companies: range(4, company), contacts: [contact(1), contact(2), contact(9, { mergedFrom: ["p3", "p4"] })] };
+    await sync(once, { now: later(1), twice: true });
+    expect(await count("leads")).toBe(3);
+    expect(await count("people")).toBe(3);
+    await sync({ ...once, contacts: [contact(1), contact(10, { mergedFrom: ["p2", "p3", "p4", "p9"] })] }, { now: later(2) });
+    expect((await db.select({ id: leads.externalId }).from(leads)).map((row) => row.id).sort()).toEqual(["p1", "p10"]);
+  });
+
+  test("a merge touches neither a contact that is still there nor another source", async () => {
+    await addSource();
+    await addSource("s2", { kind: "other_crm", route: "csv" }, { file: { id: "f", object: "contacts" } });
+    await db.insert(leads).values({ id: "other", sourceId: "s2", externalId: "p3", createdOn: later(0) });
+    await sync({ companies: range(9, company), contacts: [contact(1), contact(9, { mergedFrom: ["p1", "p3"] })] });
+    expect((await db.select({ id: leads.externalId }).from(leads)).map((row) => row.id).sort()).toEqual(["p1", "p3", "p9"]);
+  });
+
   test("an unused company goes", async () => {
     await addSource();
     await sync({ companies: range(3, company) });

@@ -28,6 +28,8 @@ export const companyRecord = z.object({ externalId, name: short.min(1), domain: 
 export const contactRecord = z.object({
   externalId, name: short.nullable(), email: z.string().max(254).nullable(), companyExternalId: externalId.nullable(),
   createdAt: instant, qualifiedAt: instant.nullable(), source: short.nullable(), campaign: short.nullable(), createdByImport: z.boolean(),
+  /** Contacts that were merged into this one at the tool, by their old IDs. */
+  mergedFrom: z.array(externalId).default([]),
 });
 /** One saved change to a deal. Amounts are whole minor units (cents) written as text, dates are YYYY-MM-DD. */
 export const dealChange = z.object({ field: z.enum(["stage", "amount", "close_date", "owner"]), value: short.nullable(), happenedAt: instant });

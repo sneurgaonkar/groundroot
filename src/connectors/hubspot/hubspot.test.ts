@@ -133,6 +133,12 @@ describe("a HubSpot contact", () => {
     expect(await contact({ associatedcompanyid: "30" })).toMatchObject({ name: "Ada Birch", companyExternalId: "30", qualifiedAt: null, source: null, createdByImport: false });
   });
 
+  test("lists the IDs it had before a merge, and nothing else that stands there", async () => {
+    expect(await contact({ hs_merged_object_ids: "632845577931;632845577956" })).toMatchObject({ mergedFrom: ["632845577931", "632845577956"] });
+    expect(await contact({ hs_merged_object_ids: null })).toMatchObject({ mergedFrom: [] });
+    expect(await contact({ hs_merged_object_ids: " 41 ;;x' OR 1=1;42" })).toMatchObject({ mergedFrom: ["41", "42"] });
+  });
+
   test.each([
     ["PAID_SOCIAL", "LinkedIn", "Spring launch", "LinkedIn", "Spring launch"], ["PAID_SOCIAL", "Facebook", "Spring launch", "Other ads", "Spring launch"],
     ["PAID_SEARCH", "Brand terms", "scheduling", "Google Ads", "Brand terms"], ["SOCIAL_MEDIA", "LinkedIn", null, "Organic social", null], ["ORGANIC_SEARCH", "Unknown keywords", null, "Organic search", null],
