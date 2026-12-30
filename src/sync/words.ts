@@ -1,0 +1,66 @@
+// What a sync says about itself. Only counts, ids and our own wording: never a
+// value from a record, because these texts are stored and shown.
+import { TOOLS } from "../connectors/tools.ts";
+import type { ObjectName, Skipped, ToolKind } from "../connectors/types.ts";
+import { AppError, defineErrors, ERRORS } from "../core/errors.ts";
+
+defineErrors({
+  sync_not_started: { status: 503, what: "The sync couldn't be started.", next: "Try again in a few minutes." },
+  sync_no_file: { status: 409, what: "There is no uploaded file to read.", next: "Open Connections and upload one." },
+  sync_lost_lock: { status: 409, what: "The sync was stopped, because the tool was disconnected or another sync took over.", next: "Start the sync again if the tool is still connected." },
+  sync_too_long: { status: 500, what: "There is more than one sync can read.", next: "The next sync goes on from where this one ended." },
+  sync_same_page: { status: 503, what: "The tool sent the same page over and over.", next: "Try the sync again later. If it keeps happening, report it." },
+});
+
+export const EXAMPLES = 20;
+export const LABELS: Record<ObjectName, string> = { companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers" };
+const NOUNS: Record<ObjectName, [one: string, many: string]> = { companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"] };
+const amount = (n: number, object: ObjectName) => `${n.toLocaleString("en-US")} ${NOUNS[object][n === 1 ? 0 : 1]}`;
+
+/** Ids and row numbers only. Someone's file may use an email address as the id. */
+export const safeRef = (ref: string): string => (/^(Row \d{1,9}|[\w.:#-]{1,64})$/.test(ref) ? ref : "A record whose ID we can't show");
+
+/** How reading one kind of record ended. */
+export type Outcome = {
+  object: ObjectName;
+  /** When the read began. Everything in it is at least this fresh. null if nothing was read. */
+  started: string | null;
+  rowsIn: number;
+  skipped: number;
+  examples: Skipped[];
+  /** Why it didn't get to the end, or null if it did. */
+  code: string | null;
+  /** The tool lost so many records at once that we didn't believe it. */
+  kept: { missing: number; total: number } | null;
+};
+
+function reason(code: string, tool: string): string {
+  switch (code) {
+    case "tool_slow_down": return `${tool} kept asking us to slow down. The next sync goes on from there.`;
+    case "tool_timeout": return `${tool} didn't answer in time, five tries in a row. The next sync goes on from there.`;
+    case "tool_unavailable": return `${tool} wasn't available, five tries in a row. The next sync goes on from there.`;
+  }
+  const error = new AppError(code);
+  // The general wording talks about a reference code, which a sync doesn't have.
+  return error.what === ERRORS.internal.what ? "Something went wrong on our side. The next sync tries again." : `${error.what} ${error.next}`;
+}
+
+/** What didn't come in, one line each. null when nothing is missing. */
+export function missingText(kind: ToolKind, outcomes: readonly Outcome[]): string | null {
+  const tool = TOOLS[kind].title;
+  const lines: string[] = [];
+  let room = EXAMPLES;
+  for (const { object, rowsIn, code, skipped, examples, kept } of outcomes) {
+    if (code) lines.push(`${LABELS[object]}: ${rowsIn > 0 ? `only the first ${amount(rowsIn, object)} came in` : "nothing came in"}. ${reason(code, tool)}`);
+    if (skipped > 0) {
+      const shown = examples.slice(0, room);
+      room -= shown.length;
+      lines.push(`${amount(skipped, object)} ${skipped === 1 ? "was" : "were"} left out.`, ...shown.map(({ ref, why }) => `- ${ref}: ${why}`));
+      if (skipped > shown.length && shown.length > 0) lines.push(`- and ${(skipped - shown.length).toLocaleString("en-US")} more`);
+    }
+    if (kept) lines.push(`${kept.missing.toLocaleString("en-US")} of ${amount(kept.total, object)} are no longer in ${tool}. That is a lot at once, so we kept them here. Check that the account you connected can still see all your records.`);
+  }
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+export const STOPPED_PARTWAY = "The sync stopped partway. The next one goes on from the same place.";

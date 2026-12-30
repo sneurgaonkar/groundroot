@@ -185,7 +185,7 @@ test("changing route keeps the row, its data and the choices, and an unfinished 
   expect(settings).toEqual({ matches, tenant: expect.any(String) });
   expect(await db.select().from(companies)).toHaveLength(1);
   // A place in the old route's pages means nothing to the new one.
-  expect(await db.select().from(syncCursors)).toEqual([]);
+  expect(await db.select().from(syncCursors)).toMatchObject([{ position: null, updatedThrough: null }]);
 });
 
 test("from the platform to a key: the old access is ended after the new key works", async () => {
@@ -256,7 +256,7 @@ test("picking a website: only a real one, with search words", async () => {
 test("another website: its numbers replace the old ones, in one step", async () => {
   await existing("search_console", "corsair", { tenant: "t", choice: SITES[0], brandWords: ["harbor"] });
   await addDay("d1");
-  await db.insert(syncCursors).values({ id: "p1", sourceId: "s1", object: "days", position: null });
+  await db.insert(syncCursors).values({ id: "p1", sourceId: "s1", object: "days", position: "page-2" });
   // Pressing Save without a change does nothing.
   expect((await choose("s1", "site-1", ["harbor"])).body.next).toBe("done");
   expect(startSync).not.toHaveBeenCalled();
@@ -264,7 +264,7 @@ test("another website: its numbers replace the old ones, in one step", async () 
   // Other words: everything is read again, and the sync replaces it day by day.
   expect((await choose("s1", "site-1", ["harbor", "lane"])).body.next).toBe("syncing");
   expect(await db.select().from(dailyMetrics)).toHaveLength(1);
-  expect(await db.select().from(syncCursors)).toEqual([]);
+  expect(await db.select().from(syncCursors)).toMatchObject([{ position: null, updatedThrough: null }]);
 
   // While a sync runs, it could still write the old site's days after they were removed.
   await lock("sync:s1");
@@ -300,7 +300,7 @@ test("sync now starts one, and says so when there is nothing to sync", async () 
   await db.update(sources).set({ route: "csv" });
   expect(await codeOf(send("POST", "/api/connections/s1/sync"))).toBe("nothing_to_sync");
   startSync.mockRejectedValue(new Error("no workflow"));
-  expect(await codeOf(connect("hubspot", "direct", "k"))).toBe("sync_not_started");
+  expect(await codeOf(connect("hubspot", "direct", "k"))).toBe("load_not_started");
 });
 
 test("disconnecting keeps the history and erases the key", async () => {

@@ -9,7 +9,7 @@ import { dailyMetrics, sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
 import { openSettings, routeInDatabase, routeOf, sealSettings } from "./settings.ts";
-import { forgetPosition, isBusy, isDeleting } from "./stand-ins.ts";
+import { forgetPosition, isBusy, isDeleting } from "../sync/index.ts";
 import { TOOLS } from "./tools.ts";
 import type { ConnectionSettings, RouteName, SourceRow, ToolKind } from "./types.ts";
 

@@ -1,6 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
 import { accessFor, openSettings, platformView, routeOf, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
-import { isDeleting, lastSyncErrors, latestSyncs } from "../../connectors/stand-ins.ts";
+import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";

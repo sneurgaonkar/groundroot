@@ -43,7 +43,7 @@ defineErrors({
   choice_gone: { status: 409, what: "That choice isn't in the account you signed in to any more.", next: "Pick another one from the list. If the right one is missing, sign in with the account that has it." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
   not_connected: { status: 409, what: "This tool isn't connected right now.", next: "Press Connect first." },
-  sync_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
+  load_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
   note_no_channel: { status: 409, what: "No channel is picked for notes yet.", next: "Pick a channel first, then send the test note." },
   access_not_ended: { status: 503, what: "Groundroot has stopped reading from this tool, but we couldn't end the access on the other side.", next: "Press Disconnect again in a few minutes. You can also remove the access in the tool itself, in its list of connected apps." },
   access_not_ended_deleting: { status: 503, what: "The data is being deleted, but we couldn't end the access on the other side.", next: "Remove it in the tool itself, in its list of connected apps." },
@@ -93,7 +93,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     try {
       await helpers.startSync(ctx.env, ctx.db, source.id);
     } catch (error) {
-      throw error instanceof AppError ? error : new AppError("sync_not_started");
+      // The connection itself was saved, so say that rather than only that the sync failed.
+      throw error instanceof AppError && error.code !== "sync_not_started" ? error : new AppError("load_not_started");
     }
     return { next: "syncing", id: source.id };
   }

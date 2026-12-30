@@ -113,7 +113,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   },
 };
 
-/** Whether a source of this kind brings data. Slack only gets notes, and the row with the platform's key isn't a tool. */
+/** False for Slack and for the row that holds the platform's key: nothing is read from them. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
 
 /**
