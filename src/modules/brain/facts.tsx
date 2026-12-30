@@ -80,13 +80,22 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
   const wanted = params.get("fact");
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState<Open | null>(null);
-  const search = useDeferredValue(typed);
+  const search = useDeferredValue(typed).trim();
   const searchId = useId();
   const found = body.facts.filter((fact) => {
     const text = [nameOf(fact.key), TYPES[fact.type].title, fact.statement, ...detailsOf(fact.key, fact.value).map((item) => `${item.label} ${item.text}`)].join(" ").toLowerCase();
     return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
   });
-  const here = wanted !== null && body.facts.some((fact) => fact.key === wanted);
+  const target = body.facts.find((fact) => fact.key === wanted);
+  const here = target !== undefined;
+  // Groups start closed, so that the page is short. A link to a fact opens its group before the page is drawn.
+  const [opened, setOpened] = useState<ReadonlySet<Fact["type"]>>(new Set(target && [target.type]));
+  const [linked, setLinked] = useState(wanted);
+  if (linked !== wanted) {
+    setLinked(wanted);
+    if (target) setOpened(new Set([...opened, target.type]));
+  }
+  const toggle = (type: Fact["type"]) => setOpened(new Set(opened.has(type) ? [...opened].filter((one) => one !== type) : [...opened, type]));
   useEffect(() => {
     if (!here) return;
     const card = document.getElementById(`fact-${wanted}`);
@@ -114,9 +123,10 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
               <input id={searchId} type="search" value={typed} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
               <p role="status" className="hint">{typed ? `${plural(found.length, "fact")} found` : plural(body.facts.length, "fact")}{body.more && ". There are more than one page can hold. Export the brain to see all of them"}</p>
             </div>
-            {TYPE_ORDER.filter((type) => found.some((fact) => fact.type === type)).map((type) => (
-              <section key={type} aria-labelledby={`type-${type}`} className="kind">
-                <h2 id={`type-${type}`}>{TYPES[type].title}</h2>
+            <div>{TYPE_ORDER.filter((type) => found.some((fact) => fact.type === type)).map((type) => (
+              // While someone searches, every match shows. After that, the groups are as they were.
+              <details key={type} className="kind" open={search !== "" || opened.has(type)}>
+                <summary onClick={(event) => { event.preventDefault(); if (search === "") toggle(type); }}><h2>{TYPES[type].title}</h2><span>{plural(found.filter((fact) => fact.type === type).length, "fact")}</span></summary>
                 <ul className="fact-list">
                   {found.filter((fact) => fact.type === type).map((fact) => (
                     <FactCard key={fact.id} fact={fact} marked={fact.key === wanted}>
@@ -131,8 +141,8 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
                     </FactCard>
                   ))}
                 </ul>
-              </section>
-            ))}
+              </details>
+            ))}</div>
           </>
         )}
       </Section>
@@ -147,13 +157,17 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
     </>
   );
 }
+
+const FIRST_DRAFTS = 3;
 function Drafts({ onEdit }: { onEdit: (fact: Fact) => void }) {
   const { body, done } = useBrain();
+  const [all, setAll] = useState(false);
+  const more = body.drafts.length - FIRST_DRAFTS;
   if (body.drafts.length === 0) return null;
   return (
     <Section title="Drafts to approve" note="Nothing uses a draft until a person approves it.">
       <ul className="fact-list">
-        {body.drafts.map((draft) => {
+        {body.drafts.slice(0, all ? undefined : FIRST_DRAFTS).map((draft) => {
           const now = body.facts.find((fact) => fact.key === draft.key);
           const name = nameOf(draft.key);
           return (
@@ -169,6 +183,7 @@ function Drafts({ onEdit }: { onEdit: (fact: Fact) => void }) {
           );
         })}
       </ul>
+      {more > 0 && <div><Button kind="quiet" expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer drafts" : `Show ${plural(more, "more draft")}`}</Button></div>}
     </Section>
   );
 }

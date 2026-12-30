@@ -4,7 +4,7 @@ import { test as base, expect, type Page, type Request } from "@playwright/test"
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
 import { ANSWER, ASK, given, PLAIN } from "./answers.ts";
-import { BOARD, LEAD_ROWS, LOST_ROWS } from "./board.ts";
+import { BOARD, LEAD_ROWS, LOST_ROWS, NO_NUMBERS } from "./board.ts";
 import { TOOLS } from "../../src/connectors/tools.ts";
 import type { Body as ConnectionsBody, Connection, ToolShown } from "../../src/modules/connections/output.ts";
 import { fileWay, keyWay, platformWay } from "../../src/modules/connections/ways.ts";
@@ -29,7 +29,7 @@ export type Answers = { [K in Key]?: Answer<K> | ((asked: Asked) => Answer<K>) }
 const at = (day: string, time = "14:05") => `${day}T${time}:00.000Z`;
 export const NOW = new Date(at("2027-03-01", "15:00"));
 
-const homeModule = { name: "home", title: "Home", description: "What changed, what needs an answer and what's running.", release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
+const homeModule = { name: "home", title: "Home", description: "What stands out, what waits for you and what changed.", menu: { group: "main" as "main" | "setup", note: null as string | null }, release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
 export const reviewModule = { ...homeModule, name: "weekly-review", title: "Weekly review", description: "What moved, and why it probably moved.", release: 2, enabled: false, dataReady: false, needs: ["deals", "leads"] };
 
 export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers", description: "Leads, pipeline, visits and spend, each with the rows behind it." };
@@ -40,44 +40,35 @@ const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "Am
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
   person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", twoStep: true },
-  workspace, modules: [homeModule, reviewModule], sampleLoaded: true,
+  workspace, modules: [homeModule, reviewModule], sampleLoaded: true, sampleMixed: false,
 };
 export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader", twoStep: false }, modules: [homeModule] };
 /** Everyone who can open the Numbers page, too. */
 export const withNumbers = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, numbersModule] });
 export const withAsk = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, askModule, numbersModule] });
-export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false };
+export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false, sampleMixed: false };
 /** An owner who still has to set up two-step sign-in: the server sends nothing but who they are. */
-export const NEW_OWNER: Returns<"session"> = { ...OWNER, person: { ...OWNER.person!, twoStep: false }, modules: [], sampleLoaded: false };
+export const NEW_OWNER: Returns<"session"> = { ...OWNER, person: { ...OWNER.person!, twoStep: false }, modules: [], sampleLoaded: false, sampleMixed: false };
 const TEST_KEY = "TEST".repeat(8);
 export const STARTED: Returns<"startTwoStep"> = { key: TEST_KEY, link: `otpauth://totp/Groundroot:maya%40harborlane.example?secret=${TEST_KEY}&issuer=Groundroot`, sealed: "made-up-sealed-key" };
 export const CODES: Returns<"confirmTwoStep"> = { backupCodes: ["aaaaa-bbbbb", "ccccc-ddddd", "eeeee-fffff", "ggggg-hhhhh", "iiiii-jjjjj", "kkkkk-lllll", "mmmmm-nnnnn", "ooooo-ppppp", "qqqqq-rrrrr", "wwwww-wwwww"] };
 export const NEW_INSTALL: Returns<"session"> = { ...VISITOR, setupNeeded: true };
 
+const change = (n: number, title: string, kind: string, channel: string | null, happenedOn: string) => ({ id: `c${n}`, title, kind, channel, happenedOn });
 export const HOME: HomeBody = {
+  empty: false, standouts: BOARD.standouts,
   numbers: { period: BOARD.period, cards: BOARD.cards.filter((card) => ["leads", "qualified_leads", "open_pipeline", "won_revenue"].includes(card.definition.id)) },
-  waiting: { draftFacts: 2, connections: [{ id: "s3", label: "Search Console" }], problems: 1 },
+  waiting: { draftFacts: 2, connections: [{ id: "s3", label: "Search Console" }], problems: 1, questions: { total: 7, newest: "Four companies found the price page confusing. Should it show prices per clinic or per person?" } },
   firstSteps: { crm: false, definitions: false, people: true },
-  sources: [
-    { id: "smp_s1", label: "Quillmere Shifts (sample)", route: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10") },
-    { id: "s2", label: "Trade show list", route: "csv", status: "connected", lastOkAt: at("2027-02-24") },
-  ],
-  openDecisions: { total: 7, newest: [
-    { id: "d1", question: "Four companies found the price page confusing. Should it show prices per clinic or per person?", askedAt: at("2027-02-27") },
-    { id: "d2", question: "Does a free trial count as a qualified lead?", askedAt: at("2027-02-25") },
-  ] },
   changes: [
-    { id: "c1", title: "LinkedIn campaign paused", kind: "campaign", channel: "linkedin", happenedOn: "2027-02-23" },
-    { id: "c2", title: "Price page rewritten", kind: "website", channel: null, happenedOn: "2027-02-19" },
-    { id: "c3", title: "Spring webinar invites sent", kind: "email", channel: "email", happenedOn: "2027-02-16" },
+    change(1, "LinkedIn campaign paused", "campaign", "linkedin", "2027-02-23"), change(2, "Price page rewritten", "website", null, "2027-02-19"), change(3, "Spring webinar invites sent", "email", "email", "2027-02-16"),
+    change(4, "Booth at the clinic managers' meeting", "event", "events", "2027-02-11"), change(5, "Google Ads budget raised", "campaign", "google_ads", "2027-02-08"), change(6, "Trade show list imported", "data", null, "2027-02-03"), change(7, "New case study", "website", null, "2027-01-28"),
   ],
-  runs: [
-    { id: "r1", module: "weekly-review", started: at("2027-03-01", "11:00"), status: "ok", errorPlain: null },
-    { id: "r2", module: "weekly-review", started: at("2027-02-22", "11:00"), status: "partial", errorPlain: "Two calls couldn't be read. The rest is included." },
-  ],
-  stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
+  runs: [{ id: "r2", module: "weekly-review", started: at("2027-02-22", "11:00"), status: "partial", errorPlain: "Two calls couldn't be read. The rest is included." }],
 };
-export const EMPTY_HOME: HomeBody = { numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, connections: [], problems: 0 }, firstSteps: { crm: false, definitions: false, people: false }, sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] };
+/** What a reader gets: nothing waits for them. */
+export const READER_HOME: HomeBody = { ...HOME, waiting: { draftFacts: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null };
+export const EMPTY_HOME: HomeBody = { empty: true, standouts: NO_NUMBERS.standouts, numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, connections: [], problems: 0, questions: { total: 0, newest: null } }, firstSteps: { crm: false, definitions: false, people: false }, changes: [], runs: [] };
 export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
 
 export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: { ...body, preset: "last_week" }, ...more });
@@ -85,8 +76,8 @@ export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Retu
 export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: askModule, state: "ready", asOf: null, sample: true, body: { ...ASK, ...body }, ...more });
 // --- Connections ---
 
-const connectionsModule = { ...homeModule, name: "connections", title: "Connections", description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
-export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, modules: [homeModule, connectionsModule, reviewModule] };
+const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
+export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, connectionsModule, reviewModule] };
 export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
 const PLATFORM = { name: "Linkwell", saved: true, why: "Linkwell handles the sign-in to HubSpot, Google and Slack, so you don't have to set up an app with each of them.", steps: ["Open Linkwell and make a free account.", "Open Keys and press New key.", "Copy the key and paste it below."], link: "https://linkwell.example/keys" };
 type Kind = ToolShown["kind"];
@@ -140,6 +131,7 @@ export const EVENTS: Returns<"audit"> = {
 };
 export const HEALTH: Returns<"health"> = {
   ok: true, version: "0.0.1", databaseBytes: 48_300_000, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 3.4,
+  stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
   jobs: [
     { name: "backup.weekly", lastOkAt: at("2027-02-28", "09:00"), lastErrorCode: null, failuresInARow: 0 },
     { name: "tries.forget", lastOkAt: at("2027-02-26", "09:00"), lastErrorCode: "internal", failuresInARow: 3 },

@@ -6,7 +6,7 @@ import type { Body } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, file, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 
 const at = (day: string) => `${day}T14:05:00.000Z`;
-const about: Returns<"module">["module"] = { name: "brain", title: "Brain", description: "What your company says is true, who approved it and what needs an answer.", release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [] };
+const about: Returns<"module">["module"] = { name: "brain", title: "Brain", description: "Your approved company facts: what you sell, what counts as a lead, what you charge.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [] };
 const [home, review] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about, review!] }, reader = { ...READER, modules: [home!, about] };
 type Fact = Body["facts"][number];
@@ -60,6 +60,8 @@ const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
   exportBrain: file("groundroot-brain.zip", "PK"), ...more,
 });
 const press = (within: Page | Locator, name: string) => within.getByRole("button", { name, exact: true }).click();
+/** Opens a closed group of facts by keyboard. */
+const unfold = (page: Page, group: string) => page.locator("summary", { has: page.getByRole("heading", { name: group, exact: true }) }).press("Enter");
 const dialog = (page: Page) => page.getByRole("dialog");
 const said = (page: Page) => page.locator(".said");
 
@@ -83,6 +85,8 @@ test("a reader finds approved facts and documents, and nothing to change", async
   await page.goto("/m/brain");
   await expect(page.getByRole("heading", { name: "Prices" })).toBeVisible();
   await expect(page.locator("main button")).toHaveText(["Read"]);
+  await expect(page.getByText("Being questioned")).toBeHidden();
+  await unfold(page, "Prices");
   await expect(page.getByText("Being questioned")).toBeVisible();
   await expect(page.getByText("Review due")).toHaveCount(1);
 });
@@ -98,6 +102,14 @@ test("search finds words, details and types", async ({ page, api }) => {
   await expect(page.getByText("1 fact found")).toBeVisible();
   await box.fill("zebra");
   await expect(page.getByText("0 facts found")).toBeVisible();
+  // Without a search, the groups are closed again, each with its count.
+  await box.fill("");
+  await expect(page.locator("main details.kind")).toHaveText([/^Company1 fact/, /^Prices1 fact/, /^How we count2 facts/, /^Targets1 fact/]);
+  await expect(page.locator("main details.kind[open]")).toHaveCount(0);
+  await unfold(page, "How we count");
+  await expect(page.getByText("nobody imported")).toBeVisible();
+  await unfold(page, "How we count");
+  await expect(page.getByText("nobody imported")).toBeHidden();
 });
 
 test("a link to a fact goes straight to it, and one to a missing fact offers to add it", async ({ page, api }) => {
@@ -128,6 +140,17 @@ test("a draft is approved by keyboard, next to what it replaces", async ({ page,
   await expect(said(page)).toHaveText("Approved: Standard.");
   expect(server.last("approveFact")).toMatchObject({ params: { id: "d1" }, body: { replaces: "f-price.standard" } });
   await expect(page.getByRole("heading", { name: "Drafts to approve" })).toHaveCount(0);
+});
+
+test("many drafts show three first", async ({ page, api }) => {
+  const drafts = [1, 2, 3, 4, 5].map((n) => fact(`tone.rule_${n}`, `Rule number ${n}.`, { id: `d${n}`, newest: `d${n}`, status: "draft", approvedAt: null, approvedByName: null }));
+  await api(answers({ ...FULL, drafts }));
+  await page.goto("/m/brain");
+  const list = page.getByRole("region", { name: "Drafts to approve" });
+  await expect(list.locator(".fact")).toHaveCount(3);
+  await list.getByRole("button", { name: "Show 2 more drafts" }).press("Enter");
+  await expect(list.locator(".fact")).toHaveCount(5);
+  await expect(list.getByRole("button", { name: "Show fewer drafts" })).toBeFocused();
 });
 
 test("a refused approval says why, in its place", async ({ page, api }) => {
@@ -165,6 +188,8 @@ test("facts that numbers count by have their own forms", async ({ page, api }) =
   const server = await api(answers());
   await page.goto("/m/brain");
   const last = () => server.last("saveFact").body as { value: unknown; approve: boolean };
+  await unfold(page, "How we count");
+  await unfold(page, "Targets");
   await press(page, "Edit: New lead");
   await dialog(page).getByLabel("Contacts that someone imported").selectOption("nothing");
   await dialog(page).getByLabel("I approve this").check();
@@ -190,6 +215,7 @@ test("facts that numbers count by have their own forms", async ({ page, api }) =
 test("when someone else was faster, you see theirs, keep your text, and can save on top", async ({ page, api }) => {
   const server = await api(answers({ ...FULL, drafts: [] }, { saveFact: new Refusal(409, "fact_changed", "Someone else changed this fact while you had it open.", "Your text is still here.") }));
   await page.goto("/m/brain");
+  await unfold(page, "Company");
   await press(page, "Edit: What we do");
   await dialog(page).getByLabel("The fact, in a sentence").fill("My words.");
   server.now({ module: pageOf({ ...FULL, drafts: [], facts: [fact("company.what_we_do", "Their words.", { id: "theirs", newest: "theirs" })] }) });
@@ -205,6 +231,7 @@ test("when someone else was faster, you see theirs, keep your text, and can save
 test("a saved change still counts as saved when the page can't refresh", async ({ page, api }) => {
   const server = await api(answers());
   await page.goto("/m/brain");
+  await unfold(page, "Targets");
   await press(page, "Retire: Leads");
   server.now({ module: REFUSED });
   await press(dialog(page), "Retire it");
@@ -219,6 +246,7 @@ test("a saved change still counts as saved when the page can't refresh", async (
 test("history shows each version, and Escape gives focus back", async ({ page, api }) => {
   await api(answers());
   await page.goto("/m/brain");
+  await unfold(page, "Prices");
   const open = page.getByRole("button", { name: "History: Standard" });
   await open.press("Enter");
   await expect(dialog(page).getByText("The Standard plan is $7 per person per month.")).toBeVisible();
@@ -321,11 +349,11 @@ test("website suggestions say what was found, and say plainly when the AI is off
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 const looks: [name: string, body: Body, open: (page: Page) => Promise<unknown>][] = [
-  ["page", FULL, (page) => page.getByText("Where it comes from").first().click()],
+  ["page", FULL, async (page) => { await page.getByText("Where it comes from").first().click(); await unfold(page, "Prices"); }],
   ["empty", EMPTY, async () => undefined],
-  ["edit", FULL, (page) => press(page, "Edit: Standard")],
+  ["edit", FULL, async (page) => { await unfold(page, "Prices"); await press(page, "Edit: Standard"); }],
   ["add", FULL, async (page) => { await press(page, "Add a fact"); await press(dialog(page), "Add a detail"); await press(dialog(page), "Save"); }],
-  ["history", FULL, (page) => press(page, "History: Standard")],
+  ["history", FULL, async (page) => { await unfold(page, "Prices"); await press(page, "History: Standard"); }],
   ["document", FULL, (page) => press(page, "Read Messaging guide")],
   ["import", FULL, async (page) => { await press(page, "Import"); await dialog(page).getByLabel("File").setInputFiles({ name: "brain.zip", mimeType: "application/zip", buffer: Buffer.from("PK") }); await press(dialog(page), "Look at it first"); await dialog(page).getByText("facts/broken.md").waitFor(); }],
   ["website", FULL, async (page) => { await press(page, "Suggest from your website"); await dialog(page).getByLabel("Your website").fill("quillmere.example"); await press(dialog(page), "Read the website"); await dialog(page).getByText("2 new drafts").waitFor(); }],

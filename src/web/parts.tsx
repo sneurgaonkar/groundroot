@@ -84,13 +84,13 @@ export function Rows({ items, empty }: { items: Row[]; empty: string }) {
 }
 
 /** A short label. The word carries the meaning, the color only helps. */
-export const Tag = ({ tone = "plain", children }: { tone?: "plain" | "good" | "warn" | "bad"; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
+export const Tag = ({ tone = "plain", children }: { tone?: "plain" | "strong" | "good" | "warn" | "bad"; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
 
-type ButtonProps = { kind?: "main" | "plain" | "danger" | "quiet"; type?: "button" | "submit"; busy?: boolean; busyLabel?: string; onClick?: () => void; label?: string; children: ReactNode };
+type ButtonProps = { kind?: "main" | "plain" | "danger" | "quiet"; type?: "button" | "submit"; busy?: boolean; busyLabel?: string; onClick?: () => void; label?: string; /** For a button that opens more on the page. */ expanded?: boolean; children: ReactNode };
 /** While busy it keeps focus and its place, says what is happening, and ignores clicks. */
-export function Button({ kind = "plain", type = "button", busy = false, busyLabel, onClick, label, children }: ButtonProps) {
+export function Button({ kind = "plain", type = "button", busy = false, busyLabel, onClick, label, expanded, children }: ButtonProps) {
   return (
-    <button type={type} className={`button ${kind}`} aria-label={busy ? undefined : label} aria-disabled={busy || undefined} onClick={busy ? undefined : onClick}>
+    <button type={type} className={`button ${kind}`} aria-label={busy ? undefined : label} aria-expanded={expanded} aria-disabled={busy || undefined} onClick={busy ? undefined : onClick}>
       {busy ? (busyLabel ?? "Working…") : children}
     </button>
   );

@@ -128,6 +128,12 @@ test("a new install shows release 1, and later modules once their data is there"
   expect(await shown()).toEqual(["first", "later"]);
 });
 
+test("the menu's main pages come before those for setting up, each part in its own order", async () => {
+  const list = [fake("tools", { order: 0, menu: { group: "setup" } }), fake("facts", { order: 5, menu: { note: "What is true" } }), fake("start", { order: 1, menu: { group: "main" } })];
+  const views = (await listModules(db, "owner", list)).map((view) => moduleView.parse(view));
+  expect(views.map((view) => [view.name, view.menu])).toEqual([["start", { group: "main", note: null }], ["facts", { group: "main", note: "What is true" }], ["tools", { group: "setup", note: null }]]);
+});
+
 test("an owner gets every module and others only what they can open", async () => {
   const list = [fake("a", { enabledByDefault: false }), fake("b", { roles: ["owner", "editor"] }), fake("c")];
   const names = async (role: Role) => (await listModules(db, role, list)).map((view) => moduleView.parse(view).name);

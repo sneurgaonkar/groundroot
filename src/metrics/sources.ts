@@ -11,6 +11,9 @@ export const LATE_AFTER_MS = 26 * 60 * 60_000;
 /** Search numbers are not settled before this. */
 const SEARCH_DELAY_DAYS = 3;
 
+/** With fewer contacts or deals than this, one more or less already looks like a big change. */
+export const ENOUGH_ROWS = 20;
+
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
   leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["ad_spend"],
@@ -26,23 +29,31 @@ export type Picked = {
   family: Family; id: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
   /** Sources that hold the same kind of rows and are left out. */
   others: string[];
+  /** How many contacts or deals it holds, counted up to ENOUGH_ROWS. null for daily numbers. */
+  rows: number | null;
   /** For daily numbers, the first and last day there is anything. */
   firstDay: string | null; lastDay: string | null;
 };
 export type Sources = Partial<Record<Family, Picked>>;
+/** A connected tool that could hold this kind of rows and has none, by its label. */
+export type Without = Partial<Record<Family, string>>;
 
 const isSample = (row: Pick<Row, "route">) => row.route === "sample";
 
-export async function pickSources({ db }: Pick<MetricsContext, "db">, families: readonly Family[]): Promise<Sources> {
+export async function pickSources({ db }: Pick<MetricsContext, "db">, families: readonly Family[]): Promise<{ sources: Sources; without: Without }> {
+  const without: Without = {};
   const found = await Promise.all(families.map(async (family): Promise<[Family, Picked | undefined]> => {
     const kinds = KINDS[family];
     const metrics = family === "leads" || family === "deals" ? null : JSON.stringify(DAY_METRICS[family]);
     const has = metrics === null
-      ? sql`exists(select 1 from ${sql.identifier(family)} r where r.source_id = s.id)`
+      ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id limit ${ENOUGH_ROWS}))`
       : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
-    const rows = (await db.all<Row>(sql`
+    const all = await db.all<Row>(sql`
       select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, ${has} as has
-      from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(kinds)}))`)).filter((row) => row.has === 1);
+      from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(kinds)}))`);
+    const rows = all.filter((row) => row.has > 0);
+    const waiting = all.find((row) => row.has === 0 && !isSample(row) && row.status === "connected");
+    if (waiting) without[family] = waiting.label;
     // A real tool beats the sample, a connected one beats one that was disconnected, then the order above.
     const rank = (row: Row) => [Number(isSample(row)), Number(row.status === "disconnected"), kinds.indexOf(row.kind), row.createdAt];
     const [best, ...others] = rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
@@ -55,9 +66,23 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
       lastDay = edges?.last ?? null;
     }
     const { id, label, route, status, lastOkAt, createdAt } = best;
-    return [family, { family, id, label, route, status, lastOkAt, createdAt, others: others.map((row) => row.label), firstDay, lastDay }];
+    return [family, { family, id, label, route, status, lastOkAt, createdAt, others: others.map((row) => row.label), rows: metrics === null ? best.has : null, firstDay, lastDay }];
   }));
-  return Object.fromEntries(found.filter(([, picked]) => picked));
+  return { sources: Object.fromEntries(found.filter(([, picked]) => picked)), without };
+}
+
+/** A real tool for one half of a number and the sample for the other. Such a number would mean nothing. */
+export const halfSample = (sources: Sources, families: readonly Family[]): boolean => new Set(families.flatMap((family) => sources[family] ? [isSample(sources[family])] : [])).size > 1;
+
+/** Says so when a real tool holds too little to tell an unusual week from an ordinary one. */
+export function tooFew(sources: Sources, families: readonly Family[]): string | null {
+  for (const family of families) {
+    const source = sources[family];
+    if (!source || isSample(source) || source.rows === null || source.rows >= ENOUGH_ROWS) continue;
+    const { rows } = WORDS[family];
+    return `${source.label} has ${source.rows} ${source.rows === 1 ? rows.slice(0, -1) : rows} so far. We compare weeks once there are ${ENOUGH_ROWS}.`;
+  }
+  return null;
 }
 
 export const isLate = (source: Picked, now: Date): boolean =>
@@ -66,9 +91,9 @@ export const isLate = (source: Picked, now: Date): boolean =>
 export type Coverage = { /** Is there anything to count at all? */ known: boolean; complete: boolean; notes: string[] };
 
 /** How much of a period a source has brought in so far. */
-export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span): Coverage {
+export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span, without?: string): Coverage {
   const { rows, tool } = WORDS[family];
-  if (!source) return { known: false, complete: false, notes: [`No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
+  if (!source) return { known: false, complete: false, notes: [without ? `${without} is connected and has brought no ${rows} yet.` : `No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
   const zone = ctx.workspace.timeZone;
   const notes: string[] = [];
   let known = true, complete = true;

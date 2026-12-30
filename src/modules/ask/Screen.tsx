@@ -17,9 +17,11 @@ type Asking = { text: string; slow: boolean; found: Answer | null; stop: () => v
 
 const SLOW_MS = 8_000;
 const TOO_LONG_MS = 100_000;
+const FIRST_QUESTIONS = 6;
+const FIRST_EXAMPLES = 2;
 const HOW = {
-  off: ["Typed questions are off.", "The AI is switched off here. The ready-made questions below work without it."],
-  limit: ["This month's AI limit is used up.", "Typed questions work again next month, or when an owner raises the limit. The ready-made questions below are free."],
+  off: ["Typed questions are off.", "The AI is switched off here. The questions below work without it."],
+  limit: ["This month's AI limit is used up.", "Typed questions work again next month, or when an owner raises the limit. The questions below are free."],
 } as const;
 
 export default function Screen({ body }: ScreenProps<Body>) {
@@ -56,7 +58,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
       setAnswers((old) => [{ ...given, key: ++count.current }, ...old]);
       if (!ready) setText("");
     } catch (error) {
-      if (controller.signal.reason === "too long") setFailure(new ApiFailure("slow", "This is taking too long.", "Try again in a minute, or use a ready-made question."));
+      if (controller.signal.reason === "too long") setFailure(new ApiFailure("slow", "This is taking too long.", "Try again in a minute, or pick one of the questions that use no AI."));
       else if (!controller.signal.aborted) {
         const why = asFailure(error);
         if (why.code === "ai_off") setAi("off");
@@ -74,6 +76,12 @@ export default function Screen({ body }: ScreenProps<Body>) {
 
   const connections = modules.find((module) => module.name === "connections" && module.enabled);
   const nothingHere = body.ready.length === 0;
+  const free = body.ready.map(({ id: ready, label }): Question => ({ label, free: true, ask: () => void ask(label, ready) }));
+  const examples = ai === "on" ? body.examples.map((label): Question => ({ label, free: false, ask: () => void ask(label) })) : [];
+  // Mostly the ones that always work, and a few that show what can be typed. Whatever is missing on one side, the other fills up.
+  const typed = Math.min(examples.length, Math.max(FIRST_EXAMPLES, FIRST_QUESTIONS - free.length));
+  const first = [...free.slice(0, FIRST_QUESTIONS - typed), ...examples.slice(0, typed)];
+  const rest = [...free, ...examples].filter((item) => !first.includes(item));
   return (
     <div className="ask">
       {nothingHere && (
@@ -114,14 +122,15 @@ export default function Screen({ body }: ScreenProps<Body>) {
       {asking && <Button onClick={asking.stop}>Stop</Button>}
       {answers.map((given, i) => <Shown key={given.key} given={given} newest={i === 0} onSaved={() => void saved.reload()} />)}
 
-      {!nothingHere && ai === "on" && answers.length === 0 && body.examples.length > 0 && (
-        <Section title="Try one of these" note="Each one uses a little AI.">
-          <Questions items={body.examples.map((example) => ({ key: example, label: example, ask: () => void ask(example) }))} />
-        </Section>
-      )}
       {!nothingHere && (
-        <Section title="Ready-made questions" note="These use no AI. They always work.">
-          <Questions items={body.ready.map(({ id: ready, label }) => ({ key: ready, label, ask: () => void ask(label, ready) }))} />
+        <Section title="Good questions to start with" note={examples.length > 0 ? "The ones marked “No AI” always work. The others use a little AI." : "These use no AI. They always work."}>
+          <Questions items={first} mark={examples.length > 0} />
+          {rest.length > 0 && (
+            <details className="more">
+              <summary>More questions</summary>
+              <Questions items={rest} mark={examples.length > 0} />
+            </details>
+          )}
         </Section>
       )}
       <Section id="saved" title="Saved answers" note="Only you see these. An answer keeps the numbers of the day you asked.">
@@ -133,8 +142,9 @@ export default function Screen({ body }: ScreenProps<Body>) {
   );
 }
 
-const Questions = ({ items }: { items: { key: string; label: string; ask: () => void }[] }) => (
-  <ul className="questions">{items.map((item) => <li key={item.key}><button type="button" className="as-link" onClick={item.ask}>{item.label}</button></li>)}</ul>
+type Question = { label: string; free: boolean; ask: () => void };
+const Questions = ({ items, mark }: { items: Question[]; mark: boolean }) => (
+  <ul className="questions">{items.map((item) => <li key={item.label}><button type="button" className="as-link" onClick={item.ask}>{item.label}</button>{mark && item.free && <> <span className="no-ai">No AI</span></>}</li>)}</ul>
 );
 
 /** A fresh answer. Focus moves to its question, so a screen reader starts reading there. */

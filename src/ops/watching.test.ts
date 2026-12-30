@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { alertView, auditView, healthView } from "../core/contract.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { VERSION } from "../core/version.ts";
-import { aiRuns, alerts, appErrors, auditEvents, jobs, sources, syncRuns, user } from "../db/schema.ts";
+import { aiRuns, alerts, appErrors, auditEvents, deals, jobs, sources, syncRuns, user } from "../db/schema.ts";
 import { checkAlerts, closeAlert, DATABASE_LIMIT_BYTES, openAlert, sendAlerts } from "./alerts.ts";
 import { csvCell } from "./audit.ts";
 import { recordError } from "./errors.ts";
@@ -172,6 +172,7 @@ test("health shows the owner jobs, sources, errors, size and this month's AI spe
   expect(healthView.parse(fine)).toMatchObject({ ok: true, version: VERSION, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 0 });
   expect(fine.databaseBytes).toBeGreaterThan(100_000);
   await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: ago(1_000_000) });
+  await db.insert(deals).values([1, 2].map((n) => ({ id: `d${n}`, sourceId: "s", externalId: `${n}`, name: "Deal", stage: "open", createdOn: new Date(), isOpen: true, isWon: false, deletedAt: n === 2 ? new Date() : null })));
   await db.insert(jobs).values({ id: "j", name: "tidy_up", lastErrorCode: "internal", failuresInARow: 3 });
   const ai = { module: "ask", model: "m", tokensIn: 1, tokensOut: 1, status: "ok" as const };
   await db.insert(aiRuns).values([{ id: "a", ...ai, costEstimate: 0.25 }, { id: "b", ...ai, costEstimate: 0.5 }, { id: "c", ...ai, costEstimate: 9, createdAt: new Date(Date.now() - 32 * 24 * HOUR * 60_000) }]);
@@ -179,6 +180,7 @@ test("health shows the owner jobs, sources, errors, size and this month's AI spe
   await openAlert(db, "job_failed", "tidy_up");
   expect(healthView.parse((await call("GET", "/api/health", "owner")).body)).toMatchObject({
     ok: false, aiSpendUsd: 0.75,
+    stored: [{ kind: "deals", rows: 1 }], // One was deleted in the source, and kinds without rows are left out.
     jobs: [{ name: "tidy_up", lastErrorCode: "internal", failuresInARow: 3 }],
     sources: [{ label: "HubSpot", late: true }],
     errors: [{ code: "internal", route: "/api/people", times: 1 }],

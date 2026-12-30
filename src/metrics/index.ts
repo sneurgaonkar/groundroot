@@ -12,6 +12,7 @@ export * from "./types.ts";
 export { formatValue } from "./format.ts";
 export { checkPeriod, presetPeriod, PRESETS, type Preset } from "./periods.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
+export { type PartMove, type Standout, type Standouts } from "./standouts.ts";
 
 /** Any days up to today, two years at most. */
 export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {

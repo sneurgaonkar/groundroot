@@ -8,7 +8,7 @@ import { Said, useSignedIn } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { person, workspace, modules, sampleLoaded, isOwner, say } = useSignedIn();
+  const { person, workspace, modules, sampleLoaded, sampleMixed, isOwner, say } = useSignedIn();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const came = useRef(pathname);
@@ -24,6 +24,10 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [pathname, say]);
 
   const shown = modules.filter((module) => module.enabled && module.roles.includes(person.role));
+  // Each module says itself where it belongs. The first one is the first page.
+  const links = (group: (typeof shown)[number]["menu"]["group"]) => shown.filter((module) => module.menu.group === group).map((module) => (
+    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`}>{module.title}{module.menu.note && <span className="nav-note">{module.menu.note}</span>}</NavLink></li>
+  ));
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to the page</a>
@@ -35,14 +39,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <div id="menu" className={open ? "menu open" : "menu"}>
           <div className="trunk">
             <p className="workspace">{workspace.name}</p>
-            <nav aria-label="Pages">
+            <nav aria-label="Pages"><ul>{links("main")}</ul></nav>
+            <nav aria-label="Set up">
+              <p className="nav-title">Set up</p>
               <ul>
-                {shown.map((module, i) => <li key={module.name}><NavLink end to={i === 0 ? "/" : `/m/${module.name}`}>{module.title}</NavLink></li>)}
-              </ul>
-            </nav>
-            <nav aria-label="Manage">
-              <p className="nav-title">Manage</p>
-              <ul>
+                {links("setup")}
                 {isOwner && <li><NavLink to="/people">People</NavLink></li>}
                 <li><NavLink to="/settings">Settings</NavLink></li>
                 {isOwner && <li><NavLink to="/activity">Activity log</NavLink></li>}
@@ -55,8 +56,8 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       <div className="content">
         {sampleLoaded && (
-          <aside className="sample" aria-label="Sample data"><strong>Sample data</strong> <span>You're looking at Quillmere Shifts, a made-up company.{" "}
-            {isOwner && <Link to="/settings#sample">Remove it</Link>}</span></aside>
+          <aside className="sample" aria-label="Sample data"><strong>Sample data</strong> <span>{sampleMixed ? "Some numbers are your own now. The ones marked “Sample” are from Quillmere Shifts, a made-up company." : "You're looking at Quillmere Shifts, a made-up company."}{" "}
+            {isOwner && <Link to="/settings#sample">{sampleMixed ? "Remove the sample" : "Remove it"}</Link>}</span></aside>
         )}
         {isOwner && <Alerts at={pathname} />}
         <main id="main" tabIndex={-1} className="page">

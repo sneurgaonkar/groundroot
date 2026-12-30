@@ -1,4 +1,4 @@
-import { and, asc, desc, gte, isNull, notLike, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, gte, isNull, notLike, sql, sum } from "drizzle-orm";
 import journal from "../../migrations/meta/_journal.json";
 import { syncs } from "../connectors/tools.ts";
 import { API } from "../core/contract.ts";
@@ -7,7 +7,7 @@ import { route } from "../core/http.ts";
 import { log } from "../core/log.ts";
 import { VERSION } from "../core/version.ts";
 import type { Db } from "../db/index.ts";
-import { aiRuns, alerts, appErrors, jobs, sources, workspace } from "../db/schema.ts";
+import { aiRuns, alerts, appErrors, calls, campaigns, companies, deals, jobs, leads, meetings, sources, workspace } from "../db/schema.ts";
 import { DATABASE_LIMIT_BYTES, databaseBytes, isLate } from "./alerts.ts";
 
 const LAST_MIGRATION = `${journal.entries.at(-1)!.tag}.sql`;
@@ -23,6 +23,19 @@ async function isHealthy(db: Db): Promise<boolean> {
     log("error", "database_unavailable", { route: "/healthz" });
     return false;
   }
+}
+
+async function storedRows(db: Db) {
+  const rows = await db.batch([
+    db.select({ kind: sql<"companies">`'companies'`, rows: count() }).from(companies),
+    db.select({ kind: sql<"leads">`'leads'`, rows: count() }).from(leads),
+    // A deal deleted in the source isn't counted.
+    db.select({ kind: sql<"deals">`'deals'`, rows: count() }).from(deals).where(isNull(deals.deletedAt)),
+    db.select({ kind: sql<"calls">`'calls'`, rows: count() }).from(calls),
+    db.select({ kind: sql<"meetings">`'meetings'`, rows: count() }).from(meetings),
+    db.select({ kind: sql<"campaigns">`'campaigns'`, rows: count() }).from(campaigns),
+  ]);
+  return rows.flat().filter((item) => item.rows > 0);
 }
 
 /** For uptime checkers, so it says yes or no and nothing more. */
@@ -41,7 +54,7 @@ const health = route({
     const [current] = await db.select().from(workspace).limit(1);
     const zone = current?.timeZone ?? "UTC";
     const monthStart = instantOf(`${localDay(now, zone).slice(0, 7)}-01`, "00:00", zone);
-    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]]] = await Promise.all([
+    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]], stored] = await Promise.all([
       databaseBytes(db),
       isHealthy(db),
       db.batch([
@@ -52,12 +65,14 @@ const health = route({
         db.select().from(appErrors).orderBy(desc(appErrors.lastSeen)).limit(20),
         db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart)),
       ]),
+      storedRows(db),
     ]);
     return {
       ok: healthy && open.length === 0,
       version: VERSION,
       databaseBytes: bytes,
       databaseLimitBytes: DATABASE_LIMIT_BYTES,
+      stored,
       jobs: jobRows.map((job) => ({ name: job.name, lastOkAt: job.lastOkAt?.toISOString() ?? null, lastErrorCode: job.lastErrorCode, failuresInARow: job.failuresInARow })),
       sources: sourceRows.filter((source) => source.route === "sample" || syncs(source.kind)).map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now) })),
       errors: errorRows.map((error) => ({ code: error.code, route: error.route, version: error.version, times: error.times, lastSeen: error.lastSeen.toISOString() })),

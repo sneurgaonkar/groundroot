@@ -9,6 +9,7 @@ import { metricSnapshots, SAMPLE_PREFIX } from "../db/schema.ts";
 import { CATALOG } from "./definitions.ts";
 import { lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
 import { prepare, readAll, type Setup } from "./read.ts";
+import { halfSample } from "./sources.ts";
 import { METRICS, type MetricId, type MetricsContext, type MetricValue, type WeekPoint } from "./types.ts";
 
 /** As far back as the first load of a new source goes. */
@@ -31,7 +32,8 @@ export async function savedWeeks(ctx: MetricsContext, setup: Setup, ids: readonl
   const found = new Map<string, Saved>();
   for (const row of rows) {
     const id = row.metric as MetricId;
-    const fits = row.definitionVersion === setup.definitions.all[id].definition.version && JSON.stringify(row.dimensionsJson) === JSON.stringify(madeWith(ctx, setup, id));
+    // Copies from before we stopped mixing a real tool with the sample don't count.
+    const fits = !halfSample(setup.sources, CATALOG[id].families) && row.definitionVersion === setup.definitions.all[id].definition.version && JSON.stringify(row.dimensionsJson) === JSON.stringify(madeWith(ctx, setup, id));
     if (fits) found.set(key(row.weekStart, id), { value: row.value, at: row.updatedAt });
   }
   return found;

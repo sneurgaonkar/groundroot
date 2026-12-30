@@ -5,6 +5,8 @@ import { Load, PageHead, Rows, Section, Tag } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
 
+const STORED = { companies: "Companies", leads: "Leads", deals: "Deals", calls: "Calls", meetings: "Meetings", campaigns: "Campaigns" };
+
 export default function HealthPage() {
   const health = useLoad("health");
   const alerts = useLoad("alerts");
@@ -44,6 +46,13 @@ function Details({ health, timeZone }: { health: Returns<"health">; timeZone: st
           <div><dt>AI spending this month</dt><dd>{dollars(health.aiSpendUsd)}</dd></div>
         </dl>
       </Section>
+      {health.stored.length > 0 && (
+        <Section title="What is stored" note="How many rows the database holds. Numbers shows what they mean.">
+          <dl className="figures">
+            {health.stored.map((item) => <div key={item.kind}><dt>{STORED[item.kind]}</dt><dd>{number(item.rows)}</dd></div>)}
+          </dl>
+        </Section>
+      )}
       <Section title="Tools" note="A tool is late when its last good update is more than 26 hours old.">
         <Rows
           empty="No tool is connected yet."

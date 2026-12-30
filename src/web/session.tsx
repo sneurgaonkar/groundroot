@@ -25,7 +25,7 @@ export function useSession(): Shared {
 export function useSignedIn() {
   const { session, ...rest } = useSession();
   if (!session.person || !session.workspace) throw new Error("useSignedIn was used on a public page");
-  return { ...rest, person: session.person, workspace: session.workspace, modules: session.modules, sampleLoaded: session.sampleLoaded, isOwner: session.person.role === "owner" };
+  return { ...rest, person: session.person, workspace: session.workspace, modules: session.modules, sampleLoaded: session.sampleLoaded, sampleMixed: session.sampleMixed, isOwner: session.person.role === "owner" };
 }
 
 /** Always on the page, so that a screen reader notices when its text changes. */

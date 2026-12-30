@@ -90,7 +90,7 @@ function Sample() {
   return (
     <Section title="Sample company" id="sample" note="Quillmere Shifts is made up. It lets you look around before you connect anything.">
       {failure && <ErrorNote failure={failure} />}
-      <p>{sampleLoaded ? "It's loaded. Its data is mixed in on every page until you remove it." : "It isn't loaded. Loading it doesn't change anything of yours."}</p>
+      <p>{sampleLoaded ? "It's loaded. Numbers never add the two together: what your own tools bring is only yours, and the rest stay sample ones. Until you remove it, the sample's facts, documents and changes sit next to yours, and its facts about how to count apply to your numbers too." : "It isn't loaded. Loading it doesn't change anything of yours."}</p>
       <div className="actions">
         {sampleLoaded ? <Button onClick={() => setAsking(true)}>Remove the sample company</Button> : (
           <Button busy={busy} busyLabel="Loading the sample. This can take a minute…" onClick={() => void run(async () => {

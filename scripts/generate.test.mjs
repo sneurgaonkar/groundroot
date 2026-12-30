@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { DATA_KINDS, ROLES, checkManifest, generateModuleList } from "./generate.mjs";
+import { DATA_KINDS, MENU_GROUPS, ROLES, checkManifest, generateModuleList } from "./generate.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = { name: "team-news", title: "Team news", description: "What the team is running.", release: 1, roles: ["owner"], needs: [], enabledByDefault: true, order: 900 };
@@ -61,7 +61,8 @@ test("a folder name that can't be an address is refused", (t) => {
 
 test("each mistake in module.json is explained", () => {
   assert.deepEqual(checkManifest(manifest, "team-news"), []);
-  const wrong = [{ name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { enabledByDefault: "yes" }, { order: "1" }];
+  for (const menu of [{}, { group: "setup" }, { note: "Who does what" }, { group: "main", note: "x".repeat(30) }]) assert.deepEqual(checkManifest({ ...manifest, menu }, "team-news"), []);
+  const wrong = [{ menu: "setup" }, { menu: null }, { menu: ["setup"] }, { menu: { place: 1 } }, { menu: { group: "bottom" } }, { menu: { note: " " } }, { menu: { note: "x".repeat(31) } }, { name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { enabledByDefault: "yes" }, { order: "1" }];
   for (const change of wrong) assert.equal(checkManifest({ ...manifest, ...change }, "team-news").length, 1, JSON.stringify(change));
 });
 
@@ -81,5 +82,6 @@ test("a mistake stops the command with plain words and no stack trace", (t) => {
 test("the lists here match the ones the app uses", () => {
   const listed = (file, name) => JSON.parse(readFileSync(join(repo, file), "utf8").match(new RegExp(`${name} = (\\[[^\\]]*\\])`))[1]);
   assert.deepEqual(DATA_KINDS, listed("src/core/module.ts", "DATA_KINDS"));
+  assert.deepEqual(MENU_GROUPS, listed("src/core/module.ts", "MENU_GROUPS"));
   assert.deepEqual(ROLES, listed("src/db/schema.ts", "ROLES"));
 });

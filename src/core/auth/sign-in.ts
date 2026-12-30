@@ -31,17 +31,18 @@ export const signInRoutes: Route[] = [
   route({
     ...API.session,
     handler: async ({ db, actor }) => {
-      if (!actor) return { setupNeeded: !(await isSetUp(db)), version: VERSION, person: null, workspace: null, modules: [], sampleLoaded: false };
+      if (!actor) return { setupNeeded: !(await isSetUp(db)), version: VERSION, person: null, workspace: null, modules: [], sampleLoaded: false, sampleMixed: false };
       const { id, name, email, role, twoStep } = actor;
       const person = { id, name, email, role, twoStep };
       // This route is public, so the rule about owners in http.ts doesn't reach it. Only what the setup page needs.
-      if (needsTwoStep(actor)) return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(await getWorkspace(db)), modules: [], sampleLoaded: false };
+      if (needsTwoStep(actor)) return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(await getWorkspace(db)), modules: [], sampleLoaded: false, sampleMixed: false };
       const [settings, modules, sample] = await Promise.all([
         getWorkspace(db),
         listModules(db, actor.role),
-        db.select({ id: sources.id }).from(sources).where(eq(sources.id, SAMPLE_SOURCE)),
+        db.select({ mixed: sql<number>`exists(select 1 from sources s where s.route <> 'sample' and (exists(select 1 from leads r where r.source_id = s.id) or exists(select 1 from deals r where r.source_id = s.id) or exists(select 1 from daily_metrics r where r.source_id = s.id)))` })
+          .from(sources).where(eq(sources.id, SAMPLE_SOURCE)),
       ]);
-      return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(settings), modules, sampleLoaded: sample.length > 0 };
+      return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(settings), modules, sampleLoaded: sample.length > 0, sampleMixed: sample[0]?.mixed === 1 };
     },
   }),
 

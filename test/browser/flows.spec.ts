@@ -306,7 +306,19 @@ test("a reader's menu has no owner pages, and an unknown address says so", async
   await api({ session: READER });
   await page.goto("/nope");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Manage" }).getByRole("link")).toHaveText(["Settings"]);
+  await expect(page.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Settings"]);
   await page.getByRole("link", { name: "Go to the first page" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+});
+
+test("the menu keeps pages to read apart from pages to set up, and says what an unusual name means", async ({ page, api }) => {
+  const [home] = OWNER.modules;
+  const brain = { ...home!, name: "brain", title: "Brain", menu: { group: "main" as const, note: "Your approved facts" } };
+  const tools = { ...home!, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
+  await api({ session: { ...OWNER, modules: [home!, brain, tools] } });
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText(["Home", "BrainYour approved facts"]);
+  const setUp = page.getByRole("navigation", { name: "Set up" });
+  await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health"]);
+  await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
 });

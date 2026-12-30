@@ -6,5 +6,5 @@
   "roles": ["owner", "editor", "reader"],
   "needs": [],
   "enabledByDefault": true,
-  "order": 5
+  "order": 20
 }
