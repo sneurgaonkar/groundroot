@@ -11,16 +11,23 @@ import { useSignedIn } from "../../web/session.tsx";
 import { DraftPage } from "./draft.tsx";
 import { LibraryPage } from "./library.tsx";
 import { LinksPage } from "./links.tsx";
-import { type Body, type Library, type LinksBody, main } from "./output.ts";
+import { type Body, type Library, type LinksBody, main, type Topics, type VoiceBody } from "./output.ts";
 import { EditRecipe } from "./recipe.tsx";
 import { type Shared, useWrite, WriteContext } from "./shared.tsx";
 import { Start } from "./start.tsx";
+import { TopicsPage } from "./topics.tsx";
+import { VoicePage } from "./voice.tsx";
 
 const FIRST_DRAFTS = 3;
 
-export default function Screen({ body }: ScreenProps<Body | Library | LinksBody>) {
+export default function Screen({ body }: ScreenProps<Body | Library | LinksBody | Topics | VoiceBody>) {
   if (!("page" in body)) return <Drafting body={body} />;
-  return body.page === "links" ? <LinksPage body={body} /> : <LibraryPage body={body} />;
+  switch (body.page) {
+    case "library": return <LibraryPage body={body} />;
+    case "links": return <LinksPage body={body} />;
+    case "topics": return <TopicsPage body={body} />;
+    case "voice": return <VoicePage body={body} />;
+  }
 }
 
 function Drafting({ body: first }: { body: Body }) {
@@ -63,12 +70,12 @@ function Drafting({ body: first }: { body: Body }) {
           <h2 ref={heading} tabIndex={-1}>{title}</h2>
         </div>
       )}
-      {draft ? <DraftPage key={draft} id={draft} /> : recipe ? <Start key={recipe.name} view={recipe} answer={params.get("answer")} /> : <Pick answer={params.get("answer")} missing={name !== null} />}
+      {draft ? <DraftPage key={draft} id={draft} /> : recipe ? <Start key={recipe.name} view={recipe} answer={params.get("answer")} topic={params.get("topic")} /> : <Pick answer={params.get("answer")} topic={params.get("topic")} missing={name !== null} />}
     </WriteContext>
   );
 }
 
-function Pick({ answer, missing }: { answer: string | null; missing: boolean }) {
+function Pick({ answer, topic, missing }: { answer: string | null; topic: string | null; missing: boolean }) {
   const { body } = useWrite();
   const { isOwner } = useSignedIn();
   const [search, setSearch] = useState("");
@@ -89,7 +96,8 @@ function Pick({ answer, missing }: { answer: string | null; missing: boolean }) 
         </LateNote>
       )}
       {answer && <p className="fixed page-note"><span>Your answer from Ask goes in as material. Pick what to write from it.</span> <Link to="/m/write">Leave it out</Link></p>}
-      {body.drafts.length > 0 && !answer && <Drafts />}
+      {topic && <p className="fixed page-note"><span>Pick what to write for your topic. Its title and brief go in as material.</span> <Link to="/m/write/topics">Back to topics</Link></p>}
+      {body.drafts.length > 0 && !answer && !topic && <Drafts />}
       <Section title="Start a draft" note="Pick a recipe. It says what to read and what to write. It can't send, spend or change anything.">
         <div className="field finder">
           <label htmlFor="recipe-search">Find a recipe</label>
@@ -102,7 +110,7 @@ function Pick({ answer, missing }: { answer: string | null; missing: boolean }) 
             <ul>
               {items.map(({ name, origin, recipe }) => (
                 <li key={name}>
-                  <Link to={`/m/write?${new URLSearchParams({ recipe: name, ...(answer && { answer }) })}`}>{recipe.title}</Link>
+                  <Link to={`/m/write?${new URLSearchParams({ recipe: name, ...(answer && { answer }), ...(topic && { topic }) })}`}>{recipe.title}</Link>
                   <span className="muted">{recipe.about}{origin !== "ours" && ` (${origin === "own" ? "yours" : "in your words"})`}</span>
                 </li>
               ))}

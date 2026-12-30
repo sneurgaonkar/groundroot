@@ -14,13 +14,14 @@ import { type RecipeShown, useWrite } from "./shared.tsx";
 const SLOW_MS = 25_000;
 type How = "ai" | "hand";
 
-export function Start({ view: { name, origin, recipe }, answer }: { view: RecipeShown; answer: string | null }) {
+export function Start({ view: { name, origin, recipe }, answer, topic }: { view: RecipeShown; answer: string | null; topic: string | null }) {
   const { body, setBody, reread } = useWrite();
   const { isOwner, say } = useSignedIn();
   const navigate = useNavigate();
   const [answers, setAnswers] = useState<string[]>(() => recipe.ask.map(() => ""));
   const [campaign, setCampaign] = useState("");
   const [company, setCompany] = useState("");
+  const [voice, setVoice] = useState("");
   const [busy, setBusy] = useState<How | null>(null);
   const [slow, setSlow] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
@@ -39,7 +40,7 @@ export function Start({ view: { name, origin, recipe }, answer }: { view: Recipe
 
   async function start(how: How) {
     if (busy) return;
-    const input = { recipe: name, how, answers, campaign: campaign || null, company: company.trim() || null, answer };
+    const input = { recipe: name, how, answers, campaign: campaign || null, company: company.trim() || null, answer, topic, voice: voice || null };
     const key = JSON.stringify(input);
     if (asked.current.for !== key) asked.current = { for: key, id: crypto.randomUUID() };
     setBusy(how);
@@ -73,6 +74,7 @@ export function Start({ view: { name, origin, recipe }, answer }: { view: Recipe
     <div className="write-start" ref={problem}>
       <p className="lead">{recipe.about}</p>
       {answer && <p className="fixed">Your answer from Ask goes in as material: its approved facts, and the quotes marked safe to use.</p>}
+      {topic && <p className="fixed">The title and the brief of your topic go in as material.</p>}
       <form className="stack" noValidate onSubmit={(event) => { event.preventDefault(); void start(withAi ? "ai" : "hand"); }}>
         {(recipe.ask.length > 0 || usesCampaign) && <p className="muted">Leave out what you don't know. A few words are enough.</p>}
         {recipe.ask.map((question, i) => {
@@ -101,6 +103,16 @@ export function Start({ view: { name, origin, recipe }, answer }: { view: Recipe
               <option value="">None</option>
               {body.campaigns.map((item) => <option key={item.id} value={item.id}>{item.name}{item.ended ? " (ended)" : ""}</option>)}
             </select>
+          </div>
+        )}
+        {body.voices.length > 0 && (
+          <div className="field">
+            <label htmlFor="voice">Whose voice is it in?</label>
+            <select id="voice" value={voice} aria-describedby="voice-hint" onChange={(event) => setVoice(event.target.value)}>
+              <option value="">The company's</option>
+              {body.voices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <p id="voice-hint" className="hint">People who approved their own profile. A story in the draft has to be one of theirs.</p>
           </div>
         )}
         {failure && <ErrorNote failure={failure} />}

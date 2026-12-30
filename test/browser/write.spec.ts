@@ -116,7 +116,7 @@ test("an edit is checked again without AI, and a failed check says so", async ({
   server.now({ checkDraft: REFUSED });
   await box(page).fill("Hello there.");
   await expect(side(page).getByRole("alert")).toContainText("Something went wrong on our side.");
-  server.now({ checkDraft: { claims: claimsIn("") } });
+  server.now({ checkDraft: { claims: claimsIn(""), stops: [] } });
   await button(page, "Try again").click();
   await expect(side(page).getByRole("alert")).toBeHidden();
   await expect(side(page).getByRole("heading", { name: "No claims without a source" })).toBeVisible();
@@ -199,14 +199,16 @@ test("material goes in where the cursor is, and an email brings the legal remind
   await expect(box(page)).toBeVisible();
 });
 
-test("marking it ready asks about open claims first, and it can be hidden again", async ({ page, api }) => {
-  const server = await api(writing());
+test("a claim without a source keeps it from being marked ready, and a ready draft can be hidden again", async ({ page, api }) => {
+  const server = await api(writing({ readyDraft: new Refusal(409, "draft_open_claims", "This draft says something that has no source, so it wasn't marked ready.", "Change or take out each marked sentence.") }));
   await page.goto(OPEN);
+  await expect(side(page).getByText("You can mark it ready once every claim has a source.")).toBeVisible();
   await button(page, "Mark it ready for readers").click();
-  const dialog = page.getByRole("dialog", { name: "Show it with 2 open claims?" });
-  await dialog.getByRole("button", { name: "Mark it ready" }).click();
-  await expect(dialog).toBeHidden();
-  expect(server.last("readyDraft").body).toEqual({ ready: true, mark: "mark-1", open: 2 });
+  await expect(page.getByRole("alert")).toContainText("has no source");
+  await expect(page.getByRole("alert")).toBeFocused();
+  server.now({ readyDraft: writing().readyDraft });
+  await button(page, "Mark it ready for readers").click();
+  await expect.poll(() => server.lastBody("readyDraft")).toEqual({ ready: true, mark: "mark-1" });
   await expect(side(page).getByText("Readers can see it", { exact: true })).toBeVisible();
   await button(page, "Hide it from readers").click();
   await expect(said(page)).toHaveText("Readers can't see this draft any more.");
