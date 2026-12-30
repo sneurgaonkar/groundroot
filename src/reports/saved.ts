@@ -1,0 +1,93 @@
+// The saved copy of each report. Counting one can take seconds on a large CRM,
+// so it is made after each sync and read from here. A copy has totals and the
+// names of stages, channels and pages, and never a person, a company or a deal.
+// So it is the same for every role, and the rows behind a number are always
+// read live.
+import { and, eq, lt, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { reportView } from "../core/api/reports.ts";
+import type { Db } from "../db/index.ts";
+import { facts, reportCache, workspace as workspaces } from "../db/schema.ts";
+import { TOOLS } from "../connectors/tools.ts";
+import type { ToolKind } from "../connectors/types.ts";
+import { buildReport, feeding, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
+import { codeOf, recordError } from "../ops/errors.ts";
+
+/** A new copy this soon would only show the same. */
+export const REST_MS = 2 * 60_000;
+
+export type Shown = { report: z.output<typeof reportView>; builtAt: string; /** Something new came in since, or a new day began. */ old: boolean };
+
+/** Everything that changes what a report says besides new records. A copy made under another one is never shown. */
+async function madeFrom(ctx: MetricsContext, id: ReportId): Promise<{ stamp: string; lastOkAt: number | null }> {
+  const { timeZone, currency, weekStartsOn, fiscalYearStartMonth } = ctx.workspace;
+  const [{ ids, lastOkAt }, words] = await Promise.all([
+    feeding(ctx, id), ctx.db.get<{ stamp: string }>(sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(status = 'approved'), 0) as stamp from ${facts} where key glob 'definition.*'`),
+  ]);
+  return { stamp: JSON.stringify([REPORT_VERSION, timeZone, currency, weekStartsOn, fiscalYearStartMonth, ids, words?.stamp]), lastOkAt };
+}
+
+type Copy = Shown & { at: Date };
+async function savedCopy(ctx: MetricsContext, id: ReportId): Promise<Copy | null> {
+  const [[row], { stamp, lastOkAt }] = await Promise.all([ctx.db.select().from(reportCache).where(eq(reportCache.id, id)), madeFrom(ctx, id)]);
+  if (!row) return null;
+  const { stamp: before, day, report } = row.bodyJson as { stamp?: unknown; day?: unknown; report?: unknown };
+  const checked = reportView.safeParse(report);
+  if (before !== stamp || !checked.success) return null;
+  return { report: checked.data, builtAt: row.builtAt.toISOString(), at: row.builtAt, old: day !== today(ctx) || (lastOkAt ?? 0) > row.builtAt.getTime() };
+}
+
+/** For a page: the saved copy, even if it is old, or else counted now. It writes nothing. */
+export async function readReport(ctx: MetricsContext, id: ReportId): Promise<Shown> {
+  const copy = await savedCopy(ctx, id);
+  if (copy) return { report: copy.report, builtAt: copy.builtAt, old: copy.old };
+  // Not saved yet, so the page asks for that next.
+  return { report: reportView.parse(await buildReport(ctx, id)), builtAt: ctx.now.toISOString(), old: true };
+}
+
+async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
+  // The stamp comes first: whatever changes while we count makes this copy one that isn't shown.
+  const { stamp } = await madeFrom(ctx, id);
+  const report = reportView.parse(await buildReport(ctx, id));
+  const values = { id, report: id, builtAt: ctx.now, dataThrough: report.period.to, bodyJson: { stamp, day: today(ctx), report }, updatedAt: ctx.now };
+  // Two can be made at once, after a sync and by a button. The later one stays.
+  await ctx.db.insert(reportCache).values(values).onConflictDoUpdate({ target: reportCache.id, set: values, setWhere: sql`${reportCache.builtAt} <= ${ctx.now.getTime()}` });
+  return { report, builtAt: ctx.now.toISOString(), old: false };
+}
+
+/** Makes a new copy, unless there is a fresh one or someone else is making it. Then it answers with the copy there is, and `made` is false. */
+export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
+  const copy = await savedCopy(ctx, id);
+  if (copy) {
+    const { at, ...shown } = copy;
+    const since = new Date(ctx.now.getTime() - REST_MS);
+    if (!copy.old && at > since) return { ...shown, made: false };
+    // Whoever changes the row first makes the copy. If that fails, the next one may try in two minutes.
+    const [mine] = await ctx.db.update(reportCache).set({ updatedAt: ctx.now }).where(and(eq(reportCache.id, id), lt(reportCache.updatedAt, copy.old && at > since ? ctx.now : since))).returning({ id: reportCache.id });
+    if (!mine) return { ...shown, made: false };
+  }
+  return { ...await make(ctx, id), made: true };
+}
+
+/** Which reports a tool's records are in. */
+const fedBy = (kind: string): ReportId[] => {
+  const objects = TOOLS[kind as ToolKind]?.objects ?? [];
+  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : objects.includes("deals") || objects.includes("contacts")));
+};
+
+/** After a sync. A report that can't be made is noted, and never makes the sync look failed: its records are all here. */
+export async function reportsAfterSync(db: Db, kind: string, now: Date, runId: string): Promise<true> {
+  const [workspace] = await db.select().from(workspaces);
+  if (!workspace) return true;
+  for (const id of fedBy(kind)) {
+    try {
+      await make({ db, workspace, now }, id);
+    } catch (error) {
+      await recordError(db, codeOf(error), "job:reports", runId);
+    }
+  }
+  return true;
+}
+
+/** For whatever takes records away. The next visit or sync makes them again. */
+export const forgetReports = (db: Db) => db.delete(reportCache);

@@ -12,12 +12,13 @@ import { signalsLogged } from "./logged/signals.ts";
 import { cleanupLogged } from "./logged/cleanup.ts";
 import { automationsLogged } from "./logged/automations.ts";
 import { assistantLogged } from "./logged/assistant.ts";
+import { reportsLogged } from "./logged/reports.ts";
 
 // The activity log must show every action the plan lists. So each route that
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
-const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged };
+const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged };
 const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
   ...(laterOnes(false) as Record<string, string>),

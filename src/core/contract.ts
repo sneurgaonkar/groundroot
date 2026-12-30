@@ -8,6 +8,7 @@ import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { followupsApi } from "./api/followups.ts";
+import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
@@ -141,7 +142,7 @@ export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pu
 export const rowsView = z.object({
   /** The number's definition, or null for a part of the bridge. */
   definition: definitionView.nullable(), period: periodView, currency: z.string(),
-  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
   total: z.number(), next: z.string().nullable(),
 });
 const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
@@ -360,6 +361,7 @@ export const API = {
 
   // --- Later releases, one file for each ---
   ...callsApi,
+  ...reportsApi,
   ...voicesApi,
   ...reviewApi,
   ...accountsApi,

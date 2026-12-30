@@ -18,7 +18,7 @@ type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 export type By = { actorId: string; ipHash?: string };
 
 /** Raise it when the sample's words or numbers change, so that an old copy is replaced. */
-const VERSION = 3;
+const VERSION = 4;
 const ROWS_AT_ONCE = 500;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
@@ -47,6 +47,8 @@ function removeRows(db: D1Database): D1PreparedStatement[] {
     ...links.map(([table, column]) => `UPDATE "${table}" SET "${column}" = NULL WHERE "${column}" ${OURS} AND id NOT ${OURS}`),
     // A sync record belongs to the sample source whatever its own id is.
     ...["sync_cursors", "sync_runs"].map((table) => `DELETE FROM "${table}" WHERE source_id = '${SOURCE_ID}'`),
+    // The reports were counted with these rows.
+    "DELETE FROM report_cache",
     ...TABLES.toReversed().map((name) => `DELETE FROM "${getTableName(schema[name])}" WHERE id ${OURS}`),
   ].map((sql) => db.prepare(sql));
 }

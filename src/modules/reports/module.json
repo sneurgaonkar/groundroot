@@ -1,0 +1,37 @@
+{
+  "name": "reports",
+  "title": "Reports",
+  "description": "How your website, your pipeline and your funnel did in the last four weeks.",
+  "release": 2,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "reads": ["leads", "deals", "daily_metrics"],
+  "showsWith": ["leads", "deals", "daily_metrics"],
+  "enabledByDefault": true,
+  "order": 8,
+  "menu": { "group": "main", "note": "Website, pipeline, funnel" },
+  "pages": [
+    {
+      "name": "website",
+      "title": "Website",
+      "section": "Marketing",
+      "description": "Visitors, channels, landing pages, devices and key actions on your website.",
+      "needs": ["daily_metrics"]
+    },
+    {
+      "name": "pipeline",
+      "title": "Pipeline",
+      "section": "Sales",
+      "description": "Open deals by stage and source, how long they stay there, and what was won and lost.",
+      "needs": ["deals"]
+    },
+    {
+      "name": "funnel",
+      "title": "Funnel",
+      "section": "Sales",
+      "description": "How many companies became a lead, were qualified, got a deal and became a customer, by month.",
+      "needs": ["leads"],
+      "reads": ["deals"]
+    }
+  ]
+}

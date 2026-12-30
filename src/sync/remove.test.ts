@@ -31,6 +31,8 @@ test("every row and file of a source goes, in every table there is, and nothing 
     if ("sourceId" in getTableColumns(table)) {
       expect([name, await count(name, "source_id = 'sources-id-1'"), await count(name)]).toEqual([name, 0, 3]);
     } else if (["sources", "utterances", "quotes"].includes(name)) expect([name, await count(name)]).toEqual([name, 3]);
+    // Every copy of a report was counted with this source's records, or may have been.
+    else if (name === "report_cache") expect(await count(name)).toBe(0);
     else if (name === "audit_events") expect(await count(name)).toBe(5);
     else if (name in before) expect([name, await count(name)]).toEqual([name, before[name]!.count]);
   }

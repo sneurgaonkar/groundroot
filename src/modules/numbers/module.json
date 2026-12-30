@@ -1,7 +1,7 @@
 {
   "name": "numbers",
   "title": "Numbers",
-  "description": "Leads, pipeline, visits and spend, each with the rows behind it.",
+  "description": "Look up one number: leads, pipeline, visits or spend, with its weeks and the rows behind it.",
   "release": 1,
   "roles": ["owner", "editor", "reader"],
   "needs": [],

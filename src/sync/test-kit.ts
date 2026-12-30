@@ -24,9 +24,9 @@ export function noted(): { env: Env; started: SyncParams[] } {
 
 export type Ran = SyncResult & { runId: string; steps: string[]; results: unknown[]; slept: number[] };
 /** Starts a sync and carries it out. `stopAfter` pulls the plug after that many steps, the way a crash would. */
-export async function sync(script: Script | ReturnType<typeof fakeConnector>, { id = "s1", now = TUESDAY, stopAfter = Infinity, using = env as Env, twice = false, whileAsleep = async () => {}, afterStep = () => {} } = {}): Promise<Ran> {
+export async function sync(script: Script | ReturnType<typeof fakeConnector>, { id = "s1", now = TUESDAY, stopAfter = Infinity, using = env as Env, twice = false, whileAsleep = async () => {}, afterStep = (_name: string): void => {}, only = undefined as SyncParams["only"] } = {}): Promise<Ran> {
   const starter = noted();
-  if (!(await startSync(starter.env, db, id, now))) throw new Error("busy");
+  if (!(await startSync(starter.env, db, id, now, only))) throw new Error("busy");
   const params = starter.started[0]!;
   const ran = { runId: params.runId, steps: [] as string[], results: [] as unknown[], slept: [] as number[] };
   const steps: Steps = {
@@ -37,7 +37,7 @@ export async function sync(script: Script | ReturnType<typeof fakeConnector>, { 
       let result = await work();
       // As if Cloudflare lost the answer of a step that had already saved its work.
       if (twice) result = await work();
-      afterStep();
+      afterStep(name);
       ran.results.push(result);
       return JSON.parse(JSON.stringify(result));
     },

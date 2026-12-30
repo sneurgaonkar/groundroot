@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { openDb } from "../db/index.ts";
 import { sources, workspace } from "../db/schema.ts";
-import { METRICS, presetPeriod, readBoard, readBridgeRows, readRows, type MetricsContext } from "./index.ts";
+import { buildReport, METRICS, presetPeriod, readBoard, readBridgeRows, readRows, REPORTS, type MetricsContext } from "./index.ts";
 import { saveWeeks } from "./snapshots.ts";
 
 const NOW = new Date("2027-03-16T15:00:00Z");
@@ -60,6 +60,11 @@ async function fill() {
     run(`INSERT INTO daily_metrics (id, source_id, external_id, day, source, metric, dimensions_json, value, is_final) ${numbers(730 * each)} SELECT '${metric}' || i, '${source}', '${metric}' || i, date(${START / 1000} + (i / ${each} + 1) * 86400, 'unixepoch'), 'linkedin_ads', '${metric}', ${dims}, 10 + i % 90, 1 FROM n`);
   await daily("google_analytics", "sessions", "json_object('channel', 'Channel ' || (i % 10))", 10);
   await daily("google_analytics", "key_events", "json_object('channel', 'Channel ' || (i % 10))", 10);
+  await daily("google_analytics", "page_sessions", "json_object('page', '/page-' || (i % 26))", 26);
+  await daily("google_analytics", "page_key_events", "json_object('page', '/page-' || (i % 26))", 26);
+  await daily("google_analytics", "device_sessions", "json_object('device', CASE i % 3 WHEN 0 THEN 'Computer' WHEN 1 THEN 'Phone' ELSE 'Tablet' END)", 3);
+  await daily("google_analytics", "visitors_7_days", "'{}'", 1);
+  await daily("google_analytics", "visitors_28_days", "'{}'", 1);
   await daily("search_console", "search_clicks", "json_object('brand', CASE i % 2 WHEN 0 THEN 'yes' ELSE 'no' END)", 2);
   await daily("ad_spend", "ad_spend", "json_object('campaign', 'Campaign ' || (i % 20), 'currency', 'USD')", 20);
 }
@@ -97,8 +102,11 @@ test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }
   await timed("rows of open pipeline", (ctx) => readRows(ctx, "open_pipeline", week));
   await timed("rows of leads in a quarter", (ctx) => readRows(ctx, "leads", quarter));
   await timed("rows of lost deals", (ctx) => readBridgeRows(ctx, "lost", quarter));
+  // Made after a sync, and shown from the saved copy.
+  for (const id of REPORTS) await timed(`${id} report, made anew`, (ctx) => buildReport(ctx, id));
   console.info(JSON.stringify(report, null, 1));
   // The page has 1.5 seconds in all. These leave room for a slow shared machine.
-  for (const [name, { ms }] of Object.entries(report)) if (!name.startsWith("nightly") && !name.includes("nothing saved")) expect(ms, name).toBeLessThan(1500);
+  for (const [name, { ms }] of Object.entries(report)) if (!name.startsWith("nightly") && !name.includes("nothing saved") && !name.endsWith("anew")) expect(ms, name).toBeLessThan(1500);
   expect(report["nightly job, 26 weeks"]!.ms).toBeLessThan(30_000);
+  for (const id of REPORTS) expect(report[`${id} report, made anew`]!.ms, id).toBeLessThan(10_000);
 });

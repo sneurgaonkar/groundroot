@@ -64,6 +64,7 @@ week.
 - [Connect your tools](docs/connect.md): what each one shares, and how to stop it
 - [Install](docs/install.md), [upgrade](docs/upgrade.md), [restore](docs/restore.md) and [what to do when it's broken](docs/runbook.md)
 - [What the numbers mean](docs/numbers.md)
+- [The website, pipeline and funnel reports](docs/reports.md)
 - [The weekly review](docs/weekly-review.md): how it is made, approved and shared
 - [How fast it is at full size](docs/load-test.md)
 - [Accounts, and a brief before each meeting](docs/accounts.md)

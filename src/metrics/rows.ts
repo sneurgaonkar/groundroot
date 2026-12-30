@@ -14,19 +14,19 @@ const NOTHING: RowPage = { rows: [], total: 0, next: null };
 
 /** Where the last page stopped: the sorted value and the id of its last row. */
 const cursorOf = (value: number | string, id: string) => `${value}~${id}`;
-function readCursor(after: string | undefined): { value: string; id: string } | null {
+export function readCursor(after: string | undefined): { value: string; id: string } | null {
   if (after === undefined) return null;
   const at = after.indexOf("~");
   if (at < 1) throw new AppError("bad_input");
   return { value: after.slice(0, at), id: after.slice(at + 1) };
 }
-function numbered(after: string | undefined): Cursor | null {
+export function numbered(after: string | undefined): Cursor | null {
   const cursor = readCursor(after);
   if (cursor && !/^-?\d+$/.test(cursor.value)) throw new AppError("bad_input");
   return cursor && { value: Number(cursor.value), id: cursor.id };
 }
 
-function page<T extends { id: string; total: number }>(found: T[], sortedBy: (row: T) => number | string, show: (row: T) => BehindRow): RowPage {
+export function page<T extends { id: string; total: number }>(found: T[], sortedBy: (row: T) => number | string, show: (row: T) => BehindRow): RowPage {
   const rows = found.slice(0, ROWS_AT_ONCE);
   const last = rows.at(-1);
   return { rows: rows.map(show), total: found[0]?.total ?? 0, next: found.length > ROWS_AT_ONCE && last ? cursorOf(sortedBy(last), last.id) : null };
@@ -37,7 +37,7 @@ const DEALS: Partial<Record<MetricId, DealPart>> = {
 };
 const month = (day: string | null) => (day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatDay(day) : "no date");
 
-async function deals(ctx: MetricsContext, sourceId: string, part: DealPart, period: Period, more: { channel?: string; after?: string }): Promise<RowPage> {
+export async function deals(ctx: MetricsContext, sourceId: string, part: DealPart, period: Period, more: { channel?: string; after?: string }): Promise<RowPage> {
   const zone = ctx.workspace.timeZone;
   const found = await dealRows(ctx, sourceId, part, spanOf(period, zone), { channel: more.channel, after: numbered(more.after), size: ROWS_AT_ONCE + 1 });
   const extra = (row: DealRow): string | null => {

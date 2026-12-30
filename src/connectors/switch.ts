@@ -10,6 +10,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
 import { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
+import { forgetReports } from "../reports/saved.ts";
 import { forgetPosition, isBusy, isDeleting } from "../sync/index.ts";
 import { TOOLS } from "./tools.ts";
 import type { ConnectionSettings, RouteName, SourceRow, ToolKind } from "./types.ts";
@@ -115,7 +116,7 @@ export async function switchRoute(
       ...(startOver ? [forgetPosition(db, source.id)] : []),
       ...(otherSite ? [db.delete(dailyMetrics).where(eq(dailyMetrics.sourceId, source.id)), db.delete(settingsSnapshots).where(eq(settingsSnapshots.sourceId, source.id))] : []),
       // The weeks saved so far were counted from the old site, or split by the old words.
-      ...(otherSite || otherWords ? [forgetWeeks(db, source.id)] : []),
+      ...(otherSite || otherWords ? [forgetWeeks(db, source.id), forgetReports(db)] : []),
       ...alongside,
     ],
   });

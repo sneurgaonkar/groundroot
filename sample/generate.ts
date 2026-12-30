@@ -6,6 +6,7 @@ import type { activities, calls, campaigns, changes, companies, dailyMetrics, de
 import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, LAST_NAMES, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
+import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
 export const WEEKS = 26;
@@ -147,6 +148,35 @@ function planDeals(): Deal[] {
   // The planted deals get the first numbers, so the answer key can name them.
   const order = ["big", "late", "stale", "usual"];
   return deals.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.created - b.created);
+}
+
+/**
+ * Whose leads they are. A company with a deal wrote to us in the weeks before it, and as many new companies come in one
+ * week as in the next. Everyone else is a colleague at a company we already know. A lead keeps the segment it had, so
+ * that no week has more of one segment than was planned.
+ */
+function placeLeads(leads: { companyId?: string | null; createdOn: Date; qualifiedOn?: Date | null; day: number }[], deals: { company: string; day: number }[], companies: { id: string; segment?: string | null }[], lastDay: number, dice: Chance): void {
+  const segments = new Map(companies.map((company) => [company.id, company.segment]));
+  const had = new Map(leads.map((lead) => [lead, segments.get(lead.companyId ?? "")]));
+  const free = new Set(leads.filter((lead) => lead.companyId !== null));
+  /** Each company and the day of its first contact. Those with a deal from before the sample's first weeks were here already. */
+  const here = new Map(deals.filter((deal) => deal.day < 14).map((deal) => [deal.company, -1]));
+  const take = (company: string, from: number, to: number, ready: boolean) => {
+    const found = [...free].filter((lead) => lead.day >= from && lead.day <= to && (!ready || !!lead.qualifiedOn) && had.get(lead) === segments.get(company));
+    const lead = found.length > 0 ? dice.pick(found) : null;
+    if (!lead) return false;
+    lead.companyId = company;
+    here.set(company, lead.day);
+    return free.delete(lead);
+  };
+  const others = companies.map((company) => company.id).filter((company) => !deals.some((deal) => deal.company === company));
+  for (const deal of deals.filter((one) => one.day >= 14)) if (!take(deal.company, deal.day - 21, deal.day - 3, true)) take(deal.company, deal.day - 21, deal.day - 1, false);
+  others.forEach((company, i) => { const start = Math.floor((i * lastDay) / others.length / 7) * 7; take(company, start, start + 6, false); });
+  for (const lead of free) {
+    const known = [...here].filter(([company, day]) => day <= lead.day && segments.get(company) === had.get(lead));
+    if (known.length > 0) lead.companyId = dice.pick(known)[0];
+    else here.set(lead.companyId!, lead.day); // The first of its segment stays where it was.
+  }
 }
 
 // --- Everything else ---
@@ -294,6 +324,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       }
     }
   }
+  placeLeads(leadRows, dealRows.map((deal, i) => ({ company: deal.companyId!, day: plans[i]!.created })), companyRows, monday(WEEKS + 1), chance("whose lead"));
   const imported = Array.from({ length: 300 }, (_, i): SampleRows["leads"][number] => ({
     ...synced(id("lead", 1001 + i)), companyId: null, createdOn: new Date(time(monday(23) + 2, 14 * 60 + 10).getTime() + i * 1_000), qualifiedOn: null, source: "Import", campaign: null, createdByImport: true,
   }));
@@ -301,6 +332,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   // Web, search and ad numbers, one row per day
   const metrics: SampleRows["dailyMetrics"] = [];
   const settings: SampleRows["settingsSnapshots"] = [];
+  const web: WebDay[] = [];
   const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number) => {
     const date = dayText(day);
     if (value > 0) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
@@ -312,7 +344,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const paused = week === 21;
     Object.entries(SESSIONS).forEach(([channel, usual], n) => {
       const total = paused && channel === "LinkedIn" ? 46 : steady(usual, week, n) * growth;
-      eachDay(total, WEB_DAYS, (day, value) => measure(day, "google_analytics", "sessions", { channel }, value));
+      eachDay(total, WEB_DAYS, (day, value) => { measure(day, "google_analytics", "sessions", { channel }, value); web.push({ day, metric: "sessions", channel, value }); });
     });
     Object.entries(SEARCHES).forEach(([query, usual], n) => {
       eachDay(steady(usual, week, n) * growth, WEB_DAYS, (day, value) => {
@@ -334,7 +366,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   // Every lead from a web channel filled in the demo form, so both tools agree. Events happen offline.
   const forms = new Map<string, number>();
   for (const lead of leadRows) if (lead.source !== "Events") forms.set(`${lead.day}|${lead.source}`, (forms.get(`${lead.day}|${lead.source}`) ?? 0) + 1);
-  for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); }
+  for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
+  addWeb(web, LAST_DAY, measure, split);
 
   // Calls
   const callRows: SampleRows["calls"] = [];

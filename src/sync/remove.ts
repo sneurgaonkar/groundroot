@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
+import { forgetReports } from "../reports/saved.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 import { alerts, auditEvents, jobs, outputs, proposals, sources } from "../db/schema.ts";
@@ -51,6 +52,7 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         db.run(sql`update outputs set body_json = json_set(body_json, '$.notes', json('["An automation started this for a deal that was deleted since."]')) where module = 'write' and body_json ->> '$.notes[0]' like 'An automation started this:%The deal is "%'`),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
+        forgetReports(db),
         // A brief holds names, deals and quotes of several sources at once. The ones that are still due are made again.
         db.delete(outputs).where(and(eq(outputs.module, "accounts"), eq(outputs.kind, "brief"))),
         db.update(alerts).set({ closedAt: now(), sentTo: REPLACED }).where(and(eq(alerts.subject, sourceId), isNull(alerts.closedAt))),

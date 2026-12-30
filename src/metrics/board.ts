@@ -8,7 +8,7 @@ import { formatValue } from "./format.ts";
 import { tooFew } from "./sources.ts";
 import { expectedOf, partMoves, standoutsOf, usualParts, type PartMove, type Standouts } from "./standouts.ts";
 import { compare, USUAL_WEEKS, type Move } from "./usual.ts";
-import type { Bridge, MetricId, MetricsContext, MetricValue, Period, WeekPoint } from "./types.ts";
+import type { Bridge, MetricId, MetricsContext, MetricValue, Period, Unit, WeekPoint } from "./types.ts";
 
 export const TREND_WEEKS = 12;
 /** These describe a moment or a share, so a longer period doesn't make them larger. */
@@ -19,10 +19,12 @@ export type Comparison = { state: Move["state"] | "not_over" | "too_short" | "to
 export type Card = MetricValue & { comparison: Comparison; against: PartMove[]; trend: WeekPoint[] };
 export type Board = { period: Period; cards: Card[]; standouts: Standouts; bridge: Bridge | null };
 
-function compared(card: MetricValue, over: boolean, before: readonly (number | null)[], few: string | null): Comparison {
-  const { definition: { id, unit }, currency, period } = card;
+export const isLevel = (id: string): boolean => (LEVELS as readonly string[]).includes(id);
+type Comparable = Pick<MetricValue, "value" | "currency" | "period"> & { definition: { id: string; unit: Unit } };
+/** `before` holds the eight weeks before. A `level` is compared as it is, however long the period. */
+export function compared(card: Comparable, over: boolean, before: readonly (number | null)[], few: string | null, level = isLevel(card.definition.id)): Comparison {
+  const { definition: { unit }, currency, period } = card;
   const days = daysIn(period);
-  const level = LEVELS.includes(id);
   const none = (state: Comparison["state"], say: string): Comparison => ({ state, usual: null, say });
   if (card.value === null) return none("unknown", "Nothing to compare yet.");
   if (!over) return none("not_over", "Not compared yet, because these days aren't over.");
@@ -59,7 +61,6 @@ export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], p
     const weeks = new Map(starts.map((start) => [start, weekPoint(setup, saved, id, start, live[missing.indexOf(start)])]));
     return { ...card, comparison: compared(card, over, before.map((start) => weeks.get(start)!.value), tooFew(setup.sources, CATALOG[id].families)), against: [], trend: trend.map((start) => weeks.get(start)!) };
   });
-  const expected = (card: Card) => (card.comparison.usual === null ? null : LEVELS.includes(card.definition.id) ? card.comparison.usual : expectedOf(card.comparison.usual, daysIn(period) / 7));
 
   // Saved weeks hold totals only, so the parts of the usual level take one more read, and only for what is unusual.
   const unusual = cards.filter(({ comparison: { state }, definition: { splitBy } }) => (state === "above" || state === "below") && (splitBy === "channel" || splitBy === "campaign"));
@@ -73,6 +74,10 @@ export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], p
   }
   return { period, cards, standouts: standoutsOf(cards.map((card) => ({ ...card, expected: expected(card) }))), bridge };
 }
+
+/** The usual level for as many weeks as the number covers. */
+export const expected = ({ comparison: { usual }, period, definition: { id } }: Pick<Card, "comparison" | "period"> & { definition: { id: string } }, level = isLevel(id)): number | null =>
+  usual === null ? null : level ? usual : expectedOf(usual, daysIn(period) / 7);
 
 /** A record that changed later changes the live number, not the saved copy. The reader should know. */
 export function withCopyNote(card: MetricValue, copy: { value: number | null; at: Date } | undefined): MetricValue {

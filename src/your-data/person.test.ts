@@ -91,6 +91,7 @@ beforeEach(async () => {
 
 test("shows what would go without changing anything, and then takes exactly that", async () => {
   await addTraces();
+  await env.DB.prepare("INSERT INTO report_cache (id, report, built_at, body_json, created_at, updated_at) VALUES ('funnel', 'funnel', 1, '{}', 1, 1)").run();
   await updateIndex(env);
   expect((await whereIs([NAME])).length).toBeGreaterThan(8);
   const before = await everything();
@@ -108,6 +109,8 @@ test("shows what would go without changing anything, and then takes exactly that
   expect(await whereIs([NAME, "Vantrell", EMAIL, await emailFingerprint(env.ENCRYPTION_SECRET, EMAIL), "two days a week to the old", "u1-theirs", "ext-p1"])).toEqual([]);
   expect(await env.FILES.get("calls/call1.txt")).toBeNull();
 
+  // The copies of reports were counted with them in it.
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM report_cache").first<number>("n")).toBe(0);
   // Others keep everything of theirs.
   const row = (table: string, id: string) => env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?1`).bind(id).first<any>();
   expect(await row("people", "p2")).toMatchObject({ name: "Bram Tallowell" });
@@ -175,7 +178,7 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(await whereIs([NAME])).toEqual([]);
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
-  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "watched_pages"]); // a fact with what belongs to it, a document and a watched page whose short name or address is the person
+  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "report_cache", "watched_pages"]); // a fact with what was proposed for it, a document and a watched page whose short name or address is the person, and the copies of reports, which are counted anew
 });
 
 test("the sample: forgetting a customer leaves the past numbers alone, and loading it again doesn't bring them back", async () => {
