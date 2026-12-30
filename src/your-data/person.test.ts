@@ -175,7 +175,7 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(await whereIs([NAME])).toEqual([]);
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
-  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "watched_pages"]); // a fact, a document and a watched page whose short name or address is the person
+  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "watched_pages"]); // a fact with what belongs to it, a document and a watched page whose short name or address is the person
 });
 
 test("the sample: forgetting a customer leaves the past numbers alone, and loading it again doesn't bring them back", async () => {
