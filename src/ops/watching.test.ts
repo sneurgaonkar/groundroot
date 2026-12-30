@@ -39,7 +39,7 @@ test("an alert is open once per kind and subject, and can open again after it cl
 
 test("the banner names what an alert is about in plain words", async () => {
   await db.insert(user).values({ id: "u1", name: "Leo Park", email: "leo@quillmere.example", role: "owner" });
-  await db.insert(sources).values({ id: "s1", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
+  await db.insert(sources).values({ id: "s1", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
   await openAlert(db, "new_owner", "u1", ago(4));
   await openAlert(db, "new_owner", "gone", ago(3));
   await openAlert(db, "sync_failed", "s1", ago(2));
@@ -67,7 +67,7 @@ test("ten refused sign-ins within 15 minutes open an alert, for a day", async ()
 
 test("a source is late after 26 hours without a good sync, unless it doesn't sync by itself", async () => {
   await addWorkspace();
-  const source = (id: string, values: Partial<typeof sources.$inferInsert>) => ({ id, kind: "crm", route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: ago(27 * HOUR), ...values });
+  const source = (id: string, values: Partial<typeof sources.$inferInsert>) => ({ id, kind: "hubspot", route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: ago(27 * HOUR), ...values });
   await db.insert(sources).values([
     source("late", {}), source("never", { lastOkAt: null }), source("in-time", { lastOkAt: ago(26 * HOUR) }), source("new", { lastOkAt: null, createdAt: ago(5) }),
     source("sample", { route: "sample" }), source("csv", { route: "csv" }), source("off", { status: "disconnected" }),
@@ -81,7 +81,7 @@ test("a source is late after 26 hours without a good sync, unless it doesn't syn
 
 test("a failed sync opens an alert until a later one works", async () => {
   await addWorkspace();
-  await db.insert(sources).values({ id: "s", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: NOW });
+  await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: NOW });
   const run = (id: string, minutes: number, status: "ok" | "failed" | "running" | "partial") => ({ id, sourceId: "s", started: ago(minutes), status });
   await db.insert(syncRuns).values([run("1", 40, "ok"), run("2", 30, "failed"), run("3", 1, "running")]);
   await checkAlerts(db, NOW);
@@ -137,7 +137,7 @@ test("health shows the owner jobs, sources, errors, size and this month's AI spe
   const fine = (await call("GET", "/api/health", "owner")).body;
   expect(healthView.parse(fine)).toMatchObject({ ok: true, version: VERSION, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 0 });
   expect(fine.databaseBytes).toBeGreaterThan(100_000);
-  await db.insert(sources).values({ id: "s", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: ago(1_000_000) });
+  await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: ago(1_000_000) });
   await db.insert(jobs).values({ id: "j", name: "tidy_up", lastErrorCode: "internal", failuresInARow: 3 });
   const ai = { module: "ask", model: "m", tokensIn: 1, tokensOut: 1, status: "ok" as const };
   await db.insert(aiRuns).values([{ id: "a", ...ai, costEstimate: 0.25 }, { id: "b", ...ai, costEstimate: 0.5 }, { id: "c", ...ai, costEstimate: 9, createdAt: new Date(Date.now() - 32 * 24 * HOUR * 60_000) }]);

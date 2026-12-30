@@ -9,7 +9,8 @@ import type { LoadedModule, ModuleJob, Workspace } from "../core/module.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
-import { checkAlerts, closeAlert, openAlert } from "./alerts.ts";
+import { handleDeadRuns, syncAll } from "../sync/index.ts";
+import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
@@ -23,9 +24,18 @@ export type Job = { name: string; schedule: Schedule; run(context: Context): Pro
 const LOCK_MINUTES = 20;
 const FAILURES_BEFORE_ALERT = 3;
 
-// Backups run after Sunday's syncs, so they hold the week's last numbers.
+const NIGHTLY = { at: "03:00" } as const;
+const MONDAY = 1;
+
+// Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
+  { name: "sync_sources", schedule: NIGHTLY, run: async ({ db, env, now, workspace: { timeZone } }) => {
+    // The day it was due counts, not the day it is: Sunday's sync may run late, on Monday.
+    const [day] = lastDue(NIGHTLY, timeZone, now).key.split("T");
+    if (weekdayOf(day!) !== MONDAY) await syncAll(env, db, now);
+  } },
+  { name: "sync_sources_monday", schedule: { at: "04:00", weekday: MONDAY }, run: ({ db, env, now }) => syncAll(env, db, now) },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 
@@ -80,11 +90,18 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
       await recordError(db, codeOf(error), `job:${job.name}`);
     }
   }
-  // Checked on every call: a night is too long to wait to hear about a break-in attempt.
-  try {
-    await checkAlerts(db, now);
-  } catch (error) {
-    await recordError(db, codeOf(error), "job:check_alerts");
+  // On every call: a night is too long to wait to hear about a break-in attempt. Each one works without the others.
+  const always: [string, () => Promise<void>][] = [
+    ["dead_syncs", () => handleDeadRuns(env, db, now)],
+    ["check_alerts", () => checkAlerts(db, now)],
+    ["send_alerts", () => sendAlerts(env, db, now)],
+  ];
+  for (const [name, run] of always) {
+    try {
+      await run();
+    } catch (error) {
+      await recordError(db, codeOf(error), `job:${name}`);
+    }
   }
 }
 

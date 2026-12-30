@@ -1,0 +1,362 @@
+// One sync of one source, in steps. A step reads one page and saves its rows
+// and the next position in one batch, so a stop at any moment loses nothing and
+// counts nothing twice. Cloudflare stores what steps return: only counts, ids,
+// codes and our own wording.
+import { and, desc, eq, exists, ne } from "drizzle-orm";
+import { z } from "zod";
+import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
+import { kindOf } from "../connectors/settings.ts";
+import { TOOLS } from "../connectors/tools.ts";
+import { TryAgain, type Connector, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { addDays, localDay, localParts, weekStart } from "../core/dates.ts";
+import { AppError } from "../core/errors.ts";
+import { openDb, type Db } from "../db/index.ts";
+import { jobs, sources, syncCursors, syncRuns, user, workspace } from "../db/schema.ts";
+import { closeAlert, openAlert } from "../ops/alerts.ts";
+import { codeOf, recordError } from "../ops/errors.ts";
+import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
+import { closeCursor, countSaved, findGone, removeGone } from "./gone.ts";
+import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
+import { runDelete } from "./remove.ts";
+import { ownDomainsOf, savePage } from "./save.ts";
+import { EXAMPLES, missingText, safeRef, type Outcome } from "./words.ts";
+
+/** How the parts of a run are carried out. The Workflow repeats a failed step, and tests call the work directly. */
+export type Steps = {
+  run: <T extends Rpc.Serializable<T>>(name: string, work: () => Promise<T>) => Promise<T>;
+  sleep(name: string, seconds: number): Promise<void>;
+};
+export type SyncResult = { status: "ok" | "partial" | "failed" | "stopped" | "deleted" };
+
+const TRIES = 5;
+const FIRST_WAIT = 15;
+/** If a tool asks for longer than this, the next sync goes on instead. We never come back sooner than asked. */
+const MAX_WAIT = 60 * 60;
+/** Below Cloudflare's 10,000 steps and 10,000 requests in one Workflow, for all kinds of records together. */
+const MAX_PAGES = 1_500;
+const FIRST_WEEKS = 26;
+const RESTATED_DAYS = 5;
+const NIGHTS_BEFORE_STOP = 3;
+const MONDAY = 1;
+
+const skippedRecord = z.object({ ref: z.string(), why: z.string() });
+/** What `sync_cursors.position` holds while a read is under way. */
+const position = z.object({
+  /** The route and file it belongs to. A position from another one means nothing here. */
+  basis: z.string(),
+  started: z.iso.datetime(),
+  /** Where the next page starts, in the connector's own words. */
+  at: z.string().nullable(),
+  /** All pages are in, and what is gone at the source still has to be removed. */
+  done: z.boolean(),
+  from: z.iso.date(), to: z.iso.date(),
+  rowsIn: z.number(), skipped: z.number(), examples: z.array(skippedRecord),
+});
+type Position = z.output<typeof position>;
+
+type Counts = { started: string; rowsIn: number; skipped: number; examples: { ref: string; why: string }[] };
+type Waiting = { state: "wait"; code: string; seconds: number; counts: Counts | null };
+type Failed = { state: "failed"; code: string; attention: boolean; counts: Counts | null };
+type Read = { state: "more" | "read"; counts: Counts };
+type Counted = { state: "counted"; gap: boolean };
+
+type Job = { env: Env; db: Db; params: SyncParams; steps: Steps; open: OpenConnector; now: () => Date };
+
+export async function runSync(env: Env, params: SyncParams, steps: Steps, open: OpenConnector = openConnector, now: () => Date = () => new Date()): Promise<SyncResult> {
+  if (params.work === "delete") return runDelete(env, params, steps, now);
+  const job: Job = { env, db: openDb(env), params, steps, open, now };
+  try {
+    return await readAll(job);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code !== "sync_lost_lock") throw error;
+    // Someone disconnected the tool, or removed it with its data. That is no failure of the tool.
+    await steps.run("stopped", async () => {
+      await job.db.batch([
+        job.db.update(syncRuns).set({ status: "failed", finished: now(), errorPlain: new AppError(code).what }).where(and(eq(syncRuns.id, params.runId), eq(syncRuns.status, "running"))),
+        finishFailed(job.db, syncLock(params.sourceId), params.runId, code),
+      ]);
+      return true;
+    });
+    return { status: "stopped" };
+  }
+}
+
+async function readAll(job: Job): Promise<SyncResult> {
+  const { steps } = job;
+  const plan = await steps.run("plan", () => makePlan(job));
+  const outcomes: Outcome[] = [];
+  let attention: string | null = plan.code;
+  let progress = false;
+  let gap: boolean | null = null;
+  const before = { rowsIn: 0, skipped: 0 };
+  let pagesLeft = MAX_PAGES;
+
+  for (const object of plan.objects) {
+    const read = await readObject(job, object, before, pagesLeft);
+    pagesLeft -= read.pages;
+    progress ||= read.pages > 0;
+    attention ??= read.attention;
+    const { outcome } = read;
+    if (outcome.code === null) {
+      try {
+        outcome.kept = await dropGone(job, object, plan.listsEverything && outcome.skipped === 0);
+      } catch (error) {
+        outcome.code = codeOf(error);
+        if (outcome.code === "sync_lost_lock") throw error;
+      }
+    }
+    outcomes.push(outcome);
+    before.rowsIn += outcome.rowsIn;
+    before.skipped += outcome.skipped;
+  }
+
+  if (plan.compares) {
+    for (const { object, code } of outcomes) {
+      if (code !== null || object === "days") continue;
+      const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object));
+      if (found.state === "counted") gap = (gap ?? false) || found.gap;
+      else await steps.run(`count ${object} failed`, async () => { await recordError(job.db, found.code, "job:sync_count", job.params.runId); return true; });
+    }
+  }
+
+  const failed = outcomes.filter((one) => one.code !== null);
+  const status = plan.code || (failed.length > 0 && !progress) ? "failed"
+    : failed.length > 0 || outcomes.some((one) => one.skipped > 0 || one.kept) ? "partial" : "ok";
+  await steps.run("finish", () => finish(job, { status, outcomes, attention, planCode: plan.code, gap }));
+  return { status };
+}
+
+/** Every step starts here, so a sync stops as soon as the tool is disconnected or its lock is gone. */
+async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone: string; weekStartsOn: number; ownerEmails: string[] }> {
+  if (!(await keepLock(db, syncLock(params.sourceId), params.runId, now(), LOCK_MINUTES))) throw new AppError("sync_lost_lock");
+  const [[source], [space], owners] = await db.batch([
+    db.select().from(sources).where(and(eq(sources.id, params.sourceId), ne(sources.status, "disconnected"))),
+    db.select().from(workspace),
+    db.select({ email: user.email }).from(user).where(eq(user.role, "owner")),
+  ]);
+  if (!source) throw new AppError("sync_lost_lock");
+  return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email) };
+}
+
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; code: string | null }> {
+  const { source, zone } = await load(job);
+  const upload = routeOf(source) === "csv";
+  const plan = { listsEverything: !upload, compares: !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  if (!upload) return { ...plan, objects: [...TOOLS[kindOf(source)].objects] };
+  try {
+    const { file } = await openSettings(job.env, source);
+    return file ? { ...plan, objects: [file.object] } : { ...plan, objects: [], code: "sync_no_file" };
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return { ...plan, objects: [], code: error.code };
+  }
+}
+
+/** Repeats a step for as long as the tool asks us to wait, up to five tries. Waiting is a sleep, so it costs nothing. */
+async function patiently<T extends Read | Counted>(job: Job, name: string, work: () => Promise<T | Failed>): Promise<T | Failed> {
+  for (let tries = 1; ; tries++) {
+    const result: Read | Counted | Failed | Waiting = await job.steps.run(tries === 1 ? name : `${name}, try ${tries}`, async (): Promise<Read | Counted | Failed | Waiting> => {
+      try {
+        return await work();
+      } catch (error) {
+        if (!(error instanceof Waits)) throw error;
+        const { again, counts } = error;
+        // Longer each time, and never the same for two syncs that started together.
+        const seconds = Math.ceil(again.waitSeconds ?? FIRST_WAIT * 3 ** (tries - 1) * (1 + Math.random() / 2));
+        await keepLock(job.db, syncLock(job.params.sourceId), job.params.runId, job.now(), LOCK_MINUTES + Math.min(seconds, MAX_WAIT) / 60);
+        return { state: "wait", code: again.code, seconds, counts };
+      }
+    });
+    if (result.state !== "wait") return result as T | Failed;
+    if (tries === TRIES || result.seconds > MAX_WAIT) return { state: "failed", code: result.code, attention: false, counts: result.counts };
+    await job.steps.sleep(`wait after ${name}, try ${tries}`, result.seconds);
+  }
+}
+
+/** The tool asked for time. It carries what the read had so far. */
+class Waits extends Error {
+  constructor(readonly again: TryAgain, readonly counts: Counts | null) { super(again.code); }
+}
+
+const NOTHING = { started: null, rowsIn: 0, skipped: 0, examples: [] };
+
+async function readObject(job: Job, object: ObjectName, before: { rowsIn: number; skipped: number }, pagesLeft: number): Promise<{ outcome: Outcome; attention: string | null; pages: number }> {
+  let counts: Counts | null = null;
+  const end = (code: string | null, attention: boolean, pages: number) => ({ outcome: { object, ...(counts ?? NOTHING), code, kept: null }, attention: attention ? code : null, pages });
+  for (let pages = 0; ; pages++) {
+    if (pages === pagesLeft) return end("sync_too_long", false, pages);
+    let result: Read | Failed;
+    try {
+      result = await patiently<Read>(job, `${object} ${pages + 1}`, () => readPage(job, object, pages === 0, before));
+    } catch (error) {
+      const code = codeOf(error);
+      if (code === "sync_lost_lock") throw error;
+      return end(code, false, pages);
+    }
+    counts = result.counts ?? counts;
+    if (result.state === "failed") return end(result.code, result.attention, pages);
+    if (result.state === "read") return end(null, false, pages + 1);
+  }
+}
+
+async function readPage(job: Job, object: ObjectName, first: boolean, before: { rowsIn: number; skipped: number }): Promise<Read | Failed> {
+  const { env, db, params } = job;
+  const { source, zone, weekStartsOn, ownerEmails } = await load(job);
+  const [cursor] = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), eq(syncCursors.object, object)));
+  const now = job.now();
+  const upload = routeOf(source) === "csv";
+  const basis = `${routeOf(source)}|${upload ? (await openSettings(env, source)).file?.id ?? "" : ""}`;
+  const saved = readPosition(cursor?.position ?? null, basis);
+  // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
+  const resumed = saved && !(first && saved.done) ? saved : null;
+  const here: Position = resumed ?? { basis, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, examples: [] };
+  if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
+
+  let page: Page<unknown>;
+  let connector: Connector | null = null;
+  try {
+    connector = await job.open({ env, db }, source);
+    page = object === "days" ? await connector.read("days.page", { position: here.at, from: here.from, to: here.to }) : await connector.read(`${object}.page`, { position: here.at });
+    if (page.next !== null && page.next === here.at) throw new AppError("sync_same_page");
+  } catch (error) {
+    if (error instanceof TryAgain) throw new Waits(error, resumed && countsOf(resumed));
+    if (!(error instanceof AppError)) throw error;
+    const attention = await isBroken(connector);
+    // An old position that the tool no longer takes would fail every night, so the next sync starts over.
+    if (first && here.at !== null && !attention) await db.update(syncCursors).set({ position: null }).where(and(eq(syncCursors.sourceId, source.id), eq(syncCursors.object, object)));
+    return { state: "failed", code: error.code, attention, counts: resumed && countsOf(resumed) };
+  }
+
+  const after: Position = {
+    ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + page.records.length, skipped: here.skipped + page.skipped.length,
+    examples: [...here.examples, ...page.skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
+  };
+  // Never before the start of the read, or a slow clock would make a record look gone.
+  const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
+  await env.DB.batch([
+    stillMine(env, params, object, cursor?.position ?? null),
+    ...(await savePage({ env, sourceId: source.id, now: seen, ownDomains: ownDomainsOf(ownerEmails) }, object, page.records)),
+    env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+      ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(crypto.randomUUID().replaceAll("-", ""), source.id, object, JSON.stringify(after), now.getTime()),
+    env.DB.prepare("UPDATE sync_runs SET rows_in = ?2, rows_skipped = ?3, updated_at = ?4 WHERE id = ?1").bind(params.runId, before.rowsIn + after.rowsIn, before.skipped + after.skipped, now.getTime()),
+  ]);
+  return { state: after.done ? "read" : "more", counts: countsOf(after) };
+}
+
+const countsOf = ({ started, rowsIn, skipped, examples }: Position): Counts => ({ started, rowsIn, skipped, examples });
+
+function readPosition(text: string | null, basis: string): Position | null {
+  if (text === null) return null;
+  const parsed = position.safeParse(JSON.parse(text));
+  return parsed.success && parsed.data.basis === basis ? parsed.data : null;
+}
+
+/**
+ * A page that was read before the sync was stopped, or before the choice of
+ * website changed, must not be saved after it. D1 has no way to leave a batch,
+ * so this makes one fail as a whole: json() refuses a word that isn't JSON.
+ */
+const stillMine = (env: Env, { sourceId, runId }: SyncParams, object: ObjectName, before: string | null): D1PreparedStatement =>
+  env.DB.prepare(`SELECT json(CASE WHEN EXISTS (SELECT 1 FROM jobs WHERE name = ?1 AND lock_token = ?2)
+    AND (SELECT position FROM sync_cursors WHERE source_id = ?3 AND object = ?4) IS ?5 THEN '1' ELSE 'stop' END)`).bind(syncLock(sourceId), runId, sourceId, object, before);
+
+/** Whole days only, up to yesterday. After nights without a sync it goes back further, so no day is left half counted. */
+function daysToRead(upload: boolean, today: string, lastRead: string | null, weekStartsOn: number): { from: string; to: string } {
+  if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
+  const to = addDays(today, -1);
+  if (lastRead === null) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to };
+  const next = addDays(lastRead, 1);
+  return { from: addDays(next < today ? next : today, -RESTATED_DAYS), to };
+}
+
+/** After a final error: is it the connection itself? If the connector couldn't even be opened, its key or settings are the problem. */
+async function isBroken(connector: Connector | null): Promise<boolean> {
+  if (!connector) return true;
+  try {
+    return (await connector.status()).state !== "connected";
+  } catch (error) {
+    // It can't say right now. The read's own error is recorded, and the next sync asks again.
+    if (error instanceof TryAgain || error instanceof AppError) return false;
+    throw error;
+  }
+}
+
+/** Removes what is no longer in the tool, and ends the read. Returns numbers if too much would go at once. */
+async function dropGone(job: Job, object: ObjectName, removes: boolean): Promise<Outcome["kept"]> {
+  const { env, steps, params } = job;
+  const step = <T extends Rpc.Serializable<T>>(name: string, work: (read: Position) => Promise<T>) => steps.run(name, async () => {
+    await load(job);
+    const text = await env.DB.prepare("SELECT position FROM sync_cursors WHERE source_id = ?1 AND object = ?2").bind(params.sourceId, object).first<string>("position");
+    // Empty means that this step was already done, or that someone asked to start over.
+    const found = text === null ? null : position.parse(JSON.parse(text));
+    return found?.done ? work(found) : null;
+  });
+  let kept: Outcome["kept"] = null;
+  if (removes) {
+    const gone = await step(`${object} gone`, (read) => findGone(env, params.sourceId, object, read));
+    if (gone?.tooMany) kept = { missing: gone.missing, total: gone.total };
+    else if (gone) {
+      let left = gone.missing;
+      for (let n = 1; left > 0; n++) left = (await step(`${object} remove ${n}`, (read) => removeGone(env, params.sourceId, object, read, job.now()))) ?? 0;
+    }
+  }
+  await step(`${object} close`, async (read) => { await closeCursor(env, params.sourceId, object, read.started, job.now()); return true; });
+  return kept;
+}
+
+/** Once a week: does the tool say it has as many records as we do? */
+async function compareCount(job: Job, object: ObjectName): Promise<Counted | Failed> {
+  const { source } = await load(job);
+  try {
+    const theirs = await (await job.open({ env: job.env, db: job.db }, source)).read("count", { object });
+    if (theirs === null) return { state: "counted", gap: false };
+    const ours = await countSaved(job.env, source.id, object);
+    return { state: "counted", gap: Math.abs(theirs - ours) > 0.01 * theirs };
+  } catch (error) {
+    if (error instanceof TryAgain) throw new Waits(error, null);
+    if (!(error instanceof AppError)) throw error;
+    return { state: "failed", code: error.code, attention: false, counts: null };
+  }
+}
+
+type Ending = { status: "ok" | "partial" | "failed"; outcomes: Outcome[]; attention: string | null; planCode: string | null; gap: boolean | null };
+
+async function finish(job: Job, { status, outcomes, attention, planCode, gap }: Ending): Promise<true> {
+  const { db, params: { sourceId, runId } } = job;
+  const { source, zone } = await load(job);
+  const now = job.now();
+  const code = attention ?? outcomes.find((one) => one.code !== null)?.code ?? null;
+  for (const one of new Set(outcomes.flatMap((outcome) => outcome.code ?? []))) await recordError(db, one, "job:sync", runId);
+  if (planCode) await recordError(db, planCode, "job:sync", runId);
+
+  const stop = attention !== null || (status === "failed" && (await failedNights(db, sourceId, runId, zone, now)) >= NIGHTS_BEFORE_STOP);
+  // A run that left out a bad record still read everything else, so its numbers are fresh. One that didn't get to
+  // the end isn't. The numbers are as old as the start of the oldest read, which may lie in an earlier run.
+  const complete = outcomes.length > 0 && outcomes.every((one) => one.code === null);
+  const asOf = complete ? new Date(Math.min(...outcomes.map((one) => Date.parse(one.started!)))) : null;
+  const errorPlain = planCode ? `${new AppError(planCode).what} ${new AppError(planCode).next}` : missingText(kindOf(source), outcomes);
+  const mine = exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), eq(jobs.lockToken, runId))));
+  await db.batch([
+    db.update(syncRuns).set({ status, finished: now, errorPlain, rowsIn: sum(outcomes, "rowsIn"), rowsSkipped: sum(outcomes, "skipped") }).where(eq(syncRuns.id, runId)),
+    db.update(sources).set({ ...(stop ? { status: "needs_attention" as const } : status !== "failed" && { status: "connected" as const }), ...(asOf && { lastOkAt: asOf }), updatedAt: now })
+      .where(and(eq(sources.id, sourceId), ne(sources.status, "disconnected"), mine)),
+    ...(stop ? [openAlert(db, "sync_stopped", sourceId, now)] : status !== "failed" ? [closeAlert(db, "sync_stopped", sourceId, now)] : []),
+    ...(gap === null ? [] : [(gap ? openAlert : closeAlert)(db, "sync_gap", sourceId, now)]),
+    status === "failed" || stop ? finishFailed(db, syncLock(sourceId), runId, code ?? "internal") : finishOk(db, syncLock(sourceId), runId, now),
+  ]);
+  return true;
+}
+
+const sum = (outcomes: Outcome[], key: "rowsIn" | "skipped") => outcomes.reduce((total, one) => total + one[key], 0);
+
+/** On how many different days, tonight included, did every sync fail since the last one that brought something? */
+async function failedNights(db: Db, sourceId: string, runId: string, zone: string, now: Date): Promise<number> {
+  const nights = new Set([localDay(now, zone)]);
+  const earlier = await db.select({ status: syncRuns.status, started: syncRuns.started }).from(syncRuns).where(and(eq(syncRuns.sourceId, sourceId), ne(syncRuns.id, runId))).orderBy(desc(syncRuns.started)).limit(50);
+  for (const run of earlier) {
+    if (run.status !== "failed") break;
+    nights.add(localDay(run.started, zone));
+  }
+  return nights.size;
+}
