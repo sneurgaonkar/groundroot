@@ -40,7 +40,7 @@ const LOGGED: Record<string, string[]> = {
   settings: ["settings.change"], switchModule: ["module.switch"],
   startBackup: ["backup.start"], downloadBackup: ["backup.download"], restore: ["backup.restore"], confirmRestored: ["backup.restore_checked"],
   loadSample: ["sample.load"], removeSample: ["sample.remove"],
-  connect: ["connection.connect"], choose: ["connection.choose"],
+  connect: ["connection.connect"], choose: ["connection.choose"], saveChannels: ["connection.choose"], postNotice: ["connection.notice"],
   saveActivityKinds: ["connection.activity"], syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],

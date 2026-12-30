@@ -11,6 +11,7 @@ import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
+import { messagesOf } from "../current/messages.ts";
 import { quote, readTables } from "../ops/tables.ts";
 import { cleanWatched } from "../signals/store.ts";
 import { forgetVectors } from "../voices/vectors.ts";
@@ -119,17 +120,21 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   counts.lines = lines.size;
   const activities = (await Promise.all(byIds("SELECT id FROM activities WHERE person_id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)).map((one) => one.all<{ id: string }>()))).flatMap(({ results }) => results.map(({ id }) => id));
   counts.activities = activities.length;
-  const goneIds = new Set([...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
-  const clean = cleaner({ names, emails, said: [...lines.values()].map(({ text }) => text) });
+  // What they wrote in the team chat, and what others wrote there about them.
+  const chat = await messagesOf(env, target);
+  counts.lines += chat.own.size;
+  counts.mentions += chat.ids.length - chat.own.size;
+  const goneIds = new Set([...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
+  const clean = cleaner({ names, emails, said: [...[...lines.values()].map(({ text }) => text), ...chat.own.values()] });
   /** Calls whose stored transcript would still hold what we take out. */
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
 
   counts.meetings = await cleanGuests(env, emails, run);
   const dropped = new Set<string>();
-  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), dropped, lines, mentions: apply ? null : mentions, calls, reworded, run });
+  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), dropped, lines: new Map([...lines, ...[...chat.own].map(([id, text]): [string, Line] => [id, { text, callId: "" }])]), mentions: apply ? null : mentions, calls, reworded, run });
   const found = await searched();
   counts.quotes = found.quotes;
-  counts.mentions = found.mentions;
+  counts.mentions += found.mentions;
   counts.answers = found.answers;
 
   const wanted = JSON.stringify([...calls]);
@@ -140,6 +145,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
     await run(byIds("UPDATE calls SET file_key = NULL WHERE id IN (SELECT value FROM json_each(?1))", files.map(({ id }) => id)));
   }
   await run([
+    ...chat.forget,
     ...byIds("DELETE FROM quotes WHERE id IN (SELECT value FROM json_each(?1))", quotes),
     ...byIds("DELETE FROM utterances WHERE id IN (SELECT value FROM json_each(?1))", lines.keys()),
   ]);

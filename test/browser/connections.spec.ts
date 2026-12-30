@@ -596,10 +596,12 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Google key", {}, async (page) => { await click("Connect: Google Analytics")(page); await dialog(page).getByText("key creation is disabled").click(); }],
   ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
   ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
-  ["Slack address", {}, click("Connect: Slack")],
+  ["Slack address", {}, async (page) => { await page.getByRole("button", { name: "Connect: Slack", exact: true }).click(); }],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],
   ["pasting", {}, click("Connect: HubSpot")],
   ["Fathom key", {}, click("Connect: Fathom")],
+  ["Slack channels to connect", {}, click("Connect: Slack channels")],
+  ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],
   ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
@@ -635,3 +637,41 @@ for (const [name, answers, open] of looks) {
     expect(wide).toBe(false);
   });
 }
+
+test("Slack channels: pick them, post the notice, and say what happened when Slack didn't", async ({ page, api }) => {
+  const LIST = { channels: [{ id: "C0PRODUCT1", label: "#product", picked: false }, { id: "G0SALES001", label: "#sales (private)", picked: false }] };
+  const with_ = (product: "none" | "unsure" | "posted", sales: "none" | "unsure" | "posted") => ({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: product }, { id: "G0SALES001", label: "#sales (private)", notice: sales }] }) });
+  const server = await api({ session, module: connectionsPage(), connect: { next: "choose", id: "src-slack_channels" }, channels: { channels: [] }, saveChannels: { next: "done", id: "src-slack_channels" }, postNotice: { ok: true } });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Slack channels" }).click();
+  await expect(dialog(page).getByRole("link", { name: "Make the app in Slack" })).toHaveAttribute("href", /^https:\/\/api\.slack\.com\/apps\?new_app=1&manifest_json=/);
+  await dialog(page).getByText("The app's description, if you'd rather paste it").click();
+  await expect(dialog(page).getByText("channels:history")).toBeVisible();
+  await dialog(page).getByRole("textbox", { name: "Bot User OAuth Token" }).fill("xoxb-made-up");
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByText("The app isn't in any channel yet.")).toBeVisible();
+  server.now({ channels: LIST });
+  await button(page, "Look again").click();
+  await button(page, "Save").click();
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  await dialog(page).getByLabel("#product").check();
+  await dialog(page).getByLabel("#sales (private)").check();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  serve(server, with_("none", "none"));
+  await button(page, "Save").click();
+  expect(server.last("saveChannels").body).toEqual({ channels: ["C0PRODUCT1", "G0SALES001"] });
+  const card = tool(page, "Slack channels");
+  await expect(card.getByText("2 channels aren't read yet.")).toBeVisible();
+  serve(server, with_("posted", "unsure"));
+  server.now({ postNotice: new Refusal(502, "slack_notice_unsure", "Slack didn't say whether the notice arrived.", "Look in the channel.") });
+  await card.getByRole("button", { name: "Post the notices" }).click();
+  await expect(card.getByRole("alert")).toContainText("Slack didn't say whether the notice arrived.");
+  // It stopped at the first one that went wrong.
+  expect(server.sent.filter((one) => one.key === "postNotice")).toHaveLength(1);
+  server.now({ postNotice: { ok: true } });
+  serve(server, with_("posted", "posted"));
+  await card.getByRole("button", { name: "It's there: #sales (private)" }).click();
+  await expect(card.getByText("Read", { exact: true })).toHaveCount(2);
+  expect(server.last("postNotice").body).toEqual({ channel: "G0SALES001", there: true });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

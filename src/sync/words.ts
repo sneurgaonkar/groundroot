@@ -14,16 +14,16 @@ defineErrors({
 
 export const EXAMPLES = 20;
 const activity = <T>(make: (name: string) => T) => Object.fromEntries(ACTIVITY_KINDS.map((kind) => [`activity_${kind}`, make(ACTIVITY_WORDS[kind])])) as Record<ActivityObject, T>;
-export const LABELS: Record<ObjectName, string> = { pipelines: "Pipelines", owners: "Owners", forms: "Forms", ...activity((name) => `${name} in your CRM`), companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls" };
+export const LABELS: Record<ObjectName, string> = { pipelines: "Pipelines", owners: "Owners", forms: "Forms", ...activity((name) => `${name} in your CRM`), companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls", messages: "Sentences" };
 const NOUNS: Record<ObjectName, [one: string, many: string]> = {
   pipelines: ["pipeline", "pipelines"], owners: ["owner", "owners"], forms: ["form", "forms"], ...activity((name): [string, string] => [name.toLowerCase().slice(0, -1), name.toLowerCase()]),
-  companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"] };
-/** What a calendar leaves out can be a whole calendar. */
-const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"] };
+  companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"], messages: ["sentence", "sentences"] };
+/** What a calendar leaves out can be a whole calendar, and what a chat leaves out a whole channel. */
+const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"], messages: ["channel or sentence", "channels or sentences"] };
 const amount = (n: number, object: ObjectName, nouns = NOUNS) => `${n.toLocaleString("en-US")} ${nouns[object][n === 1 ? 0 : 1]}`;
 
 /** Ids and row numbers only. Someone's file may use an email address as the id. */
-export const safeRef = (ref: string): string => (/^((Row|Calendar|Entry) \d{1,9}|[\w.:#-]{1,64})$/.test(ref) ? ref : "A record whose ID we can't show");
+export const safeRef = (ref: string): string => (/^((Row|Calendar|Channel|Entry) \d{1,9}|[\w.:#-]{1,64})$/.test(ref) ? ref : "A record whose ID we can't show");
 
 /** How reading one kind of record ended. */
 export type Outcome = {

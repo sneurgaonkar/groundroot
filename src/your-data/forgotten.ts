@@ -17,7 +17,7 @@ export const NAME_REMOVED = "Name removed";
 /** Apart from the fingerprint in `people`, so the two lists can't be laid side by side. */
 export const emailPrint = (secret: string, email: string): Promise<string> => fingerprint(secret, "forgotten.email", email.trim().toLowerCase());
 /** A deleted call is on the list too, so that the next sync doesn't bring it back. By tool and not by source, because both ways to connect a tool, and a new connection to it, know a record by the same ID. */
-export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
+export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
 
 /** mergedFrom: a merge gives a contact a new ID, which must not bring back someone who was forgotten under an old one. */
 type Contact = { externalId: string; email: string | null; mergedFrom?: readonly string[] };

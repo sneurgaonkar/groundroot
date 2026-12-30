@@ -47,7 +47,7 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels"]);
 export const routeName = z.enum(["direct", "csv"]);
 export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings", "calls"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
@@ -69,6 +69,8 @@ export const connectionView = z.object({
   lastOkAt: instant.nullable(), late: z.boolean(), access: accessNote, sync: syncView.nullable(),
   /** For a tool with daily numbers. `stopped`: it syncs, and yet no new days come in. */
   newestDay: z.object({ day: z.iso.date(), stopped: z.boolean() }).nullable(),
+  /** For Slack channels, and only for owners. A channel is read once its notice is posted. "unsure": Slack didn't say whether it was. */
+  channels: z.array(z.object({ id: z.string(), label: z.string(), notice: z.enum(["none", "unsure", "posted"]) })).nullable(),
   /** How many of the last days each sync reads again. null where an owner can't choose it. */
   reloadDays: z.number().nullable(),
   /** What the key may not read, as the last sync found it, and how to add it. Everything else goes on. */
@@ -80,6 +82,8 @@ const helpLink = z.object({ title: z.string(), url: z.url() });
 /** What to paste, and how to get it. */
 export const keyHelp = z.object({
   label: z.string(), heading: z.string(), submit: z.string(), steps: z.array(z.string()), links: z.array(helpLink),
+  /** Text to take along to the tool, such as the description of a Slack app. */
+  copy: z.object({ label: z.string(), text: z.string() }).nullable(),
   /** The key comes as a file, so offer to choose one too. */
   isFile: z.boolean(),
   /** For a key that signs in as an address of its own: how to let that address in. */
@@ -93,7 +97,7 @@ export const toolView = z.object({
   kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
   /** Every way to connect it, best first. */
   routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: keyHelp.nullable(), access: accessNote })),
-  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites and ad accounts are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars"]) }).nullable(),
+  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites and ad accounts are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars", "channels"]) }).nullable(),
   uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });
@@ -257,6 +261,11 @@ export const API = {
   /** Names to start from, for the person to check. `note` says why the website itself couldn't help. */
   suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },
   choose: { method: "POST", path: "/api/connections/:id/choice", access: ["owner"], body: z.object({ choiceId: text(300), brandWords: z.array(text(60)).max(20).optional() }), returns: nextStep },
+  /** The Slack channels that the app is in, and those picked before. */
+  channels: { method: "GET", path: "/api/connections/:id/channels", access: ["owner"], returns: z.object({ channels: z.array(z.object({ id: z.string(), label: z.string(), picked: z.boolean() })) }) },
+  saveChannels: { method: "POST", path: "/api/connections/:id/channels", access: ["owner"], body: z.object({ channels: z.array(z.string().regex(/^[CG][A-Z0-9]{2,30}$/)).min(1, "Pick at least one channel.").max(20, "Pick 20 channels or fewer.") }), returns: nextStep },
+  /** Posts one fixed text in one picked channel, which then is read from that moment on. `there`: an owner has seen it in Slack already. */
+  postNotice: { method: "POST", path: "/api/connections/:id/notice", access: ["owner"], body: z.object({ channel: z.string().regex(/^[CG][A-Z0-9]{2,30}$/), there: z.boolean().optional() }), returns: ok },
   saveActivityKinds: { method: "POST", path: "/api/connections/:id/activity", access: ["owner"], body: z.object({ kinds: z.array(activityKind).max(5) }), returns: ok },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** How many of the last days each sync reads again, because the tool adds to them later. */

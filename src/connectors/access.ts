@@ -59,6 +59,17 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     wider: "Whoever has the address can post to that one channel, and nothing else. To end that for good, also remove the webhook in your Slack app.",
     sees: "The notes. They never name a person.",
   },
+  slack_channels: {
+    company: "Slack",
+    reads: [
+      "Messages in the channels you pick, from the moment their notice is posted. Kept: single sentences that name one of your features or competitors, or a buyer's question, with the channel, the time and a link",
+      "The author's email, to see whether they have an account here. Kept is only that account, or a one-way fingerprint",
+      "Never read: direct messages, group messages, channels you didn't pick, replies in threads, files, and channels shared with another company. Left out: what guests and programs write",
+      "It posts one thing: a fixed notice in each channel, when you press the button",
+    ],
+    wider: "Whoever has the token can read every channel that the app was invited to, and post there. It can't read direct messages. To end the access for good, also delete the app in Slack.",
+    sees: "It has the messages already. It sees that Groundroot asks for them, and gets the notices.",
+  },
 };
 
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {

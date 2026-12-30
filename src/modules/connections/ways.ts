@@ -1,10 +1,11 @@
 // How each way of connecting is described, step by step. The names of menus and
 // buttons are the tools' own, from their official guides (December 2026).
 import type { ToolKind } from "../../connectors/index.ts";
+import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/notice.ts";
 import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+type Help = Omit<KeyHelp, "shared" | "copy"> & { how: string; copy?: KeyHelp["copy"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
 export const fileWay = (kind: ToolKind): Way => ({
   route: "csv", title: "Use a file", needsKey: null,
@@ -195,6 +196,23 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
+  // https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
+  slack_channels: {
+    label: "Bot User OAuth Token", heading: "Make a Slack app of your own, then paste its token", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a small app in your own Slack. It can read only the channels you invite it to, and it has no right to read direct messages. Your notes from Groundroot, if you get any, stay as they are.",
+    steps: [
+      "Open the first link below. Slack opens with the app already described. Choose your workspace, press Next, and check the list of rights. Then press Create.",
+      "In the app's menu, open Install App, press Install to Workspace, and allow it.",
+      "Copy the Bot User OAuth Token. It starts with xoxb-. Paste it below, and treat it like a password.",
+      "In Slack, open each channel you want to pick and type /invite @Groundroot.",
+    ],
+    links: [{ title: "Make the app in Slack", url: MANIFEST_LINK }, { title: "Read Slack's guide", url: "https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests" }],
+    copy: { label: "The app's description, if you'd rather paste it: in Slack press Create New App, From a manifest, and choose JSON", text: MANIFEST_TEXT },
+    trouble: [
+      { title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the token.", links: [] },
+      { title: "I already have a Groundroot app for notes", text: "Leave it as it is. This one is a second app, so you can delete one without the other.", links: [] },
+    ],
+  },
 };
 
 /** `sharedBy` is the title of another Google tool, if one is connected with a key. */
@@ -202,5 +220,5 @@ export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = n
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
   const { how, sharing, ...rest } = help;
-  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

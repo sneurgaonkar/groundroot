@@ -82,4 +82,4 @@ A tool that brings meetings or calls finds their company with `src/connectors/co
 | "The tool sent an answer that Groundroot can't read" | The outer schema doesn't match. Compare it with the tool's documentation |
 | Every record is skipped | Look at `why`. It names the first field that doesn't fit |
 | Your tool only offers a sign-in page | Open an issue first. We use no connection platform ([decision 9](decisions/0009-our-own-connections.md)), and a sign-in page needs an app that each company registers itself. Look for a key, a service account or a file |
-| Your tool has to write something | Stop and open an issue. Connectors only read, with [one exception](decisions/0007-posting-to-slack.md) |
+| Your tool has to write something | Stop and open an issue. Connectors only read, with two exceptions, both in Slack: [notes](decisions/0007-posting-to-slack.md) and [one notice](decisions/0013-reading-slack-channels.md) |

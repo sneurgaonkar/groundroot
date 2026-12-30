@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
@@ -39,6 +39,7 @@ const helpers: ConnectionHelpers = {
   },
   startSync, startDelete,
   postNote: async () => outside.noteSent,
+  postChannelNotice: async (_settings, channel) => { calls.push({ did: `notice ${channel}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; },
   suggestNames: async (_context, choiceId, own) => ({ names: [choiceId, own], note: null }),
 };
 const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s", twoStep: true }) });
@@ -72,7 +73,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -499,4 +500,78 @@ test("only a CRM with a key has activity to pick", async () => {
   await db.update(sources).set({ kind: "fathom", status: "connected" });
   expect(await pick()).toBe("not_found");
   expect(startSync).not.toHaveBeenCalled();
+});
+
+describe("Slack channels", () => {
+  const LIST: Choice[] = [{ id: "C0PRODUCT1", label: "#product" }, { id: "G0SALES001", label: "#sales (private)" }];
+  const begin = async () => { outside.choices = LIST; await existing("slack_channels", "direct", { key: "k" }); };
+  const pick = (...channels: string[]) => send("POST", "/api/connections/s1/channels", { channels });
+  const notice = (channel: string, more: object = {}) => send("POST", "/api/connections/s1/notice", { channel, ...more });
+  const states = async () => Object.fromEntries(Object.entries((await only()).settings.channels ?? {}).map(([id, one]) => [id, one.notice]));
+
+  test("nothing is read until the notice is posted, and it is posted once", async () => {
+    await begin();
+    expect((await send("GET", "/api/connections/s1/channels")).body.channels).toEqual(LIST.map((one) => ({ ...one, picked: false })));
+    expect((await pick("C0PRODUCT1", "G0SALES001")).body.next).toBe("done");
+    expect(startSync).not.toHaveBeenCalled();
+    expect(await notice("C0PRODUCT1")).toMatchObject({ status: 200 });
+    expect(await notice("C0PRODUCT1")).toMatchObject({ status: 200 });
+    expect(calls.filter(({ did }) => did.startsWith("notice"))).toHaveLength(1);
+    expect(await states()).toEqual({ C0PRODUCT1: "posted", G0SALES001: "none" });
+    expect((await shown("slack_channels"))!.channels).toEqual([{ id: "C0PRODUCT1", label: "#product", notice: "posted" }, { id: "G0SALES001", label: "#sales (private)", notice: "none" }]);
+    expect(await actions()).toEqual(["connection.choose", "connection.notice"]);
+  });
+
+  test("a channel that isn't in the list, or a direct message, can't be picked or posted to", async () => {
+    await begin();
+    expect(await codeOf(pick("C0SOMEWHERE"))).toBe("channel_gone");
+    expect(await codeOf(pick("D0PRIVATE1"))).toBe("bad_input");
+    expect(await codeOf(pick())).toBe("bad_input");
+    await pick("C0PRODUCT1");
+    expect(await codeOf(notice("G0SALES001"))).toBe("channel_gone");
+    expect(await codeOf(notice("C0PRODUCT1", { there: true }))).toBe("connection_changed");
+    expect(calls.some(({ did }) => did.startsWith("notice"))).toBe(false);
+  });
+
+  test("no answer means that a person looks: it is never posted again by itself", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    outside.fail = new TryAgain("tool_timeout");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("slack_notice_unsure");
+    expect(await states()).toEqual({ C0PRODUCT1: "unsure" });
+    outside.fail = null;
+    expect(await notice("C0PRODUCT1", { there: true })).toMatchObject({ status: 200 });
+    expect(await states()).toEqual({ C0PRODUCT1: "posted" });
+    expect(calls.filter(({ did }) => did.startsWith("notice"))).toHaveLength(1);
+    expect(await actions()).toEqual(["connection.choose", "connection.notice failed", "connection.notice"]);
+  });
+
+  test("a clear no leaves it as not posted", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    outside.fail = new TryAgain("tool_slow_down");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("tool_no_answer");
+    expect(await states()).toEqual({ C0PRODUCT1: "none" });
+  });
+
+  test("picking again, or connecting again after disconnecting, needs a new notice", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    await notice("C0PRODUCT1");
+    await pick("G0SALES001");
+    await pick("C0PRODUCT1", "G0SALES001");
+    expect(await states()).toEqual({ C0PRODUCT1: "none", G0SALES001: "none" });
+    await notice("C0PRODUCT1");
+    expect((await send("DELETE", "/api/connections/s1?data=keep")).status).toBe(200);
+    expect(await states()).toEqual({ C0PRODUCT1: "none", G0SALES001: "none" });
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("not_connected");
+  });
+
+  test("the other tools have no channels, and a channel isn't picked like a website", async () => {
+    await begin();
+    expect(await codeOf(choose("s1", "C0PRODUCT1"))).toBe("not_found");
+    await db.update(sources).set({ kind: "slack" });
+    expect(await codeOf(pick("C0PRODUCT1"))).toBe("not_found");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("not_found");
+  });
 });

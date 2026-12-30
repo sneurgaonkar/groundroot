@@ -1,6 +1,7 @@
 // Connecting, choosing, syncing and disconnecting, for owners only. A working
 // connection is never touched until the new one is known to work.
 import { and, eq, inArray, ne } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
@@ -16,7 +17,9 @@ import type { Db } from "../db/index.ts";
 import { sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { startDelete, startSync } from "../sync/index.ts";
+import { dropOtherChannels } from "../current/messages.ts";
 import { calendarChoice, calendarsOf } from "./google/calendar.ts";
+import { channelChoice, postChannelNotice } from "./slack-channels/index.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
 import { reloads, standardReload } from "./late.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
@@ -33,6 +36,7 @@ export type ConnectionHelpers = {
   startSync: typeof startSync;
   startDelete: typeof startDelete;
   postNote: typeof postNote;
+  postChannelNotice: typeof postChannelNotice;
   suggestNames: SuggestNames;
 };
 
@@ -40,6 +44,7 @@ defineErrors({
   tool_no_answer: { status: 503, what: "The tool didn't answer just now.", next: "Nothing was changed. Wait a minute, then try again." },
   key_not_shared: { status: 409, what: "There is no key from another Google tool to use here.", next: "Reload the page, then paste the key." },
   choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
+  channel_gone: { status: 409, what: "One of those channels isn't in the list any more.", next: "Close this and open it again. If a channel is missing, invite the app to it in Slack first." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
@@ -62,6 +67,12 @@ async function ask<T>(work: () => Promise<T>): Promise<T> {
 async function findCalendar(db: Db, id: string | undefined): Promise<Known> {
   const source = await findSource(db, id);
   if (source.kind !== "google_calendar") throw new AppError("not_found");
+  return source;
+}
+
+async function findChannels(db: Db, id: string | undefined): Promise<Known> {
+  const source = await findSource(db, id);
+  if (source.kind !== "slack_channels") throw new AppError("not_found");
   return source;
 }
 
@@ -103,8 +114,10 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     openConnector(context, await asIf(context.env, source, "direct", settings));
 
   /** Starts loading, if the tool brings data at all. */
-  async function load(ctx: Ctx, source: Known): Promise<Next> {
-    if (!syncs(source.kind)) return { next: "done", id: source.id };
+  async function load(ctx: Ctx, source: Known, { channels }: ConnectionSettings): Promise<Next> {
+    // A channel is read only once its notice is posted, so at first there is nothing to load.
+    const waits = channels && !Object.values(channels).some(({ notice }) => notice === "posted");
+    if (waits || !syncs(source.kind)) return { next: "done", id: source.id };
     try {
       await helpers.startSync(ctx.env, ctx.db, source.id);
     } catch (error) {
@@ -125,10 +138,10 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   }
 
   /** Tries the choice, then makes it the one in use and starts loading. */
-  async function useChoice(ctx: Ctx, source: Known, next: ConnectionSettings, changed: { otherSite: boolean; otherWords: boolean }): Promise<Next> {
+  async function useChoice(ctx: Ctx, source: Known, next: ConnectionSettings, changed: { otherSite: boolean; otherWords: boolean }, alongside: BatchItem<"sqlite">[] = []): Promise<Next> {
     await checked(ctx, "connection.choose", source.id, async () => mustWork(await open(ctx, source, next)));
-    await switchRoute(ctx, source, { route: "direct", settings: next }, { openConnector, ...changed, checks: byOwner(ctx), alongside: [audit(ctx, "connection.choose", source.id)] });
-    return load(ctx, source);
+    await switchRoute(ctx, source, { route: "direct", settings: next }, { openConnector, ...changed, checks: byOwner(ctx), alongside: [...alongside, audit(ctx, "connection.choose", source.id)] });
+    return load(ctx, source, next);
   }
 
   return [
@@ -170,8 +183,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           await connector.connect();
           // Someone may have made the new key for another account, which can't see the old website.
           const seen = picks && choice ? await (await open(ctx, source, { ...tried, choice })).read("choices", {}) : [];
-          // Of several calendars, one is enough: a sync then says which others are missing.
-          const same = choice && (TOOLS[kind].choice?.what === "calendars" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
+          // Of several calendars or channels, one is enough: a sync then says which others are missing.
+          const same = choice && (TOOLS[kind].choice?.what !== "website" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
           const whole = same ? { ...tried, choice } : tried;
           if (same || !picks) await mustWork(await open(ctx, source, whole));
           return whole;
@@ -182,7 +195,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         }
         const row = found ? source : await addSource(ctx, id, kind, "direct", {}, [], checks);
         await switchRoute(ctx, row, { route: "direct", settings: next }, { openConnector, checks, alongside: [audit(ctx, "connection.connect", id)] });
-        return load(ctx, source);
+        return load(ctx, source, next);
       },
     }),
 
@@ -216,7 +229,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       handler: async (ctx): Promise<Next> => {
         const { body } = ctx;
         const source = await findSource(ctx.db, ctx.params.id);
-        if (TOOLS[source.kind].choice?.what === "calendars") throw new AppError("not_found"); // they are typed, in the route below
+        if (TOOLS[source.kind].choice?.what !== "website") throw new AppError("not_found"); // calendars and channels have routes of their own, below
         const { settings, choices } = await choicesFor(ctx, source);
         const picked = choices.find((choice) => choice.id === body.choiceId);
         if (!picked) throw new AppError("choice_gone");
@@ -262,6 +275,66 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           throw new AppError("calendar_not_shared", { calendars: `Not shared yet: ${missing.length === 1 ? "number" : "numbers"} ${missing.join(", ")} in your list.` });
         }
         return useChoice(ctx, source, settings, { otherSite: saved.choice !== undefined && saved.choice.id !== next.choice.id, otherWords: false });
+      },
+    }),
+
+    route({
+      ...API.channels,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findChannels(ctx.db, ctx.params.id);
+        const { settings: { channels = {} }, choices } = await choicesFor(ctx, source);
+        const seen = new Set(choices.map(({ id }) => id));
+        // One that the app has left stays on the list, so that its tick can be taken away.
+        const all = [...choices, ...Object.entries(channels).filter(([id]) => !seen.has(id)).map(([id, { label }]) => ({ id, label: `${label}, which the app isn't in any more` }))];
+        return { channels: all.map(({ id, label }) => ({ id, label, picked: Object.hasOwn(channels, id) })) };
+      },
+    }),
+
+    route({
+      ...API.saveChannels,
+      handler: async (ctx): Promise<Next> => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findChannels(ctx.db, ctx.params.id);
+        const { settings, choices } = await checked(ctx, "connection.choose", source.id, () => choicesFor(ctx, source));
+        const before = settings.channels ?? {}, names = new Map(choices.map(({ id, label }) => [id, label]));
+        const ids = [...new Set(ctx.body.channels)].sort();
+        if (ids.some((id) => !names.has(id) && !Object.hasOwn(before, id))) throw new AppError("channel_gone");
+        const channels = Object.fromEntries(ids.map((id) => [id, { ...(before[id] ?? { notice: "none" as const, at: null }), label: names.get(id) ?? before[id]!.label }]));
+        return useChoice(ctx, source, { ...settings, channels, choice: channelChoice(ids) }, { otherSite: false, otherWords: settings.choice?.id !== ids.join(" ") }, dropOtherChannels(ctx.db, source.id, ids));
+      },
+    }),
+
+    route({
+      ...API.postNotice,
+      handler: async (ctx) => {
+        const { env, db, body: { channel, there } } = ctx;
+        await takeTry(db, `notice:${ctx.actor.id}`, 60);
+        const source = await findChannels(db, ctx.params.id);
+        if (source.status === "disconnected") throw new AppError("not_connected");
+        const settings = await openSettings(env, source), picked = settings.channels?.[channel];
+        if (!picked) throw new AppError("channel_gone");
+        if (picked.notice === "posted") return { ok: true };
+        const note = (row: SourceRow, notice: "none" | "unsure" | "posted", at: Date | null, result?: "ok" | "failed") => saveSource(ctx, row, {
+          settings: { ...settings, channels: { ...settings.channels, [channel]: { label: picked.label, notice, at: at?.toISOString() ?? null } } }, checks: byOwner(ctx), alongside: result ? [audit(ctx, "connection.notice", source.id, result)] : [],
+        });
+        // Someone who has seen it in Slack says so. Reading starts now, not when it may have arrived.
+        if (there) {
+          if (picked.notice !== "unsure") throw new AppError("connection_changed");
+          await note(source, "posted", new Date(), "ok");
+          return { ok: true };
+        }
+        // Noted before it leaves: whatever happens after this, it is never posted a second time by itself.
+        const asked = await note(source, "unsure", null);
+        try {
+          await helpers.postChannelNotice(settings, channel);
+        } catch (error) {
+          const unsure = error instanceof TryAgain && error.code !== "tool_slow_down";
+          await note(asked, unsure ? "unsure" : "none", null, "failed");
+          throw unsure ? new AppError("slack_notice_unsure") : error instanceof TryAgain ? new AppError("tool_no_answer") : error;
+        }
+        await note(asked, "posted", new Date(), "ok");
+        return { ok: true };
       },
     }),
 
@@ -318,11 +391,13 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       handler: async (ctx) => {
         const { env, db } = ctx;
         const source = await findSource(db, ctx.params.id);
-        const { key: _key, pending: _pending, waiting: _waiting, ...kept } = await openSettings(env, source).catch((error: unknown) => {
+        const { key: _key, pending: _pending, waiting: _waiting, channels, ...rest } = await openSettings(env, source).catch((error: unknown) => {
           // Settings that can't be opened any more must not stop anyone from disconnecting.
           if (error instanceof AppError && error.code === "decrypt_failed") return {} as ConnectionSettings;
           throw error;
         });
+        // Whoever connects again later has to tell the people in each channel again.
+        const kept: ConnectionSettings = { ...rest, ...(channels && { channels: Object.fromEntries(Object.entries(channels).map(([one, { label }]) => [one, { label, notice: "none" as const, at: null }])) }) };
         const remove = ctx.query.data === "delete";
         // First here, so that reading stops at once whatever happens to the file.
         const saved = await saveSource(ctx, source, {
@@ -359,4 +434,4 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   ];
 }
 
-export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote, suggestNames: suggestNamesWith({ ask: askModel, fetcher: (url, init) => fetch(url, init) }) });
+export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote, postChannelNotice, suggestNames: suggestNamesWith({ ask: askModel, fetcher: (url, init) => fetch(url, init) }) });

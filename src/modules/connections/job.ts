@@ -71,6 +71,7 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
   return {
     id: source.id, kind, route, label: source.label, state, problem,
     choice: TOOLS[kind].choice ? settings.choice?.label ?? null : null, email: role === "owner" ? keyEmail(kind, settings) : null, brandWords: settings.brandWords ?? null,
+    channels: role === "owner" && kind === "slack_channels" && (state === "connected" || state === "needs_attention") ? Object.entries(settings.channels ?? {}).map(([id, { label, notice }]) => ({ id, label, notice })) : null,
     lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
     missing: route === "direct" && !off ? missingHelp(kind, source.missingRights ?? []) : null,

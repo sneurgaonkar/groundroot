@@ -209,7 +209,7 @@ If some calls are missing, share them in Fathom with the person who made the key
 
 You can also upload transcripts as files. [Bring in your calls](calls.md) says how, and how calls find their company and deal.
 
-## Slack
+## Slack notes
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
 **Shares:** nothing. Groundroot can only post to the one channel you pick. It can't read messages, or see your channels or people.
@@ -235,6 +235,25 @@ While it is on, these don't send notes of their own. What may mean that someone 
 If Slack can't take it, Groundroot tries again until noon. If Slack doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
 
 Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+
+## Slack channels
+
+**Brings:** single sentences that your team writes about a feature, a competitor or a buyer's question. Each night they are compared with your facts, and [Keep current](brain.md#keep-current) suggests what may have to change.
+**Leaves out:** everything else that is written there, direct messages, replies in threads, files, what programs and guests write, and channels shared with another company.
+
+This is a second app, next to the one for notes. Tell your team first. In some countries a works council has a say.
+
+1. In Groundroot, press **Connect** beside Slack channels, and open the link **Make the app in Slack**. Slack shows the app with everything filled in. Choose your workspace, press **Next** and then **Create**.
+2. In the app's menu, open **Install App**, press **Install to Workspace**, and allow it.
+3. Copy the **Bot User OAuth Token**, paste it in Groundroot, and press **Connect**.
+4. In Slack, open each channel you want and type `/invite @Groundroot`.
+5. In Groundroot, tick the channels and press **Save**. Then press **Post the notices**.
+
+The notice is one fixed text in each channel. It says that Groundroot reads there, what it keeps and for how long. Reading starts with what is written after it. If Slack doesn't say whether it arrived, look in the channel, then press **It's there** or **Post it again**.
+
+A sentence is kept for 90 days. It goes sooner if you take the tick away, or if its message is deleted in Slack: that night if it is from the last week, otherwise on the next Monday night. After you disconnect and connect again, each channel needs a new notice.
+
+Whoever stands under "Who keeps it right" at a feature or a product fact in the Brain speaks for the product. Only their sentences can suggest that a feature is live. Their email in Slack has to be the one of their account here.
 
 ## Upload a file
 
@@ -278,7 +297,8 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
-- **Slack:** your Slack app, Incoming Webhooks.
+- **Slack notes:** your Slack app, Incoming Webhooks.
+- **Slack channels:** its Slack app, Basic Information, Delete App.
 
 ## Replace a key
 
