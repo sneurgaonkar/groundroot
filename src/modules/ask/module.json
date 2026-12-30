@@ -1,0 +1,10 @@
+{
+  "name": "ask",
+  "title": "Ask",
+  "description": "Ask about your numbers, customers and campaigns. Every answer shows where it comes from.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 5
+}

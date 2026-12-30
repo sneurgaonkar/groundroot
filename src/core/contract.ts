@@ -70,6 +70,30 @@ const ok = z.object({ ok: z.literal(true) });
 // --- Brain ---
 
 // --- Ask ---
+/** A piece of an answer. Everything but "text" was filled in by code and points at its source. */
+export const answerPart = z.object({ kind: z.enum(["text", "number", "quote", "fact", "change"]), text: z.string(), source: z.string().nullable() });
+export const answerSource = z.object({
+  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change"]),
+  label: z.string(), detail: z.string().nullable(),
+  /** An address inside the app that opens the rows. Null when no page shows them yet. */
+  link: z.string().startsWith("/").nullable(),
+});
+export const answerView = z.object({
+  /** "plain" is put together by code from the same rows, without the AI's words. */
+  kind: z.enum(["answer", "plain", "not_found", "refused"]),
+  question: z.string(),
+  lines: z.array(z.array(answerPart)),
+  /** What a reader needs to know, such as a late source. */
+  notes: z.array(z.string()),
+  table: z.object({ title: z.string(), rows: z.array(z.object({ label: z.string(), value: z.string() })) }).nullable(),
+  sources: z.array(answerSource),
+  /** For not_found and refused: what to do instead. */
+  next: z.string().nullable(),
+  askedAt: instant, sample: z.boolean(),
+});
+/** `sealed` is the same answer, signed. Sending it back is the only way to save it, so nobody can save words that weren't checked. */
+export const askedView = z.object({ answer: answerView, sealed: z.string() });
+export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
 
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
@@ -129,6 +153,12 @@ export const API = {
   // --- Brain ---
 
   // --- Ask ---
+  ask: { method: "POST", path: "/api/ask", access: ["owner", "editor", "reader"], body: z.object({ question: z.string().trim().min(3, "Type a question.").max(500, "Use 500 characters or fewer.") }), returns: askedView },
+  /** A ready-made question. It uses no AI. */
+  askReady: { method: "POST", path: "/api/ask/ready", access: ["owner", "editor", "reader"], body: z.object({ id: readyQuestion }), returns: askedView },
+  answers: { method: "GET", path: "/api/answers", access: ["owner", "editor", "reader"], returns: z.object({ answers: z.array(z.object({ id, answer: answerView })) }) },
+  saveAnswer: { method: "POST", path: "/api/answers", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(100_000) }), returns: z.object({ id }) },
+  deleteAnswer: { method: "DELETE", path: "/api/answers/:id", access: ["owner", "editor", "reader"], returns: ok },
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;

@@ -1,0 +1,387 @@
+// The fixed list of things Ask can look up. The AI fills in this form and
+// nothing else. Code checks it, runs it and never turns any of it into a query.
+import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { z } from "zod";
+import { readFacts } from "../brain/index.ts";
+import { addDays, daysBetween, formatDay, formatTime, localDay, weekStart } from "../core/dates.ts";
+import type { Role } from "../core/http.ts";
+import type { Workspace } from "../core/module.ts";
+import type { Db } from "../db/index.ts";
+import { calls, campaigns, changes, companies, deals, FACT_TYPES, meetings } from "../db/schema.ts";
+import { formatValue, METRICS, readBridge, readMetric, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
+import { average, change, middle, share, total } from "./compare.ts";
+import { nothing, type Found, type FoundFact, type Source } from "./packet.ts";
+import { before, dates, namedPeriod, NAMED_PERIODS, span, type NamedPeriod, type Span } from "./periods.ts";
+import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
+import { pickQuotes, searchWords, TOPICS, type Topic } from "./words.ts";
+
+/** The parts of the app Ask reads through. Tests pass stand-ins. */
+export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readBridge: typeof readBridge; formatValue: typeof formatValue; readFacts: typeof readFacts };
+export const realDoors: Doors = { readMetric, readWeeks, readBridge, formatValue, readFacts };
+export type LookupContext = { env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors };
+
+export const MAX_LOOKUPS = 4;
+const TREND_WEEKS = [4, 8, 12, 26] as const;
+
+// --- The form the AI fills in: flat, with null for what doesn't apply ---
+
+const short = z.string().trim().max(120).nullable();
+export const lookupForm = z.object({
+  kind: z.enum(["metric", "trend", "bridge", "words", "fact", "company", "campaign"]),
+  metric: z.enum(METRICS).nullable(),
+  period: z.enum([...NAMED_PERIODS, "dates"]).nullable(),
+  from: z.string().max(10).nullable(), to: z.string().max(10).nullable(),
+  compare: z.enum(["before", "usual"]).nullable(),
+  part: short,
+  weeks: z.number().nullable(),
+  words: z.array(z.string().trim().min(1).max(60)).max(5).nullable(),
+  topic: z.enum(TOPICS).nullable(),
+  text: short,
+  fact_type: z.enum(FACT_TYPES).nullable(),
+});
+export type LookupForm = z.output<typeof lookupForm>;
+
+export type When = { named: NamedPeriod } | { from: string; to: string };
+export type Lookup =
+  | { kind: "metric"; metric: MetricId; when: When; compare: "before" | "usual" | null; part: string | null }
+  | { kind: "trend"; metric: MetricId; weeks: number }
+  | { kind: "bridge"; when: When }
+  | { kind: "words"; phrases: string[]; topic: Topic | null; when: When | null }
+  | { kind: "fact"; text: string | null; type: (typeof FACT_TYPES)[number] | null }
+  | { kind: "company"; text: string }
+  | { kind: "campaign"; text: string | null };
+
+const isDay = (day: string | null): day is string => { try { return day !== null && addDays(day, 0) === day; } catch { return false; } };
+
+/** From the form to one exact lookup, or the reason why it can't be one. */
+export function toLookup(form: LookupForm): Lookup | string {
+  const when = (): When | string | null => {
+    if (form.period === null) return null;
+    if (form.period !== "dates") return { named: form.period };
+    if (!isDay(form.from) || !isDay(form.to)) return "With period \"dates\", give \"from\" and \"to\" as YYYY-MM-DD.";
+    if (form.from > form.to) return "\"from\" must not be after \"to\".";
+    if (daysBetween(form.from, form.to) > 730) return "Dates can cover two years at most.";
+    return { from: form.from, to: form.to };
+  };
+  const time = when();
+  if (typeof time === "string") return time;
+  switch (form.kind) {
+    case "metric":
+      if (!form.metric) return "A metric lookup needs \"metric\".";
+      if (!time) return "A metric lookup needs \"period\".";
+      return { kind: "metric", metric: form.metric, when: time, compare: form.compare, part: form.part || null };
+    case "trend":
+      if (!form.metric) return "A trend lookup needs \"metric\".";
+      return { kind: "trend", metric: form.metric, weeks: TREND_WEEKS.find((weeks) => weeks >= (form.weeks ?? 12)) ?? 26 };
+    case "bridge": return time ? { kind: "bridge", when: time } : "A bridge lookup needs \"period\".";
+    case "words":
+      if (!form.topic && !form.words?.length) return "A words lookup needs \"words\" or \"topic\".";
+      return { kind: "words", phrases: form.words ?? [], topic: form.topic, when: time };
+    case "fact": return form.text || form.fact_type ? { kind: "fact", text: form.text || null, type: form.fact_type } : "A fact lookup needs \"text\" or \"fact_type\".";
+    case "company": return form.text ? { kind: "company", text: form.text } : "A company lookup needs its name in \"text\".";
+    case "campaign": return { kind: "campaign", text: form.text || null };
+  }
+}
+
+// --- Running them ---
+
+export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
+  switch (lookup.kind) {
+    case "metric": return lookMetric(ctx, lookup);
+    case "trend": return lookTrend(ctx, lookup);
+    case "bridge": return lookBridge(ctx, lookup.when);
+    case "words": return lookWords(ctx, lookup);
+    case "fact": return lookFact(ctx, lookup);
+    case "company": return lookCompany(ctx, lookup.text);
+    case "campaign": return lookCampaign(ctx, lookup.text);
+  }
+}
+
+const spanOf = (ctx: LookupContext, when: When): Span => {
+  if ("named" in when) return namedPeriod(when.named, ctx.now, ctx.workspace);
+  // Days to come hold nothing yet, so a period that runs into them ends today.
+  const today = localDay(ctx.now, ctx.workspace.timeZone);
+  return span(when.from, when.from <= today && when.to > today ? today : when.to);
+};
+const metricsOf = ({ db, workspace, now }: LookupContext): MetricsContext => ({ db, workspace, now });
+const title = (period: Span) => (period.name ? `${period.name} (${period.dates})` : period.dates);
+const present = <T>(items: (T | null | undefined | false)[]): T[] => items.filter((item): item is T => Boolean(item));
+const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function numberLink(metric: MetricId, period: { from: string; to: string }): string {
+  return `/m/numbers?${new URLSearchParams({ metric, from: period.from, to: period.to })}`;
+}
+const OWNER_OF: Record<MetricId, Missing> = {
+  leads: "crm", qualified_leads: "crm", deals_created: "crm", deals_created_value: "crm", open_pipeline: "crm", pushed_deals: "crm", pushed_value: "crm", won_revenue: "crm", win_rate: "crm",
+  sessions: "web_analytics", key_events: "web_analytics", brand_clicks: "search_tool", non_brand_clicks: "search_tool", ad_spend: "ad_platform", cost_per_qualified_lead: "ad_platform",
+};
+
+/** What a reader must know before trusting a number. */
+function warnings(value: MetricValue, period: Span, ctx: LookupContext): string[] {
+  const name = value.definition.title;
+  const today = localDay(ctx.now, ctx.workspace.timeZone);
+  return present([
+    // Ours below says it with the period's name.
+    ...value.notes.filter((note) => note !== "This period isn't over yet."),
+    value.late && `Late: ${name} may be missing the newest days.${value.asOf ? ` The oldest part is from ${formatDay(localDay(new Date(value.asOf), ctx.workspace.timeZone))}.` : ""}`,
+    !value.complete && (period.to >= today ? `Not final: ${title(period)} isn't over yet, so ${name} will still change.` : `Not final: some days of ${name} for ${title(period)} are still coming in.`),
+  ]);
+}
+/** A change of a rate is in points, or 24% to 30% would read as "6%". */
+const sizeText = (ctx: LookupContext, size: number, unit: Unit, currency: string | null) =>
+  unit === "rate" ? `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(size * 100)} points` : ctx.doors.formatValue(size, unit, currency);
+const wayWord = { up: "up", down: "down", same: "no change" } as const;
+
+async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: Extract<Lookup, { kind: "metric" }>): Promise<Found> {
+  const period = spanOf(ctx, when);
+  if (period.from > localDay(ctx.now, ctx.workspace.timeZone)) return nothing("I can't predict that. I only show what has already happened.", "Ask about a time that has passed.");
+  const { readMetric: read, formatValue: show } = ctx.doors;
+  const earlier = compare === "before" ? before(period, "named" in when ? when.named : null) : null;
+  const [now, then] = await Promise.all([read(metricsOf(ctx), metric, period), earlier && read(metricsOf(ctx), metric, earlier)]);
+  // Ad platforms know a campaign by its link tag. People know its name, or only its channel.
+  const known = now.definition.splitBy === "campaign" ? await ctx.db.select({ name: campaigns.name, tag: campaigns.linkTag, channel: campaigns.channel }).from(campaigns).limit(1_000) : [];
+  const alsoCalled = new Map<string, string[]>();
+  for (const value of present([now, then])) {
+    for (const item of value.parts) {
+      const campaign = known.find((row) => row.tag === item.label || row.name === item.label);
+      if (campaign) { item.label = campaign.name; alsoCalled.set(campaign.name, present([campaign.tag, campaign.channel])); }
+    }
+  }
+  const { definition: { title: name, unit, text }, currency } = now;
+  const notes = [...warnings(now, period, ctx), ...(then && earlier ? warnings(then, earlier, ctx) : [])];
+  if (now.asOf === null && !now.value) return nothing(`No connected tool shares ${name.toLowerCase()} yet.`, MISSING_TEXT[OWNER_OF[metric]], now.notes);
+  if (now.value === null) return nothing(`${name} can't be worked out for ${title(period)}.`, now.notes[0] ?? "Try a longer time.", notes);
+
+  const source = (at: Span): Source => ({ kind: "number", label: `${name}, ${title(at)}`, detail: text, link: numberLink(metric, at) });
+  const about = (at: Span | null, ...more: (string | null)[]) => present([name, at?.name, ...more]);
+  const facts: FoundFact[] = [];
+  /** One number, and how it differs from the time before. */
+  const add = (label: string | null, value: number, old: number | null) => {
+    const of = label ? `${name} from ${label}` : name;
+    const moved = old !== null && earlier ? change(value, old, unit) : null;
+    facts.push({ label: `${of}, ${title(period)}`, shown: show(value, unit, currency), about: about(period, label, moved && earlier!.name), direction: moved?.direction, source: source(period) });
+    if (!moved || !earlier) return;
+    facts.push({ label: `${of}, ${title(earlier)}`, shown: show(old!, unit, currency), about: about(earlier, label), source: source(earlier) });
+    const than = `against ${earlier.name ?? earlier.dates}: ${wayWord[moved.direction]}`;
+    facts.push({ label: `Difference in ${of.toLowerCase()} ${than}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
+    if (moved.share !== null) facts.push({ label: `Difference in ${of.toLowerCase()} ${than}, in percent`, shown: show(moved.share, "rate", null), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
+  };
+  const addShare = (label: string, value: number) => {
+    const portion = unit === "rate" ? null : share(value, now.value!);
+    if (portion !== null) facts.push({ label: `Share of ${name.toLowerCase()} from ${label}, ${title(period)}`, shown: show(portion, "rate", null), about: about(period, label), source: source(period) });
+  };
+
+  const partOf = (value: MetricValue | null | undefined | false, label: string) => (value ? value.parts.find((item) => item.label === label)?.value ?? 0 : null);
+  const wanted = part && simple(part);
+  if (wanted && wanted !== "all") {
+    const labels = [...new Set([...now.parts, ...(then ? then.parts : [])].map((item) => item.label))];
+    const names = (label: string) => [label, ...(alsoCalled.get(label) ?? [])].map(simple).filter(Boolean);
+    const matches = labels.filter((label) => names(label).includes(wanted));
+    const close = matches.length > 0 ? matches : labels.filter((label) => names(label).some((name) => name.includes(wanted) || wanted.includes(name)));
+    if (close.length === 0) {
+      return labels.length === 0
+        ? nothing(NOT_FOUND, `${name} isn't split up that way. Ask for the total.`, notes)
+        : nothing(NOT_FOUND, `${name} for ${title(period)} is split into ${new Intl.ListFormat("en-US").format(labels.slice(0, 8))}. ${MISSING_TEXT[OWNER_OF[metric]]}`, notes);
+    }
+    if (close.length > 1 && unit !== "rate") add(`all ${close.length} parts that match "${part}"`, total(close.map((label) => partOf(now, label)!)), then ? total(close.map((label) => partOf(then, label)!)) : null);
+    for (const label of close.slice(0, 4)) { add(label, partOf(now, label)!, partOf(then, label)); addShare(label, partOf(now, label)!); }
+  }
+  if (!wanted || wanted === "all" || facts.length > 0) add(null, now.value, then ? then.value : null);
+  if (wanted === "all") {
+    const rows = [...new Set([...now.parts, ...(then ? then.parts : [])].map((item) => item.label))].map((label) => ({ label, value: partOf(now, label)!, old: partOf(then, label) }));
+    // With something to compare, the biggest moves matter most.
+    rows.sort((a, b) => (then ? Math.abs(b.value - (b.old ?? 0)) - Math.abs(a.value - (a.old ?? 0)) : b.value - a.value) || a.label.localeCompare(b.label));
+    rows.slice(0, 5).forEach((row, i) => { add(row.label, row.value, row.old); if (i === 0) addShare(row.label, row.value); });
+    if (rows.length > 5) notes.push(`Only the first 5 of ${rows.length} parts are here. The Numbers page has all of them.`);
+  }
+
+  if (compare === "usual") {
+    const usual = await usualLevel(ctx, metric, period);
+    if (usual === null) notes.push("There isn't a usual level for that time. It needs a whole week with 8 weeks before it.");
+    else {
+      const moved = change(now.value, usual, unit);
+      facts.push({ label: `Usual ${name.toLowerCase()}: the middle of the 8 weeks before`, shown: show(usual, unit, currency), about: [name], source: { ...source(span(addDays(period.from, -56), addDays(period.from, -1), null)) } });
+      facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period), direction: moved.direction, source: source(period) });
+      if (moved.share !== null) facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}, in percent`, shown: show(moved.share, "rate", null), about: about(period), direction: moved.direction, source: source(period) });
+      const first = facts.find((fact) => fact.label === `${name}, ${title(period)}`);
+      if (first && !first.direction) first.direction = moved.direction;
+    }
+  }
+  const logged = compare ? await changesBetween(ctx, earlier?.from ?? addDays(period.from, -7), period.to) : [];
+  return { facts, quotes: [], changes: logged, notes, grades: present([wanted !== null && "shown" as const, logged.length > 0 && "same_time" as const]) };
+}
+
+async function usualLevel(ctx: LookupContext, metric: MetricId, period: Span): Promise<number | null> {
+  const thisWeek = weekStart(localDay(ctx.now, ctx.workspace.timeZone), ctx.workspace.weekStartsOn);
+  const isWeek = weekStart(period.from, ctx.workspace.weekStartsOn) === period.from && daysBetween(period.from, period.to) === 6;
+  const ago = daysBetween(period.from, thisWeek) / 7;
+  if (!isWeek || ago < 1 || ago > 52) return null;
+  const weeks = (await ctx.doors.readWeeks(metricsOf(ctx), metric, ago + 8)).filter((week) => week.weekStart < period.from && week.weekStart >= addDays(period.from, -56));
+  return weeks.filter((week) => week.value !== null).length === 8 ? middle(weeks.map((week) => week.value!)) : null;
+}
+
+async function changesBetween({ db }: LookupContext, from: string, to: string): Promise<Found["changes"]> {
+  const rows = await db.select().from(changes).where(and(gte(changes.happenedOn, from), lte(changes.happenedOn, to))).orderBy(desc(changes.happenedOn), asc(changes.id)).limit(5);
+  return rows.map(showChange);
+}
+const showChange = (row: typeof changes.$inferSelect): Found["changes"][number] => ({ on: formatDay(row.happenedOn), title: row.title, source: { kind: "change", label: row.title, detail: `Logged on ${formatDay(row.happenedOn)}`, link: null } });
+
+async function lookTrend(ctx: LookupContext, { metric, weeks }: Extract<Lookup, { kind: "trend" }>): Promise<Found> {
+  const points = await ctx.doors.readWeeks(metricsOf(ctx), metric, weeks);
+  const known = points.filter((point): point is typeof point & { value: number } => point.value !== null);
+  const last = known.at(-1);
+  if (!last) return nothing(NOT_FOUND, MISSING_TEXT[OWNER_OF[metric]]);
+  const week = (start: string) => span(start, addDays(start, 6), null);
+  const now = await ctx.doors.readMetric(metricsOf(ctx), metric, week(last.weekStart));
+  const { definition: { title: name, unit, text }, currency } = now;
+  const all = span(points[0]!.weekStart, addDays(points.at(-1)!.weekStart, 6), null);
+  if (now.asOf === null && known.every((point) => point.value === 0)) return nothing(`No connected tool shares ${name.toLowerCase()} yet.`, MISSING_TEXT[OWNER_OF[metric]]);
+  const show = (value: number) => ctx.doors.formatValue(value, unit, currency);
+  const source = (at: Span): Source => ({ kind: "number", label: `${name}, ${at.dates}`, detail: text, link: numberLink(metric, at) });
+  const pick = (better: (a: number, b: number) => boolean) => known.reduce((best, point) => (better(point.value, best.value) ? point : best));
+  const high = pick((a, b) => a > b), low = pick((a, b) => a < b);
+  const mean = average(known.map((point) => point.value), unit)!;
+  const at = (words: string, point: { weekStart: string; value: number }): FoundFact[] => [
+    { label: `${name}, ${words}`, shown: show(point.value), about: [name], source: source(week(point.weekStart)) },
+    { label: `Dates of ${words}`, shown: week(point.weekStart).dates, text: true, source: source(week(point.weekStart)) },
+  ];
+  return {
+    facts: [
+      ...at("newest whole week", last), ...at("highest week", high), ...at("lowest week", low),
+      { label: `${name}, average of these ${known.length} weeks`, shown: show(mean), about: [name], source: source(all) },
+    ],
+    quotes: [], changes: [], grades: [],
+    notes: present([...now.notes, now.late && `Late: ${name} may be missing the newest days.`, points.some((point) => !point.complete) && `Not final: some of these weeks of ${name} aren't complete.`, new Set(known.map((point) => point.definitionVersion)).size > 1 && `The definition of ${name} changed during this time, so older weeks were counted another way.`]),
+    table: { title: `${name}, week by week`, rows: points.map((point) => ({ label: week(point.weekStart).dates, value: point.value === null ? "Not known" : `${show(point.value)}${point.complete ? "" : " (not final)"}` })) },
+  };
+}
+
+async function lookBridge(ctx: LookupContext, when: When): Promise<Found> {
+  const period = spanOf(ctx, when);
+  const today = localDay(ctx.now, ctx.workspace.timeZone);
+  if (period.from > today) return nothing("I can't predict that. I only show what has already happened.", "Ask about a time that has passed.");
+  const [bridge, open] = await Promise.all([ctx.doors.readBridge(metricsOf(ctx), period), ctx.doors.readMetric(metricsOf(ctx), "open_pipeline", period)]);
+  if (open.asOf === null && !open.value) return nothing("No connected tool shares deals yet.", MISSING_TEXT.crm);
+  const source: Source = { kind: "number", label: `How the pipeline changed, ${title(period)}`, detail: "Open at the start, plus new and raised, minus lowered, won and lost, is open at the end.", link: `/m/numbers?${new URLSearchParams({ from: period.from, to: period.to })}#bridge` };
+  const money = (value: number) => ctx.doors.formatValue(value, "money", bridge.currency);
+  const net = change(bridge.openAtEnd, bridge.openAtStart, "money");
+  const fact = (label: string, shown: string, more: Partial<FoundFact> = {}): FoundFact => ({ label: `${label}, ${title(period)}`, shown, about: present([period.name]), source, ...more });
+  return {
+    facts: [
+      fact("Open pipeline at the start", money(bridge.openAtStart)), fact("Open pipeline at the end", money(bridge.openAtEnd), { direction: net.direction }),
+      fact(`Difference in open pipeline: ${wayWord[net.direction]}`, money(net.size), { direction: net.direction }),
+      fact("Value of new deals", money(bridge.new)), fact("Raised on open deals", money(bridge.raised)), fact("Lowered on open deals", money(bridge.lowered)),
+      fact("Won", money(bridge.won)), fact("Lost", money(bridge.lost)),
+      fact("Deals pushed to a later month", ctx.doors.formatValue(bridge.pushedDeals, "count", null)), fact("Value of pushed deals, which stays in the total", money(bridge.pushedValue)),
+    ],
+    quotes: [], changes: [], notes: [...new Set([...bridge.notes, ...warnings(open, period, ctx)])], grades: ["shown"],
+  };
+}
+
+const at = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+async function lookWords(ctx: LookupContext, { phrases, topic, when }: Extract<Lookup, { kind: "words" }>): Promise<Found> {
+  const { timeZone } = ctx.workspace;
+  const period = when && spanOf(ctx, when);
+  const search = await searchWords({ ...ctx, phrases, topic, period });
+  const notes = present([
+    search.leftOut > 0 && "A customer's line was left out, because it held a contact detail or instructions for an AI.",
+    search.hidden && "Your role sees only quotes that someone marked safe to use. An owner can let readers see calls, in Settings.",
+    !search.finished && "New calls are still being added to the search, so some quotes may be missing.",
+  ]);
+  if (search.said.length === 0) return nothing("I can't find a customer saying that.", search.hidden ? "Ask an owner or editor to look, or to mark quotes safe to use." : "Try another word for it, or a longer time.", notes);
+  const source: Source = { kind: "quote", label: `What customers said${topic ? ` about: ${topic}` : ""}`, detail: `Found in ${new Intl.NumberFormat("en-US").format(search.said.length)} customer lines.`, link: null };
+  return {
+    facts: search.companies > 0 ? [{ label: `Companies whose words matched${period ? `, ${title(period)}` : ""}`, shown: ctx.doors.formatValue(search.companies, "count", null), source }] : [],
+    quotes: pickQuotes(search.said, 5).map((item) => ({
+      company: item.company, text: item.text,
+      source: { kind: "quote", label: item.callTitle ?? `A call with ${item.company}`, detail: item.startedAt ? `${formatDay(localDay(item.startedAt, timeZone))}${item.second === null ? "" : `, ${at(item.second)} into the call`}` : null, link: null },
+    })),
+    changes: [], notes, grades: ["said"],
+  };
+}
+
+const SMALL = new Set("a an and are at by do does did for from how i in is it its me my of on or our tell that the their they this to us was we what when where which who why with you your about approved fact facts say says current currently".split(" "));
+const stems = (text: string): Set<string> => new Set(simple(text).split(" ").filter((word) => word.length > 1 && !SMALL.has(word)).map((word) => word.replace(/(?:ies|es|s)$/, "").replace(/(?:ing|ed)$/, "")));
+
+async function lookFact(ctx: LookupContext, { text, type }: Extract<Lookup, { kind: "fact" }>): Promise<Found> {
+  const facts = await ctx.doors.readFacts(ctx.db, type ? { types: [type] } : {});
+  const wanted = stems(text ?? "");
+  const scored = facts.map((fact) => { const has = stems(`${fact.key.replace(/[._]/g, " ")} ${fact.type} ${fact.statement}`); return { fact, score: [...wanted].filter((word) => has.has(word)).length }; });
+  let picked = scored.filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.fact.key.localeCompare(b.fact.key));
+  // Of several weak matches, keep only those as good as the best.
+  picked = picked.filter((item) => item.score >= Math.max(1, picked[0]!.score - (type ? 1 : 0)));
+  if (picked.length === 0 && type && (wanted.size === 0 || facts.length <= 6)) picked = scored;
+  if (picked.length === 0) return nothing("No approved fact says that.", "An editor can add it to the Brain, and approve it.");
+  const shown = picked.slice(0, 5).map(({ fact }) => fact);
+  return {
+    facts: shown.map((fact) => ({ label: `Approved fact, ${fact.key.replace(/[._]/g, " ")}`, shown: fact.statement, text: true, source: { kind: "fact", label: `Approved fact: ${fact.key.replace(/[._]/g, " ")}`, detail: fact.approvedAt ? `Approved ${formatDay(localDay(fact.approvedAt, ctx.workspace.timeZone))}` : null, link: `/m/brain?${new URLSearchParams({ fact: fact.key })}` } })),
+    quotes: [], changes: [], grades: [],
+    notes: shown.filter((fact) => fact.questioned).map((fact) => `Being questioned: someone has yet to decide about "${fact.key.replace(/[._]/g, " ")}".`),
+  };
+}
+
+const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+const several = (names: string[]) => nothing("Several match that name.", `Ask again with the full name: ${new Intl.ListFormat("en-US", { type: "disjunction" }).format(names)}.`);
+
+async function lookCompany(ctx: LookupContext, text: string): Promise<Found> {
+  const { db, workspace, now, doors } = ctx;
+  const rows = await db.select().from(companies).where(sql`${companies.name} LIKE ${like(text)} ESCAPE '\\'`).orderBy(sql`length(${companies.name})`, asc(companies.name)).limit(6);
+  const exact = rows.filter((row) => simple(row.name) === simple(text));
+  const [company] = exact.length > 0 ? exact : rows;
+  if (!company) return nothing(`I can't find a company with that name.`, "Check the spelling, or look for it in your CRM.");
+  if (exact.length === 0 && rows.length > 1) return several(rows.slice(0, 5).map((row) => row.name));
+  const [dealRows, callRows, meetingRows] = await db.batch([
+    db.select().from(deals).where(and(eq(deals.companyId, company.id), isNull(deals.deletedAt))).orderBy(desc(deals.isOpen), desc(deals.createdOn)).limit(3),
+    db.select({ title: calls.title, startedAt: calls.startedAt }).from(calls).where(eq(calls.companyId, company.id)).orderBy(desc(calls.startedAt)).limit(1),
+    db.select({ title: meetings.title, startsAt: meetings.startsAt }).from(meetings).where(and(eq(meetings.companyId, company.id), gte(meetings.startsAt, now))).orderBy(asc(meetings.startsAt)).limit(1),
+  ]);
+  const source: Source = { kind: "company", label: company.name, detail: "From your CRM, calls and calendar.", link: null };
+  const about = [company.name];
+  const day = (instant: Date) => formatDay(localDay(instant, workspace.timeZone));
+  const fact = (label: string, shown: string | null | undefined, text?: true): FoundFact | null => (shown ? { label: `${company.name}: ${label}`, shown, about, source, text } : null);
+  return {
+    facts: present([
+      ...dealRows.flatMap((deal, i) => {
+        const which = dealRows.length > 1 ? `deal ${i + 1}, ` : "deal, ";
+        return [
+          fact(`${which}stage`, deal.stage, true), fact(`${which}value`, deal.amount === null ? null : doors.formatValue(deal.amount, "money", deal.currency)),
+          fact(`${which}${deal.isOpen ? "planned close date" : "closed on"}`, deal.isOpen ? deal.closeDate && formatDay(deal.closeDate) : deal.closedAt && day(deal.closedAt), true),
+        ];
+      }),
+      fact("last call", callRows[0] && day(callRows[0].startedAt), true),
+      fact("next meeting", meetingRows[0] && `${day(meetingRows[0].startsAt)}, ${formatTime(meetingRows[0].startsAt, workspace.timeZone)}`, true),
+      fact("staff", company.employees === null ? null : doors.formatValue(company.employees, "count", null)),
+      fact("segment", company.segment, true),
+    ]),
+    quotes: [], changes: [], grades: [], notes: dealRows.length === 0 ? [`${company.name} has no deals in your CRM.`] : [],
+  };
+}
+
+async function lookCampaign(ctx: LookupContext, text: string | null): Promise<Found> {
+  const { db, doors } = ctx;
+  const all = await db.select().from(campaigns).orderBy(sql`case ${campaigns.status} when 'running' then 0 when 'paused' then 1 when 'planned' then 2 else 3 end`, desc(campaigns.startsOn), asc(campaigns.name)).limit(200);
+  if (all.length === 0) return nothing("There are no campaigns here yet.", "They appear once someone adds one or a connected tool shares them.");
+  const wanted = stems((text ?? "").replace(/\bcampaigns?\b/gi, ""));
+  const scored = all.map((campaign) => { const has = stems(`${campaign.name} ${campaign.channel} ${campaign.linkTag ?? ""}`); return { campaign, score: [...wanted].filter((word) => has.has(word)).length }; });
+  const best = Math.max(...scored.map((item) => item.score));
+  if (wanted.size > 0 && best === 0) return nothing("I can't find a campaign with that name.", `The campaigns here include ${new Intl.ListFormat("en-US").format(all.slice(0, 5).map((campaign) => campaign.name))}.`);
+  const picked = scored.filter((item) => item.score === best).map((item) => item.campaign);
+  const shown = picked.slice(0, 8);
+  const logged = wanted.size > 0
+    ? await db.select().from(changes).where(sql`${changes.title} LIKE ${like(shown[0]!.name)} ESCAPE '\\'`).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(3)
+    : [];
+  return {
+    facts: shown.flatMap((campaign) => {
+      const source: Source = { kind: "campaign", label: campaign.name, detail: campaign.goal, link: null };
+      const fact = (label: string, value: string | null, text?: true): FoundFact | null => (value ? { label: `${campaign.name}: ${label}`, shown: value, about: [campaign.name], source, text } : null);
+      const when = campaign.startsOn && campaign.endsOn ? dates(campaign.startsOn, campaign.endsOn) : campaign.startsOn ? `since ${formatDay(campaign.startsOn)}` : null;
+      return present([
+        fact("status", campaign.status, true), fact("dates", when, true),
+        ...(shown.length <= 2 ? [fact("channel", campaign.channel, true), fact("budget", campaign.budget === null ? null : doors.formatValue(campaign.budget, "money", campaign.currency)), fact("goal", campaign.goal, true)] : []),
+      ]);
+    }),
+    quotes: [], changes: logged.map(showChange), grades: logged.length > 0 ? ["same_time"] : [],
+    notes: picked.length > shown.length ? [`Only ${shown.length} of ${picked.length} campaigns are here.`] : [],
+  };
+}

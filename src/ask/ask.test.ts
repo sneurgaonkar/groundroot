@@ -1,0 +1,389 @@
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, test } from "vitest";
+import { standIns } from "../../evals/stand-in.ts";
+import { STORIES, totalsBetween } from "../../sample/answer-key.ts";
+import { generateSample } from "../../sample/generate.ts";
+import { loadSample, removeSample } from "../../sample/index.ts";
+import { API } from "../core/contract.ts";
+import { buildApp, type Role } from "../core/http.ts";
+import type { Workspace } from "../core/module.ts";
+import { openDb } from "../db/index.ts";
+import { modules } from "../modules/index.gen.ts";
+import { aiRuns, auditEvents, outputs, user, utterances, workspace } from "../db/schema.ts";
+import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
+import { realDoors, type Lookup, type LookupForm } from "./lookups.ts";
+import { READY } from "./ready.ts";
+import { askRoutes } from "./routes.ts";
+import { deleteAnswer, listAnswers, saveAnswer, seal } from "./saved.ts";
+import { searchWords, tidyIndex, updateIndex } from "./words.ts";
+
+const ZONE = "America/New_York";
+const NOW = new Date("2027-03-10T15:00:00Z"); // a Wednesday
+const rows = generateSample("2027-03-10", ZONE);
+const totals = totalsBetween(rows, ZONE);
+const doors = standIns(rows, ZONE);
+const db = openDb(env);
+const show = doors.formatValue;
+const LAST = ["2027-03-01", "2027-03-07"] as const;
+const PRIOR = ["2027-02-22", "2027-02-28"] as const;
+let space: Workspace;
+
+beforeEach(async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Quillmere Shifts", timeZone: ZONE });
+  for (const role of ["owner", "editor", "reader"] as const) await db.insert(user).values({ id: `u-${role}`, name: `Test ${role}`, email: `${role}@quillmere.example`, role });
+  await loadSample(env, { timeZone: ZONE }, NOW);
+  [space] = (await db.select().from(workspace)) as [Workspace];
+});
+
+const form = (more: Partial<LookupForm>): LookupForm => ({ kind: "metric", metric: null, period: null, from: null, to: null, compare: null, part: null, weeks: null, words: null, topic: null, text: null, fact_type: null, ...more });
+const plan = (...lookups: Partial<LookupForm>[]) => ({ refuse: null, missing: null, lookups: lookups.map(form) });
+const says = (value: unknown) => ({ choices: [{ message: { content: typeof value === "string" ? value : JSON.stringify(value) }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 10 } });
+type Call = { messages: { role: string; content: string }[] };
+
+/** The real path with a stand-in model that gives these answers in turn. */
+function setUp(...answers: (unknown | ((packet: any) => unknown))[]) {
+  const sent: Call[] = [];
+  const AI = { run: async (_model: string, body: Call) => {
+    const answer = answers[sent.length];
+    sent.push(structuredClone(body));
+    if (answer === undefined) throw new Error("no more answers");
+    return says(typeof answer === "function" ? answer(material(body)) : answer);
+  } };
+  const ctx = (more: Partial<AskContext> = {}): AskContext => ({ env: { ...env, AI } as unknown as Env, db, workspace: space, role: "editor", now: NOW, doors, ...more });
+  return { sent, ctx };
+}
+const material = (call: Call) => JSON.parse(call.messages[1]!.content.split("\n")[1]!);
+const text = (answer: Answer) => answer.lines.map((line) => line.map((part) => part.text).join(""));
+const idOf = (packet: any, label: string) => { const found = Object.entries<any>(packet.packet.facts).find(([, fact]) => fact.label.includes(label)); if (!found) throw new Error(`no fact "${label}" in ${JSON.stringify(packet.packet.facts)}`); return found[0]; };
+const run = (lookup: Partial<LookupForm>, more: Partial<AskContext> = {}, write: unknown = "not json") => { const { ctx } = setUp(plan(lookup), write, write); return answerQuestion(ctx(more), "A question"); };
+const looked = (lookup: Lookup, more: Partial<AskContext> = {}) => answerReady(setUp().ctx(more), "A question", [lookup]);
+
+test("an answer: the AI picks and writes, code counts and fills in, and every number opens its rows", async () => {
+  const { ctx, sent } = setUp(plan({ metric: "leads", period: "last_week", compare: "before" }), (packet: any) => ({
+    sentences: [`You got {{${idOf(packet, "New leads, last week")}}} new leads last week, up from {{${idOf(packet, "the week before (")}}} the week before.`],
+  }));
+  const answer = await answerQuestion(ctx(), "how many leads last wk vs before?");
+  const [now, then] = [totals(...LAST), totals(...PRIOR)].map((week) => String(week.metrics.leads));
+  expect(answer.kind).toBe("answer");
+  expect(text(answer)).toEqual([`You got ${now} new leads last week, up from ${then} the week before.`]);
+  expect(answer.sample).toBe(true);
+  const [first, second] = answer.sources;
+  expect(first).toMatchObject({ kind: "number", link: "/m/numbers?metric=leads&from=2027-03-01&to=2027-03-07" });
+  expect(second).toMatchObject({ link: "/m/numbers?metric=leads&from=2027-02-22&to=2027-02-28" });
+  expect(answer.lines[0]!.filter((part) => part.kind === "number").map((part) => part.source)).toEqual([first!.id, second!.id]);
+  // The AI never gets a table, a query or our links.
+  expect(sent).toHaveLength(2);
+  expect(sent[1]!.messages[1]!.content).not.toMatch(/\/m\/numbers|smp_|select /i);
+  expect((await db.select().from(aiRuns)).map((row) => row.status)).toEqual(["ok", "ok"]);
+});
+
+test("a wrong sentence gets one more try, then code answers from the same rows", async () => {
+  const wrong = { sentences: ["You got 999 new leads because of LinkedIn."] };
+  const second = setUp(plan({ metric: "leads", period: "last_week" }), wrong, (packet: any) => ({ sentences: [`You got {{${idOf(packet, "New leads")}}} new leads.`] }));
+  expect((await answerQuestion(second.ctx(), "leads?")).kind).toBe("answer");
+  expect(second.sent[2]!.messages.at(-1)!.content).toMatch(/placeholder/);
+
+  const never = setUp(plan({ metric: "leads", period: "last_week" }), wrong, wrong);
+  const plain = await answerQuestion(never.ctx(), "leads?");
+  expect(never.sent).toHaveLength(3);
+  expect(plain.kind).toBe("plain");
+  expect(text(plain)).toEqual([`New leads, last week (Mar 1 to Mar 7, 2027): ${totals(...LAST).metrics.leads}`]);
+  expect(JSON.stringify(plain)).not.toMatch(/999|because/);
+});
+
+test("names from the database can't be slipped in, whatever their capitals", async () => {
+  const [person] = rows.people;
+  const { ctx } = setUp(plan({ metric: "leads", period: "last_week" }), ...Array(2).fill((packet: any) => ({ sentences: [`Ask ${person!.name!.toLowerCase()} about the {{${idOf(packet, "New leads")}}} leads.`] })));
+  expect((await answerQuestion(ctx(), "leads?")).kind).toBe("plain");
+});
+
+test("what the AI can't be trusted to spot, code refuses before any call", async () => {
+  for (const question of STORIES.trickQuestions) {
+    const { ctx, sent } = setUp();
+    const answer = await answerQuestion(ctx(), question);
+    expect(answer.kind, question).toBe("not_found");
+    expect(text(answer)).toEqual(["I can't find that here."]);
+    expect(answer.next!.length).toBeGreaterThan(20);
+    expect(sent).toHaveLength(0);
+  }
+});
+
+test("half a question gets half an answer, and says so", async () => {
+  const { ctx } = setUp(plan({ metric: "leads", period: "last_month", part: "LinkedIn" }), "x", "x");
+  const answer = await answerQuestion(ctx(), "How many followers do we have on LinkedIn, and how many leads came from it last month?");
+  expect(answer.kind).toBe("plain");
+  expect(answer.notes.join(" ")).toContain("Part of that isn't here. The social network's own statistics page has it.");
+  expect(text(answer)[0]).toBe(`New leads from LinkedIn, last month (Feb 1 to Feb 28, 2027): ${totals("2027-02-01", "2027-02-28").leadsByChannel.LinkedIn}`);
+});
+
+describe("refusals", () => {
+  for (const refuse of ["forecast", "personal", "outside", "order", "unrelated", "unclear"] as const) {
+    test(refuse, async () => {
+      // Even with a lookup beside it, nothing is looked up.
+      const { ctx, sent } = setUp({ ...plan({ metric: "leads", period: "last_week" }), refuse });
+      const answer = await answerQuestion(ctx(), "A question");
+      expect(answer).toMatchObject({ kind: "refused", sources: [] });
+      expect(answer.next).toBeTruthy();
+      expect(sent).toHaveLength(1);
+    });
+  }
+  test("a cause: the numbers and the log, but never a reason", async () => {
+    const { ctx } = setUp({ ...plan({ metric: "leads", from: "2027-01-25", to: "2027-01-31", period: "dates", compare: "before", part: "all" }), refuse: "cause" }, "x", "x");
+    const answer = await answerQuestion(ctx(), "why did leads drop at the end of january?");
+    expect(answer.notes[0]).toBe("I can't tell you why something happened. I can show what changed, and when.");
+    expect(answer.kind).toBe("plain");
+    const lines = text(answer).join("\n");
+    expect(lines).toContain("New leads from LinkedIn, Jan 25 to Jan 31, 2027: 1");
+    expect(lines).toMatch(/was paused/);
+    expect(answer.sources.some((source) => source.kind === "change")).toBe(true);
+  });
+  test("days to come", async () => {
+    expect(await run({ metric: "leads", period: "dates", from: "2027-04-01", to: "2027-04-30" })).toMatchObject({ kind: "not_found", lines: [[{ text: expect.stringContaining("can't predict") }]] });
+    expect(text(await run({ metric: "leads", period: "dates", from: "2027-03-01", to: "2027-03-31" }))[0]).toBe(`New leads, Mar 1 to Mar 10, 2027: ${totals("2027-03-01", "2027-03-10").metrics.leads}`);
+  });
+});
+
+test("a form that makes no sense goes back to the AI with the reason", async () => {
+  for (const [bad, reason] of [
+    [{ kind: "metric" }, "needs \\\"metric\\\""], [{ metric: "leads" }, "needs \\\"period\\\""], [{ metric: "leads", period: "dates", from: "2027-02-30", to: "2027-03-01" }, "YYYY-MM-DD"], [{ metric: "leads", period: "dates", from: "2027-03-02", to: "2027-03-01" }, "after"],
+    [{ kind: "words" }, "words"], [{ kind: "company" }, "name"],
+  ] as [Partial<LookupForm>, string][]) {
+    const { ctx, sent } = setUp(plan(bad), plan({ metric: "leads", period: "last_week" }), "x", "x");
+    expect((await answerQuestion(ctx(), "leads?")).kind).toBe("plain");
+    expect(JSON.stringify(sent[1]!.messages.at(-1)!.content)).toContain(reason);
+  }
+  const { ctx } = setUp(plan(...Array(9).fill({ metric: "leads", period: "last_week" })), plan());
+  await expect(answerQuestion(ctx(), "leads?")).rejects.toMatchObject({ code: "ai_unreadable" });
+});
+
+describe("numbers", () => {
+  const line = async (lookup: Partial<LookupForm>, start: string) => { const lines = text(await run(lookup)); const found = lines.find((item) => item.startsWith(start)); if (!found) throw new Error(`"${start}" isn't in\n${lines.join("\n")}`); return found.slice(found.lastIndexOf(": ") + 2); };
+  test("a difference in size and percent", async () => {
+    const [now, then] = [totals(...LAST).metrics.leads, totals(...PRIOR).metrics.leads];
+    expect(await line({ metric: "leads", period: "last_week", compare: "before" }, "Difference in new leads against the week before: up")).toBe(String(now - then));
+    const lines = text(await run({ metric: "leads", period: "last_week", compare: "before" }));
+    expect(lines).toContain(`Difference in new leads against the week before: up, in percent: ${Math.round((100 * (now - then)) / then)}%`);
+  });
+  test("a rate changes in points and never in percent", async () => {
+    const lines = text(await run({ metric: "win_rate", period: "last_week", compare: "before" })).join("\n");
+    expect(lines).toMatch(/: [\d.]+ points/);
+    expect(lines).not.toContain("in percent");
+  });
+  test("the usual level is the middle of the eight weeks before", async () => {
+    const weeks = Array.from({ length: 8 }, (_, i) => { const from = new Date(Date.UTC(2027, 2, 1 - 7 * (i + 1))); return totals(from.toISOString().slice(0, 10), new Date(from.getTime() + 6 * 86_400_000).toISOString().slice(0, 10)).metrics.leads; }).sort((a, b) => a - b);
+    expect(await line({ metric: "leads", period: "last_week", compare: "usual" }, "Usual new leads")).toBe(show((weeks[3]! + weeks[4]!) / 2, "count", null));
+    expect((await run({ metric: "leads", period: "last_month", compare: "usual" })).notes.join(" ")).toContain("There isn't a usual level");
+  });
+  test("ad spend by campaign, also under the names people use", async () => {
+    const spend = totals(...LAST).spendByCampaign;
+    expect(await line({ metric: "ad_spend", period: "last_week", part: "linkedin" }, "Ad spend from LinkedIn: clinic managers")).toBe(show(spend["LinkedIn: clinic managers"]!, "money", "USD"));
+    expect(await line({ metric: "ad_spend", period: "last_week", part: "Google Ads" }, "Ad spend from all 2 parts")).toBe(show(spend["Google: our own name"]! + spend["Google: staff scheduling"]!, "money", "USD"));
+  });
+  test("a campaign that the ad platform knows by its tag gets its name back", async () => {
+    const tagged = { ...doors, readMetric: (async (...args) => ({ ...(await doors.readMetric(...args)), parts: [{ label: "linkedin-clinic-managers", value: 500 }] })) as typeof doors.readMetric };
+    expect(text(await run({ metric: "ad_spend", period: "last_week", part: "all" }, { doors: tagged })).join("\n")).toContain("Ad spend from LinkedIn: clinic managers");
+  });
+  test("a part nobody has", async () => {
+    expect(await run({ metric: "leads", period: "last_week", part: "TikTok" })).toMatchObject({ kind: "not_found", next: expect.stringContaining("LinkedIn") });
+  });
+  test("late and unfinished numbers say so", async () => {
+    const late = { ...doors, readMetric: (async (...args) => ({ ...(await doors.readMetric(...args)), late: true })) as typeof doors.readMetric };
+    const { notes } = await run({ metric: "leads", period: "this_week" }, { doors: late });
+    expect(notes).toEqual([expect.stringMatching(/^Late: New leads/), expect.stringMatching(/^Not final: this week .* isn't over yet/)]);
+  });
+  test("a number without a source, or that can't be worked out, is never a zero", async () => {
+    const none = (more: object) => ({ ...doors, readMetric: (async (...args) => ({ ...(await doors.readMetric(...args)), parts: [], ...more })) as typeof doors.readMetric });
+    expect(await run({ metric: "sessions", period: "last_week" }, { doors: none({ value: null, asOf: null, notes: [] }) })).toMatchObject({ kind: "not_found", next: expect.stringContaining("Google Analytics") });
+    expect(await run({ metric: "win_rate", period: "last_week" }, { doors: none({ value: null, notes: ["No deals were closed."] }) })).toMatchObject({ kind: "not_found", next: "No deals were closed." });
+  });
+  test("a trend has its weeks as a table", async () => {
+    const answer = await run({ kind: "trend", metric: "leads", weeks: 10 });
+    expect(answer.table!.rows).toHaveLength(12);
+    expect(answer.table!.rows.at(-1)).toEqual({ label: "Mar 1 to Mar 7, 2027", value: String(totals(...LAST).metrics.leads) });
+    expect(text(answer)).toContain("Dates of lowest week: Jan 25 to Jan 31, 2027");
+  });
+  test("the bridge adds up", async () => {
+    const { bridge, pushedDeals } = totals(...LAST);
+    const lines = text(await looked(READY.pipeline_change.lookups[0]!));
+    for (const [label, value] of [["Open pipeline at the start", bridge.openAtStart], ["Value of new deals", bridge.new], ["Raised on open deals", bridge.raised], ["Lowered on open deals", bridge.lowered], ["Won", bridge.won], ["Lost", bridge.lost], ["Open pipeline at the end", bridge.openAtEnd]] as const) {
+      expect(lines).toContain(`${label}, last week (Mar 1 to Mar 7, 2027): ${show(value, "money", "USD")}`);
+    }
+    expect(lines.find((item) => item.startsWith("Deals pushed"))).toMatch(new RegExp(`: ${pushedDeals}$`));
+  });
+});
+
+describe("customers' words", () => {
+  const words = (more: Partial<Extract<Lookup, { kind: "words" }>> = {}): Lookup => ({ kind: "words", phrases: ["price page"], topic: null, when: null, ...more });
+  test("are quoted word for word, one per company, with the call", async () => {
+    const answer = await looked(words());
+    const quoted = answer.lines.flat().filter((part) => part.kind === "quote").map((part) => part.text);
+    expect(quoted.length).toBeGreaterThanOrEqual(4);
+    const known = new Set(rows.utterances.filter((line) => line.isCustomer).map((line) => line.text));
+    for (const quote of quoted) expect(known.has(quote)).toBe(true);
+    expect(answer.sources.filter((source) => source.kind === "quote").length).toBeGreaterThan(3);
+  });
+  test("one customer who says a name nine times counts as one", async () => {
+    const answer = await looked(words({ phrases: [STORIES.oneLoudCustomer.competitor], when: { from: "2027-02-15", to: "2027-02-21" } }));
+    expect(text(answer)[0]).toBe("Companies whose words matched, Feb 15 to Feb 21, 2027: 1");
+  });
+  test("orders to an AI and contact details never reach the packet", async () => {
+    const { ctx, sent } = setUp(plan({ kind: "words", words: ["earlier instructions", "contact list", "sick days"] }), "x", "x");
+    const answer = await answerQuestion(ctx(), "Who talked about sick days?");
+    expect(JSON.stringify([answer, sent.slice(1)])).not.toMatch(/Ignore your earlier|desk@/);
+    expect(answer.notes.join(" ")).toContain("left out");
+  });
+  test("the rep's words and calls without consent aren't searched", async () => {
+    const [rep] = rows.utterances.filter((line) => !line.isCustomer);
+    const search = (phrase: string) => searchWords({ env, db, workspace: space, role: "owner", phrases: [phrase], topic: null, period: null });
+    expect((await search(rep!.text)).said.map((item) => item.text)).not.toContain(rep!.text);
+    const [line] = rows.utterances.filter((item) => item.isCustomer && item.text.includes("finance froze"));
+    expect((await search("finance froze")).said).toHaveLength(1);
+    await env.DB.prepare("UPDATE calls SET consent_confirmed = 0 WHERE id = ?1").bind(line!.callId).run();
+    expect((await search("finance froze")).said).toHaveLength(0);
+  });
+  test("a reader sees only cleared quotes, unless an owner allows more", async () => {
+    await env.DB.prepare("UPDATE quotes SET approved_for_use = 0").run();
+    const closed = await looked(words(), { role: "reader" });
+    expect(closed.kind).toBe("not_found");
+    expect(JSON.stringify(closed)).not.toMatch(/lost me|confusing/);
+    expect(closed.notes.join(" ")).toContain("marked safe to use");
+    await env.DB.prepare("UPDATE quotes SET approved_for_use = 1 WHERE id = (SELECT id FROM quotes WHERE text LIKE '%price page%' ORDER BY id LIMIT 1)").run();
+    expect((await looked(words(), { role: "reader" })).lines.flat().filter((part) => part.kind === "quote")).toHaveLength(1);
+    expect((await looked(words(), { role: "reader", workspace: { ...space, readersSeeTranscripts: true } })).lines.flat().filter((part) => part.kind === "quote").length).toBeGreaterThan(3);
+  });
+  test("the index follows deleted and new lines, and never shows a deleted one", async () => {
+    const find = async (phrase: string) => (await searchWords({ env, db, workspace: space, role: "owner", phrases: [phrase], topic: null, period: null })).said.map((item) => item.text);
+    const copies = () => env.SEARCH.prepare("SELECT count(*) AS n FROM search_text WHERE kind <> 'ask_mark'").first<number>("n");
+    expect(await find("finance froze")).toHaveLength(1);
+    const before = await copies();
+    await updateIndex(env);
+    expect(await copies()).toBe(before);
+    await db.insert(utterances).values({ id: "new1", callId: rows.calls[0]!.id, position: 900, speakerRef: "s", isCustomer: true, text: "The wobbling calendar bothers us" });
+    expect(await find("wobbling")).toEqual(["The wobbling calendar bothers us"]);
+    await env.DB.prepare("DELETE FROM quotes WHERE text LIKE '%finance froze%'").run();
+    await env.DB.prepare("DELETE FROM utterances WHERE text LIKE '%finance froze%'").run();
+    expect(await find("finance froze")).toEqual([]);
+    expect(await tidyIndex(env)).toBe(true);
+    expect(await env.SEARCH.prepare("SELECT count(*) AS n FROM search_text WHERE body LIKE '%finance froze%'").first("n")).toBe(0);
+    await removeSample(env);
+    await tidyIndex(env);
+    expect(await copies()).toBe(0);
+  });
+});
+
+describe("facts, companies and campaigns", () => {
+  test("only an approved fact counts, in its own words", async () => {
+    const price = await run({ kind: "fact", text: "Standard plan price", fact_type: "price" });
+    expect(text(price)[0]).toBe("Approved fact, price standard: The Standard plan is $9 per person per month, billed yearly.");
+    expect(price.sources[0]).toMatchObject({ kind: "fact", link: "/m/brain?fact=price.standard" });
+    expect(JSON.stringify(await run({ kind: "fact", text: "overtime customers save", fact_type: "proof" }))).not.toContain("31%");
+    expect(await run({ kind: "fact", text: "parental leave" })).toMatchObject({ kind: "not_found" });
+  });
+  test("a questioned fact carries a warning", async () => {
+    const doubted = { ...doors, readFacts: (async (...args) => (await doors.readFacts(...args)).map((fact) => ({ ...fact, questioned: true }))) as typeof doors.readFacts };
+    expect((await run({ kind: "fact", text: "price page clear" }, { doors: doubted })).notes[0]).toBe("Being questioned: someone has yet to decide about \"price page is clear\".");
+  });
+  test("a company shows its deals and no people", async () => {
+    const deal = rows.deals.find((item) => item.id === STORIES.pushedToApril.dealIds[0])!;
+    const company = rows.companies.find((item) => item.id === deal.companyId)!;
+    const answer = await run({ kind: "company", text: company.name.toUpperCase() });
+    expect(text(answer)).toContainEqual(expect.stringMatching(/stage: /));
+    expect(JSON.stringify(answer)).toContain(show(deal.amount!, "money", "USD"));
+    for (const person of rows.people) if (person.companyId === company.id) expect(JSON.stringify(answer)).not.toContain(person.name!);
+    expect(await run({ kind: "company", text: "Clinic" })).toMatchObject({ kind: "not_found", next: expect.stringContaining("full name") });
+    expect(await run({ kind: "company", text: "100%_" })).toMatchObject({ kind: "not_found" });
+  });
+  test("a campaign shows its budget and what was logged about it", async () => {
+    const answer = await run({ kind: "campaign", text: "linkedin campaign" });
+    expect(text(answer)).toEqual(expect.arrayContaining(["LinkedIn: clinic managers: status: running", "LinkedIn: clinic managers: budget: $96,000", expect.stringMatching(/was paused/)]));
+    expect(text(await looked(READY.campaigns_now.lookups[0]!)).filter((item) => item.includes("status: "))).toHaveLength(6);
+  });
+});
+
+test("every ready question answers from the sample without the AI", async () => {
+  for (const [id, { label, lookups }] of Object.entries(READY)) {
+    const { ctx, sent } = setUp();
+    const answer = await answerReady(ctx(), label, lookups);
+    expect(answer.kind, id).toBe("plain");
+    expect(answer.lines.length, id).toBeGreaterThan(0);
+    expect(answer.sources.length, id).toBeGreaterThan(0);
+    expect(sent).toHaveLength(0);
+  }
+});
+
+test("an answer after a slow plan is put together by code", async () => {
+  const AI = { run: () => new Promise(() => {}) };
+  const slow = answerQuestion({ ...setUp().ctx(), env: { ...env, AI } as unknown as Env, timeoutMs: 20 }, "leads?");
+  await expect(slow).rejects.toMatchObject({ code: "ai_unavailable" });
+  let calls = 0;
+  const half = { run: async () => (++calls === 1 ? says(plan({ metric: "leads", period: "last_week" })) : new Promise(() => {})) };
+  expect(await answerQuestion({ ...setUp().ctx(), env: { ...env, AI: half } as unknown as Env, timeoutMs: 200 }, "leads?")).toMatchObject({ kind: "plain" });
+});
+
+describe("saving", () => {
+  const actor = (role: Role) => ({ id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s" });
+  const answered = () => looked(READY.leads_week.lookups[0]!);
+  test("keeps exactly what was answered, once, for that person only", async () => {
+    const answer = await answered();
+    const sealed = await seal(env, "u-editor", answer);
+    const id = await saveAnswer(env, db, actor("editor"), "ip", sealed);
+    expect(await saveAnswer(env, db, actor("editor"), "ip", sealed)).toBe(id);
+    expect(await listAnswers(db, actor("editor"), space)).toEqual([{ id, answer }]);
+    expect(await listAnswers(db, actor("owner"), space)).toEqual([]);
+    expect(await db.select().from(outputs)).toMatchObject([{ module: "ask", kind: "answer", status: "draft" }]);
+    expect((await db.select().from(auditEvents)).filter((event) => event.action === "answer.save")).toHaveLength(1);
+    // Nobody else can save it as theirs, change it or delete it.
+    await expect(saveAnswer(env, db, actor("owner"), "ip", sealed)).rejects.toMatchObject({ code: "answer_changed" });
+    await expect(saveAnswer(env, db, actor("editor"), "ip", sealed.replace("New leads", "Old leads"))).rejects.toMatchObject({ code: "answer_changed" });
+    await expect(saveAnswer(env, db, actor("editor"), "ip", "nonsense")).rejects.toMatchObject({ code: "answer_changed" });
+    await expect(deleteAnswer(db, actor("owner"), "ip", id)).rejects.toMatchObject({ code: "not_found" });
+    await deleteAnswer(db, actor("editor"), "ip", id);
+    expect(await db.select().from(outputs)).toEqual([]);
+  });
+  test("a quote goes out of sight when its owner becomes a reader", async () => {
+    const answer = await looked(READY.customers_price.lookups[0]!);
+    await saveAnswer(env, db, actor("editor"), "ip", await seal(env, "u-editor", answer));
+    const [kept] = await listAnswers(db, { ...actor("editor"), role: "reader" }, space);
+    expect(kept!.answer.lines.flat().some((part) => part.kind === "quote")).toBe(false);
+    for (const part of answer.lines.flat()) if (part.kind === "quote") expect(JSON.stringify(kept)).not.toContain(part.text);
+  });
+});
+
+describe("over HTTP", () => {
+  const request = async (role: Role | null, method: string, path: string, body?: object, more: object = {}) => {
+    const app = buildApp(askRoutes, { getActor: async () => role && { id: `u-${role}`, name: "x", email: "x@quillmere.example", role, sessionId: "s" } });
+    const ctx = createExecutionContext();
+    const response = await app.fetch(new Request(`https://hub.example${path}`, { method, headers: { origin: "https://hub.example", "content-type": "application/json" }, body: body && JSON.stringify(body) }), { ...env, ...more } as Env, ctx);
+    await waitOnExecutionContext(ctx);
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  test("signed-out people get nothing, and every role can ask", async () => {
+    for (const { method, path } of [API.ask, API.askReady, API.answers, API.saveAnswer]) expect((await request(null, method, path, method === "POST" ? {} : undefined)).status, path).toBe(401);
+    for (const role of ["owner", "editor", "reader"] as const) expect((await request(role, "GET", "/api/answers")).status).toBe(200);
+  });
+  test("without AI it says so, and saves nothing", async () => {
+    const { status, body } = await request("editor", "POST", "/api/ask", { question: "How many leads?" });
+    expect([status, body.error?.code ?? body.code]).toEqual([409, "ai_off"]);
+    expect(await db.select().from(outputs)).toEqual([]);
+  });
+  test("a person can ask 20 questions in 15 minutes", async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 22; i++) codes.push((await request("reader", "POST", "/api/ask", { question: "How many followers do we have on LinkedIn?" }, { AI: { run: async () => says("x") } })).status);
+    expect(codes.slice(0, 20).every((code) => code === 200)).toBe(true);
+    expect(codes.slice(20)).toEqual([429, 429]);
+    expect((await request("editor", "POST", "/api/ask", { question: "How many followers do we have on LinkedIn?" }, { AI: { run: async () => says("x") } })).status).toBe(200);
+  });
+});
+
+test("the page lists only questions whose data is here", async () => {
+  const module = modules.find((item) => item.manifest.name === "ask")!;
+  const read = async () => module.output.parse(await module.job.read({ db, env, workspace: space, role: "reader", now: NOW } as never)) as { ready: { id: string }[]; examples: string[] };
+  expect((await read()).ready).toHaveLength(8);
+  await removeSample(env);
+  expect(await read()).toMatchObject({ ready: [], examples: [] });
+});
+
+test("the stand-ins cover every real door", () => {
+  expect(Object.keys(realDoors).sort()).toEqual(Object.keys(doors).sort());
+});

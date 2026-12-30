@@ -10,13 +10,15 @@ export type Metric = (typeof METRICS)[number];
 /** Counts and money follow different noise rules. */
 export const COUNTS: readonly Metric[] = ["leads", "qualified_leads", "deals_created", "sessions", "key_events", "brand_clicks", "non_brand_clicks"];
 
-export type WeekTotals = {
-  week: number; start: string; end: string;
+export type Totals = {
+  start: string; end: string;
   /** Money is in cents. cost_per_qualified_lead covers the channels that have ad spend. */
   metrics: Record<Metric, number>;
   leadsByChannel: Record<string, number>; importedLeads: number; pushedDeals: number;
+  qualifiedByChannel: Record<string, number>; spendByCampaign: Record<string, number>; sessionsByChannel: Record<string, number>;
   bridge: { openAtStart: number; new: number; raised: number; lowered: number; won: number; lost: number; openAtEnd: number };
 };
+export type WeekTotals = Totals & { week: number };
 
 /** Which numbers move beyond the noise rules, for every week with eight weeks before it. Weeks not named here are normal. */
 export const REAL_MOVES: Record<number, Partial<Record<Metric, "up" | "down">>> = {
@@ -53,6 +55,15 @@ const add = (table: Record<string, number>, key: string, value = 1) => { table[k
 
 export function weeklyTotals(rows: SampleRows, today: string, timeZone: string): WeekTotals[] {
   const lastSunday = addDays(mondayOf(today), -1);
+  const totals = totalsBetween(rows, timeZone);
+  return Array.from({ length: 26 }, (_, i) => {
+    const start = addDays(lastSunday, -7 * (26 - i) + 1);
+    return { week: i + 1, ...totals(start, addDays(start, 6)) };
+  });
+}
+
+/** The same numbers for any days, both included. */
+export function totalsBetween(rows: SampleRows, timeZone: string): (start: string, end: string) => Totals {
   const days = new Map<number, string>();
   const dayOf = (instant: Date) => {
     const known = days.get(instant.getTime()) ?? localDay(instant, timeZone);
@@ -77,9 +88,9 @@ export function weeklyTotals(rows: SampleRows, today: string, timeZone: string):
   };
   const campaignChannel = new Map(rows.campaigns.map((campaign) => [campaign.linkTag, campaign.channel]));
 
-  return Array.from({ length: 26 }, (_, i) => {
-    const start = addDays(lastSunday, -7 * (26 - i) + 1);
-    const end = addDays(start, 6);
+  const campaignName = new Map(rows.campaigns.map((campaign) => [campaign.linkTag, campaign.name]));
+
+  return (start, end) => {
     const within = (day: string) => day >= start && day <= end;
     const bridge = { openAtStart: openOn(addDays(start, -1)), new: 0, raised: 0, lowered: 0, won: 0, lost: 0, openAtEnd: openOn(end) };
     let created = 0, pushedDeals = 0, pushedValue = 0, wonIn90 = 0, lostIn90 = 0;
@@ -105,22 +116,25 @@ export function weeklyTotals(rows: SampleRows, today: string, timeZone: string):
     const counted = newLeads.filter((lead) => !lead.createdByImport);
     const leadsByChannel: Record<string, number> = {};
     for (const lead of counted) add(leadsByChannel, lead.source!);
-    const daily: Record<string, number> = {};
+    const daily: Record<string, number> = {}, spendByCampaign: Record<string, number> = {}, sessionsByChannel: Record<string, number> = {};
     const paidChannels = new Set<string>();
     for (const row of rows.dailyMetrics.filter((metric) => within(metric.day))) {
-      const { query, campaign } = row.dimensionsJson;
+      const { query, campaign, channel } = row.dimensionsJson;
       add(daily, row.metric === "search_clicks" ? (query!.includes("quillmere") ? "brand" : "non_brand") : row.metric, row.value);
-      if (row.metric === "ad_spend") paidChannels.add(campaignChannel.get(campaign!)!);
+      if (row.metric === "ad_spend") { paidChannels.add(campaignChannel.get(campaign!)!); add(spendByCampaign, campaignName.get(campaign!)!, row.value); }
+      if (row.metric === "sessions" && channel) add(sessionsByChannel, channel, row.value);
     }
     const qualified = rows.leads.filter((lead) => lead.qualifiedOn && within(dayOf(lead.qualifiedOn)));
     const paidQualified = qualified.filter((lead) => paidChannels.has(lead.source!)).length;
+    const qualifiedByChannel: Record<string, number> = {};
+    for (const lead of qualified) add(qualifiedByChannel, lead.source!);
     return {
-      week: i + 1, start, end, leadsByChannel, importedLeads: newLeads.length - counted.length, pushedDeals, bridge,
+      qualifiedByChannel, spendByCampaign, sessionsByChannel, start, end, leadsByChannel, importedLeads: newLeads.length - counted.length, pushedDeals, bridge,
       metrics: {
         leads: counted.length, qualified_leads: qualified.length, deals_created: created, sessions: daily.sessions ?? 0, key_events: daily.key_events ?? 0,
         brand_clicks: daily.brand ?? 0, non_brand_clicks: daily.non_brand ?? 0, deals_created_value: bridge.new, open_pipeline: bridge.openAtEnd, pushed_value: pushedValue,
         won_revenue: bridge.won, win_rate: wonIn90 / (wonIn90 + lostIn90), ad_spend: daily.ad_spend ?? 0, cost_per_qualified_lead: (daily.ad_spend ?? 0) / paidQualified,
       },
     };
-  });
+  };
 }

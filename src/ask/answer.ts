@@ -1,0 +1,162 @@
+// One question from start to end: the AI picks lookups, code runs them, the AI
+// writes around the IDs, the verifier checks, and code fills in the rest. When
+// the AI is slow, wrong or off, code answers from the same rows by itself.
+import { eq, sql } from "drizzle-orm";
+
+import { z } from "zod";
+import { askModel, type AskModel } from "../ai/index.ts";
+import { fill, idsIn, verify } from "../ai/verify.ts";
+import type { answerPart, answerView } from "../core/contract.ts";
+import { localDay, weekdayOf, weekStart } from "../core/dates.ts";
+import { AppError } from "../core/errors.ts";
+import type { Role } from "../core/http.ts";
+import type { Workspace } from "../core/module.ts";
+import type { Db } from "../db/index.ts";
+import { companies, moduleSettings, people, sources } from "../db/schema.ts";
+import { modules } from "../modules/index.gen.ts";
+import { look, lookupForm, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup } from "./lookups.ts";
+import { gather, type Found, type Gathered } from "./packet.ts";
+import { PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
+import { hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing } from "./refuse.ts";
+
+export type Answer = z.output<typeof answerView>;
+type Part = z.output<typeof answerPart>;
+export type AskContext = { env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number };
+
+export const planSchema = z.object({
+  refuse: z.enum(REFUSALS).nullable(),
+  missing: z.enum(MISSING).nullable(),
+  lookups: z.array(lookupForm).max(MAX_LOOKUPS, `Use ${MAX_LOOKUPS} lookups at most.`),
+}).transform((plan, check) => {
+  const lookups = plan.lookups.flatMap((form, i): Lookup[] => {
+    const lookup = toLookup(form);
+    if (typeof lookup !== "string") return [lookup];
+    check.addIssue({ code: "custom", path: ["lookups", i], message: lookup });
+    return [];
+  });
+  if (plan.lookups.length === 0 && !plan.refuse && !plan.missing) check.addIssue({ code: "custom", path: ["lookups"], message: "Choose at least one lookup, or fill in \"refuse\" or \"missing\"." });
+  return { ...plan, lookups };
+});
+export type Plan = z.output<typeof planSchema>;
+
+const MODULE = "ask";
+/** After this long, the answer is put together by code instead of being written. */
+const NO_WRITING_AFTER_MS = 30_000;
+
+export async function answerQuestion(ctx: AskContext, question: string): Promise<Answer> {
+  const started = Date.now();
+  const ask = ctx.ask ?? askModel;
+  const blank = await blankAnswer(ctx, question);
+  const guess = notMeasured(question);
+  if (guess && !hasMoreParts(question)) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[guess] };
+
+  const { workspace, now, env, db } = ctx;
+  const today = localDay(now, workspace.timeZone);
+  const plan: Plan = await ask({ env, db, now, timeoutMs: ctx.timeoutMs }, {
+    job: "ask.plan", module: MODULE, instruction: PLAN_INSTRUCTION, schema: planSchema,
+    material: { today, weekday: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekdayOf(today)], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
+  });
+
+  // Asked for a cause, we still show what changed. Any other refusal ends it.
+  if (plan.refuse && (plan.refuse !== "cause" || plan.lookups.length === 0)) {
+    const { what, next } = REFUSAL_TEXT[plan.refuse];
+    return { ...blank, kind: "refused", lines: [[plainText(what)]], next };
+  }
+  if (plan.lookups.length === 0) return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? "other"] };
+
+  const { answer, gathered } = await collect(ctx, blank, plan.lookups, plan.missing ?? guess);
+  if (!gathered) return answer;
+  if (plan.refuse === "cause") answer.notes.unshift(REFUSAL_TEXT.cause.what);
+
+  if (Date.now() - started > NO_WRITING_AFTER_MS && !ctx.timeoutMs) return answer;
+  try {
+    const lines = await write(ctx, ask, question, gathered);
+    return withLines(answer, "answer", lines, gathered);
+  } catch (error) {
+    // The numbers are right either way, so show them without the AI's words.
+    if (error instanceof AppError && ["ai_off", "ai_limit", "ai_unavailable", "ai_unreadable"].includes(error.code)) return answer;
+    throw error;
+  }
+}
+
+/** The ready-made questions: the same lookups, chosen by us and not by the AI. */
+export async function answerReady(ctx: AskContext, question: string, lookups: readonly Lookup[]): Promise<Answer> {
+  return (await collect(ctx, await blankAnswer(ctx, question), lookups, null)).answer;
+}
+
+const plainText = (text: string): Part => ({ kind: "text", text, source: null });
+
+async function blankAnswer({ db, now }: AskContext, question: string): Promise<Answer> {
+  const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
+  return { kind: "plain", question, lines: [], notes: [], table: null, sources: [], next: null, askedAt: now.toISOString(), sample: sample !== undefined };
+}
+
+/** Runs the lookups. The answer it gives is already complete, only without prose. */
+async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null): Promise<{ answer: Answer; gathered: Gathered | null }> {
+  const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors };
+  const found: Found[] = [];
+  for (const lookup of lookups.slice(0, MAX_LOOKUPS)) found.push(await look(inner, lookup));
+  const gathered = gather(found);
+  const gaps = found.flatMap((item) => (item.missing ? [item.missing] : []));
+  const { facts, quotes, changes } = gathered.packet;
+  if (Object.keys(facts).length + Object.keys(quotes).length + Object.keys(changes).length === 0) {
+    const gap = gaps[0] ?? { what: NOT_FOUND, next: MISSING_TEXT[missing ?? "other"] };
+    return { answer: { ...blank, kind: "not_found", lines: [[plainText(gap.what)]], next: gap.next, notes: gathered.notes }, gathered: null };
+  }
+  // Part of the question had no answer. Say so next to the part that did.
+  const notes = [...gathered.notes, ...gaps.map((gap) => `${gap.what} ${gap.next}`), ...(missing ? [`Part of that isn't here. ${MISSING_TEXT[missing]}`] : [])];
+  const lines = [
+    ...Object.entries(facts).map(([id, fact]) => `${fact.label}: {{${id}}}`),
+    ...Object.entries(quotes).map(([id, quote]) => `${quote.company}: {{${id}}}`),
+    ...Object.keys(changes).map((id) => `{{${id}}}`),
+  ];
+  return { answer: withLines({ ...blank, notes, table: gathered.table }, "plain", lines, gathered), gathered };
+}
+
+/** Fills in the sentences and lists the sources they point at, in order. */
+function withLines(answer: Answer, kind: "answer" | "plain", sentences: readonly string[], { packet, from, sources: known, textFacts }: Gathered): Answer {
+  const lines = sentences.map((sentence) => {
+    // In a plain line the label is ours and can hold anything, even braces, so only the last ID counts.
+    const cut = kind === "plain" ? sentence.lastIndexOf("{{") : 0;
+    const pieces = fill(sentence.slice(cut), packet).map((piece): Part => (piece.kind === "text" ? plainText(piece.text) : { kind: textFacts.has(piece.id) ? "fact" : piece.kind, text: piece.text, source: from.get(piece.id)! }));
+    return cut > 0 ? [plainText(sentence.slice(0, cut)), ...pieces] : pieces;
+  });
+  const used = new Set(lines.flat().map((part) => part.source).filter((id) => id !== null));
+  return { ...answer, kind, lines, sources: [...known].filter(([id]) => used.has(id)).map(([id, source]) => ({ id, ...source })) };
+}
+
+async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[]> {
+  const schema = z.object({ sentences: z.array(z.string().max(600)).min(1).max(6) }).superRefine(async ({ sentences }, check) => {
+    const knownNames = await namesIn(ctx.db, sentences.join("\n"));
+    sentences.forEach((sentence, i) => {
+      for (const { why } of verify(sentence, packet, { grades, knownNames, everySentenceCites: true })) check.addIssue({ code: "custom", path: ["sentences", i], message: why });
+    });
+    if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
+  });
+  const material = {
+    question,
+    packet: {
+      facts: Object.fromEntries(Object.entries(packet.facts).map(([id, fact]) => [id, { label: fact.label, value: fact.shown, ...(fact.direction && { moved: fact.direction }) }])),
+      quotes: packet.quotes, changes: packet.changes,
+    },
+    // The person sees these under the answer, so there is no need to repeat them.
+    shown_below: notes,
+  };
+  return (await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema })).sentences;
+}
+
+/** The owner's edited copy wins. The rules that keep answers honest aren't part of it. */
+async function recipe(db: Db): Promise<string> {
+  const [row] = await db.select({ recipe: moduleSettings.recipe }).from(moduleSettings).where(eq(moduleSettings.id, MODULE)).limit(1);
+  return row?.recipe ?? modules.find((module) => module.manifest.name === MODULE)!.recipe;
+}
+
+/** Names from the database that appear in a text, whatever their capitals. */
+export async function namesIn(db: Db, text: string): Promise<string[]> {
+  const lower = text.toLowerCase();
+  const [firms, persons] = await db.batch([
+    db.selectDistinct({ name: companies.name }).from(companies).where(sql`length(${companies.name}) >= 3 AND instr(${lower}, lower(${companies.name})) > 0`).limit(50),
+    db.selectDistinct({ name: people.name }).from(people).where(sql`length(${people.name}) >= 5 AND instr(${lower}, lower(${people.name})) > 0`).limit(50),
+  ]);
+  return [...firms, ...persons].flatMap((row) => (row.name ? [row.name] : []));
+}
