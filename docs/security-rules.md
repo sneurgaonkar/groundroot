@@ -14,7 +14,7 @@ There are five, and no others. None has a default account or a default password.
 | Invite link | A random link from an owner. Works once, for 7 days |
 | Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
 
-**Owners must have two-step sign-in.** Editors and readers choose for themselves, because they can't export everything, see the activity log or manage people. That is weaker than ASVS level 2 asks for, and it's a decision still open: see [the security check](security-check.md#for-the-owner-to-decide).
+**Owners and editors must have two-step sign-in.** Until it's set up, the server refuses them everything else. Readers choose for themselves, because they can't change anything. ASVS level 2 asks for it from everyone, so that point stays open in [the security check](security-check.md#still-open).
 
 An owner makes a link and hands it over in person. The same goes for someone who lost their phone: the page tells the owner to make sure who is asking.
 

@@ -12,13 +12,13 @@ import type { Db } from "../../db/index.ts";
 import { attempts, session, twoFactor, user } from "../../db/schema.ts";
 import { openAlert } from "../../ops/alerts.ts";
 import { auditInsert } from "../audit.ts";
-import { API } from "../contract.ts";
+import { API, TWO_STEP_ROLES } from "../contract.ts";
 import { decryptText, encryptText } from "../crypto.ts";
 import { AppError, defineErrors } from "../errors.ts";
 import { route, type Route, type RouteContext, type SignedIn } from "../http.ts";
 import { newId } from "../ids.ts";
 import { takeTry } from "../limits.ts";
-import { changeIf, isOwner, personExists } from "./guard.ts";
+import { changeIf, isOwner, mustHaveTwoStep, personExists } from "./guard.ts";
 import { endCodeSteps, findCredential, finishSession, openAuth, openCodeStep, renewSession, requirePassword, returnTry } from "./session.ts";
 import { base32, linkFor, newKey, startOf, stepOf } from "./totp.ts";
 
@@ -27,7 +27,7 @@ defineErrors({
   codes_spent: { status: 429, what: "There were too many wrong codes for this account today.", next: "Try again tomorrow. If it wasn't you, someone knows your password: ask an owner for a password reset link, which also lets you in right away." },
   set_up_over: { status: 409, what: "This took more than 15 minutes, or it was finished somewhere else.", next: "Start again to get a new QR code." },
   two_step_off: { status: 409, what: "Two-step sign-in isn't on for you.", next: "Reload the page to see where things stand." },
-  two_step_owner: { status: 409, what: "Owners need two-step sign-in, so it stays on.", next: "To use another phone, choose \"Use a new phone\"." },
+  two_step_required: { status: 409, what: "Owners and editors need two-step sign-in, so it stays on.", next: "To use another phone, choose \"Use a new phone\"." },
   two_step_self: { status: 409, what: "You can't reset your own two-step sign-in here.", next: "Use a backup code to move it to a new phone in Settings, or ask another owner to reset it." },
   two_step_unreadable: { status: 503, what: "Your two-step sign-in can't be read, because Groundroot's encryption password was changed.", next: "Ask whoever looks after Cloudflare for you to put the old ENCRYPTION_SECRET back. If it's gone, the runbook says how to turn this off for one person." },
 });
@@ -223,11 +223,11 @@ export const twoStepRoutes: Route[] = [
     ...API.turnOffTwoStep,
     handler: async (ctx) => {
       const { db, actor, body } = ctx;
-      if (actor.role === "owner") throw new AppError("two_step_owner");
+      if (TWO_STEP_ROLES.includes(actor.role)) throw new AppError("two_step_required");
       const current = await checkBoth(ctx, body, "two_step.off");
       const renewed = await renewSession(ctx);
-      // Asked again inside the batch: they may have become an owner a moment ago.
-      await changeIf(db, { signed_out: sessionOpen(ctx), two_step_owner: not(isOwner(db, actor.id)), two_step_off: stillHas(db, current) }, [
+      // Asked again inside the batch: their role may have changed a moment ago.
+      await changeIf(db, { signed_out: sessionOpen(ctx), two_step_required: not(mustHaveTwoStep(db, actor.id)), two_step_off: stillHas(db, current) }, [
         ...remove(db, actor.id),
         ...endOthers(ctx),
         renewed.change,

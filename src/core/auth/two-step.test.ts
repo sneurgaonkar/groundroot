@@ -7,7 +7,7 @@ import { freshInstall, makeBackup } from "../../ops/test-helpers.ts";
 import { restoreBackup } from "../../ops/restore.ts";
 import { alerts, attempts, session, twoFactor, user, verification } from "../../db/schema.ts";
 import { API } from "../contract.ts";
-import { audit, auditCount, Browser, db, freshBackupCode, interrupt, join, newOwner, OWNER_EMAIL, PASSWORD, setUp, tokenIn } from "./test-client.ts";
+import { audit, auditCount, Browser, db, freshBackupCode, interrupt, join, joinWithout, newOwner, OWNER_EMAIL, PASSWORD, setUp, tokenIn } from "./test-client.ts";
 import { codeFor, stepAt } from "./totp.ts";
 
 const MINUTE = 60_000;
@@ -19,13 +19,13 @@ afterEach(() => void vi.useRealTimers());
 const codeNow = (key: string) => codeFor(key, stepAt(Date.now()));
 const wrongFor = async (key: string) => { const right = [-1, 0, 1].map((off) => codeFor(key, stepAt(Date.now()) + off)); const all = await Promise.all(right); return ["000000", "111111", "222222", "333333"].find((code) => !all.includes(code))!; };
 const waiting = async (email = OWNER_EMAIL, address?: string) => { const browser = new Browser(undefined, address); expect((await browser.password(email)).body).toEqual({ ok: true, codeNeeded: true }); return browser; };
-/** An editor who turned it on, a moment before `later` codes are needed. */
-async function editorWithTwoSteps() {
+/** Someone who turned it on, a moment before `later` codes are needed. */
+async function withTwoSteps(role: "editor" | "reader" = "editor") {
   const owner = await setUp();
-  const editor = await join(owner, "editor");
-  const made = await editor.browser.turnOnTwoStep();
+  const person = await joinWithout(owner, role);
+  const made = await person.browser.turnOnTwoStep();
   later(MINUTE);
-  return { owner, ...editor, ...made };
+  return { owner, ...person, ...made };
 }
 
 test("a right password alone opens nothing, whichever way its cookie is sent", async () => {
@@ -139,8 +139,7 @@ test("guessing codes stops after ten, from however many addresses, and is writte
 
 test("thirty wrong codes end the day's guessing, and a new password by reset link starts over", async () => {
   const owner = await setUp();
-  const { id, email, browser } = await join(owner, "editor");
-  await browser.turnOnTwoStep();
+  const { id, email } = await join(owner, "editor");
   vi.useFakeTimers({ toFake: ["Date"], now: Math.ceil(Date.now() / (24 * 60 * MINUTE)) * 24 * 60 * MINUTE + 10_000 });
   const guess = async (code: string) => (await (await waiting(email)).call("signInCode", { code })).code;
   for (let round = 0; round < 3; round++) {
@@ -190,7 +189,7 @@ test("a reset link sets the password and still asks for the code", async () => {
 });
 
 test("a new password ends a sign-in that waits for its code, also when both happen at once", async () => {
-  const { owner, id, email, browser } = await editorWithTwoSteps();
+  const { owner, id, email, browser } = await withTwoSteps();
   const early = await waiting(email);
   const next = "made-up-password-2";
   expect((await browser.call("changePassword", { current: PASSWORD, next })).status).toBe(200);
@@ -209,7 +208,7 @@ test("a new password ends a sign-in that waits for its code, also when both happ
 
 test("turning it on ends the other sessions, and one that is starting with the password alone", async () => {
   const owner = await setUp();
-  const { browser, email, id } = await join(owner, "editor");
+  const { browser, email, id } = await joinWithout(owner, "editor");
   const other = new Browser();
   await other.signIn(email);
   const late = new Browser(undefined, undefined, interrupt(/^insert into "session"/i, () => browser.turnOnTwoStep()));
@@ -233,7 +232,7 @@ test("setting up needs the password and a right code, and saves nothing before t
 
 test("a started setup belongs to one session, runs out, and finishes once", async () => {
   const owner = await setUp();
-  const editor = await join(owner, "editor");
+  const editor = await joinWithout(owner, "editor");
   const start = async () => (await editor.browser.call("startTwoStep", { password: PASSWORD })).body;
   const confirm = async (browser: Browser, { sealed, key }: { sealed: string; key: string }) => (await browser.call("confirmTwoStep", { sealed, code: await codeNow(key) })).code;
   const other = new Browser();
@@ -264,7 +263,7 @@ test("a new phone needs a code from the old one, which works until the new one d
 });
 
 test("new backup codes need the password and a code, and end the old ones", async () => {
-  const { browser, email, key, backupCodes: old } = await editorWithTwoSteps();
+  const { browser, email, key, backupCodes: old } = await withTwoSteps();
   expect((await browser.call("newBackupCodes", { password: "not-the-password", code: await codeNow(key) })).code).toBe("password_wrong");
   expect((await browser.call("newBackupCodes", { password: PASSWORD, code: await wrongFor(key) })).code).toBe("code_wrong");
   const { body, status } = await browser.call("newBackupCodes", { password: PASSWORD, code: await codeNow(key) });
@@ -275,7 +274,7 @@ test("new backup codes need the password and a code, and end the old ones", asyn
 });
 
 test("turning it off needs the password and a code, and ends the other sessions", async () => {
-  const { browser, email, id, key } = await editorWithTwoSteps();
+  const { browser, email, id, key } = await withTwoSteps("reader");
   const other = new Browser();
   await other.signIn(email);
   expect((await browser.call("turnOffTwoStep", { password: "not-the-password", code: await codeNow(key) })).code).toBe("password_wrong");
@@ -287,15 +286,40 @@ test("turning it off needs the password and a code, and ends the other sessions"
   expect(await auditCount("two_step.off")).toBe(1);
 });
 
-test("no owner can turn it off, the only one or not, nor someone who becomes one at that moment", async () => {
-  const { owner, id, browser, key } = await editorWithTwoSteps();
+test("no owner or editor can turn it off, the only one or not, nor someone who becomes one at that moment", async () => {
+  const { owner, id, browser, key } = await withTwoSteps("reader");
   const code = await freshBackupCode(OWNER_EMAIL);
-  expect((await owner.call("turnOffTwoStep", { password: PASSWORD, code })).code).toBe("two_step_owner");
+  expect((await owner.call("turnOffTwoStep", { password: PASSWORD, code })).code).toBe("two_step_required");
   expect(await owner.who()).toMatchObject({ twoStep: true });
-  const late = new Browser(undefined, undefined, interrupt(/json\(iif/, () => db.update(user).set({ role: "owner" }).where(eq(user.id, id))));
-  late.cookie = browser.cookie;
-  expect((await late.call("turnOffTwoStep", { password: PASSWORD, code: await codeNow(key) })).code).toBe("two_step_owner");
-  expect(await browser.who()).toMatchObject({ role: "owner", twoStep: true });
+  for (const role of ["editor", "owner"] as const) {
+    await db.update(user).set({ role: "reader" }).where(eq(user.id, id));
+    later(MINUTE);
+    const late = new Browser(undefined, undefined, interrupt(/json\(iif/, () => db.update(user).set({ role }).where(eq(user.id, id))));
+    late.cookie = browser.cookie;
+    expect((await late.call("turnOffTwoStep", { password: PASSWORD, code: await codeNow(key) })).code).toBe("two_step_required");
+    expect(await browser.who()).toMatchObject({ role, twoStep: true });
+    later(MINUTE);
+    expect((await browser.call("turnOffTwoStep", { password: PASSWORD, code: await codeNow(key) })).code).toBe("two_step_required");
+  }
+});
+
+test("every way to become an editor leads to setting it up first, and a reader may go without", async () => {
+  const owner = await setUp();
+  const { browser, email, id } = await joinWithout(owner, "editor");
+  expect((await browser.call("session")).body).toMatchObject({ person: { role: "editor", twoStep: false }, modules: [] });
+  expect((await browser.call("sessions")).code).toBe("two_step_needed");
+  await browser.turnOnTwoStep();
+  expect((await browser.call("sessions")).status).toBe(200);
+  // Without it again, as after an owner's reset.
+  await owner.call("resetTwoStep", {}, { id });
+  const back = new Browser();
+  expect((await back.password(email)).body.codeNeeded).toBe(false);
+  expect((await back.call("sessions")).code).toBe("two_step_needed");
+
+  const reader = await join(owner, "reader");
+  expect((await reader.browser.call("sessions")).status).toBe(200);
+  await owner.call("changeRole", { role: "editor" }, { id: reader.id });
+  expect((await reader.browser.call("sessions")).code).toBe("two_step_needed");
 });
 
 test("every way to become an owner leads to setting it up first", async () => {
@@ -313,7 +337,7 @@ test("every way to become an owner leads to setting it up first", async () => {
   expect((await invited.call("invite", { email: "lee@quillmere.example", role: "owner" })).code).toBe("two_step_needed");
 
   // Promoted while signed in, without and with it.
-  const { browser, id } = await join(first, "editor");
+  const { browser, id } = await joinWithout(first, "editor");
   await first.call("changeRole", { role: "owner" }, { id });
   expect((await browser.call("people")).code).toBe("two_step_needed");
   await browser.turnOnTwoStep();
@@ -347,7 +371,7 @@ test("another owner's reset ends every session, opens an alert and is written do
 });
 
 test("nobody can reset their own, and only an owner someone else's", async () => {
-  const { owner, id, browser } = await editorWithTwoSteps();
+  const { owner, id, browser } = await withTwoSteps();
   const me = (await owner.who())!.id;
   expect((await owner.call("resetTwoStep", {}, { id: me })).code).toBe("two_step_self");
   expect((await browser.call("resetTwoStep", {}, { id: me })).code).toBe("no_access");
@@ -380,7 +404,7 @@ test("the key and the codes are saved encrypted, and never logged", async () => 
 
 test("if the audit row can't be saved, the right code signs nobody in and turning it on changes nothing", async () => {
   const owner = await setUp();
-  const { browser } = await join(owner, "editor");
+  const { browser } = await joinWithout(owner, "editor");
   const { body } = await browser.call("startTwoStep", { password: PASSWORD });
   const half = await waiting();
   const code = await freshBackupCode(OWNER_EMAIL);
@@ -394,7 +418,7 @@ test("if the audit row can't be saved, the right code signs nobody in and turnin
 test("it still works after a backup is restored, and an owner from before it sets it up", async () => {
   const owner = await newOwner();
   const { key, backupCodes } = await owner.turnOnTwoStep();
-  const { email } = await join(owner, "editor");
+  const { email } = await joinWithout(owner, "editor");
   await db.update(user).set({ role: "owner" }).where(eq(user.email, email));
   const file = await makeBackup();
   await freshInstall();

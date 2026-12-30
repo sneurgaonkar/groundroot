@@ -51,7 +51,7 @@ Most of what isn't needed is about things the app doesn't have: calls, WebSocket
 
 | Point | What someone could do | How serious |
 | --- | --- | --- |
-| 6.3.3: editors and readers can use a password alone | With a leaked password, read the numbers, and as an editor also calls and the brain | High |
+| 6.3.3: readers can use a password alone | With a leaked password of a reader, read the numbers and approved facts, and calls if an owner opened them to readers. They can change nothing | Medium |
 | 6.2.4 and 6.2.12: no list of common or leaked passwords | Try a password that leaked elsewhere. Owners still need a code | Medium |
 | 6.1.1: ten wrong passwords lock an account for up to 15 minutes | Keep someone whose email they know from signing in, for as long as they go on | Medium |
 | 11.1.1 and 11.2.2: the main key and its method can't be replaced | After a leak of the key, open old backups and saved keys for good | Medium |
@@ -68,11 +68,12 @@ Most of what isn't needed is about things the app doesn't have: calls, WebSocket
 
 ## For the owner to decide
 
-Each of these changes a security rule, the database, or a promise. So none was made.
+**Decided after the check:** editors need two-step sign-in too, as owners already did. That closed the only gap we called high.
+
+Each of the others changes a security rule, the database, or a promise. None was made, and they wait until after the first pilot.
 
 | Decision | For | Against |
 | --- | --- | --- |
-| Two-step sign-in for everyone, or for editors, or as a setting | Closes the most serious gap | More people locked out by a lost phone, and an owner has to help each time |
 | A list of leaked passwords | A file of the 3,000 to 10,000 most used ones in the app costs little and sends nothing out. A check with an outside service knows far more | The file needs a free license. The service is one more outside contact, though it only gets a part of a fingerprint |
 | No more lock-outs by strangers: a browser that signed in before gets its own ten tries | A stranger's guesses no longer block the real person | One more cookie, and more guesses in total |
 | Stronger password hashes | About three times the work for a thief | More computing time at each sign-in, and the hash needs a new form. It takes two releases, so that the version before can still read it |

@@ -32,12 +32,14 @@ test("a role gets in only where the route names it", async () => {
   expect((await call("/open", null)).status).toBe(200);
 });
 
-test("an owner without two-step sign-in gets in nowhere, unless the short list names the route", async () => {
+test("an owner or editor without two-step sign-in gets in nowhere, unless the short list names the route", async () => {
   // Also where every role may go: the rule is about the account, not about the page.
   for (const path of ["/owner", "/all"]) expect((await call(path, "owner", undefined, false)).body.error.code).toBe("two_step_needed");
   expect((await call("/forgot", "owner", undefined, false)).body.error.code).toBe("no_rule");
   expect((await call("/open", "owner", undefined, false)).status).toBe(200);
-  expect((await call("/all", "editor", undefined, false)).status).toBe(200);
+  expect((await call("/all", "editor", undefined, false)).body.error.code).toBe("two_step_needed");
+  expect((await call("/owner", "editor", undefined, false)).body.error.code).toBe("no_access");
+  expect((await call("/all", "reader", undefined, false)).status).toBe(200);
   expect([...BEFORE_TWO_STEP].sort()).toEqual(["POST /api/password", "POST /api/sign-out", "POST /api/sign-out-everywhere", "POST /api/two-step/confirm", "POST /api/two-step/start"]);
 });
 

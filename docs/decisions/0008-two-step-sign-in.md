@@ -2,9 +2,11 @@
 
 **Decided:** December 2026. **Costly to undo:** no for the code. Yes for people: each one would have to set up their phone again.
 
-After the password comes a six-digit code from an authenticator app, or a backup code that works once. Everyone may turn it on. Owners must.
+After the password comes a six-digit code from an authenticator app, or a backup code that works once. Everyone may turn it on. Owners and editors must.
 
-**Where owners are stopped.** In the one place that checks every route, `src/core/http.ts`. It refuses an owner without two-step sign-in everything, except a short list: set it up, change the password, sign out. A new route is refused until someone adds it to that list on purpose.
+**Why editors too.** The check against ASVS found that a leaked editor password opened calls, customer quotes and the brain, and let someone change them. Readers may choose, because they change nothing and see quotes only when an owner allows it. The cost: an owner has to help an editor who lost both the phone and the backup codes.
+
+**Where they are stopped.** In the one place that checks every route, `src/core/http.ts`. It refuses an owner or editor without two-step sign-in everything, except a short list: set it up, change the password, sign out. A new route is refused until someone adds it to that list on purpose.
 
 **What the library does.** Better Auth's own two-step part, behind our routes as in [decision 3](0003-better-auth-behind-our-routes.md). It holds the sign-in after the password without making a session, keeps that state for 10 minutes and one use, encrypts the key and the backup codes, uses up a backup code safely, and starts the session.
 

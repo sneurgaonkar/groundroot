@@ -560,7 +560,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 | --- | --- | --- | --- |
 | Environments and deploys | Local, staging from `dev` and production from `main`, each with its own databases. Every change goes through tests, then `dev`, then `main` | Rollback rehearsed | Signed release tags, notes for every release |
 | Database changes | Numbered migrations, tested on a filled database | Restore rehearsed end to end | Upgrades tested from the last three releases |
-| Access | Sign-in, roles, session expiry, limits on failed sign-ins | Two-step sign-in for owners, audit log on screen | Outside security test |
+| Access | Sign-in, roles, session expiry, limits on failed sign-ins | Two-step sign-in for owners and editors, audit log on screen | Outside security test |
 | Data safety | Encrypted keys, checked inputs, no customer text in logs | Threat model, full export, full delete, forget a person | Privacy page and a list of who touches the data |
 | Syncs | Safe retries, saved position, clear late-data labels | Partial failures and API limits tested | A week of real use with no silent gap |
 | Watching it | Health check, error table, banner | Alerts to the installer | Runbook tried by someone else |
@@ -887,7 +887,7 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 - [ ] Restore, rollback, export, full delete and forget-a-person have each been rehearsed on staging, with times written down.
 - [ ] The load test meets the targets at the full made-up size.
 - [ ] Alerts reach a real person for each problem on the list.
-- [ ] Owners have two-step sign-in, and the audit log shows every listed action.
+- [ ] Owners and editors have two-step sign-in, and the audit log shows every listed action.
 - [ ] No high-severity finding is open in the code, secret or dependency scans.
 - [ ] Pilot teams have read, in one page, what is stored, where, who touches it and how to delete it.
 - [ ] The clock-change weekends pass for Eastern, Central, Mountain, Pacific and Arizona time.

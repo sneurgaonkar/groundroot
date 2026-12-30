@@ -39,7 +39,7 @@ Someone changed `ENCRYPTION_SECRET`. Put the old value back.
 Try these in order:
 
 1. **Use a backup code.** On the code page, choose **Use a backup code**. Then open **Settings, Two-step sign-in** and choose **Use a new phone**.
-2. **Ask another owner.** They open **People** and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner, you set it up again right away.
+2. **Ask another owner.** They open **People** and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner or editor, you set it up again right away.
 3. **You're the only owner, and the codes are gone too.** Groundroot itself has no way back, on purpose: a way around the second step would also be open to a thief. But whoever can sign in to your Cloudflare account can turn it off for one person. You still need your password.
 
 For the third way, open **Storage & databases, D1** in Cloudflare, choose the database named after your Worker, and open its **Console**. Don't choose the one whose name ends in `-search`. Replace the address in all four lines with your own, in small letters, and run them:

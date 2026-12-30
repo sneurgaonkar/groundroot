@@ -128,7 +128,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 6.2.12 | 2 | Leaked passwords | **No** | **Not checked.** See the decisions |
 | 6.3.1 | 1 | Stopping guesses | Yes | "guesses sent all at once can't get past the limit" in `src/core/auth/sign-in.test.ts` |
 | 6.3.2 | 1 | No default accounts | Yes | The first account is made at setup: `src/core/auth/setup-code.test.ts`. The sample company has none: `sample/load.ts` |
-| 6.3.3 | 2 | A second factor for everyone | **No** | Owners must: `test/owner-gate.test.ts`. **Editors and readers may, but don't have to** |
+| 6.3.3 | 2 | A second factor for everyone | **No** | Owners and editors must: `test/owner-gate.test.ts`. **Readers may, but don't have to** |
 | 6.3.4 | 2 | No hidden way in | Yes | All five in `docs/security-rules.md`. Each address and role is tried in `src/core/auth/access.test.ts` |
 | 6.4.1 | 1 | First passwords and codes | Yes | People choose their own. Links are 256 random bits, work once and run out: `src/core/auth/links.test.ts` |
 | 6.4.2 | 1 | No secret questions | Yes | There are none: `src/core/contract.ts` |
