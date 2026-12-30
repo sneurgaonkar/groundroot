@@ -497,6 +497,9 @@ for (const [name, answers, open] of looks) {
     await check("phone");
     await page.setViewportSize({ width: 320, height: 640 });
     const wide = await page.evaluate(() => {
+      // Each computer brings its own letters. These are about the widest.
+      const sheet = document.styleSheets[0]!;
+      sheet.insertRule('* { font-family: "DejaVu Sans", Verdana, sans-serif !important }', sheet.cssRules.length);
       const box = document.querySelector("dialog[open]") ?? document.documentElement;
       return [document.documentElement, box].some((element) => element.scrollWidth > element.clientWidth + 1);
     });
