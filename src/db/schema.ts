@@ -110,6 +110,8 @@ export const workspace = sqliteTable("workspace", {
   transcriptDays: integer("transcript_days").notNull().default(180),
   /** The approved weekly review also goes to Slack. */
   reviewToSlack: flag("review_to_slack").notNull().default(false),
+  /** A chat with Ask that nobody has continued for this long is deleted. */
+  chatDays: integer("chat_days").notNull().default(90),
 });
 
 export const moduleSettings = sqliteTable("module_settings", {
@@ -132,6 +134,12 @@ export const sources = sqliteTable("sources", {
   /** A second key, only for changes a person approved in Clean-up. The reading key can't change anything. */
   writeSecretEncrypted: text("write_secret_encrypted"),
   writesOn: flag("writes_on").notNull().default(false),
+  /** How many of the last days each sync reads again, because a tool adds to them later. Empty means the standard for that tool. */
+  reloadDays: integer("reload_days"),
+  /** Which kinds of activity an owner chose to copy from the CRM. Empty means none has been chosen. */
+  activityKinds: json<string[]>("activity_kinds"),
+  /** What the key may not read, found at the last sync, such as "owners". The page says what is missing because of it. */
+  missingRights: json<string[]>("missing_rights"),
 });
 
 const synced = () => ({
@@ -193,6 +201,32 @@ export const leads = sqliteTable("leads", {
   createdByImport: flag("created_by_import").notNull().default(false),
 }, (t) => [uniqueIndex("leads_external").on(t.sourceId, t.externalId), index("leads_created").on(t.createdOn), index("leads_qualified").on(t.qualifiedOn), index("leads_company").on(t.companyId)]);
 
+/** People who own deals and activity in the CRM. */
+export const owners = sqliteTable("owners", {
+  ...synced(),
+  name: text("name"),
+  emailHash: text("email_hash"),
+  isActive: flag("is_active").notNull().default(true),
+}, (t) => [uniqueIndex("owners_external").on(t.sourceId, t.externalId)]);
+
+export const pipelines = sqliteTable("pipelines", {
+  ...synced(),
+  name: text("name").notNull(),
+  position: integer("position").notNull(),
+  isActive: flag("is_active").notNull().default(true),
+}, (t) => [uniqueIndex("pipelines_external").on(t.sourceId, t.externalId)]);
+
+/** A stage is known by its ID in the CRM, so a new name changes nothing else. */
+export const stages = sqliteTable("stages", {
+  ...synced(),
+  pipelineId: text("pipeline_id").notNull().references(() => pipelines.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  position: integer("position").notNull(),
+  isOpen: flag("is_open").notNull(),
+  isWon: flag("is_won").notNull(),
+  isActive: flag("is_active").notNull().default(true),
+}, (t) => [uniqueIndex("stages_external").on(t.sourceId, t.externalId), index("stages_pipeline").on(t.pipelineId, t.position)]);
+
 export const deals = sqliteTable("deals", {
   ...synced(),
   companyId: text("company_id").references(() => companies.id),
@@ -208,7 +242,11 @@ export const deals = sqliteTable("deals", {
   isOpen: flag("is_open").notNull(),
   isWon: flag("is_won").notNull(),
   deletedAt: time("deleted_at"),
-}, (t) => [uniqueIndex("deals_external").on(t.sourceId, t.externalId), index("deals_open").on(t.isOpen), index("deals_closed").on(t.closedAt), index("deals_company").on(t.companyId)]);
+  /** Empty for a deal from a file, or from before these were read. `stage` holds the name then. */
+  ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
+  pipelineId: text("pipeline_id").references(() => pipelines.id, { onDelete: "set null" }),
+  stageId: text("stage_id").references(() => stages.id, { onDelete: "set null" }),
+}, (t) => [index("deals_owner").on(t.ownerId), index("deals_stage").on(t.stageId), uniqueIndex("deals_external").on(t.sourceId, t.externalId), index("deals_open").on(t.isOpen), index("deals_closed").on(t.closedAt), index("deals_company").on(t.companyId)]);
 
 export const dealEvents = sqliteTable("deal_events", {
   ...synced(),
@@ -219,6 +257,38 @@ export const dealEvents = sqliteTable("deal_events", {
   happenedAt: time("happened_at").notNull(),
   origin: text("origin").notNull(),
 }, (t) => [uniqueIndex("deal_events_external").on(t.sourceId, t.externalId), index("deal_events_deal").on(t.dealId, t.happenedAt), index("deal_events_time").on(t.happenedAt)]);
+
+export const forms = sqliteTable("forms", {
+  ...synced(),
+  name: text("name").notNull(),
+  kind: text("kind"),
+  isActive: flag("is_active").notNull().default(true),
+}, (t) => [uniqueIndex("forms_external").on(t.sourceId, t.externalId)]);
+
+/** That something took place between us and a company. Only its header, never what was written or said. */
+export const activities = sqliteTable("activities", {
+  ...synced(),
+  kind: text("kind", { enum: ["email", "call", "meeting", "note", "task"] }).notNull(),
+  direction: text("direction", { enum: ["in", "out"] }),
+  happenedAt: time("happened_at").notNull(),
+  ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  dealId: text("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+  outcome: text("outcome"),
+  subject: text("subject"),
+}, (t) => [uniqueIndex("activities_external").on(t.sourceId, t.externalId), index("activities_company").on(t.companyId, t.happenedAt), index("activities_deal").on(t.dealId, t.happenedAt), index("activities_owner").on(t.ownerId, t.happenedAt), index("activities_time").on(t.happenedAt), index("activities_person").on(t.personId)]);
+
+/** What a campaign was set to on a day, so that an old report can explain a change. external_id is made from the day and the campaign's own ID. */
+export const settingsSnapshots = sqliteTable("settings_snapshots", {
+  ...synced(),
+  day: text("day").notNull(),
+  campaignRef: text("campaign_ref").notNull(),
+  name: text("name").notNull(),
+  status: text("status"),
+  budget: integer("budget"),
+  currency: text("currency"),
+}, (t) => [uniqueIndex("settings_snapshots_external").on(t.sourceId, t.externalId), index("settings_snapshots_campaign").on(t.campaignRef, t.day)]);
 
 /** external_id is made from day, metric and dimensions, so a repeated sync updates the same row. */
 export const dailyMetrics = sqliteTable("daily_metrics", {
@@ -318,6 +388,15 @@ export const metricSnapshots = sqliteTable("metric_snapshots", {
 // --- Layer 2: brain ---
 
 export const FACT_TYPES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+
+/** A finished report, kept so that the page opens at once. Made again after each sync, and safe to delete at any time. */
+export const reportCache = sqliteTable("report_cache", {
+  ...base(), // id is the report and what it was asked for
+  report: text("report").notNull(),
+  builtAt: time("built_at").notNull(),
+  dataThrough: text("data_through"),
+  bodyJson: json<Json>("body_json").notNull(),
+}, (t) => [index("report_cache_report").on(t.report)]);
 
 export const facts = sqliteTable("facts", {
   ...base(),
@@ -481,6 +560,24 @@ export const automationRuns = sqliteTable("automation_runs", {
 }, (t) => [uniqueIndex("automation_runs_once").on(t.automationId, t.eventKey), index("automation_runs_time").on(t.happenedAt)]);
 
 /** Personal keys for someone's own AI assistant. They only read, and follow the person's role. */
+/** A conversation with Ask. Only the person who had it can open it. */
+export const chats = sqliteTable("chats", {
+  ...base(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  lastAt: time("last_at").notNull(),
+}, (t) => [index("chats_user").on(t.userId, t.lastAt)]);
+
+export const chatTurns = sqliteTable("chat_turns", {
+  ...base(),
+  chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  question: text("question").notNull(),
+  answerJson: json<Json>("answer_json"),
+  /** The pages, reports and facts that the answer came from. */
+  lookedAtJson: json<Json>("looked_at_json").notNull(),
+}, (t) => [uniqueIndex("chat_turns_position").on(t.chatId, t.position)]);
+
 export const personalKeys = sqliteTable("personal_keys", {
   ...base(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),

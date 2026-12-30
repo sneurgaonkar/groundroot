@@ -287,13 +287,18 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 
 | Table | Key columns |
 | --- | --- |
-| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at |
+| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at, reload_days, activity_kinds, missing_rights |
 | `sync_runs` | source_id, workflow_id, started, finished, rows_in, rows_skipped, status (ok, partial, failed), error_plain |
 | `sync_cursors` | source_id, object, position, updated_through |
 | `companies` | external_id, name, domain, employees, segment |
 | `people` | external_id, company_id, name, email_hash, email_encrypted, is_internal |
 | `leads` | external_id, company_id, created_on, qualified_on, source, campaign, created_by_import |
-| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at |
+| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at, owner_id, pipeline_id, stage_id |
+| `owners` | external_id, name, email_hash, is_active |
+| `pipelines`, `stages` | external_id, name, position, is_active. A stage also has pipeline_id, is_open, is_won |
+| `forms` | external_id, name, kind, is_active |
+| `activities` | external_id, kind (email, call, meeting, note, task), direction, happened_at, owner_id, company_id, deal_id, person_id, outcome, subject. Never the text |
+| `settings_snapshots` | external_id, day, campaign_ref, name, status, budget |
 | `deal_events` | deal_id, field, old_value, new_value, happened_at, origin |
 | `daily_metrics` | day, source, metric, dimensions_json, value, is_final |
 | `calls` | external_id, company_id, deal_id, title, started_at, minutes, match_confidence, file_key |
@@ -303,6 +308,8 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `changes` | happened_on, kind, title, channel, link, origin |
 | `watched_pages` | url, kind, last_hash, last_seen_at |
 | `metric_snapshots` | week_start, metric, dimensions_json, value, definition_version, complete |
+| `report_cache` | report, built_at, data_through, body_json |
+| `chats`, `chat_turns` | user_id, title, last_at. A turn has position, question, answer_json, looked_at_json |
 
 Rules:
 
