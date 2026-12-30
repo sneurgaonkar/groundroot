@@ -21,7 +21,7 @@ export const job = defineJob<Body>({
     const [runs, codes, deleting] = await Promise.all([
       latestSyncs(db, ids),
       lastSyncErrors(db, ids),
-      Promise.all(ids.map((id) => db.get<{ yes: number }>(sql`select ${isDeleting(db, id, now)} as yes`))),
+      Promise.all(ids.map((id) => db.get<{ yes: number }>(sql`select ${isDeleting(db, id)} as yes`))),
     ]);
     const tools = await Promise.all(kinds.map(async (kind): Promise<ToolShown> => {
       const { title, description, brings, routes, choice, uploads } = TOOLS[kind];
