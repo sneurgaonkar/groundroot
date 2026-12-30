@@ -206,8 +206,21 @@ test("placeholder IDs are replaced by found or new databases, and never deployed
   assert.ok(!lost.ran("wrangler deploy "));
 });
 
+test("a secret that the app would refuse stops the deploy before anything changes, and is never shown", async (t) => {
+  const first = world(t, { installed: false });
+  await assert.rejects(first.start({ secrets: { SETUP_CODE: "tooshort-11", ENCRYPTION_SECRET: "made-up-but-one-letter-too-few!" } }), (error) => {
+    assert.match(error.message, /SETUP_CODE is too short: it needs at least 12 characters\.\nENCRYPTION_SECRET is too short: it needs at least 32/);
+    assert.doesNotMatch(error.message + first.state.said.join(), /tooshort|made-up-but/);
+    return true;
+  });
+  assert.equal(first.state.secretFile, null);
+  for (const change of ["d1 create", "d1 migrations", "wrangler deploy "]) assert.ok(!first.ran(change), change);
+  // A Worker that has its own is left alone, whatever GitHub holds.
+  await world(t).start({ secrets: { SETUP_CODE: "tooshort-11" } });
+});
+
 test("secrets are sent only when the Worker doesn't have them", async (t) => {
-  const secrets = { SETUP_CODE: "made-up-code-1", ENCRYPTION_SECRET: "made-up-secret-1" };
+  const secrets = { SETUP_CODE: "made-up-code-1", ENCRYPTION_SECRET: "made-up-secret-that-is-long-enough" };
   const first = world(t, { installed: false });
   await first.start({ secrets });
   assert.deepEqual(first.state.secretFile, secrets);
