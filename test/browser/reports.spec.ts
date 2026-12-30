@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, BEHIND, FUNNEL, NO_WEBSITE, PAID, PIPELINE, SIGNUPS, reportPage, WEBSITE, withReports } from "./report-answers.ts";
+import { allReports, BEHIND, CONTENT, FUNNEL, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -64,6 +64,28 @@ test("paid media: the platform's own leads beside ours, and a platform opens its
   await expect(page.getByText("LinkedIn Ads").first()).toBeVisible();
 });
 
+test("the search report says what moved, with a sign, and an empty list says so in words", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(SEARCH) });
+  await page.goto("/m/reports/search");
+  await expect(page.getByRole("group", { name: "Pages that won or lost clicks" }).getByRole("row", { name: /on-call-schedules/ })).toContainText("+92180884.94.9");
+  await expect(page.getByRole("row", { name: /holiday-coverage/ })).toContainText("-28");
+  await expect(page.getByText("No two of your pages share a search.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Pages that compete for the same search" })).toHaveCount(0);
+});
+
+test("the content report has a reason for each article, a way to the article, and the length it covers", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(CONTENT) });
+  await page.goto("/m/reports/content");
+  await expect(page.locator(".report-main")).toHaveText("2 of your 3 articles need work: 1 to refresh and 1 to remove.");
+  await expect(page.getByRole("article").first()).toContainText("6,400 in the 84 days before.");
+  const first = page.getByRole("group", { name: "Refresh: 1" });
+  await expect(first).toContainText("Clicks from Google fell from 192 to 72 in 12 weeks.");
+  const link = first.getByRole("link", { name: /^How to plan shifts/ });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute("href", /^https:\/\/quillmere\.example\/guides\//);
+});
+
 test("the old copy stays while a new one is made, and also when that fails", async ({ page, api }) => {
   const old = { ...WEBSITE, old: true, report: { ...WEBSITE.report, main: "The old main point." } };
   const server = await api({ session, subPage: reportPage(old), refreshReport: NEVER });
@@ -107,6 +129,8 @@ for (const [name, path, answers] of [
   ["reports", "/m/reports", { module: allReports }],
   ["website", "/m/reports/website", { subPage: reportPage(WEBSITE) }],
   ["paid media", "/m/reports/paid", { subPage: reportPage(PAID) }],
+  ["search", "/m/reports/search", { subPage: reportPage(SEARCH) }],
+  ["content", "/m/reports/content", { subPage: reportPage(CONTENT) }],
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],

@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { sources } from "../db/schema.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
@@ -19,11 +19,11 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
-export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", ...ACTIVITY_OBJECTS] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
-export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups";
+export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links";
 export type Action = `${ObjectName}.page` | "count" | "choices";
 export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "count", "choices"];
 
@@ -60,6 +60,13 @@ export const dealRecord = z.object({
 });
 /** One number for one day. Metric names and dimensions are listed in tools.ts. */
 export const dayRecord = z.object({ day, source: short.min(1), metric: short.min(1), dimensions: z.record(z.string(), short), value: z.number(), isFinal: z.boolean() });
+/** One week of search. An empty `query` stands for all searches of a page, and an empty `page` for all pages of a search. The three are never added to each other. */
+export const searchRecord = z.object({
+  weekStart: day, page: short, query: z.string().max(200), isBrand: z.boolean(), clicks: z.number().int().nonnegative(), impressions: z.number().int().nonnegative(),
+  position: z.number().nonnegative(), isFinal: z.boolean(),
+});
+/** How many other websites link to one page. */
+export const linkRecord = z.object({ page: short.min(1), sites: z.number().int().nonnegative(), on: day });
 /**
  * What one ad campaign is set to on one day, so that a review can tell when that changed. `source` is the platform as in the
  * daily numbers, and `name` is the campaign as it is called there. null means that the tool doesn't say.
@@ -111,6 +118,8 @@ export type ContactRecord = z.output<typeof contactRecord>;
 export type DealRecord = z.output<typeof dealRecord>;
 export type DealChange = z.output<typeof dealChange>;
 export type DayRecord = z.output<typeof dayRecord>;
+export type SearchRecord = z.output<typeof searchRecord>;
+export type LinkRecord = z.output<typeof linkRecord>;
 export type SettingRecord = z.output<typeof settingRecord>;
 export type MeetingRecord = z.output<typeof meetingRecord>;
 export type MessageRecord = z.output<typeof messageRecord>;
@@ -142,6 +151,9 @@ export type Reads = {
   /** `from` and `to` are moments here, because a call has a time. */
   "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
   /** `from` and `to` are days in UTC. */
+  /** `from` is the first day of a week, and `to` the last day of one. A page is one week. */
+  "searches.page": { params: Position & { from: string; to: string }; gives: Page<SearchRecord> };
+  "links.page": { params: Position; gives: Page<LinkRecord> };
   "messages.page": { params: Position & { from: string; to: string }; gives: Page<MessageRecord> };
   /** `from` and `to` are days in the workspace's time zone. */
   "signups.page": { params: Position & { from: string; to: string }; gives: Page<SignupRecord> };

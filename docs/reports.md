@@ -1,8 +1,8 @@
 # The reports
 
-Website, Paid media, Pipeline and Funnel, and Signups if people can start your product by themselves. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Search, Content, Pipeline and Funnel, and Signups if people can start your product by themselves. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
-Every report is about the last four whole weeks, next to the 28 days before. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
+Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
 ## Website
 
@@ -29,6 +29,41 @@ Needs Google Ads or [a file with your ad spend](connect-files.md#what-to-export)
 **Money in different currencies is never added up.** Only spend in your workspace's currency counts. The page names what it left out, and gives no cost per lead then.
 
 If Google Ads is connected and a file has Google Ads too, only the connection counts for it.
+
+## Search
+
+Needs Google Search Console with a key, or [a file with rankings](connect-files.md). Clicks with and without your name, and then five lists:
+
+- **Pages and searches that won or lost clicks.** Only what [moved by more than luck](numbers.md#above-or-below-the-usual).
+- **Just below the first page.** Searches where you are at place 10.5 to 20.5 on average, and that were seen at least 50 times.
+- **Seen often, rarely clicked.** Searches at place 10.5 or better, seen at least 200 times, that get less than half of the clicks that your other searches get around the same place.
+- **Pages that compete for the same search.** Google shows two or more of your pages, each for at least a fifth of the views.
+
+The last three leave out searches with your own name. A file with rankings often has no clicks and views, so some lists stay empty, and the page says so. Google's own numbers are used if you have both, and the two are never added up.
+
+## Content
+
+Needs the list of your website's pages, which Groundroot reads by itself each night, and search numbers. Groundroot finds your website by your choice for Search Console, or by an approved public fact in Brain named `company.website` with the address in it. It knows a page is an article if the page says so itself, or if it has a date and stands with your other posts.
+
+Each article gets one thing to do. The first rule that fits decides:
+
+| | Rule | What to do |
+| --- | --- | --- |
+| 1 | Published in the last 90 days | Keep |
+| 2 | Some of the 24 weeks have no search numbers | Keep |
+| 3 | No click in 24 weeks, seen fewer than 50 times in the last 12, and fewer than 30 visits started there | If it hasn't been known for 90 days: keep. If a file says that no other website links to it: remove. Else: redirect |
+| 4 | Another page of yours gets more clicks for the search it is seen for most, and that search is at least half of its views | Merge |
+| 5 | At least 20 clicks before, and at least 30% fewer now. More than luck, and more than all your articles lost together | If it was changed in the last 56 days: keep. Else: refresh |
+| 6 | At place 10.5 to 20.5 for its main search, and seen at least 100 times for it | Promote |
+| 7 | Anything else | Keep |
+
+The rules are in `src/metrics/content/rules.ts`. The sample company has 40 articles, and a test compares each with an answer key.
+
+**Links.** Search Console can't tell a program who links to you. [Upload a list of links](connect-files.md) and Groundroot can tell what to redirect from what to remove. Without one, it never says "remove".
+
+**The reason** beside each article is a sentence that code makes. At night, the AI may word it in a friendlier way, for up to 30 articles. It gets IDs in place of the numbers and searches, and code checks its sentence and fills them in. As soon as one of the numbers changes, code's sentence is back. If the AI is off, code's sentences stay.
+
+**What it doesn't know.** An article can have readers from an email or a link that no tool counts. Read it before you take it down. Groundroot changes nothing on your website.
 
 ## Pipeline
 

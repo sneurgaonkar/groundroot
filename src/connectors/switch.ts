@@ -5,7 +5,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { changeIf } from "../core/auth/guard.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
-import { dailyMetrics, settingsSnapshots, sources } from "../db/schema.ts";
+import { dailyMetrics, searchRows, settingsSnapshots, sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
 import { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
@@ -114,7 +114,7 @@ export async function switchRoute(
     checks,
     alongside: [
       ...(startOver ? [forgetPosition(db, source.id)] : []),
-      ...(otherSite ? [db.delete(dailyMetrics).where(eq(dailyMetrics.sourceId, source.id)), db.delete(settingsSnapshots).where(eq(settingsSnapshots.sourceId, source.id))] : []),
+      ...(otherSite ? [db.delete(dailyMetrics).where(eq(dailyMetrics.sourceId, source.id)), db.delete(searchRows).where(eq(searchRows.sourceId, source.id)), db.delete(settingsSnapshots).where(eq(settingsSnapshots.sourceId, source.id))] : []),
       // The weeks saved so far were counted from the old site, or split by the old words.
       ...(otherSite || otherWords ? [forgetWeeks(db, source.id), forgetReports(db)] : []),
       ...alongside,

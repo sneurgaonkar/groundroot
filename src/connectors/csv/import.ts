@@ -1,14 +1,15 @@
 // Goes through a waiting upload twice, a few parts at a time: once to see how
 // its dates and numbers are written and which rows repeat, and once to turn the
 // rows into finished pages of records. A sync then reads one page per step.
-import { addDays, localDay } from "../../core/dates.ts";
+import { addDays, localDay, weekStart } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
+import { addUp, chooseWeek, SEARCH_WEEKS } from "../searches.ts";
 import type { Upload } from "../tools.ts";
 import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
 import { SIGNUP_STEPS } from "../types.ts";
-import type { ContactRecord, DayRecord, SettingRecord, Skipped, TableObject, ToolKind } from "../types.ts";
-import { convertRow, FORGOTTEN, readId, type Problem, type Setting, type SettingSeen } from "./convert.ts";
+import type { ContactRecord, DayRecord, SearchRecord, SettingRecord, Skipped, TableObject, ToolKind } from "../types.ts";
+import { convertRow, FORGOTTEN, readId, type Problem, type SearchSeen, type Setting, type SettingSeen } from "./convert.ts";
 import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
 import type { Row } from "./table.ts";
 import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
@@ -18,7 +19,7 @@ const LISTED = 500;
 const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "signedUpAt", "lastSeenAt", ...SIGNUP_STEPS];
 /** A report whose newest day is older than this says little about what its campaigns are set to today. */
 const OLD_REPORT_DAYS = 8;
-const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions"];
+const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites"];
 
 /** Only the matched cells. The rest of the row is dropped as soon as a part is read. */
 type Matched = { n: number; values: Record<string, string>; fault?: Row["fault"]; total?: true };
@@ -131,11 +132,12 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   const lastRow = await lookThrough(readRows(env, source.id, fileId, waiting, from), match);
 
   const today = localDay(now, workspace.timeZone);
-  const setting: Setting = { kind: source.kind, upload, dates: dateReader(workspace.timeZone), currency: workspace.currency, today, headingCurrency: headingCurrencies(match) };
+  const setting: Setting = { kind: source.kind, upload, dates: dateReader(workspace.timeZone), currency: workspace.currency, today, weekStartsOn: workspace.weekStartsOn, headingCurrency: headingCurrencies(match) };
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();
   const settings = new Map<string, SettingSeen>();
+  const searches = new Map<string, SearchSeen[]>();
   const forgotten = await countForgotten(env);
   let pages = 0;
   let used = 0;
@@ -169,7 +171,8 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
       }
       const { result, notes } = convertRow(object, row, setting);
       for (const note of notes) report.note(row.n, note);
-      if ("record" in result) await add(result.record, row.n);
+      if ("search" in result) { const week = searches.get(result.search.weekStart) ?? []; week.push(result.search); searches.set(result.search.weekStart, week); }
+      else if ("record" in result) await add(result.record, row.n);
       else if ("note" in result) report.note(row.n, result.note);
       else if ("problem" in result) {
         skipped.push(report.reject(row.n, result.problem));
@@ -190,6 +193,7 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
       const isFinal = source.kind === "search_console" ? addDays(day, 3) <= today : day < today;
       await add({ day, source: origin, metric, dimensions, value: Math.round(value * 1e6) / 1e6, isFinal } satisfies DayRecord);
     }
+    for (const record of weeksOf(searches, addDays(weekStart(today, workspace.weekStartsOn), -7 * SEARCH_WEEKS))) await add(record);
     if (records.length + skipped.length > 0) await flush();
     // A report by day repeats what a campaign is set to when the report is made, on every row. So it counts for today only, and not if the report is an old one.
     const recent = [...settings.values()].some(({ day }) => day >= addDays(today, -OLD_REPORT_DAYS));
@@ -206,6 +210,17 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   await save(env, source.id, fileId, "rejected", report.result());
   await save(env, source.id, fileId, "ready", { object, ...from, pages });
   return from;
+}
+
+/** What a rankings file says about each week. Rows with a page and a search also make up the totals of both, unless the file has totals of its own. */
+function* weeksOf(searches: ReadonlyMap<string, readonly SearchSeen[]>, first: string): Generator<SearchRecord> {
+  for (const [week, seen] of searches) {
+    if (week < first) continue;
+    const brand = new Set(seen.filter((row) => row.isBrand).map((row) => row.query));
+    const pairs = seen.filter((row) => row.page && row.query);
+    const own = (kind: "page" | "query") => { const totals = seen.filter((row) => row[kind] && !(row.page && row.query)); return addUp(totals.length > 0 ? totals : pairs.map((row) => ({ ...row, page: "", query: "", [kind]: row[kind] }))); };
+    for (const row of chooseWeek(own("page"), own("query"), addUp(pairs))) yield { ...row, weekStart: week, isBrand: brand.has(row.query), isFinal: true };
+  }
 }
 
 /** The row of the newest day speaks for the campaign. If two rows of that day disagree, as those of two ad sets do, neither does. */

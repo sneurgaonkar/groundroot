@@ -81,3 +81,33 @@ export function funnelKey(rows: SampleRows, timeZone: string) {
     reached: (from: string, to: string) => { const born = [...steps[0]!].filter(([, day]) => day >= from && day <= to); return steps.map((step) => born.filter(([company, day]) => (step.get(company) ?? "") >= day).length); },
   };
 }
+
+/** What each of the 40 articles needs, decided by a person who read their numbers and the rules in docs/reports.md. */
+export const ARTICLE_KEY = {
+  refresh: ["holiday-coverage", "shift-handover", "part-time-nurses", "weekend-rotation", "clinic-opening-hours", "staffing-ratios"],
+  merge: ["sick-day-checklist", "on-call-basics", "let-nurses-pick-shifts", "what-is-a-split-shift", "float-nurses"],
+  promote: ["rota-software-checklist", "staff-shortage", "new-hire-schedule", "reduce-no-shows", "two-location-scheduling", "text-message-shift-swaps"],
+  redirect: ["our-booth-in-denver", "shift-app-roundup", "webinar-recording-spring", "scheduling-survey"],
+  remove: ["welcome-to-our-blog", "office-move", "old-release-notes"],
+  keep: [
+    "shift-planner-template", "nurse-shift-planner", "covering-sick-days", "overtime-rules-for-nurses", "on-call-schedules", "self-scheduling", "split-shifts", "float-pool", // these do well
+    "flu-season-staffing", "ten-hour-shifts", "front-desk-coverage", "scheduling-for-pediatrics", // new
+    "time-off-requests", "lunch-breaks", // lost clicks, and were changed since
+    "schedule-color-codes", "printing-the-schedule", // too few numbers
+  ],
+} as const;
+/** What the search report should find in the last four weeks. */
+export const SEARCH_KEY = {
+  /** The first is new, and had only one of the weeks before. */
+  won: ["/guides/front-desk-coverage", "/guides/on-call-schedules"], lost: ["/guides/holiday-coverage"],
+  nextPage: ["clinic scheduling software checklist", "clinic staff shortage", "new nurse orientation schedule", "staff no show policy", "multi location staff scheduling", "shift swap by text"],
+  /** One was never clicked much, and the other fell in the last weeks. */
+  rarelyClicked: ["holiday staffing clinic", "nurse overtime rules"],
+  competing: ["how to cover sick days", "on call schedule clinic", "self scheduling nurses", "split shift schedule", "float pool nursing"],
+};
+
+/** Clicks and views of one page, one search or both on these days, added up from the rows. Every row is one whole week. */
+export function searchSum(rows: SampleRows, page: string, query: string, { from, to }: { from: string; to: string }) {
+  const found = rows.searchRows.filter((row) => row.page === page && row.query === query && row.weekStart >= from && row.weekStart <= to);
+  return { clicks: found.reduce((sum, row) => sum + row.clicks, 0), views: found.reduce((sum, row) => sum + row.impressions, 0) };
+}

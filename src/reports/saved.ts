@@ -11,6 +11,7 @@ import { facts, reportCache, workspace as workspaces } from "../db/schema.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import type { ToolKind } from "../connectors/types.ts";
 import { buildReport, feeding, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
+import { withReasons } from "./reasons.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 
 /** A new copy this soon would only show the same. */
@@ -40,9 +41,9 @@ async function savedCopy(ctx: MetricsContext, id: ReportId): Promise<Copy | null
 /** For a page: the saved copy, even if it is old, or else counted now. It writes nothing. */
 export async function readReport(ctx: MetricsContext, id: ReportId): Promise<Shown> {
   const copy = await savedCopy(ctx, id);
-  if (copy) return { report: copy.report, builtAt: copy.builtAt, old: copy.old };
+  if (copy) return { report: await withReasons(ctx.db, copy.report), builtAt: copy.builtAt, old: copy.old };
   // Not saved yet, so the page asks for that next.
-  return { report: reportView.parse(await buildReport(ctx, id)), builtAt: ctx.now.toISOString(), old: true };
+  return { report: await withReasons(ctx.db, reportView.parse(await buildReport(ctx, id))), builtAt: ctx.now.toISOString(), old: true };
 }
 
 async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
@@ -57,6 +58,10 @@ async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
 
 /** Makes a new copy, unless there is a fresh one or someone else is making it. Then it answers with the copy there is, and `made` is false. */
 export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
+  const found = await refresh(ctx, id);
+  return { ...found, report: await withReasons(ctx.db, found.report) };
+}
+async function refresh(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
   const copy = await savedCopy(ctx, id);
   if (copy) {
     const { at, ...shown } = copy;
@@ -72,7 +77,10 @@ export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<
 /** Which reports a tool's records are in. */
 const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
-  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : id === "paid" && ["google_ads", "ad_spend"].includes(kind) ? true : id === "signups" && objects.includes("signups") || objects.includes("deals") || objects.includes("contacts")));
+  const visits = kind === "google_analytics", searches = kind === "search_console" || kind === "seo_files";
+  const ads = kind === "google_ads" || kind === "ad_spend", crm = objects.includes("deals") || objects.includes("contacts");
+  const fed: Record<ReportId, boolean> = { website: visits, paid: ads || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, signups: objects.includes("signups") || crm };
+  return REPORTS.filter((id) => fed[id]);
 };
 
 /** After a sync. A report that can't be made is noted, and never makes the sync look failed: its records are all here. */

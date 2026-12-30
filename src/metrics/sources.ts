@@ -12,7 +12,7 @@ import type { MetricsContext, Period } from "./types.ts";
 
 const LATE_AFTER_MS = LATE_AFTER_HOURS * 60 * 60_000;
 /** Search numbers are not settled before this. */
-const SEARCH_DELAY_DAYS = TOOLS.search_console.daysBehind!;
+export const SEARCH_DELAY_DAYS = TOOLS.search_console.daysBehind!;
 
 /** With fewer contacts or deals than this, one more or less already looks like a big change. */
 export const ENOUGH_ROWS = 20;

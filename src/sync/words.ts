@@ -14,10 +14,10 @@ defineErrors({
 
 export const EXAMPLES = 20;
 const activity = <T>(make: (name: string) => T) => Object.fromEntries(ACTIVITY_KINDS.map((kind) => [`activity_${kind}`, make(ACTIVITY_WORDS[kind])])) as Record<ActivityObject, T>;
-export const LABELS: Record<ObjectName, string> = { pipelines: "Pipelines", owners: "Owners", forms: "Forms", ...activity((name) => `${name} in your CRM`), companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", meetings: "Meetings", calls: "Calls", messages: "Sentences", signups: "Signups" };
+export const LABELS: Record<ObjectName, string> = { pipelines: "Pipelines", owners: "Owners", forms: "Forms", ...activity((name) => `${name} in your CRM`), companies: "Companies", contacts: "Contacts", deals: "Deals", days: "Daily numbers", searches: "Pages and searches by week", links: "Links to your pages", meetings: "Meetings", calls: "Calls", messages: "Sentences", signups: "Signups" };
 const NOUNS: Record<ObjectName, [one: string, many: string]> = {
   pipelines: ["pipeline", "pipelines"], owners: ["owner", "owners"], forms: ["form", "forms"], ...activity((name): [string, string] => [name.toLowerCase().slice(0, -1), name.toLowerCase()]),
-  companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], meetings: ["meeting", "meetings"], calls: ["call", "calls"], messages: ["sentence", "sentences"], signups: ["signup", "signups"] };
+  companies: ["company", "companies"], contacts: ["contact", "contacts"], deals: ["deal", "deals"], days: ["daily number", "daily numbers"], searches: ["search number", "search numbers"], links: ["page with links", "pages with links"], meetings: ["meeting", "meetings"], calls: ["call", "calls"], messages: ["sentence", "sentences"], signups: ["signup", "signups"] };
 /** What a calendar leaves out can be a whole calendar, and what a chat leaves out a whole channel. */
 const LEFT_OUT: typeof NOUNS = { ...NOUNS, meetings: ["calendar or meeting", "calendars or meetings"], messages: ["channel or sentence", "channels or sentences"] };
 const amount = (n: number, object: ObjectName, nouns = NOUNS) => `${n.toLocaleString("en-US")} ${nouns[object][n === 1 ? 0 : 1]}`;

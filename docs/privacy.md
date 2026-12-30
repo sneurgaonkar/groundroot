@@ -28,7 +28,10 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Follow-ups: that someone pressed Done or Later, when, and the ID of the deal, meeting or email. No names | Main database | 120 days, or until that night if the deal, meeting or email is deleted |
 | Which person here an owner of the workspace picked for a name in the CRM | Main database | Until someone changes it, the person is removed, or you delete the connection's data |
 | Activity by week: counted fresh from the CRM's activity each time, for the person who looks. An owner gets team totals without names. Nothing extra is saved | Nowhere | Not kept |
-| From Google: daily totals of visits, visitors, key actions, search clicks and views, also by device and for the 25 pages where most visits start. A page with an email in its address, and what follows a question mark, is never saved. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
+| From Google: daily totals of visits, visitors, key actions, search clicks and views, also by device and for the 25 pages where most visits start. A page with an email in its address, and what follows a question mark, is never saved. Nothing about single visitors | Main database | Until you delete the connection's data |
+| From Google Search Console or a file with rankings: the searches people typed most, by week, with your page, clicks, views and place. At most 4,000 rows a week. Never who typed them. A search with an email address or a number of six digits or more is left out before anything is saved. A name without either can't be told from other words, so it can be in there | Main database | 26 weeks, or until you delete the connection's data |
+| From a file with links: how many other websites link to each of your pages, and the day of the file. Not which websites | Main database | Until you delete that file's data, or the page is gone from your website for 90 days |
+| The AI's wording of what to do with an article, with the numbers and searches it was made from | Main database | Until the night after the article no longer needs it |
 | From Google Ads: spend, clicks and leads for each day by campaign, and for the 25 keywords, search terms and landing pages with the most spend. A search term with an email address or a phone number is never saved | Main database | Until you delete the connection's data |
 | From a calendar: the title, start time and guests of meetings with someone from outside your company. Guests only as one-way fingerprints of their emails. Never descriptions, places or links. A calendar file isn't kept | Main database | Until you delete the connection's data. A coming meeting goes when it's canceled or its calendar isn't shared any more |
 | The addresses of the calendars you picked, encrypted with the key | Main database | Until you disconnect the tool |
@@ -96,7 +99,7 @@ No other company stands in between. Groundroot only reads with a key, and an add
 
 ## What the AI sees
 
-Eleven things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Seven work by themselves: each night, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
+Eleven things use AI. Four only when you start them: a question you type or pick as an example under Ask, facts suggested from your website under Brain, your own names, suggested when you pick a website for Search Console, and a draft under Write. Seven work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; and one line about what changed on a page you watch. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -106,6 +109,7 @@ Eleven things use AI. Four only when you start them: a question you type or pick
 | Suggesting facts from your website | The text of up to five of its public pages |
 | Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. If you start from an answer in Ask, its approved facts go along, and those of its quotes that are marked safe to use. A fact that is for your team only never does |
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
+| Wording why an article needs something | The article's title or address, what to do with it, its numbers, the search it is seen for and the address of a page of yours that does better. Public pages only, and no search with contact details |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, the titles of changes you logged at that time, and the name, status and budget of an ad campaign that changed then. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 | Wording the leadership summary | The names and values of the numbers in it, and the names of the campaign and the source that stood out. No customer's name, quote or deal, unless you wrote a name into a campaign. Not what you wrote yourself |
@@ -164,6 +168,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their full name, email and copied words in any other text: the names of chats, facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
 | A fact or document whose short name is the person's name | Deleted | It is about them |
 | Their rows in uploaded files | Deleted. | |
+| Searches with their full name in them | Deleted, and the same search doesn't come back with the next sync | |
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |
 | Emails, calls, meetings, notes and tasks from a CRM that are linked to them | Deleted | |
@@ -186,6 +191,7 @@ What it can't do:
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
 - **Activity from a CRM** is recognized by the contacts it is linked to. If the title of a new one names them and isn't linked to them, the name comes in.
 - A page of **your own website** that names them comes back in the list of your pages when it is read again, about every four weeks. Take the name off the website first.
+- A **new search** that holds their name in other words, such as with a city, can come in with a later sync. Look them up again by name.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
 - An **uploaded transcript** often holds only names, so a new one that they speak in can come in later. Calls from a recorder are recognized by the email.
 - **Quotes whose transcript was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.

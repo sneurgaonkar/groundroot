@@ -1,15 +1,15 @@
 {
   "name": "reports",
   "title": "Reports",
-  "description": "How your website, your ads, your pipeline and your funnel did in the last four weeks.",
+  "description": "How your marketing and your sales did in the last weeks, and what to do next.",
   "release": 2,
   "roles": ["owner", "editor", "reader"],
   "needs": [],
-  "reads": ["leads", "deals", "daily_metrics", "signups"],
-  "showsWith": ["leads", "deals", "daily_metrics", "signups"],
+  "reads": ["leads", "deals", "daily_metrics", "signups", "search_rows"],
+  "showsWith": ["leads", "deals", "daily_metrics", "signups", "search_rows"],
   "enabledByDefault": true,
   "order": 8,
-  "menu": { "group": "main", "note": "Website, ads, pipeline, funnel" },
+  "menu": { "group": "main", "note": "Website, ads, content, sales" },
   "pages": [
     {
       "name": "website",
@@ -25,6 +25,22 @@
       "description": "Ad spend, clicks, leads and cost per lead by platform, campaign and week, with keywords, search terms and landing pages.",
       "needs": ["daily_metrics"],
       "reads": ["leads"]
+    },
+    {
+      "name": "search",
+      "title": "Search",
+      "section": "Marketing",
+      "description": "Clicks from Google with and without your name, searches and pages that won or lost, the ones just below the first page, and pages that compete.",
+      "needs": [],
+      "reads": ["search_rows", "daily_metrics"]
+    },
+    {
+      "name": "content",
+      "title": "Content",
+      "section": "Marketing",
+      "description": "One thing to do for every article on your website: keep, refresh, merge, promote, redirect or remove.",
+      "needs": [],
+      "reads": ["search_rows", "daily_metrics"]
     },
     {
       "name": "pipeline",

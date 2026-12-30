@@ -3,10 +3,10 @@ import { aiState } from "../../ai/index.ts";
 import { EXAMPLES, READY, type ReadyId } from "../../ask/ready.ts";
 import { tidyIndex } from "../../ask/words.ts";
 import { defineJob, type DataKind } from "../../core/module.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, signups } from "../../db/schema.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, signups, searchRows } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
 
-const TABLES = { companies, leads, deals, daily_metrics: dailyMetrics, calls, meetings, signups, campaigns, facts } satisfies Record<DataKind, unknown>;
+const TABLES = { companies, leads, deals, daily_metrics: dailyMetrics, search_rows: searchRows, calls, meetings, signups, campaigns, facts } satisfies Record<DataKind, unknown>;
 
 export const job = defineJob<Body>({
   // After the nightly syncs, so that a morning question finds yesterday's calls.

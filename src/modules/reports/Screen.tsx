@@ -20,14 +20,17 @@ type Opens = Report["numbers"][number]["opens"];
 type Table = Report["tables"][number];
 type Unit = Table["columns"][number]["unit"];
 
-const TITLES = { website: "Website", paid: "Paid media", pipeline: "Pipeline", funnel: "Funnel", signups: "Signups" } as const;
+const TITLES = { website: "Website", paid: "Paid media", search: "Search", content: "Content", pipeline: "Pipeline", funnel: "Funnel", signups: "Signups" } as const;
 /** For numbers that the rows don't simply add up to. */
 const ABOUT_ROWS: Record<string, string> = { win_rate: "Every deal won or lost in the 90 days.", paid_cost: "The ad spend. The people it is divided by are behind Leads from ads." };
 /** Someone else may be making the new copy. After this many looks the button is there for it. */
 const LOOKS = 6, LOOK_AGAIN_MS = 10_000;
 
 const write = (value: number | null, unit: Unit, currency: string | null): string =>
-  value === null ? "–" : unit === "days" ? `${number(value)} ${value === 1 ? "day" : "days"}` : formatValue(value, unit, currency);
+  value === null ? "–" : unit === "days" ? `${number(value)} ${value === 1 ? "day" : "days"}` : unit === "place" ? value.toFixed(1)
+    : unit === "change" ? `${value > 0 ? "+" : ""}${formatValue(value, "count", null)}` : formatValue(value, unit, currency);
+/** Every report covers whole weeks, and is put next to as many days before. */
+const lengthOf = ({ from, to }: Report["period"]): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
 export default function Screen({ body }: ScreenProps<Body>) {
   if (body.page === "all") return <All reports={body.reports} />;
@@ -73,27 +76,27 @@ function One({ first }: { first: Saved }) {
   const opened = { show: query.get("show"), part: query.get("part"), from: query.get("from"), to: query.get("to") };
   if (opened.show && opened.from && opened.to) return <Behind key={JSON.stringify(opened)} report={report} opens={{ show: opened.show, part: opened.part, from: opened.from, to: opened.to }} back={back} />;
 
-  if (report.numbers.every((one) => one.value === null)) return <Nothing say={report.main} />;
+  if (report.tables.length === 0 && report.numbers.every((one) => one.value === null)) return <Nothing say={report.main} />;
   const byId = new Map(report.numbers.map((one) => [one.id, address(back, one.opens)]));
   return (
     <>
       <div className="report-head">
         <p className="report-main">{report.main}</p>
-        <p className="muted">{days(report.period)}, next to the 28 days before. {report.asOf && `The data is from ${when(report.asOf, workspace.timeZone)}. `}Put together {when(builtAt, workspace.timeZone)}.</p>
+        <p className="muted">{days(report.period)}, next to the {lengthOf(report.period)} days before. {report.asOf && `The data is from ${when(report.asOf, workspace.timeZone)}. `}Put together {when(builtAt, workspace.timeZone)}.</p>
         <div className="actions">
           <Button onClick={() => void make(true)} busy={busy} busyLabel="Making a new copy…">Refresh</Button>
           <p className="muted" role="status">{busy || !old ? said : "Something new came in since. A newer copy is on its way."}</p>
         </div>
         {failure && <ErrorNote failure={failure} retry={() => void make(true)} busy={busy} />}
       </div>
-      <ul className="cards report-numbers">{report.numbers.map((one) => <li key={one.id}><Headline one={one} to={address(back, one.opens)} /></li>)}</ul>
+      <ul className="cards report-numbers">{report.numbers.map((one) => <li key={one.id}><Headline one={one} before={`the ${lengthOf(report.period)} days before`} to={address(back, one.opens)} /></li>)}</ul>
       {report.trend && (
         <Section title="Week by week" note={report.trend.note}>
           <WeekColumns card={{ definition: report.trend, currency: report.trend.currency, trend: report.trend.points, comparison: report.trend }} />
         </Section>
       )}
       <Standouts of={report.standouts} to={(id) => byId.get(id) ?? null} />
-      {report.tables.map((table) => <Section key={table.id} title={table.title} note={table.note ?? undefined}><Parts table={table} currency={report.currency} back={back} /></Section>)}
+      {report.tables.map((table) => <Section key={table.id} title={table.title} note={table.note ?? undefined}>{table.rows.length > 0 && <Parts table={table} currency={report.currency} back={back} />}</Section>)}
       <Section title="What the numbers mean">
         <p>Select a number to see what it means and the rows behind it.</p>
         <List notes={report.notes} />
@@ -110,13 +113,13 @@ function Nothing({ say }: { say: string }) {
 
 const address = (back: string, { show, part, from, to }: Opens): string => `${back}?${new URLSearchParams({ show, ...(part !== null && { part }), from, to })}`;
 
-function Headline({ one, to }: { one: Report["numbers"][number]; to: string }) {
+function Headline({ one, before, to }: { one: Report["numbers"][number]; before: string; to: string }) {
   const unusual = one.state === "above" || one.state === "below";
   return (
     <article className={unusual ? "card unusual" : "card"}>
       <h2 className="card-title">{one.value === null ? one.title : <Link to={to}>{one.title}</Link>}</h2>
       {one.value === null ? <p className="card-none">Not known</p> : <p className="card-value">{write(one.value, one.unit, one.currency)}</p>}
-      <p className="muted">{one.before === null ? "Not known for the 28 days before." : `${write(one.before, one.unit, one.currency)} in the 28 days before.`}</p>
+      <p className="muted">{one.before === null ? `Not known for ${before}.` : `${write(one.before, one.unit, one.currency)} in ${before}.`}</p>
       <p className="muted">{one.value === null ? one.notes[0] ?? one.say : one.say}</p>
       {(one.sample || unusual || one.late || (!one.complete && one.value !== null)) && <p className="actions">{one.sample && <Tag>Sample</Tag>}{unusual && <Tag tone="strong">Unusual</Tag>}{one.late && <Tag tone="warn">Late</Tag>}{!one.complete && one.value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
@@ -131,8 +134,8 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
         <thead><tr><th scope="col">{rowTitle}</th>{bars && <th scope="col"><span className="hidden">Drawn to scale</span></th>}{columns.map((one) => <th key={one.title} scope="col" className="num">{one.title}</th>)}</tr></thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className={row.total ? "sum" : undefined}>
-              <th scope="row">{row.label}</th>
+            <tr key={`${row.label} ${row.note ?? ""} ${row.link ?? ""}`} className={row.total ? "sum" : undefined}>
+              <th scope="row">{row.link ? <a href={row.link} target="_blank" rel="noreferrer">{row.label}<span className="hidden"> (opens in a new tab)</span></a> : row.label}{row.note && <span className="muted under">{row.note}</span>}</th>
               {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="4" height="16" rx="3" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
               {row.values.map((value, i) => {
                 const { unit, title: column } = columns[i]!, opens = row.opens[i];

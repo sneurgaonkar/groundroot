@@ -3,15 +3,15 @@ import { z } from "zod";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
-export const reportId = z.enum(["website", "paid", "pipeline", "funnel", "signups"]);
+export const reportId = z.enum(["website", "paid", "search", "content", "pipeline", "funnel", "signups"]);
 const unit = z.enum(["count", "money", "rate"]);
 const period = z.object({ from: day, to: day });
 const state = z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "too_few", "unknown"]);
 /** Which rows a number opens. */
-export const opensView = z.object({ show: z.string().max(40), part: z.string().max(500).nullable(), from: day, to: day });
+export const opensView = z.object({ show: z.string().max(40), part: z.string().max(800).nullable(), from: day, to: day });
 
 export const reportView = z.object({
-  report: reportId, period, /** The 28 days before. */ before: period, currency: z.string(),
+  report: reportId, period, /** As many days before. */ before: period, currency: z.string(),
   /** The main point, in one or two sentences made by code. */
   main: z.string(),
   numbers: z.array(z.object({
@@ -22,9 +22,9 @@ export const reportView = z.object({
   trend: z.object({ title: z.string(), note: z.string(), unit, currency: z.string().nullable(), usual: z.number().nullable(), points: z.array(z.object({ weekStart: day, value: z.number().nullable(), complete: z.boolean() })) }).nullable(),
   standouts: z.object({ state: z.enum(["found", "none", "nothing"]), say: z.string(), held: z.array(z.string()), found: z.array(z.object({ id: z.string(), title: z.string(), state: z.enum(["above", "below"]), say: z.string(), where: z.string().nullable() })).max(3) }),
   tables: z.array(z.object({
-    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days"]) })),
+    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days", "place", "change"]) })),
     /** `opens` has one entry for each value. */
-    rows: z.array(z.object({ label: z.string(), total: z.boolean().optional(), values: z.array(z.number().nullable()), opens: z.array(opensView.nullable()) })),
+    rows: z.array(z.object({ label: z.string(), note: z.string().optional(), link: z.url({ protocol: /^https?$/ }).optional(), total: z.boolean().optional(), values: z.array(z.number().nullable()), opens: z.array(opensView.nullable()) })),
   })),
   notes: z.array(z.string()), asOf: instant.nullable(),
 });
@@ -38,5 +38,5 @@ export const reportRowsView = z.object({
 export const reportsApi = {
   /** Makes a new copy, unless there is one from the last two minutes or someone else is making it. Then `made` is false. */
   refreshReport: { method: "POST", path: "/api/reports/:report/refresh", access: ["owner", "editor", "reader"], returns: savedReport.extend({ made: z.boolean() }) },
-  reportRows: { method: "GET", path: "/api/reports/rows/:show", access: ["owner", "editor", "reader"], query: z.object({ from: day, to: day, part: z.string().max(500).optional(), after: z.string().max(200).optional() }), returns: reportRowsView },
+  reportRows: { method: "GET", path: "/api/reports/rows/:show", access: ["owner", "editor", "reader"], query: z.object({ from: day, to: day, part: z.string().max(800).optional(), after: z.string().max(200).optional() }), returns: reportRowsView },
 } as const;

@@ -22,7 +22,7 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   },
   search_console: {
     company: "Google",
-    reads: ["Clicks and views in Google search per day. Totals only, not the searches themselves", "The list of your websites, so that you can pick one"],
+    reads: ["Clicks and views in Google search, per day, and per week for the pages and searches that count most", "Searches that hold an email address or a long number are never kept. Google itself holds back the rarest ones", "Whether Google has your pages in its index", "The list of your websites, so that you can pick one"],
     wider: "Whoever has the key can see every website that you let the service account into. As a Restricted user it can change nothing. To end the access for good, also delete the key in Google Cloud.",
   },
   google_calendar: {

@@ -90,8 +90,8 @@ export const TOOLS: Record<ToolKind, Tool> = {
   },
   search_console: {
     kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
-    brings: "Search clicks and views, split into searches with your name in them and all the others.",
-    routes: ["direct", "csv"], objects: ["days"], daysBehind: 3, // https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data
+    brings: "Search clicks and views, the pages and searches they came from, and which of your pages Google knows.",
+    routes: ["direct", "csv"], objects: ["days", "searches"], daysBehind: 3, // https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data
     choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true, what: "website" },
     uploads: [{ object: "days", title: "Daily searches", columns: [
       DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
@@ -132,6 +132,25 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file.",
     brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
     routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+  },
+  seo_files: {
+    kind: "seo_files", title: "Links and rankings", description: "What an SEO tool knows about your website, from a file.",
+    brings: "How many other websites link to each of your pages, and your places in search if Search Console isn't connected.",
+    routes: ["csv"], objects: ["searches", "links"], choice: null,
+    uploads: [
+      { object: "links", title: "Links to your pages", columns: [
+        need("page", "Page", "The full address of your page.", ["target page", "target url", "target", "page", "url", "page url", "top linked pages"]),
+        need("sites", "Websites that link to it", "How many different websites, not how many links.", ["linking sites", "referring domains", "domains", "ref. domains", "linking domains", "linking root domains"]),
+      ] },
+      { object: "searches", title: "Rankings", columns: [
+        column("day", "Day or week", "Left out, the file counts for the last whole week.", ["date", "day", "week"]),
+        column("page", "Page", "The full address of your page. The file needs a page, a search or both.", ["page", "url", "landing page", "address", "top pages", "ranking url", "current url"]),
+        column("query", "Search", "What people type in.", ["query", "keyword", "search", "search term", "top queries"]),
+        need("position", "Place in the results", "Such as 4 or 11.5.", ["position", "average position", "avg. position", "rank", "current position", "avg position"]),
+        column("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
+        column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as one without.", ["brand", "branded"]),
+      ] },
+    ],
   },
   fireflies: {
     kind: "fireflies", title: "Fireflies", description: "Transcripts of the calls that Fireflies records.",

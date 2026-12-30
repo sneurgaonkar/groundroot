@@ -82,17 +82,49 @@ export const SIGNUPS: Saved = {
     ],
   },
 };
+const PLAN = "https://quillmere.example/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site";
+export const SEARCH: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "search", main: 'Nothing is out of the ordinary. Other search clicks: 2,960 in the four weeks up to Feb 28, 2027. The nearest win: "clinic staff shortage" is at place 12.6 and was seen 1,120 times.',
+    numbers: [number("non_brand_clicks", "Other search clicks", 2_960, 2_910), number("brand_clicks", "Search clicks with your name", 1_720, 1_690)],
+    standouts: { state: "none", say: "Nothing is out of the ordinary. Both numbers are close to the usual level.", held: [], found: [] },
+    tables: [
+      { id: "moved_pages", title: "Pages that won or lost clicks", note: "Only what moved by more than chance can explain. The largest change comes first.", rowTitle: "Page", bars: false,
+        columns: [{ title: "Change", unit: "change" }, { title: "Clicks", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "Place", unit: "place" }, { title: "Place before", unit: "place" }],
+        rows: [row("/guides/on-call-schedules", [92, 180, 88, 4.9, 4.9], [null, opens("found_clicks", `${PLAN} `), null, null, null]), row("/guides/holiday-coverage", [-28, 12, 40, 6.4, 6.5], [null, null, null, null, null])] },
+      { id: "competing", title: "Pages that compete for the same search", note: "No two of your pages share a search.", rowTitle: "Search", bars: false, columns: [{ title: "Pages", unit: "count" }], rows: [] },
+      { id: "next_page", title: "Just below the first page", note: "On the second page of results, where few people look.", rowTitle: "Search", bars: true, columns: [{ title: "Seen", unit: "count" }, { title: "Clicks", unit: "count" }, { title: "Place", unit: "place" }],
+        rows: [{ ...row("clinic staff shortage", [1_120, 12, 12.6], [opens("found_views", "x clinic staff shortage"), null, null]), note: "/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site" }] },
+    ],
+    notes: ["Google doesn't name rare searches, so the lists add up to less than all clicks."],
+  },
+};
+export const CONTENT: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "content", period: { from: "2026-12-07", to: "2027-02-28" }, before: { from: "2026-09-14", to: "2026-12-06" }, main: "2 of your 3 articles need work: 1 to refresh and 1 to remove.",
+    numbers: [number("article_clicks", "Clicks on articles", 6_100, 6_400), number("article_views", "Views of articles", 160_000, 158_000)], standouts: { state: "none", say: "Both numbers are close to the usual level.", held: [], found: [] },
+    tables: (["Refresh", "Remove", "Keep"] as const).map((title, i) => ({
+      id: title.toLowerCase(), title: `${title}: 1`, note: "What to do with these.", rowTitle: "Article", bars: false,
+      columns: [{ title: "Clicks", unit: "count" as const }, { title: "84 days before", unit: "count" as const }, { title: "Seen", unit: "count" as const }, { title: "Place", unit: "place" as const }, { title: "Websites that link", unit: "count" as const }],
+      rows: [{ ...row(["How to plan shifts in a clinic with more than one site", "Welcome to our blog", "Overtime rules for nurses"][i]!, [[72, 192, 5_040, 7.2, 11], [0, 0, 12, 71, 0], [264, 262, 18_000, 4.6, null]][i]!, [null, null, null, null, null]), link: i === 0 ? PLAN : `https://quillmere.example/guides/${i}`,
+        note: ["Clicks from Google fell from 192 to 72 in 12 weeks. It was last changed on Apr 6, 2025. Bring it up to date.", "Nobody came from Google in 24 weeks. No other website links to it either, so nothing is lost.", "It does its work: 264 clicks in 12 weeks, next to 262 before."][i]! }],
+    })),
+    notes: ["Rules in code pick what to do with each article, and the same numbers always give the same answer."],
+  },
+};
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your website, your pipeline and your funnel did in the last four weeks.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {
   const name = saved.report.report;
   return { module: reportsModule, page: reportsModule.pages.find((one) => one.name === name)!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: name, ...saved }, ...more } as Returns<"subPage">;
 };
-export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, PIPELINE, FUNNEL].map(({ report: { report, main } }) => ({ report, main, period })) } };
+export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, SEARCH, CONTENT, PIPELINE, FUNNEL].map(({ report: { report, main, period } }) => ({ report, main, period })) } };
 export const BEHIND: Returns<"reportRows"> = {
   number: { id: "sessions", title: "Visits", unit: "count", text: "Visits to your website, as your analytics tool counts them.", version: 1, factKey: null }, period, currency: "USD", total: 29, next: "2027-02-27~m2",
   rows: [{ id: "m1", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-28", value: 61 }, { id: "m2", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-27", value: 58 }],

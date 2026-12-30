@@ -55,7 +55,7 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 
 **Ads brings:** what each campaign cost on each day, its clicks and the leads Google counts, the same by keyword, search term and landing page for the 25 with the most spend, and whether a campaign is running and its budget. No people.
 **Analytics brings:** visits and key actions by channel, visits by device, visits and key actions for the 25 pages where most visits start, and how many people visited in the last 7 and 28 days. All of these are totals for each day. Nothing about single visitors. A page with an email in its address is counted with the other pages, without its address.
-**Search Console brings:** clicks and views in Google search, one total a day. Not the searches themselves.
+**Search Console brings:** clicks and views in Google search, one total a day. By week, also the pages and searches that count most, with their place in the results. A search with an email address or a long number in it is left out.
 **Calendar brings:** meetings with someone from outside your company. [More below](#google-calendar).
 
 All four use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website, an ad account or a calendar. One key works for all of them. It is free, and Google asks for no card.

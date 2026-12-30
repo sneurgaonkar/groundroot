@@ -7,20 +7,21 @@ import { presetPeriod } from "../periods.ts";
 import type { Judged, Standouts } from "../standouts.ts";
 import type { MetricsContext, MetricValue, Period, Unit, WeekPoint } from "../types.ts";
 
-export const REPORTS = ["website", "paid", "pipeline", "funnel", "signups"] as const;
+export const REPORTS = ["website", "paid", "search", "content", "pipeline", "funnel", "signups"] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Which rows a number opens. */
 export type Opens = { show: string; part: string | null; from: string; to: string };
 export type ReportNumber = {
   id: string; title: string; unit: Unit; currency: string | null;
-  value: number | null; /** The same over the 28 days before. */ before: number | null;
+  value: number | null; /** The same over as many days before. */ before: number | null;
   state: Comparison["state"]; say: string; late: boolean; complete: boolean; sample: boolean; notes: string[]; opens: Opens;
 };
 export type Trend = { title: string; note: string; unit: Unit; currency: string | null; /** For one week. */ usual: number | null; points: Pick<WeekPoint, "weekStart" | "value" | "complete">[] };
-export type ColumnUnit = Unit | "days";
+/** A place in the results of a search has one decimal, and a change has its sign. */
+export type ColumnUnit = Unit | "days" | "place" | "change";
 /** `opens` has one entry for each value: the rows behind it, or null. */
-export type ReportRow = { label: string; total?: boolean; values: (number | null)[]; opens: (Opens | null)[] };
+export type ReportRow = { label: string; /** A second line, such as the reason. */ note?: string; /** The page on the website that the row is about. */ link?: string; total?: boolean; values: (number | null)[]; opens: (Opens | null)[] };
 export type ReportTable = { id: string; title: string; note: string | null; /** What the rows are, such as "Channel". */ rowTitle: string; columns: { title: string; unit: ColumnUnit }[]; /** Draws the first column to scale. */ bars: boolean; rows: ReportRow[] };
 export type Report = {
   report: ReportId; period: Period; before: Period; currency: string;
@@ -31,10 +32,11 @@ export type Report = {
   asOf: string | null;
 };
 
-/** Four whole weeks, and the four before them. Whole weeks have the same weekdays, so the two can be put side by side. */
-export function windows(ctx: MetricsContext): { period: Period; before: Period } {
-  const period = presetPeriod(ctx, "last_4_weeks");
-  return { period, before: { from: addDays(period.from, -28), to: addDays(period.from, -1) } };
+/** Whole weeks up to the last one, and as many before them. Whole weeks have the same weekdays, so the two can be put side by side. */
+export function windows(ctx: MetricsContext, weeks = 4): { period: Period; before: Period } {
+  const { to } = presetPeriod(ctx, "last_4_weeks");
+  const from = addDays(to, 1 - 7 * weeks);
+  return { period: { from, to }, before: { from: addDays(from, -7 * weeks), to: addDays(from, -1) } };
 }
 
 /** A metric of ours, or a number that only a report has. */

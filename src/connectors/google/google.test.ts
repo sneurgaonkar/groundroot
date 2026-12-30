@@ -132,6 +132,29 @@ describe("Google Search Console", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("a week comes in three questions, whole, and without what may name a person", async () => {
+    const asked = reports(onGoogle(({ body }) => {
+      const rows: Record<string, unknown[]> = {
+        page: [["https://harborlane.example/guides/a", 9, 200, 4], ["https://harborlane.example/guides/a?utm=x#top", 1, 100, 10], ["https://harborlane.example/u/maya@quillmere.example", 5, 50, 2]],
+        query: [["harbor lane", 6, 60, 1], ["shift plan 2026 2027", 2, 90, 12.4], ["call 202-555-0142", 3, 9, 1], ["maya@quillmere.example", 3, 9, 1]],
+        "page,query": [["https://harborlane.example/guides/a", "shift plan 2026 2027", 2, 90, 12.4]],
+      };
+      return json({ rows: rows[body.dimensions.join()]!.map((row) => { const one = row as (string | number)[]; return { keys: one.slice(0, -3), clicks: one.at(-3), impressions: one.at(-2), position: one.at(-1) }; }) });
+    }));
+    const connector = await open("search_console", { choice, brandWords: ["Harbor"] });
+    const first = await connector.read("searches.page", { position: null, from: "2026-06-01", to: "2026-06-14" });
+    expect(first.records.map(({ page, query, clicks, impressions, position, isBrand }) => [page, query, clicks, impressions, position, isBrand])).toEqual([
+      ["https://harborlane.example/guides/a", "", 10, 300, 6, false], ["", "harbor lane", 6, 60, 1, true], ["", "shift plan 2026 2027", 2, 90, 12.4, false], ["https://harborlane.example/guides/a", "shift plan 2026 2027", 2, 90, 12.4, false],
+    ]);
+    expect(first).toMatchObject({ next: "2026-06-08", skipped: [] });
+    expect(asked).toHaveLength(3);
+    expect(asked[2]!.body).toEqual({ startDate: "2026-06-01", endDate: "2026-06-07", dimensions: ["page", "query"], dataState: "all", rowLimit: 10_000 });
+    const second = await connector.read("searches.page", { position: first.next, from: "2026-06-01", to: "2026-06-14" });
+    expect(second.next).toBeNull();
+    // June 7 is long over, and June 14 can still change.
+    expect([first.records[0]!.isFinal, second.records[0]!.isFinal]).toEqual([true, false]);
+  });
+
   test("lists only websites that can be read", async () => {
     onGoogle(() => json({ siteEntry: [{ siteUrl: choice.id, permissionLevel: "siteOwner" }, { siteUrl: "https://shop.harborlane.example/", permissionLevel: "siteFullUser" }, { siteUrl: "https://other.example/", permissionLevel: "siteUnverifiedUser" }] }));
     expect(await (await open("search_console", {})).read("choices", {})).toEqual([{ id: choice.id, label: "harborlane.example (whole domain)" }, { id: "https://shop.harborlane.example/", label: "https://shop.harborlane.example/" }]);
