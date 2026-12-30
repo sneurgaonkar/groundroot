@@ -3,7 +3,7 @@ import { z } from "zod";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
-export const reportId = z.enum(["website", "paid", "pipeline", "funnel"]);
+export const reportId = z.enum(["website", "paid", "pipeline", "funnel", "signups"]);
 const unit = z.enum(["count", "money", "rate"]);
 const period = z.object({ from: day, to: day });
 const state = z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "too_few", "unknown"]);
@@ -31,7 +31,7 @@ export const reportView = z.object({
 export const savedReport = z.object({ report: reportView, builtAt: instant, /** Something new came in since it was made. */ old: z.boolean() });
 export const reportRowsView = z.object({
   number: z.object({ id: z.string(), title: z.string(), unit, text: z.string(), version: z.number(), factKey: z.string().nullable() }), period, currency: z.string(),
-  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company"]), title: z.string(), detail: z.string().nullable(), on: day, value: z.number() })),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company", "signup"]), title: z.string(), detail: z.string().nullable(), on: day, value: z.number() })),
   total: z.number(), next: z.string().nullable(),
 });
 

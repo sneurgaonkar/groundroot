@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Fireflies, Fathom, Slack) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
+| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
 | **A file** (every tool but Slack) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -255,6 +255,24 @@ A sentence is kept for 90 days. It goes sooner if you take the tick away, or if 
 
 Whoever stands under "Who keeps it right" at a feature or a product fact in the Brain speaks for the product. Only their sentences can suggest that a feature is live. Their email in Slack has to be the one of their account here.
 
+## PostHog
+
+For companies whose product people can start by themselves. If yours is only sold in a demo, skip this.
+
+**Brings:** when each person signed up, did each setup step, first really used the product, and was last there. The [Signups report](reports.md#signups) is made of it. The first load covers 26 weeks, and after that it is read every few hours.
+**Leaves out:** everything else that people do in your product. Emails and PostHog's own IDs become one-way fingerprints at once, so nobody can be read back from them.
+
+1. In PostHog, open **Settings**, then **Personal API keys**, and press **Create personal API key**.
+2. Set **Query** to **Read** and leave everything else at **No access**. Limit the key to the one project, if you are offered that.
+3. Create it and copy it. It starts with `phx_`. The project key that starts with `phc_` can only send events, so it doesn't work here.
+4. In Groundroot, press **Connect** beside PostHog, and paste the key and the address of your project, such as `https://eu.posthog.com/project/12345`.
+5. Say what counts: the event for a signup, up to six setup steps, and the event for real use.
+6. Say who doesn't count. Everyone with the email domain of an owner here is left out already. Add other domains, and the addresses of testers. Testers are kept as fingerprints, so the list can't be shown again, only replaced.
+
+If you change what counts or who is left out, all signups are read again by the new rules. Another project needs its own start: disconnect, delete the data, then connect.
+
+Only PostHog's own two addresses work, in the US and the EU. If your company runs PostHog on its own server, or uses another tool, [upload a file](connect-files.md#what-to-export) at **Another product tool**.
+
 ## Upload a file
 
 A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
@@ -299,6 +317,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Fathom:** User Settings, API Access.
 - **Slack notes:** your Slack app, Incoming Webhooks.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
+- **PostHog:** Settings, Personal API keys.
 
 ## Replace a key
 

@@ -17,6 +17,7 @@ import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
+import { newSignupRules, signupRules } from "../signups/shape.ts";
 
 export { answerPart, answerSource, answerView, askedView, chatRow, readyQuestion, turnView } from "./api/ask.ts";
 export { errorBody, IN_PARTS, instant, moduleView, pageView, role, TWO_STEP_ROLES, workspaceView } from "./api/entry.ts";
@@ -47,9 +48,9 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product"]);
 export const routeName = z.enum(["direct", "csv"]);
-export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings", "calls"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings", "calls", "signups"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
 export const syncView = z.object({
@@ -86,6 +87,8 @@ export const keyHelp = z.object({
   copy: z.object({ label: z.string(), text: z.string() }).nullable(),
   /** The key comes as a file, so offer to choose one too. */
   isFile: z.boolean(),
+  /** The key alone doesn't say where to ask: also the address from the browser. */
+  address: z.object({ label: z.string(), hint: z.string() }).nullable(),
   /** For a key that signs in as an address of its own: how to let that address in. */
   letIn: z.object({ steps: z.array(z.string()), links: z.array(helpLink) }).nullable(),
   /** Known obstacles, and the way around each. */
@@ -97,7 +100,7 @@ export const toolView = z.object({
   kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
   /** Every way to connect it, best first. */
   routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: keyHelp.nullable(), access: accessNote })),
-  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites and ad accounts are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars", "channels"]) }).nullable(),
+  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites and ad accounts are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars", "channels", "steps"]) }).nullable(),
   uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });
@@ -139,7 +142,7 @@ export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pu
 export const rowsView = z.object({
   /** The number's definition, or null for a part of the bridge. */
   definition: definitionView.nullable(), period: periodView, currency: z.string(),
-  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company", "signup"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
   total: z.number(), next: z.string().nullable(),
 });
 const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
@@ -256,7 +259,7 @@ export const API = {
   removeSample: { method: "DELETE", path: "/api/sample", access: ["owner"], returns: sampleView },
   // Everyone who can open the Connections page reads it as a module. Only an owner changes anything.
   /** Starts, or changes the route of, one tool's connection. History stays. The direct route needs `key`, or `sharedKey` to use the one that the other Google tool already has. A Google key is a small file, so there is room for one. */
-  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
+  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), address: text(300).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
   connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })), /** The address to let in at the tool, if one is missing. */ email: z.string().nullable() }) },
   /** Names to start from, for the person to check. `note` says why the website itself couldn't help. */
   suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },
@@ -266,6 +269,10 @@ export const API = {
   saveChannels: { method: "POST", path: "/api/connections/:id/channels", access: ["owner"], body: z.object({ channels: z.array(z.string().regex(/^[CG][A-Z0-9]{2,30}$/)).min(1, "Pick at least one channel.").max(20, "Pick 20 channels or fewer.") }), returns: nextStep },
   /** Posts one fixed text in one picked channel, which then is read from that moment on. `there`: an owner has seen it in Slack already. */
   postNotice: { method: "POST", path: "/api/connections/:id/notice", access: ["owner"], body: z.object({ channel: z.string().regex(/^[CG][A-Z0-9]{2,30}$/), there: z.boolean().optional() }), returns: ok },
+  /** What counts as a signup, the steps, and who is left out. `events` is null for a file, which has columns instead. Testers can't be read back, so only their number comes. */
+  signupRules: { method: "GET", path: "/api/connections/:id/signup-rules", access: ["owner"], returns: z.object({ rules: signupRules.omit({ testers: true }), testers: z.number(), ownDomains: z.array(z.string()), events: z.array(z.string()).nullable() }) },
+  /** Signups are read again by the new rules, so the ones there are go first. */
+  saveSignupRules: { method: "POST", path: "/api/connections/:id/signup-rules", access: ["owner"], body: newSignupRules, returns: nextStep },
   saveActivityKinds: { method: "POST", path: "/api/connections/:id/activity", access: ["owner"], body: z.object({ kinds: z.array(activityKind).max(5) }), returns: ok },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** How many of the last days each sync reads again, because the tool adds to them later. */

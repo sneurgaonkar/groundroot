@@ -68,10 +68,24 @@ export const FUNNEL: Saved = {
     tables: [{ id: "drop", title: "Where companies stop", note: "Companies that became a lead since Jan 1, 2027.", rowTitle: "Step", bars: true, columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }], rows: [row("Became a lead", [60, 1, null], [opens("funnel_lead"), null, null]), row("Were qualified", [38, 0.63, 0.63], [null, null, null])] }],
   },
 };
+export const SIGNUPS: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "signups", main: "Nothing is out of the ordinary. Signups: 58 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("signups", "Signups", 58, 52), number("signups_set_up", "Finished setting up", 21, 19), number("signups_used", "First real use", 17, 18)],
+    standouts: PIPELINE.report.standouts, notes: ["Charts that you saved in PostHog aren't read. A chart there with other events, filters or days can show another number."],
+    tables: [
+      { id: "steps", title: "How far they got", note: "Everyone who signed up in these 28 days, and what they have done so far.", rowTitle: "Step", bars: true, columns: [{ title: "People", unit: "count" }, { title: "Of all of them", unit: "rate" }], rows: ([["Signed up", 58, "signed_up"], ["Added staff", 31, "s1"], ["First real use", 15, "use"], ["Came back later", 9, "back"]] as const).map(([name, n, part]) => row(name, [n, n / 58], [opens("signups_reached", part), null])) },
+      { id: "stuck", title: "Who is stuck", note: "People who signed up at least 7 days ago, and haven't really used the product yet.", rowTitle: "The last thing they did", bars: true, columns: [{ title: "People", unit: "count" }, { title: "Average time since they signed up", unit: "days" }], rows: [row("Signed up", [22, 19], [opens("signups_stuck", "signed_up"), null])] },
+      { id: "left_out", title: "From PostHog's number to this one", note: "An owner sets who doesn't count, under Connections.", rowTitle: "Signups in these 28 days", bars: false, columns: [{ title: "People", unit: "count" }], rows: [{ ...row("PostHog counts", [66], [null]), total: true }, row("Your own team, by the email domain of an owner here", [-5], [null]), row("Testers on your list", [-3], [null]), { ...row("Counted here", [58], [null]), total: true }] },
+      { id: "crm", title: "In your CRM", note: "Found by email in HubSpot, as a one-way fingerprint. HubSpot is late: it last sent data on Feb 20, 2027. So this part can be too low. The rest of the page isn't affected.", rowTitle: "Signups in these 28 days", bars: true, columns: [{ title: "People", unit: "count" }], rows: [row("A contact there", [24], [null]), row("Not there, or without an email", [34], [null])] },
+    ],
+  },
+};
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your website, your pipeline and your funnel did in the last four weeks.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step.")] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your website, your pipeline and your funnel did in the last four weeks.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {

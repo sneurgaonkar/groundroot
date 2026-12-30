@@ -5,7 +5,7 @@ import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/no
 import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-type Help = Omit<KeyHelp, "shared" | "copy"> & { how: string; copy?: KeyHelp["copy"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+type Help = Omit<KeyHelp, "shared" | "copy" | "address"> & { how: string; copy?: KeyHelp["copy"]; address?: KeyHelp["address"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
 export const fileWay = (kind: ToolKind): Way => ({
   route: "csv", title: "Use a file", needsKey: null,
@@ -196,6 +196,24 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
+  // https://posthog.com/docs/api and https://posthog.com/docs/api/personal-api-keys
+  posthog: {
+    label: "Personal API key", heading: "Make a key that can only ask, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a personal key in PostHog that may only ask questions about one project. Groundroot asks who signed up and when they did the steps you name, every few hours.",
+    steps: [
+      "In PostHog, open Settings, then Personal API keys, and press Create personal API key. Name it Groundroot.",
+      "Under scopes, set Query to Read, and leave everything else at No access.",
+      "Limit the key to the one project of your product, if PostHog offers that.",
+      "Create the key and copy it. It starts with phx_, and PostHog shows it only once. Paste it below.",
+      "Open your project in PostHog, and copy its address from the browser.",
+    ],
+    address: { label: "Address of your project in PostHog", hint: "Such as https://us.posthog.com/project/12345 or https://eu.posthog.com/project/12345." },
+    links: [{ title: "Open personal API keys in PostHog", url: "https://app.posthog.com/settings/user-api-keys" }, { title: "Read PostHog's guide", url: "https://posthog.com/docs/api" }],
+    trouble: [
+      { title: "My company runs its own PostHog", text: "Groundroot only sends requests to a fixed list of addresses, and your own server isn't on it. Save the people who signed up as a file, and upload it under Another product tool.", links: [] },
+      { title: "PostHog asks for more than a key", text: "The key belongs to the person who makes it, and stops when they leave. So make it with an account that stays.", links: [] },
+    ],
+  },
   // https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
   slack_channels: {
     label: "Bot User OAuth Token", heading: "Make a Slack app of your own, then paste its token", submit: "Connect", isFile: false, letIn: null,
@@ -220,5 +238,5 @@ export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = n
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
   const { how, sharing, ...rest } = help;
-  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

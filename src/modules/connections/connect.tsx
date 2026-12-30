@@ -7,6 +7,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
+import { SignupSteps } from "./steps.tsx";
 import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
@@ -31,7 +32,7 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
 
   return (
     <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
-      {at.step === "choose" && (tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
+      {at.step === "choose" && (tool.choice!.what === "steps" ? <SignupSteps id={id} go={go} onClose={onClose} /> : tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
       {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
     </Dialog>
@@ -213,10 +214,13 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         const key = (file ? await file.text() : read("key")).trim();
         if (!key) throw checkFields(help.isFile ? { file: "Choose the file, or paste its text below." } : { key: "Paste it here." });
         if (key.length > MAX_KEY) throw checkFields({ key: "That is too long to be a key." });
-        await go(await call("connect", { body: { kind: tool.kind, route: "direct", key } }));
+        const address = help.address ? read("address").trim() : undefined;
+        if (address === "") throw checkFields({ address: "Paste the address here." });
+        await go(await call("connect", { body: { kind: tool.kind, route: "direct", key, ...(address && { address }) } }));
       }}>
         {help.isFile && <Field name="file" type="file" accept=".json,application/json" label="Key file from Google" hint="Its name ends in .json." />}
         <PasswordField name="key" label={help.label} isNew hint={`${help.isFile ? "Only if you'd rather paste it: open the file and copy everything in it. " : ""}It is encrypted before it is saved, and never shown again.`} />
+        {help.address && <Field name="address" type="url" label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
       </Form>
       {help.trouble.length > 0 && <div><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
       <details className="more"><summary>What it shares, and who sees it</summary><Access tool={tool} route="direct" /></details>

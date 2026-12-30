@@ -37,6 +37,11 @@ export const OWN = {
   bridge_lowered: plain("Lowered", "money", "What the amounts of open deals went down by, and open deals that were deleted."),
   bridge_won: plain("Won", "money", "The value of deals that were won."),
   bridge_lost: plain("Lost", "money", "The value of deals that were lost."),
+  signups: plain("Signups", "count", "People who signed up in these days, each counted once. Left out are your own team, testers and the email domains on your list. The page shows how many, and why."),
+  signups_set_up: plain("Finished setup", "count", "People who did the last of the setup steps in these days, whenever they signed up. Whoever skipped a step isn't counted here."),
+  signups_used: plain("First real use", "count", "People who really used the product for the first time in these days, whenever they signed up. An owner sets what real use is."),
+  signups_reached: plain("Did this step", "count", "People who signed up in these days and have done this so far. People can skip a step. \"Came back later\" means that they used the product again at least a day after their first real use."),
+  signups_stuck: plain("Stuck", "count", "People who signed up at least 7 days ago and haven't really used the product yet, by the furthest setup step they did."),
 } as const satisfies Record<string, Plain>;
 export type OwnId = keyof typeof OWN;
 export const isOwn = (id: string): id is OwnId => Object.hasOwn(OWN, id);

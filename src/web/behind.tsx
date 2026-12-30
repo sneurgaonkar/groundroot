@@ -42,7 +42,7 @@ export function Behinds({ from, unit }: { from: (after?: string) => Promise<Foun
       <p className="muted" role="status">{rows.length < first.total ? `Showing ${number(rows.length)} of ${plural(first.total, "row")}.` : plural(first.total, "row")}</p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Rows">
         <table className="table">
-          <thead><tr><th scope="col">{rows[0]!.kind === "deal" ? "Deal" : rows[0]!.kind === "lead" || rows[0]!.kind === "company" ? "Company" : "What"}</th><th scope="col">Day</th>{unit !== "rate" && <th scope="col" className="num">{unit === "money" ? "Value" : "Count"}</th>}</tr></thead>
+          <thead><tr><th scope="col">{rows[0]!.kind === "deal" ? "Deal" : ["lead", "company", "signup"].includes(rows[0]!.kind) ? "Company" : "What"}</th><th scope="col">Day</th>{unit !== "rate" && <th scope="col" className="num">{unit === "money" ? "Value" : "Count"}</th>}</tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>

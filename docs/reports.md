@@ -1,6 +1,6 @@
 # The reports
 
-Website, Paid media, Pipeline and Funnel. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Pipeline and Funnel, and Signups if people can start your product by themselves. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
 Every report is about the last four whole weeks, next to the 28 days before. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
@@ -47,6 +47,19 @@ Needs your CRM. It counts companies, not contacts: how many became a lead, were 
 A company counts once for each step, on the first day it got there. Five contacts from one clinic are one lead. A contact without a company can't be counted here, and the page says how many there are. The months follow your fiscal year.
 
 "Where companies stop" follows the companies that became a lead in that time and says how far they are now. New ones have had little time, so the last steps still grow.
+
+## Signups
+
+For companies whose product people can start by themselves. It needs [PostHog](connect.md#posthog), or a file from another product tool. Without one, the page isn't among the others under **All reports**.
+
+- **How far they got** follows everyone who signed up in the 28 days: each setup step, first real use, and who came back. "Came back" means that they were there again a day or more after their first real use. People can skip a step, so a later one can be higher.
+- **Who is stuck** counts people who signed up at least seven days ago and haven't really used the product. The row is the last step they did.
+- **From PostHog's number to this one** starts with what PostHog itself counts for the same event and the same days. It then takes away your own team, other domains and testers, each with its number, and ends at the number on the page. If anything is left over, it has a line of its own: someone signed up before too, was merged or changed in PostHog since, or asked to be forgotten.
+- **In your CRM** says how many of them sales already knows, found by the fingerprint of the email.
+
+Charts that you saved in PostHog aren't read, only its events. A chart there with other events, filters or days shows another number.
+
+If the CRM is late or missing, only that last part says so. If PostHog is late, the signup numbers say so and the CRM's own reports don't change.
 
 ## How fresh it is
 

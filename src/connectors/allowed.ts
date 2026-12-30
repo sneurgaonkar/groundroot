@@ -48,6 +48,8 @@ const ALLOWED = {
     ["GET", /^https:\/\/slack\.com\/api\/(users\.conversations|conversations\.history|users\.info)$/],
     ["POST", /^https:\/\/slack\.com\/api\/(auth\.test|chat\.postMessage)$/],
   ],
+  // One address for every question, so what is asked is checked too: see onlySelects.
+  posthog: [["POST", /^https:\/\/(us|eu)\.posthog\.com\/api\/projects\/\d{1,12}\/query\/$/]],
   /** For the connector in _template. No real address can end in ".example". */
   example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],
 } as const satisfies Record<string, readonly Rule[]>;
@@ -72,11 +74,17 @@ function onlyChannels({ pathname, searchParams }: URL, body: unknown): boolean {
   }
 }
 
+/** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
+const onlySelects = (body: unknown): boolean => {
+  const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
+  return Object.keys(rest).length === 0 && Object.keys(query ?? {}).join() === "kind,query" && query!.kind === "HogQLQuery" && typeof query!.query === "string" && /^SELECT [^;]+$/.test(query!.query);
+};
+
 /** Asked right before every request leaves. Returns the address exactly as it was checked. */
 export function checkAllowed(service: Service, method: string, address: string, body?: unknown): string {
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body))) throw new AppError("tool_action_refused");
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body))) throw new AppError("tool_action_refused");
   return url.href;
 }

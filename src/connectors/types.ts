@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { sources } from "../db/schema.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
@@ -18,11 +18,11 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
-export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls", "pipelines", "owners", "forms", "messages", ...ACTIVITY_OBJECTS] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
-export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings";
+export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups";
 export type Action = `${ObjectName}.page` | "count" | "choices";
 export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "count", "choices"];
 
@@ -81,6 +81,10 @@ export const callRecord = z.object({
 });
 /** One sentence from a team chat, already picked. Of the author's email only a fingerprint is kept. */
 export const messageRecord = z.object({ externalId, channel: short.min(1), text: short.min(1), link: z.url({ protocol: /^https$/ }).max(300), saidAt: instant, authorEmail: z.string().max(254).nullable() });
+/** What someone did for the first time: a setup step by its place, or real use. */
+export const SIGNUP_STEPS = ["s1", "s2", "s3", "s4", "s5", "s6", "use"] as const;
+/** Someone who signed up for the product. Of the ID and the email only fingerprints are kept. */
+export const signupRecord = z.object({ externalId, email: z.string().max(254).nullable(), signedUpAt: instant, lastSeenAt: instant.nullable(), steps: z.partialRecord(z.enum(SIGNUP_STEPS), instant) });
 const place = z.number().int();
 /** One pipeline with all of its stages, in order. */
 export const pipelineRecord = z.object({
@@ -109,6 +113,7 @@ export type DayRecord = z.output<typeof dayRecord>;
 export type SettingRecord = z.output<typeof settingRecord>;
 export type MeetingRecord = z.output<typeof meetingRecord>;
 export type MessageRecord = z.output<typeof messageRecord>;
+export type SignupRecord = z.output<typeof signupRecord>;
 export type CallRecord = z.output<typeof callRecord>;
 
 /** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
@@ -117,6 +122,8 @@ export type Page<T> = {
   records: T[];
   /** Only from an ad platform, next to its days: what each campaign is set to. */
   settings?: SettingRecord[];
+  /** Only from a product tool, next to its signups: how many the tool itself counts. */
+  days?: DayRecord[];
   skipped: Skipped[];
   /** Where the next page starts. null at the end. It must work again after a stop, days later. */
   next: string | null;
@@ -135,6 +142,8 @@ export type Reads = {
   "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
   /** `from` and `to` are days in UTC. */
   "messages.page": { params: Position & { from: string; to: string }; gives: Page<MessageRecord> };
+  /** `from` and `to` are days in the workspace's time zone. */
+  "signups.page": { params: Position & { from: string; to: string }; gives: Page<SignupRecord> };
   "pipelines.page": { params: Position; gives: Page<PipelineRecord> };
   "owners.page": { params: Position; gives: Page<OwnerRecord> };
   "forms.page": { params: Position; gives: Page<FormRecord> };
@@ -175,7 +184,7 @@ export type Connector = {
 export const connectionSettings = z.object({
   /** A key as text. For Google it is a small piece of JSON, and for Slack it is the address that notes go to. */
   key: z.string().optional(),
-  /** The web property or site. For a calendar, the addresses of all calendars with a space between them, and for Slack channels their IDs. */
+  /** The web property or site. For a calendar, the addresses of all calendars with a space between them, and for Slack channels their IDs. For PostHog it is the project, and the label says how many steps were set. */
   choice: z.object({ id: z.string(), label: z.string() }).optional(),
   /** The picked Slack channels, by ID. A channel is read only from `at`, once its notice is "posted". "unsure": Slack gave no clear answer, so an owner has to look. */
   channels: z.record(z.string(), z.object({ label: z.string(), notice: z.enum(["none", "unsure", "posted"]), at: z.iso.datetime().nullable() })).optional(),

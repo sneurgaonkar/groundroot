@@ -41,6 +41,10 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   ],
   fireflies: ["GET https://api.fireflies.ai/graphql", "DELETE https://api.fireflies.ai/graphql", "POST https://api.fireflies.ai/upload", "POST https://app.fireflies.ai/graphql"],
   fathom: ["POST https://api.fathom.ai/external/v1/webhooks", "DELETE https://api.fathom.ai/external/v1/webhooks/1", "POST https://api.fathom.ai/external/v1/meetings", "GET https://api.fathom.ai/external/v1/teams", "GET https://api.fathom.ai/external/v1/team_members", "GET https://api.fathom.ai/external/v1/recordings/1/transcript"],
+  posthog: [
+    ...["https://us.posthog.com", "https://eu.posthog.com"].flatMap((host) => [`GET ${host}/api/projects/1/query/`, `DELETE ${host}/api/projects/1/query/1/`, `POST ${host}/api/projects/1/query/1/log`, `GET ${host}/api/projects/1/persons/`, `GET ${host}/api/projects/1/insights/`, `POST ${host}/api/projects/1/insights/`, `PATCH ${host}/api/projects/1/persons/1/`, `POST ${host}/api/projects/@current/query/`, `GET ${host}/api/users/@me/`]),
+    "POST https://app.posthog.com/api/projects/1/query/", "POST https://us.i.posthog.com/capture/", "POST https://posthog.harborlane.example/api/projects/1/query/",
+  ],
   slack_channels: [
     ...["chat.update", "chat.delete", "conversations.join", "conversations.invite", "conversations.create", "conversations.open", "files.upload", "reactions.add", "users.profile.set"].map((method) => `POST https://slack.com/api/${method}`),
     ...["conversations.list", "users.list", "search.messages", "conversations.replies", "conversations.members", "files.list"].map((method) => `GET https://slack.com/api/${method}`),
@@ -49,12 +53,13 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test" };
+const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT } ) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -98,4 +103,13 @@ test("a post in a Slack channel can only be the one notice, and never goes to a 
   for (const change of [{ text: "Hello" }, { text: `${CHANNEL_NOTICE} And more.` }, { channel: "D0PRIVATE1" }, { channel: "U0SOMEONE1" }, { channel: "#general" }, { blocks: [] }, { thread_ts: "1" }, { username: "Someone" }, { text: undefined }]) expect(await post({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await post(right)).toBeNull();
+});
+
+test("PostHog gets one question that reads, and nothing beside it", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body?: object) => send("posthog", "https://eu.posthog.com/api/projects/1/query/", { method: "POST", key: "made-up", ...(body && { body }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const kind = "HogQLQuery";
+  for (const body of [undefined, {}, { query: "SELECT 1" }, { query: { kind: "PersonsNode", query: "SELECT 1" } }, { query: { kind, query: "DROP TABLE events" } }, { query: { kind, query: "SELECT 1; DROP TABLE events" } }, { query: { kind, query: "SELECT 1", values: {} } }, { ...SELECT, refresh: "async" }]) expect(await ask(body), JSON.stringify(body)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask(SELECT)).toBeNull();
 });

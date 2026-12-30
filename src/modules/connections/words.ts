@@ -8,6 +8,8 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channel
   : choice?.what === "calendars"
   ? { label: "Calendars", pick: "Add the calendars", change: "Change calendars", left: "The key works. Add the calendars, and loading starts." }
   : choice?.what === "account" ? { label: "Ad account", pick: "Pick the ad account", change: "Change ad account", left: "The key works. Pick the ad account, and loading starts." }
+  : choice?.what === "steps"
+  ? { label: "Steps", pick: "Set the steps", change: "Change the steps, or who counts", left: "The key works. Say what counts as a signup, and loading starts." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
 
 /** What is picked from a list, in the middle of a sentence. */
@@ -27,6 +29,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   google_ads: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also remove its address in Google Ads, under Access and security.",
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
   fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
+  posthog: "The key itself keeps working until you delete it in PostHog, under Personal API keys.",
   slack_channels: "The token itself keeps working until you delete the app in Slack.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
 };

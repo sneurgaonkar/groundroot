@@ -4,7 +4,7 @@ import { z } from "zod";
 import { addDays } from "../../core/dates.ts";
 import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
 import type { Upload } from "../tools.ts";
-import { companyRecord, contactRecord, dealRecord, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
+import { companyRecord, contactRecord, dealRecord, signupRecord, SIGNUP_STEPS, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
 import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readStatus, readYesNo, stageOutcome, type Reading } from "./values.ts";
 
@@ -104,6 +104,11 @@ function contact(cells: Cells, { dates }: Setting) {
   };
 }
 
+function signup(cells: Cells, { dates }: Setting) {
+  const steps = Object.fromEntries(SIGNUP_STEPS.flatMap((step) => { const at = cells.extra(step, dates.instant); return at ? [[step, at]] : []; }));
+  return { externalId: cells.need("externalId", readId), email: cells.extra("email", readEmail), signedUpAt: cells.need("signedUpAt", dates.instant), lastSeenAt: cells.extra("lastSeenAt", dates.instant), steps };
+}
+
 /** The Won and Closed columns decide where they are filled in. The stage's own words fill the gap. */
 function outcome(cells: Cells, stage: string): "open" | "won" | "lost" {
   const won = cells.maybe("isWon", readYesNo);
@@ -170,7 +175,7 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
   return { days: list, setting };
 }
 
-const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
+const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, signups: signupRecord };
 
 export function convertRow(object: TableObject, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
@@ -179,7 +184,7 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
   if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   try {
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
-    const record = object === "companies" ? company(cells) : object === "contacts" ? contact(cells, setting) : deal(cells, setting);
+    const record = object === "companies" ? company(cells) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : deal(cells, setting);
     const checked = SCHEMAS[object].safeParse(record);
     if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };
     return { result: { record: checked.data }, notes: cells.notes };

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
-import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
@@ -73,7 +73,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -573,5 +573,72 @@ describe("Slack channels", () => {
     await db.update(sources).set({ kind: "slack" });
     expect(await codeOf(pick("C0PRODUCT1"))).toBe("not_found");
     expect(await codeOf(notice("C0PRODUCT1"))).toBe("not_found");
+  });
+});
+
+describe("what counts as a signup", () => {
+  const PH = JSON.stringify({ key: `phx_${"made".repeat(8)}`, region: "eu", project: "12" });
+  const EVENTS: Choice[] = ["signed_up", "staff_added", "rota_shared"].map((id) => ({ id, label: id }));
+  const RULES = { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["Agency.example"], testers: ["Tess@quillmere.example"] };
+  const FILE_RULES = { ...RULES, signup: null, use: null, steps: [{ name: "Added staff", event: null }] };
+  const save = (body: object, role: Role = "owner", id = "s1") => send("POST", `/api/connections/${id}/signup-rules`, body, role);
+  const read = (role: Role = "owner", id = "s1") => send("GET", `/api/connections/${id}/signup-rules`, undefined, role);
+  const kept = async () => (await db.select().from(workspace))[0]!.signupRulesJson as Record<string, unknown>;
+  const addSignup = () => db.insert(signups).values({ id: "g1", sourceId: "s1", externalId: "x|", signedUpAt: new Date(), stepsJson: {} });
+  const begin = async (status: SourceRow["status"] = "disconnected") => {
+    outside.choices = EVENTS;
+    await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane" }).onConflictDoNothing();
+    await existing("posthog", "direct", status === "connected" ? { key: PH, choice: { id: "eu:12", label: "1 setup step" } } : { waiting: { key: PH, startedAt: new Date().toISOString() } }, { status });
+  };
+
+  test("only an owner reads or changes them, and testers are never shown", async () => {
+    await begin();
+    for (const role of ["editor", "reader"] as const) expect([(await read(role)).status, (await save(RULES, role)).status]).toEqual([403, 403]);
+    expect(await save(RULES)).toMatchObject({ status: 200, body: { next: "syncing" } });
+    const { body } = await read();
+    expect(body).toEqual({ rules: { signup: "signed_up", steps: RULES.steps, use: "rota_shared", domains: ["agency.example"] }, testers: 1, ownDomains: ["harborlane.example"], events: EVENTS.map(({ id }) => id) });
+    expect(JSON.stringify(await kept())).not.toMatch(/tess/i);
+    expect(await actions()).toEqual(["connection.choose"]);
+  });
+
+  test("a change starts over, the same again doesn't, and an empty list of testers is a choice", async () => {
+    await begin("connected");
+    await save(RULES);
+    await addSignup();
+    startSync.mockClear();
+    expect((await save({ ...RULES, testers: null })).body).toEqual({ next: "done", id: "s1" });
+    expect(await db.select().from(signups)).toHaveLength(1);
+    expect(startSync).not.toHaveBeenCalled();
+    expect((await save({ ...RULES, testers: [] })).status).toBe(200);
+    expect(await db.select().from(signups)).toEqual([]);
+    expect(await kept()).toMatchObject({ testers: [] });
+    expect(startSync).toHaveBeenCalled();
+  });
+
+  test("what can't be right is refused, and nothing changes", async () => {
+    await begin();
+    for (const wrong of [{ signup: null }, { use: null }, { steps: [{ name: "Added staff", event: null }] }, { steps: [{ name: "", event: "staff_added" }] }, { steps: Array(7).fill(RULES.steps[0]) }, { signup: "it's odd" }, { signup: "a; DROP" }, { domains: ["not a domain"] }, { testers: ["tess"] }]) expect(await codeOf(save({ ...RULES, ...wrong })), JSON.stringify(wrong)).toBe("bad_input");
+    expect(await kept()).toBeNull();
+    await db.update(sources).set({ kind: "hubspot" });
+    expect([await codeOf(save(RULES)), await codeOf(read()), await codeOf(save(RULES, "owner", "nothing"))]).toEqual(["not_found", "not_found", "not_found"]);
+  });
+
+  test("a file has names for its steps and no events, and waits its turn behind PostHog", async () => {
+    await begin("connected");
+    await db.insert(sources).values({ id: "s2", kind: "other_product", route: "csv", label: "File", status: "connected", allowedActions: [], secretEncrypted: await sealSettings(env, "s2", {}) });
+    expect((await read("owner", "s2")).body.events).toBeNull();
+    expect(await codeOf(save(FILE_RULES, "owner", "s2"))).toBe("signups_at_posthog");
+    await db.update(sources).set({ status: "disconnected" }).where(sql`id = 's1'`);
+    expect((await save(FILE_RULES, "owner", "s2")).status).toBe(200);
+    expect(await kept()).toMatchObject({ signup: null, use: null, steps: FILE_RULES.steps });
+  });
+
+  test("the project belongs to the connection: another one is refused, and its address is needed", async () => {
+    await begin("connected");
+    await save(RULES);
+    const again = (address?: string) => send("POST", "/api/connections", { kind: "posthog", route: "direct", key: JSON.parse(PH).key, ...(address && { address }) });
+    expect((await again()).body.error?.code).toBe("posthog_address");
+    expect((await again("https://eu.posthog.com/project/99")).status).toBe(409);
+    expect((await again("https://eu.posthog.com/project/12")).body).toMatchObject({ next: "syncing" });
   });
 });

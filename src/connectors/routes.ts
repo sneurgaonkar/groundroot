@@ -7,6 +7,9 @@ import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
 import { auditInsert } from "../core/audit.ts";
+import { emailFingerprint } from "../core/crypto.ts";
+import { ownDomainsOf } from "../core/domains.ts";
+import { getWorkspace } from "../core/settings.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { API, type nextStep } from "../core/contract.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
@@ -14,14 +17,18 @@ import { route, type Route, type SignedIn } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import type { Db } from "../db/index.ts";
-import { sources } from "../db/schema.ts";
+import { dailyMetrics, signups, sources, user, workspace } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
+import { forgetReports } from "../reports/saved.ts";
+import { canAsk, readRules, type SignupRules } from "../signups/shape.ts";
 import { startDelete, startSync } from "../sync/index.ts";
 import { dropOtherChannels } from "../current/messages.ts";
 import { calendarChoice, calendarsOf } from "./google/calendar.ts";
 import { channelChoice, postChannelNotice } from "./slack-channels/index.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
 import { reloads, standardReload } from "./late.ts";
+import { TOTAL } from "./posthog/index.ts";
+import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
@@ -48,6 +55,8 @@ defineErrors({
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
+  signups_at_posthog: { status: 409, what: "PostHog is connected, and its signups are the ones that count here. So the steps are set there.", next: "Change them at PostHog under Connections, or disconnect PostHog first." },
+  signups_not_read_again: { status: 503, what: "Your choice is saved, but your file couldn't be read again with it.", next: "Save once more in a minute, or upload the file again." },
   not_connected: { status: 409, what: "This tool isn't connected right now.", next: "Press Connect first." },
   load_not_started: { status: 503, what: "It's connected, but loading its data couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
   activity_not_started: { status: 503, what: "Your choice is saved, but copying couldn't be started.", next: "Press Sync now. Otherwise it starts by itself tonight." },
@@ -75,6 +84,15 @@ async function findChannels(db: Db, id: string | undefined): Promise<Known> {
   if (source.kind !== "slack_channels") throw new AppError("not_found");
   return source;
 }
+
+async function findSignups(db: Db, id: string | undefined): Promise<Known> {
+  const source = await findSource(db, id);
+  if (TOOLS[source.kind].choice?.what !== "steps") throw new AppError("not_found");
+  return source;
+}
+const rulesOf = async (db: Db): Promise<SignupRules> => readRules((await getWorkspace(db)).signupRulesJson);
+/** What Connections says is set for a product tool. */
+const stepsLabel = ({ steps }: SignupRules) => (steps.length === 0 ? "No setup steps" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"}`);
 
 /** Small letters, no doubles. */
 const tidyWords = (words: string[]) => [...new Set(words.map((word) => word.toLowerCase()))];
@@ -177,14 +195,15 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const picks = TOOLS[kind].choice !== null;
         const { choice, webAddress: _account, ...rest } = settings;
         const next = await checked(ctx, "connection.connect", id, async (): Promise<ConnectionSettings> => {
-          const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!);
+          const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!, body.address);
+          if (kind === "posthog" && choice && choice.id !== projectOf(key)) throw new AppError("posthog_other_project");
           const tried: ConnectionSettings = { ...rest, key };
           const connector = await open(ctx, source, tried);
           await connector.connect();
           // Someone may have made the new key for another account, which can't see the old website.
           const seen = picks && choice ? await (await open(ctx, source, { ...tried, choice })).read("choices", {}) : [];
           // Of several calendars or channels, one is enough: a sync then says which others are missing.
-          const same = choice && (TOOLS[kind].choice?.what !== "website" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
+          const same = choice && (kind !== "posthog" || canAsk(await rulesOf(db))) && (TOOLS[kind].choice?.what !== "website" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
           const whole = same ? { ...tried, choice } : tried;
           if (same || !picks) await mustWork(await open(ctx, source, whole));
           return whole;
@@ -229,7 +248,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       handler: async (ctx): Promise<Next> => {
         const { body } = ctx;
         const source = await findSource(ctx.db, ctx.params.id);
-        if (TOOLS[source.kind].choice?.what !== "website") throw new AppError("not_found"); // calendars and channels have routes of their own, below
+        if (TOOLS[source.kind].choice?.what !== "website") throw new AppError("not_found"); // the others have routes of their own, below
         const { settings, choices } = await choicesFor(ctx, source);
         const picked = choices.find((choice) => choice.id === body.choiceId);
         if (!picked) throw new AppError("choice_gone");
@@ -335,6 +354,55 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         }
         await note(asked, "posted", new Date(), "ok");
         return { ok: true };
+      },
+    }),
+
+    route({
+      ...API.signupRules,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findSignups(ctx.db, ctx.params.id);
+        const { testers, ...rules } = await rulesOf(ctx.db);
+        const owners = await ctx.db.select({ email: user.email }).from(user).where(eq(user.role, "owner"));
+        const events = source.kind === "posthog" ? (await choicesFor(ctx, source)).choices.map((one) => one.id) : null;
+        return { rules, testers: testers.length, ownDomains: [...ownDomainsOf(owners.map((one) => one.email))].sort(), events };
+      },
+    }),
+
+    route({
+      ...API.saveSignupRules,
+      handler: async (ctx): Promise<Next> => {
+        const { env, db, body } = ctx;
+        await takeTry(db, `choices:${ctx.actor.id}`, 60);
+        const source = await findSignups(db, ctx.params.id);
+        const before = await rulesOf(db);
+        const testers = body.testers === null ? before.testers : [...new Set(await Promise.all(body.testers.map((email) => emailFingerprint(env.ENCRYPTION_SECRET, email))))].sort();
+        const rules: SignupRules = { ...body, domains: [...new Set(body.domains)].sort(), testers };
+        const set = db.update(workspace).set({ signupRulesJson: rules });
+        if (source.kind === "posthog") {
+          if (!canAsk(rules)) throw new AppError("bad_input", { ...(rules.signup === null && { signup: "Pick the event that counts as a signup." }), ...(rules.use === null && { use: "Pick the event that counts as real use." }), ...(rules.steps.some((one) => one.event === null) && { steps: "Pick an event for each step." }) });
+          const settings = await openSettings(env, source), key = settings.waiting?.key ?? settings.key;
+          if (!key) throw new AppError("not_connected");
+          const changed = JSON.stringify(rules) !== JSON.stringify(before);
+          if (!settings.waiting && !changed && source.status === "connected") return { next: "done", id: source.id };
+          // Those counted by the old rules go first, so that the two never mix.
+          const old = changed ? [db.delete(signups).where(eq(signups.sourceId, source.id)), db.delete(dailyMetrics).where(and(eq(dailyMetrics.sourceId, source.id), eq(dailyMetrics.metric, TOTAL)))] : [];
+          return useChoice(ctx, source, { ...settings, key, choice: { id: projectOf(key), label: stepsLabel(rules) } }, { otherSite: false, otherWords: changed }, [set, ...old]);
+        }
+        const [posthog] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "posthog"), eq(sources.status, "connected")));
+        if (posthog) throw new AppError("signups_at_posthog");
+        const settings = await openSettings(env, source);
+        const used = settings.file !== undefined && source.status !== "disconnected";
+        // A file has columns in place of events. Its people stay, and the newest file is read again below.
+        const mine: SignupRules = { ...rules, signup: null, use: null, steps: rules.steps.map(({ name }) => ({ name, event: null })) };
+        await saveSource(ctx, source, {
+          settings: { ...settings, choice: { id: "file", label: stepsLabel(mine) } }, mustBeIdle: used, checks: byOwner(ctx),
+          alongside: [db.update(workspace).set({ signupRulesJson: mine }), forgetReports(db), audit(ctx, "connection.choose", source.id)],
+        });
+        if (!used) return { next: "done", id: source.id };
+        const started = await helpers.startSync(env, db, source.id).catch(async (error: unknown) => { await recordError(db, codeOf(error), "saveSignupRules"); return false; });
+        if (!started) throw new AppError("signups_not_read_again");
+        return { next: "syncing", id: source.id };
       },
     }),
 

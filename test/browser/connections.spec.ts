@@ -1,6 +1,7 @@
 // The Connections page: its states, each way to connect, updates, and leaving.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import type { Returns } from "../../src/core/contract.ts";
 import { type Answers, connection, connectionsPage, EDITOR, expect, NEVER, REFUSED, Refusal, syncRun, test, WITH_CONNECTIONS } from "./mock.ts";
 import { missingHelp } from "../../src/modules/connections/ways.ts";
 
@@ -590,6 +591,7 @@ const busy = connectionsPage({
   slack: connection("slack", { lastOkAt: null }),
 });
 const click = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
+const STEPS: Returns<"signupRules"> = { rules: { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: null, domains: ["agency.example"] }, testers: 2, ownDomains: ["harborlane.example"], events: ["$pageview", "rota_shared", "staff_added", "signed_up"] };
 const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<void>][] = [
   ["nothing connected", {}],
   ["many states", { module: busy }, async (page) => { await tool(page, "HubSpot").getByText("What is shared, and who sees it").click(); }],
@@ -602,6 +604,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Fathom key", {}, click("Connect: Fathom")],
   ["Slack channels to connect", {}, click("Connect: Slack channels")],
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],
+  ["PostHog key", {}, click("Connect: PostHog")],
+  ["signup steps", { module: connectionsPage({ posthog: connection("posthog", { state: "needs_choice" }) }), signupRules: STEPS }, async (page) => { await click("Set the steps")(page); await expect(dialog(page).getByLabel("Name of step 1")).toBeVisible(); }],
   ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
@@ -674,4 +678,32 @@ test("Slack channels: pick them, post the notice, and say what happened when Sla
   await expect(card.getByText("Read", { exact: true })).toHaveCount(2);
   expect(server.last("postNotice").body).toEqual({ channel: "G0SALES001", there: true });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("PostHog: paste the key and the address, then say what counts, by keyboard names alone", async ({ page, api }) => {
+  const waiting = { posthog: connection("posthog", { state: "needs_choice" }) };
+  const server = await api({ session, module: connectionsPage(), connect: { next: "choose", id: "src-posthog" }, signupRules: { ...STEPS, events: [], rules: { signup: null, steps: [], use: null, domains: [] }, testers: 0 }, saveSignupRules: { next: "done", id: "src-posthog" } });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: PostHog" }).click();
+  await dialog(page).getByRole("textbox", { name: "Personal API key" }).fill("phx_made-up");
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByText("Paste the address here.")).toBeVisible();
+  await dialog(page).getByLabel("Address of your project in PostHog").fill("https://eu.posthog.com/project/12");
+  serve(server, waiting);
+  await button(page, "Connect").click();
+  expect(server.last("connect").body).toMatchObject({ kind: "posthog", key: "phx_made-up", address: "https://eu.posthog.com/project/12" });
+  await expect(dialog(page).getByText("PostHog has had no events in the last 30 days")).toBeVisible();
+  server.now({ signupRules: STEPS });
+  await button(page, "Look again").click();
+  await expect(dialog(page).getByText("Everyone at harborlane.example is left out already")).toBeVisible();
+  await expect(dialog(page).getByText("2 testers are on the list.")).toBeVisible();
+  await dialog(page).getByLabel("Testers to leave out").fill("tess@quillmere.example\nnot-an-address");
+  await button(page, "Save").click();
+  await expect(dialog(page).getByText("Pick the event that counts as real use.")).toBeVisible();
+  await dialog(page).getByLabel("First real use").selectOption("rota_shared");
+  await button(page, "Save").click();
+  await expect(dialog(page).getByText("Number 2 in your list isn't a full email address.")).toBeVisible();
+  await dialog(page).getByLabel("Testers to leave out").fill("");
+  await button(page, "Save").click();
+  expect(server.last("saveSignupRules").body).toEqual({ signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["agency.example"], testers: null });
 });

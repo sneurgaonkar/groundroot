@@ -11,6 +11,7 @@ import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
+import { signupsOf } from "../signups/save.ts";
 import { messagesOf } from "../current/messages.ts";
 import { quote, readTables } from "../ops/tables.ts";
 import { cleanWatched } from "../signals/store.ts";
@@ -124,7 +125,9 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const chat = await messagesOf(env, target);
   counts.lines += chat.own.size;
   counts.mentions += chat.ids.length - chat.own.size;
-  const goneIds = new Set([...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
+  const signedUp = await signupsOf(env, emails);
+  counts.records += signedUp.ids.length;
+  const goneIds = new Set([...signedUp.ids, ...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
   const clean = cleaner({ names, emails, said: [...[...lines.values()].map(({ text }) => text), ...chat.own.values()] });
   /** Calls whose stored transcript would still hold what we take out. */
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
@@ -145,7 +148,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
     await run(byIds("UPDATE calls SET file_key = NULL WHERE id IN (SELECT value FROM json_each(?1))", files.map(({ id }) => id)));
   }
   await run([
-    ...chat.forget,
+    ...signedUp.forget, ...chat.forget,
     ...byIds("DELETE FROM quotes WHERE id IN (SELECT value FROM json_each(?1))", quotes),
     ...byIds("DELETE FROM utterances WHERE id IN (SELECT value FROM json_each(?1))", lines.keys()),
   ]);

@@ -102,7 +102,7 @@ function Export({ view }: { view: Loaded<View> }) {
 }
 
 const KINDS: [keyof Counts, one: string, many: string, what: string][] = [
-  ["records", "contact record", "contact records", "deleted"],
+  ["records", "contact record or signup", "contact records and signups", "deleted"],
   ["lines", "line they said in a call", "lines they said in calls", "deleted"],
   ["quotes", "quote", "quotes", "deleted"],
   ["answers", "answer in Ask that quotes them", "answers in Ask that quote them", "deleted"],

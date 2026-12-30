@@ -70,6 +70,16 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     wider: "Whoever has the token can read every channel that the app was invited to, and post there. It can't read direct messages. To end the access for good, also delete the app in Slack.",
     sees: "It has the messages already. It sees that Groundroot asks for them, and gets the notices.",
   },
+  posthog: {
+    company: "PostHog",
+    reads: [
+      "For each person who signed up: when they signed up, when they first did each step you name, and when they first and last really used the product",
+      "Their ID and email, to find their company and contact and to leave out your team. Kept are only one-way fingerprints",
+      "The names of your events, so that you can pick, and how many people PostHog itself counts",
+      "Never read: other events and properties, session recordings, and charts you saved",
+    ],
+    wider: "Whoever has the key can ask PostHog anything about the project you allow, but can change nothing. To end the access for good, also delete the key in PostHog.",
+  },
 };
 
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
@@ -77,6 +87,7 @@ export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const direct = DIRECT[kind];
   if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
+  if (kind === "other_product") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

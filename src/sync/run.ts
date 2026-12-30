@@ -59,7 +59,7 @@ const NIGHT_OVERLAP_HOURS = 26;
 const MESSAGE_OVERLAP_DAYS = 7;
 const HOUR = 60 * 60_000;
 /** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
-const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages"];
+const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups"];
 const NIGHTS_BEFORE_STOP = 3;
 const MONDAY = 1;
 
@@ -274,7 +274,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
     page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
-      : object === "messages" ? await connector.read("messages.page", range)
+      : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
       : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since })
@@ -303,7 +303,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page.settings)),
+    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
@@ -357,6 +357,8 @@ function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead
   if (object === "messages") return { from: addDays(lastRead === null || weekdayOf(today) === MONDAY ? today : lastRead, lastRead === null || weekdayOf(today) === MONDAY ? -KEEP_MESSAGE_DAYS : -MESSAGE_OVERLAP_DAYS), to: today };
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
   if (isActivity(object)) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
+  // Every time all of them, because a step can come weeks after the signup.
+  if (object === "signups") return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
   const to = addDays(today, -1);
   const first = addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS);
   if (lastRead === null) return { from: first, to };

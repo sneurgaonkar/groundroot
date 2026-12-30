@@ -6,6 +6,8 @@ import { find, listStored, save } from "./store.ts";
 import type { ObjectName } from "../types.ts";
 import type { Row } from "./table.ts";
 
+/** One row is one person. */
+const ABOUT_ONE: readonly ObjectName[] = ["contacts", "signups"];
 const EMAIL = /^\S+@\S+\.\S+$/;
 
 /** Goes through rows before they are stored. A contact on the list loses the whole row, and any other row loses only that address. */
@@ -17,7 +19,7 @@ export async function hide({ DB, ENCRYPTION_SECRET: secret }: Env, object: Objec
   if (hidden.size === 0) return;
   for (const row of rows) {
     if (!row.cells.some((cell) => hidden.has(cell))) continue;
-    if (object === "contacts") Object.assign(row, { cells: [], fault: "forgotten" } satisfies Partial<Row>);
+    if (ABOUT_ONE.includes(object)) Object.assign(row, { cells: [], fault: "forgotten" } satisfies Partial<Row>);
     else row.cells = row.cells.map((cell) => (hidden.has(cell) ? "" : cell));
   }
 }
@@ -46,7 +48,7 @@ export async function cleanUploads(env: Env, sourceId: string, { emails, externa
     if (name === "waiting" || name === "ready") objects.set(fileId, (await find(env, sourceId, fileId, name))?.object ?? "days");
   }
   for (const { fileId, name } of files) {
-    const contacts = objects.get(fileId) === "contacts";
+    const contacts = ABOUT_ONE.includes(objects.get(fileId) ?? "days");
     const before = changed;
     // A file that is gone by now was replaced by a newer upload, which has been checked on its way in.
     if (/^part-\d+$/.test(name)) {

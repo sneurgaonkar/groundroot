@@ -244,6 +244,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
+| PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named |
 | Everything but Slack | A CSV file | Nothing outside |
 
 **Keys live in the hub, encrypted.** Data passes through nobody but Cloudflare and the tool.
@@ -262,6 +263,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Search Console | The same key | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
 | Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
 | Slack, for what the team says | The bot token of an app of their own | A separate connection. Only sentences about a feature or a buyer's question are kept, for 90 days |
+| PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
 | Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |

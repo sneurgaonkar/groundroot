@@ -16,8 +16,12 @@ import { directApi, directLine } from "./hubspot/direct.ts";
 import { hubspotReads } from "./hubspot/read.ts";
 import { accountOf } from "./hubspot/links.ts";
 import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
+import { getWorkspace } from "../core/settings.ts";
+import { readRules } from "../signups/shape.ts";
 import { pickerFor } from "../current/pick.ts";
 import { channelsConnector, tidySlackToken } from "./slack-channels/index.ts";
+import { posthogConnector } from "./posthog/index.ts";
+import { tidyPosthogKey } from "./posthog/key.ts";
 import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
 import { TOOLS } from "./tools.ts";
 import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
@@ -54,13 +58,14 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
   if (kind === "fathom") return fathomConnector(settings);
   if (kind === "slack") return slackConnector(settings);
   if (kind === "slack_channels") return channelsConnector(settings, () => pickerFor(db));
+  if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: readRules(signupRulesJson), zone: timeZone }; });
   throw new AppError("not_found");
 }
 
 const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar", "google_ads"] satisfies GoogleKind[];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
-export const tidyKey = (kind: ToolKind, pasted: string): string =>
-  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : pasted.trim();
+export const tidyKey = (kind: ToolKind, pasted: string, address?: string): string =>
+  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : pasted.trim();
 /** The tools that may already have a key which works here too: one Google key can serve every Google tool. */
 export const sharesKeyWith = (kind: ToolKind): ToolKind[] => (GOOGLE.includes(kind) ? GOOGLE.filter((other) => other !== kind) : []);
 /** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */

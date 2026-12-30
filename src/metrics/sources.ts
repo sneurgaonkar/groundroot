@@ -17,14 +17,18 @@ const SEARCH_DELAY_DAYS = TOOLS.search_console.daysBehind!;
 /** With fewer contacts or deals than this, one more or less already looks like a big change. */
 export const ENOUGH_ROWS = 20;
 
+/** Counted from rows of their own, and not from daily numbers. */
+const BY_ROW = ["leads", "deals", "signups"] as const;
+type RowFamily = (typeof BY_ROW)[number];
+const isByRow = (family: Family): family is RowFamily => (BY_ROW as readonly Family[]).includes(family);
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"],
+  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"],
 };
-export const DAY_METRICS: Record<Exclude<Family, "leads" | "deals">, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
+export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {
   leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
-  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" },
+  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" },
 };
 
 type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };
@@ -32,7 +36,7 @@ export type Picked = {
   family: Family; id: string; kind: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
   /** Sources that hold the same kind of rows and are left out. */
   others: string[];
-  /** How many contacts or deals it holds, counted up to ENOUGH_ROWS. null for daily numbers. */
+  /** How many contacts, deals or signups it holds, counted up to ENOUGH_ROWS. null for daily numbers. */
   rows: number | null;
   /** For daily numbers, the first and last day there is anything. */
   firstDay: string | null; lastDay: string | null;
@@ -62,7 +66,7 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
   const days = await newestDays(db);
   const found = await Promise.all(families.map(async (family): Promise<[Family, Picked | undefined]> => {
     const kinds = KINDS[family];
-    const metrics = family === "leads" || family === "deals" ? null : JSON.stringify(DAY_METRICS[family]);
+    const metrics = isByRow(family) ? null : JSON.stringify(DAY_METRICS[family]);
     const has = metrics === null
       ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id limit ${ENOUGH_ROWS}))`
       : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
