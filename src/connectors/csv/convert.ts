@@ -1,7 +1,7 @@
 // Turns one row of a file into our own record, or says which column stopped it.
 import { z } from "zod";
 import { addDays } from "../../core/dates.ts";
-import { adSourceOf, channelOf } from "../channels.ts";
+import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
 import type { Upload } from "../tools.ts";
 import { companyRecord, contactRecord, dealRecord, type ObjectName, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
@@ -95,7 +95,7 @@ function contact(cells: Cells, { dates }: Setting) {
   return {
     externalId: cells.need("externalId", readId), name: cells.extra("name", text) || (parts.slice(0, 500) || null), email: cells.extra("email", readEmail),
     companyExternalId: cells.maybe("companyExternalId", readLink), createdAt: cells.need("createdAt", dates.instant), qualifiedAt: cells.maybe("qualifiedAt", dates.instant),
-    source: channelOf(cells.text("source")), campaign: cells.extra("campaign", text), createdByImport: cells.maybe("createdByImport", readImported) ?? false,
+    source: channelFrom(cells.text("source"), cells.text("sourceDetail")), campaign: cells.extra("campaign", text), createdByImport: cells.maybe("createdByImport", readImported) ?? false,
   };
 }
 
@@ -124,7 +124,7 @@ function deal(cells: Cells, { dates, currency, headingCurrency }: Setting) {
   return {
     externalId: cells.need("externalId", readId), name: cells.need("name", text), companyExternalId: cells.maybe("companyExternalId", readLink), ownerRef: cells.extra("ownerRef", text), stage,
     amount: money?.amount ?? null, currency: money?.currency ?? code ?? currency, createdAt: cells.need("createdAt", dates.instant),
-    closedAt: result === "open" ? null : closedAt, closeDate: cells.maybe("closeDate", dates.day), source: channelOf(cells.text("source")),
+    closedAt: result === "open" ? null : closedAt, closeDate: cells.maybe("closeDate", dates.day), source: channelFrom(cells.text("source"), cells.text("sourceDetail")),
     isOpen: result === "open", isWon: result === "won", history: null,
   };
 }

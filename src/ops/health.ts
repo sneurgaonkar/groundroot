@@ -1,5 +1,6 @@
-import { asc, desc, gte, isNull, sql, sum } from "drizzle-orm";
+import { and, asc, desc, gte, isNull, notLike, sql, sum } from "drizzle-orm";
 import journal from "../../migrations/meta/_journal.json";
+import { syncs } from "../connectors/tools.ts";
 import { API } from "../core/contract.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { route } from "../core/http.ts";
@@ -45,7 +46,8 @@ const health = route({
       isHealthy(db),
       db.batch([
         db.select({ id: alerts.id }).from(alerts).where(isNull(alerts.closedAt)).limit(1),
-        db.select().from(jobs).orderBy(asc(jobs.name)),
+        // Each source has a line of its own further down, so its locks are left out here.
+        db.select().from(jobs).where(and(notLike(jobs.name, "sync:%"), notLike(jobs.name, "delete:%"))).orderBy(asc(jobs.name)),
         db.select().from(sources).orderBy(asc(sources.label)),
         db.select().from(appErrors).orderBy(desc(appErrors.lastSeen)).limit(20),
         db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart)),
@@ -57,7 +59,7 @@ const health = route({
       databaseBytes: bytes,
       databaseLimitBytes: DATABASE_LIMIT_BYTES,
       jobs: jobRows.map((job) => ({ name: job.name, lastOkAt: job.lastOkAt?.toISOString() ?? null, lastErrorCode: job.lastErrorCode, failuresInARow: job.failuresInARow })),
-      sources: sourceRows.map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now) })),
+      sources: sourceRows.filter((source) => source.route === "sample" || syncs(source.kind)).map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now) })),
       errors: errorRows.map((error) => ({ code: error.code, route: error.route, version: error.version, times: error.times, lastSeen: error.lastSeen.toISOString() })),
       aiSpendUsd: spend?.usd ?? 0, // since the first of this month, in the workspace's time zone
     };
