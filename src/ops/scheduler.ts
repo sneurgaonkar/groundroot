@@ -6,6 +6,7 @@ import { runAutomations } from "../automations/run.ts";
 import { morningBriefs } from "../accounts/briefs.ts";
 import { checkBrain } from "../brain/checks.ts";
 import { resumeWork } from "../cleanup/work.ts";
+import { expireCalls } from "../calls/expire.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -41,6 +42,7 @@ const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => we
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
+  { name: "expire_transcripts", schedule: { at: "00:30" }, run: expireCalls },
   { name: "sync_sources", schedule: NIGHTLY, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },

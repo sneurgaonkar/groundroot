@@ -27,6 +27,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Signals: watch up to 20 public web pages, such as a competitor's prices, and see each morning what changed. Pages that ask programs not to visit are left alone. It also lists companies that suddenly got active, and says why.
 - Numbers, Home and looking up a person stay quick with 50,000 contacts and 10,000 deals.
 - Accounts: a page for each company with its deals, quotes and history, and whether it fits your ideal customer. Connect Google Calendar or upload a calendar file, and you get a half-page brief before each meeting with a company you know. Every line leads to its source.
+- Calls: transcripts come in from Fireflies and Fathom with a key, or as files. An owner first confirms that everyone on your calls agrees to it. If more than one deal fits a call, you pick. Transcripts are deleted after 180 days unless you change that, and you can delete one call with everything taken from it.
 - Your data, for owners: take everything with you in one .zip file, forget a person everywhere and keep them out of later syncs and uploads, or delete everything.
 - Clean-up finds quiet deals, wrong close dates and records that are there twice. If an owner allows it, it changes close dates in HubSpot after a person approves them, and can undo that exactly. Automations post to Slack, ask your team or note a change when something happens.
 - Alerts on Home, and in Slack if you connect it, when a sync, a backup or an update fails, when someone tries to break in, and when the AI or the database nears its limit.

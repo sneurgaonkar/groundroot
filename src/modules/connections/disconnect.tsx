@@ -4,7 +4,7 @@ import { Field, Form } from "../../web/form.tsx";
 import { Dialog } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import type { ToolShown } from "./output.ts";
-import { KEY_HOME } from "./words.ts";
+import { bringsData, KEY_HOME } from "./words.ts";
 
 /** Keeping the data is the first choice. Deleting it takes a second choice and the tool's name. */
 export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolShown; startWith: "keep" | "delete"; onClose: () => void; refresh: () => Promise<void> }) {
@@ -13,7 +13,7 @@ export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolSh
   const connection = tool.connection!;
   const [data, setData] = useState(startWith);
   const only = startWith === "delete"; // It is disconnected already.
-  const hasData = tool.uploads.length > 0;
+  const hasData = bringsData(tool);
   const remove = data === "delete";
   return (
     <Dialog title={only ? `Delete the data from ${title}?` : `Disconnect ${title}?`} onClose={onClose}>

@@ -1,9 +1,9 @@
 // Only for tests: a connector that reads from arrays and fails when told to.
 import type { OpenConnector } from "../connectors/index.ts";
-import type { Action, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, Skipped, Status } from "../connectors/types.ts";
+import type { Action, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, Skipped, Status } from "../connectors/types.ts";
 
 export type Script = {
-  companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[];
+  companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[]; calls?: CallRecord[];
   pageSize?: number;
   /** Bad records, all on the first page. */
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
@@ -42,3 +42,8 @@ export const company = (n: number, values: Partial<CompanyRecord> = {}): Company
 export const contact = (n: number, values: Partial<ContactRecord> = {}): ContactRecord => ({ externalId: `p${n}`, name: `Person ${n}`, email: `person${n}@company${n}.example`, companyExternalId: `c${n}`, createdAt: at, qualifiedAt: null, source: "LinkedIn", campaign: null, createdByImport: false, mergedFrom: [], ...values });
 export const deal = (n: number, values: Partial<DealRecord> = {}): DealRecord => ({ externalId: `d${n}`, name: `Deal ${n}`, companyExternalId: `c${n}`, ownerRef: "rep-1", stage: "Demo", amount: 1_240_000, currency: "USD", createdAt: at, closedAt: null, closeDate: "2027-04-15", source: null, isOpen: true, isWon: false, history: null, ...values });
 export const day = (date: string, values: Partial<DayRecord> = {}): DayRecord => ({ day: date, source: "google_analytics", metric: "sessions", dimensions: { channel: "Email" }, value: 10, isFinal: true, ...values });
+export const call = (n: number, values: Partial<CallRecord> = {}): CallRecord => ({
+  externalId: `t${n}`, title: `Call ${n}`, startedAt: "2027-01-11T16:00:00.000Z", minutes: 30, internalOnly: false,
+  guests: [{ name: "Maya Ortiz", email: "maya@harborlane.example", internal: true }, { name: `Person ${n}`, email: `person${n}@company${n}.example`, internal: null }],
+  lines: [{ speaker: "Maya Ortiz", email: null, startSecond: 0, text: "How do you plan shifts today?" }, { speaker: `Person ${n}`, email: null, startSecond: 6, text: `We use a spreadsheet, and it takes ${n} hours a week.` }], ...values,
+});

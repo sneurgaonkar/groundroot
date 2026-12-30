@@ -302,7 +302,7 @@ h3:focus { outline: none; }
 .field > label, legend { font-weight: 600; font-size: 0.9375rem; padding: 0; }
 .group { display: grid; gap: 1.25rem; min-width: 0; }
 .group > legend { font-size: 1.0625rem; font-weight: 650; margin-bottom: 0.75rem; padding-top: 0.75rem; }
-input[type="text"], input[type="email"], input[type="password"], input[type="file"], input[type="date"], input[type="search"], textarea, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--edge); border-radius: 6px; padding: 0.5rem 0.625rem; min-height: 2.75rem; width: 100%; min-width: 0; }
+input[type="text"], input[type="email"], input[type="password"], input[type="file"], input[type="date"], input[type="search"], input[type="number"], textarea, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--edge); border-radius: 6px; padding: 0.5rem 0.625rem; min-height: 2.75rem; width: 100%; min-width: 0; }
 input[aria-invalid], select[aria-invalid], textarea[aria-invalid] { border: 2px solid var(--bad); }
 .field-error { color: var(--bad); font-size: var(--small); font-weight: 600; }
 .field-error::before { content: "Fix this: "; }

@@ -37,7 +37,7 @@ test("with only the sample, tools show as not connected and the page says where 
   await api({ session: { ...session, sampleLoaded: true }, module: connectionsPage({}, { sample: true }) });
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(7);
+  await expect(page.getByText("Not connected")).toHaveCount(9);
 });
 
 test("Google: a key file, an address to let in, look again, and pick the website", async ({ page, api }) => {
@@ -225,6 +225,31 @@ test("a pasted key: steps, a wrong one, one without permission, and one that wor
   await expect(tool(page, "HubSpot").getByText("Connected", { exact: true })).toBeVisible();
   expect(server.last("connect").body).toEqual({ kind: "hubspot", route: "direct", key: "made-up-key" });
   await expect(page.locator("body")).not.toContainText("made-up-key");
+});
+
+test("a recorder waits for the consent, then loads calls", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "calls_no_consent", "No transcript can come in yet, because nobody has confirmed that everyone on your calls is told and agrees.", "An owner can confirm it in Settings, under Calls. Then try again.") });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Fireflies" }).click();
+  await expect(dialog(page)).toContainText("It never records or joins a call.");
+  await dialog(page).getByLabel("Fireflies API key", { exact: true }).fill("made-up-key");
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("An owner can confirm it in Settings, under Calls.");
+  server.now({ connect: { next: "syncing", id: "src-fireflies" }, module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }) }) });
+  await button(page, "Connect").click();
+  await expect(tool(page, "Fireflies").getByText("Connected", { exact: true })).toBeVisible();
+  await expect(tool(page, "Fireflies").getByRole("button", { name: /Sync now/ })).toBeVisible();
+});
+
+test("uploaded calls can only be deleted, as a whole", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ call_files: connection("call_files", { route: "csv" }) }), disconnect: { ok: true } });
+  await page.goto(PATH);
+  await expect(tool(page, "Uploaded calls").getByRole("button")).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete its data: Uploaded calls" }).click();
+  await dialog(page).getByRole("textbox").fill("Uploaded calls");
+  serve(server, {});
+  await button(page, "Delete the data").click();
+  await expect(tool(page, "Uploaded calls")).toHaveCount(0);
 });
 
 const csv = { name: "ads.csv", mimeType: "text/csv", buffer: Buffer.from("Date,Cost\n2027-02-01,184\n") };
@@ -492,6 +517,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Slack address", {}, click("Connect: Slack")],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],
   ["pasting", {}, click("Connect: HubSpot")],
+  ["Fathom key", {}, click("Connect: Fathom")],
+  ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
   ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],

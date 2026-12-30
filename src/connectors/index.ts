@@ -7,6 +7,8 @@ import { sources } from "../db/schema.ts";
 import { accessFor } from "./access.ts";
 import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
+import { fathomConnector } from "./fathom/index.ts";
+import { firefliesConnector } from "./fireflies/index.ts";
 import { googleConnector } from "./google/index.ts";
 import type { GoogleKind } from "./google/call.ts";
 import { accountEmail, tidyGoogleKey } from "./google/key.ts";
@@ -15,6 +17,7 @@ import { hubspotReads } from "./hubspot/read.ts";
 import { accountOf } from "./hubspot/links.ts";
 import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
+import { TOOLS } from "./tools.ts";
 import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
 
 export { accessFor } from "./access.ts";
@@ -35,7 +38,8 @@ export const openConnector: OpenConnector = async (context, source) => {
   const route = routeOf(source);
   if (route === "retired") throw new AppError("connection_retired");
   const describeAccess = () => accessFor(kind, route === "direct" ? "direct" : "csv");
-  if (route === "csv") return { ...(await openCsv(context, source)), describeAccess };
+  // Uploaded calls are saved at once, so there is nothing to read from later.
+  if (route === "csv" && TOOLS[kind].uploads.length > 0) return { ...(await openCsv(context, source)), describeAccess };
   if (route === "direct") return { ...direct(context, kind, await openSettings(context.env, source)), describeAccess };
   throw new AppError("not_found");
 };
@@ -43,6 +47,8 @@ export const openConnector: OpenConnector = async (context, source) => {
 function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSettings): Omit<Connector, "describeAccess"> {
   if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
+  if (kind === "fireflies") return firefliesConnector(settings);
+  if (kind === "fathom") return fathomConnector(settings);
   if (kind === "slack") return slackConnector(settings);
   throw new AppError("not_found");
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
-import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user } from "../db/schema.ts";
+import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
@@ -350,6 +350,23 @@ test("disconnecting keeps the history and erases the key", async () => {
   expect((await send("DELETE", "/api/connections/s1?data=delete")).status).toBe(200);
   expect(startDelete).toHaveBeenCalledOnce();
   expect(await actions()).toContain("connection.delete");
+});
+
+test("a recorder connects only after an owner confirmed consent for calls", async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" });
+  expect(await codeOf(connect("fireflies", "direct", "k"))).toBe("calls_no_consent");
+  expect(calls).toEqual([]);
+  expect(await db.select().from(sources)).toHaveLength(0);
+  await db.update(workspace).set({ callsConsentAt: new Date(), callsConsentBy: "u-owner" });
+  expect((await connect("fireflies", "direct", "k")).status).toBe(200);
+  expect(await shown("fireflies")).toMatchObject({ state: "connected" });
+});
+
+test("uploaded calls are deleted as a whole, and no single file is touched before that", async () => {
+  await existing("call_files", "csv", {});
+  expect((await send("DELETE", "/api/connections/s1?data=delete")).status).toBe(200);
+  expect(calls).toEqual([]);
+  expect(startDelete).toHaveBeenCalledOnce();
 });
 
 test("if the stored file can't be deleted, reading still stops, and the answer says so", async () => {

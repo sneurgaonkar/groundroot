@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { utcRange } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
-import { domainOf, ownDomainsOf } from "../company-match.ts";
+import { domainOf, ownDomainsOf } from "../../core/domains.ts";
 import { reader } from "../reader.ts";
 import { collect, expectShape, shortText } from "../records.ts";
 import { MOST_GUESTS, meetingRecord, type Choice, type Connector, type ConnectionSettings, type MeetingRecord, type Page, type Reads, type Skipped } from "../types.ts";

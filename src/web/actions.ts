@@ -1,4 +1,5 @@
 // The activity log in plain words. test/audit.test.ts fails for an action without them.
+import { callsActions } from "../core/api/calls.ts";
 import { voicesActions } from "../core/api/voices.ts";
 import { reviewActions } from "../core/api/review.ts";
 import { accountsActions } from "../core/api/accounts.ts";
@@ -11,6 +12,7 @@ import { assistantActions } from "../core/api/assistant.ts";
 
 /** Each action as it reads when it worked, and after "Tried to". One that isn't here still shows, from its code. */
 export const ACTIONS: Record<string, [done: string, tried: string]> = {
+  ...callsActions,
   ...voicesActions,
   ...reviewActions,
   ...accountsActions,

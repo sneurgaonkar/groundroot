@@ -6,7 +6,7 @@ import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
 import type { Upload } from "../tools.ts";
 import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
-import type { ContactRecord, DayRecord, ObjectName, Skipped, ToolKind } from "../types.ts";
+import type { ContactRecord, DayRecord, Skipped, TableObject, ToolKind } from "../types.ts";
 import { convertRow, FORGOTTEN, readId, type Problem, type Setting } from "./convert.ts";
 import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
 import type { Row } from "./table.ts";
@@ -110,7 +110,7 @@ class Report {
 }
 
 type Source = { id: string; kind: ToolKind };
-type Import = { fileId: string; object: ObjectName; upload: Upload; match: Record<string, string>; fixed?: Record<string, string>; workspace: Workspace; now: Date };
+type Import = { fileId: string; object: TableObject; upload: Upload; match: Record<string, string>; fixed?: Record<string, string>; workspace: Workspace; now: Date };
 
 /** Writes the finished pages. Repeating it writes the same ones again. */
 export async function importUpload(env: Env, source: Source, { fileId, object, upload, match: wanted, fixed: typed = {}, workspace, now }: Import): Promise<Match> {

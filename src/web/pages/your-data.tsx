@@ -235,7 +235,7 @@ function Goodbye({ left }: { left: string[] }) {
   return (
     <>
       <PageHead title="Your data is being deleted" lead="It takes a few minutes and goes on by itself, so you can close this page. Nobody can sign in any more." />
-      {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Google Cloud under Keys of the service account, and in Slack under Incoming Webhooks of your app. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
+      {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Google Cloud under Keys of the service account, in Fireflies under Integrations, in Fathom under API Access, and in Slack under Incoming Webhooks of your app. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
       <Section title="What stays, and until when">
         <ul className="notes">
           <li>Cloudflare's own undo for the database, until {dayOf(new Date(today + UNDO_DAYS * DAY).toISOString(), workspace.timeZone)}. Deleting the databases in Cloudflare shortens that to 7 days.</li>

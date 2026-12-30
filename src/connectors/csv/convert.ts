@@ -4,7 +4,7 @@ import { z } from "zod";
 import { addDays } from "../../core/dates.ts";
 import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
 import type { Upload } from "../tools.ts";
-import { companyRecord, contactRecord, dealRecord, type ObjectName, type ToolKind } from "../types.ts";
+import { companyRecord, contactRecord, dealRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
 import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readYesNo, stageOutcome, type Reading } from "./values.ts";
 
@@ -163,7 +163,7 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
 
 const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
 
-export function convertRow(object: ObjectName, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
+export function convertRow(object: TableObject, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
   if (object === "meetings") throw new AppError("upload_wrong_kind"); // a calendar comes as another kind of file
   const cells = new Cells(row.values);

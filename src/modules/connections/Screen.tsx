@@ -9,7 +9,7 @@ import { Access, Connect, type Start } from "./connect.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, choiceWords, isRunning } from "./words.ts";
+import { asRunning, choiceWords, bringsData, isRunning, isUploadedCalls } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | Start };
@@ -116,7 +116,9 @@ function Tool({ tool, act, refresh }: ToolProps) {
       </div>
       {!connection && <p>{tool.brings}</p>}
       {connection && <State tool={tool} connection={connection} deleting={deleting} act={act} />}
-      {isOwner && !deleting && <Actions tool={tool} act={act} refresh={refresh} />}
+      {isOwner && !deleting && (isUploadedCalls(tool)
+        ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
+        : <Actions tool={tool} act={act} refresh={refresh} />)}
       <details className="more">
         <summary>What is shared, and who sees it</summary>
         <Access tool={tool} route={connection?.route ?? tool.routes[0]!.route} />
@@ -128,7 +130,7 @@ function Tool({ tool, act, refresh }: ToolProps) {
 function Updated({ tool }: { tool: ToolShown }) {
   const { workspace } = useSignedIn();
   const { connection } = tool;
-  if (!connection || tool.uploads.length === 0) return null;
+  if (!connection || !bringsData(tool)) return null;
   if (!connection.lastOkAt) return connection.state === "connected" && !isRunning(connection) ? <span className="muted">Nothing loaded yet</span> : null;
   return <span className="muted">{connection.route === "csv" ? "Last upload" : "Last updated"} {when(connection.lastOkAt, workspace.timeZone)}</span>;
 }
@@ -196,7 +198,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
     : state === "needs_attention" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : route === "csv" ? <Button label={`Upload a newer file: ${title}`} onClick={() => act({ step: "file" })}>Upload a newer file</Button>
-    : tool.uploads.length === 0 ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say("Sent. Look in the channel you picked in Slack."); })}>Send a test note</Button>
+    : !bringsData(tool) ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say("Sent. Look in the channel you picked in Slack."); })}>Send a test note</Button>
     : <Button busy={busy || loading} busyLabel="Updating…" label={`Sync now: ${title}`} onClick={() => void run(async () => { await call("syncNow", { params: id }); await refresh(); })}>Sync now</Button>;
 
   // Nothing about where the data comes from may change while it is coming in.
@@ -211,7 +213,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
         {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
         {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
         {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
-        {state === "disconnected" && tool.uploads.length > 0 && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}
+        {state === "disconnected" && bringsData(tool) && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}
       </div>
       {stopping && (
         <Confirm title={`Stop connecting ${title}?`} yes="Stop" busyLabel="Stopping…" onClose={() => setStopping(false)} onYes={async () => {
@@ -230,7 +232,7 @@ function WhoSees() {
     <Section title="Who sees your data" id="who" note="Every company between a tool and this page.">
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
-        <div><dt>The tools themselves</dt><dd>HubSpot and Google have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
+        <div><dt>The tools themselves</dt><dd>HubSpot, Google, Fireflies and Fathom have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
         <div><dt>AI companies</dt><dd>Connecting a tool doesn't send its data to an AI. With a calendar and the Accounts page, Cloudflare's AI gets a company's deal and up to three quotes for each meeting brief. When you pick a website for Search Console, Cloudflare's AI reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>

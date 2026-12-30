@@ -18,7 +18,7 @@ import { deleteLock, LOCK_MINUTES, syncLock } from "../../sync/locks.ts";
 import { meetingDays } from "../../sync/run.ts";
 import { savePage } from "../../sync/save.ts";
 import { EXAMPLES, missingText } from "../../sync/words.ts";
-import { ownDomainsOf } from "../company-match.ts";
+import { ownDomainsOf } from "../../core/domains.ts";
 import { openSettings } from "../settings.ts";
 import { findSource, saveSource } from "../switch.ts";
 import { readCalendar } from "./read.ts";

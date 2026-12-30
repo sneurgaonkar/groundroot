@@ -9,6 +9,7 @@ import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
+import { bringsData, isUploadedCalls } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "file" };
 export type Next = Returns<"connect">;
@@ -23,7 +24,7 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
     setId(next.id);
     await refresh();
     if (next.next === "choose") return setAt({ step: "choose" });
-    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : tool.uploads.length === 0 ? `${tool.title} is connected. A first note is in your channel.` : "Saved.");
+    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : "Saved.");
     onClose();
   }, [refresh, say, onClose, tool]);
 
@@ -52,12 +53,12 @@ const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <u
 /** What a tool shares by one way of connecting, and every company that sees it. */
 export function Access({ tool, route }: { tool: ToolShown; route: string }) {
   const access = tool.connection?.route === route ? tool.connection.access : tool.routes.find((way) => way.route === route)!.access;
-  const brings = tool.uploads.length > 0;
+  const brings = bringsData(tool);
   return (
     <div className="stack access">
       {access.reads.length > 0 && <div><h3>What Groundroot reads</h3><ul>{access.reads.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {access.wider && <div><h3>What the key allows</h3><p>{access.wider}</p></div>}
-      <p>{brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
+      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
       {access.passesThrough.length > 0 && <div><h3>Who sees it on the way</h3><ul>{access.passesThrough.map((item) => <li key={item.name}><strong>{item.name}:</strong> {item.sees}</li>)}</ul></div>}
     </div>
   );
