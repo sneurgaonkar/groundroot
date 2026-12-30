@@ -1,0 +1,73 @@
+// A saved copy of every finished week, so that what a week was stays put when
+// records in the tools change or vanish later. A copy is written once for each
+// version of a definition. While a source is still filling a week in, the copy
+// says so and is brought up to date. Once complete, nothing rewrites it.
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { newId } from "../core/ids.ts";
+import { metricSnapshots, SAMPLE_PREFIX } from "../db/schema.ts";
+import { CATALOG } from "./definitions.ts";
+import { lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
+import { prepare, readAll, type Setup } from "./read.ts";
+import { METRICS, type MetricId, type MetricsContext, type WeekPoint } from "./types.ts";
+
+/** As far back as the first load of a new source goes. */
+const WEEKS_KEPT = 26;
+
+/** A copy holds only for the same currency, time zone and source. After a change of any of them it is counted anew. */
+function madeWith(ctx: MetricsContext, { sources }: Setup, id: MetricId): Record<string, string> {
+  return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => sources[family]?.id ?? "none").join("+"), zone: ctx.workspace.timeZone };
+}
+const key = (weekStart: string, id: MetricId) => `${weekStart}|${id}`;
+
+export type Saved = { value: number | null; at: Date };
+/** Complete copies that fit how we count today. */
+export async function savedWeeks(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], weekStarts: readonly string[]): Promise<Map<string, Saved>> {
+  if (weekStarts.length === 0) return new Map();
+  const sorted = [...weekStarts].sort();
+  const rows = await ctx.db.select().from(metricSnapshots).where(and(gte(metricSnapshots.weekStart, sorted[0]!), lte(metricSnapshots.weekStart, sorted.at(-1)!), inArray(metricSnapshots.metric, [...ids]), eq(metricSnapshots.complete, true)));
+  const found = new Map<string, Saved>();
+  for (const row of rows) {
+    const id = row.metric as MetricId;
+    const fits = row.definitionVersion === setup.definitions.all[id].definition.version && JSON.stringify(row.dimensionsJson) === JSON.stringify(madeWith(ctx, setup, id));
+    if (fits) found.set(key(row.weekStart, id), { value: row.value, at: row.updatedAt });
+  }
+  return found;
+}
+export const savedWeek = (saved: ReadonlyMap<string, Saved>, weekStart: string, id: MetricId): Saved | undefined => saved.get(key(weekStart, id));
+
+/** Weekly numbers: saved copies where they hold, counted now where they don't. */
+export async function weekPoints(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], weekStarts: readonly string[]): Promise<Map<MetricId, WeekPoint[]>> {
+  const saved = await savedWeeks(ctx, setup, ids, weekStarts);
+  const missing = weekStarts.filter((start) => ids.some((id) => !saved.has(key(start, id))));
+  const live = await readAll(ctx, setup, ids, missing.map(weekFrom));
+  return new Map(ids.map((id) => [id, weekStarts.map((weekStart): WeekPoint => {
+    const copy = savedWeek(saved, weekStart, id);
+    const now = live.get(id)![missing.indexOf(weekStart)];
+    return { weekStart, value: copy ? copy.value : now!.value, complete: copy ? true : now!.complete, definitionVersion: setup.definitions.all[id].definition.version };
+  })]));
+}
+
+/** The nightly job. Doing it twice changes nothing. */
+export async function saveWeeks(ctx: MetricsContext): Promise<number> {
+  const setup = await prepare(ctx, METRICS);
+  const weekStarts = weeksUpTo(lastWeekStart(ctx), WEEKS_KEPT).map((week) => week.from);
+  const saved = await savedWeeks(ctx, setup, METRICS, weekStarts);
+  const missing = weekStarts.filter((start) => METRICS.some((id) => !saved.has(key(start, id))));
+  const live = await readAll(ctx, setup, METRICS, missing.map(weekFrom));
+  const rows = METRICS.flatMap((id) => missing.flatMap((weekStart, i) => {
+    const { value, complete, definition } = live.get(id)![i]!;
+    // Nothing is known about this week yet, and an empty copy would only look like a number.
+    if (value === null && !complete) return [];
+    const dimensions = madeWith(ctx, setup, id);
+    // The sample's copies go when the sample goes.
+    const prefix = CATALOG[id].families.some((family) => setup.sources[family]?.route === "sample") ? SAMPLE_PREFIX : "";
+    return [[prefix + newId(), weekStart, id, JSON.stringify(dimensions), value, definition.version, complete ? 1 : 0]];
+  }));
+  if (rows.length === 0) return 0;
+  await ctx.db.run(sql`
+    insert into metric_snapshots (id, week_start, metric, dimensions_json, value, definition_version, complete, created_at, updated_at)
+    select value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5, value ->> 6, ${ctx.now.getTime()}, ${ctx.now.getTime()} from json_each(${JSON.stringify(rows)}) where true
+    on conflict (week_start, metric, dimensions_json, definition_version) do update
+    set value = excluded.value, complete = excluded.complete, updated_at = excluded.updated_at where metric_snapshots.complete = 0`);
+  return rows.length;
+}

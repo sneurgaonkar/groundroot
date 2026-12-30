@@ -14,6 +14,7 @@ import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { tidyUp } from "./tidy.ts";
+import { saveWeeks } from "../metrics/snapshots.ts";
 
 export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
 type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
@@ -23,9 +24,11 @@ export type Job = { name: string; schedule: Schedule; run(context: Context): Pro
 const LOCK_MINUTES = 20;
 const FAILURES_BEFORE_ALERT = 3;
 
+// Finished weeks are saved after the night's syncs, which start at 3 AM, or 4 AM on Monday.
 // Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, run: ({ db, now }) => tidyUp(db, now) },
+  { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 

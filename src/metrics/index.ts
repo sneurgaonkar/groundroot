@@ -1,26 +1,47 @@
 // The only door to the numbers.
 import { AppError } from "../core/errors.ts";
-import type { Bridge, BridgePart, MetricId, MetricsContext, MetricValue, Period, RowPage, WeekPoint } from "./types.ts";
+import { withCopyNote } from "./board.ts";
+import { loadDefinitions } from "./definitions.ts";
+import { checkPeriod, daysIn, lastWeekStart, weeksUpTo } from "./periods.ts";
+import { bridgeOf, prepare, readAll } from "./read.ts";
+import { rowsBehind, rowsBehindBridge } from "./rows.ts";
+import { savedWeek, savedWeeks, weekPoints } from "./snapshots.ts";
+import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, type MetricsContext, type MetricValue, type Period, type RowPage, type WeekPoint } from "./types.ts";
 
 export * from "./types.ts";
+export { formatValue } from "./format.ts";
+export { presetPeriod, PRESETS, type Preset } from "./periods.ts";
+export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 
-export async function readMetric(_ctx: MetricsContext, _id: MetricId, _period: Period): Promise<MetricValue> {
-  throw new AppError("not_found");
+/** Any days up to today, two years at most. */
+export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {
+  checkPeriod(ctx, period);
+  const setup = await prepare(ctx, [id]);
+  const [numbers, saved] = await Promise.all([readAll(ctx, setup, [id], [period]), daysIn(period) === 7 ? savedWeeks(ctx, setup, [id], [period.from]) : new Map()]);
+  return withCopyNote(numbers.get(id)![0]!, savedWeek(saved, period.from, id));
 }
-/** The last `weeks` whole weeks, oldest first. */
-export async function readWeeks(_ctx: MetricsContext, _id: MetricId, _weeks: number): Promise<WeekPoint[]> {
-  throw new AppError("not_found");
+
+/** The last `weeks` whole weeks, oldest first. All are counted by today's definition. */
+export async function readWeeks(ctx: MetricsContext, id: MetricId, weeks: number): Promise<WeekPoint[]> {
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 104) throw new AppError("period_not_usable");
+  const setup = await prepare(ctx, [id]);
+  return (await weekPoints(ctx, setup, [id], weeksUpTo(lastWeekStart(ctx), weeks).map((week) => week.from))).get(id)!;
 }
-export async function readRows(_ctx: MetricsContext, _id: MetricId, _period: Period, _page?: { part?: string; after?: string }): Promise<RowPage> {
-  throw new AppError("not_found");
+
+/** `part` is the label of one of the number's parts. */
+export async function readRows(ctx: MetricsContext, id: MetricId, period: Period, page?: { part?: string; after?: string }): Promise<RowPage> {
+  return rowsBehind(ctx, id, checkPeriod(ctx, period), page);
 }
-export async function readBridge(_ctx: MetricsContext, _period: Period): Promise<Bridge> {
-  throw new AppError("not_found");
+
+export async function readBridge(ctx: MetricsContext, period: Period): Promise<Bridge> {
+  checkPeriod(ctx, period);
+  return (await bridgeOf(ctx, await prepare(ctx, ["open_pipeline"]), [period]))[0]!;
 }
-export async function readBridgeRows(_ctx: MetricsContext, _part: BridgePart | "pushed", _period: Period, _page?: { after?: string }): Promise<RowPage> {
-  throw new AppError("not_found");
+export async function readBridgeRows(ctx: MetricsContext, part: BridgePart | "pushed", period: Period, page?: { after?: string }): Promise<RowPage> {
+  return rowsBehindBridge(ctx, part, checkPeriod(ctx, period), page?.after);
 }
-/** "$12,400", "37" or "24%", the same everywhere. */
-export function formatValue(_value: number, _unit: "count" | "money" | "rate", _currency: string | null): string {
-  throw new AppError("not_found");
+
+export async function definitions(ctx: Pick<MetricsContext, "db">): Promise<Definition[]> {
+  const { all } = await loadDefinitions(ctx);
+  return METRICS.map((id) => all[id].definition);
 }
