@@ -109,7 +109,7 @@ async function send(ai: Ai, model: Model, body: object, timeoutMs: number): Prom
 
 export const askModel: AskModel = async (ctx, { job, module, instruction, material, schema }) => {
   const { env, db } = ctx;
-  const { model: first, fallback, maxTokens, timeoutMs } = JOBS[job];
+  const { model: first, fallback, maxTokens, timeoutMs, effort } = JOBS[job];
   const ai = connection(env);
   const limit = limitUsd(env);
   if (!ai || limit === 0) throw new AppError("ai_off");
@@ -124,7 +124,7 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
     const guessIn = Math.ceil((JSON.stringify(messages).length + JSON.stringify(response_format).length) / 3);
     if ((await spentUsd(db, ctx.now ?? new Date())) + costOf(model, guessIn, maxTokens) > limit) throw new AppError("ai_limit");
 
-    const sent = await send(ai, model, { messages, response_format, max_tokens: maxTokens, temperature: 0 }, ctx.timeoutMs ?? timeoutMs);
+    const sent = await send(ai, model, { messages, response_format, max_tokens: maxTokens, temperature: 0, ...(effort && { reasoning_effort: effort }) }, ctx.timeoutMs ?? timeoutMs);
     const parsed = sent && !sent.late ? reply.safeParse(sent.answer) : null;
     const answer = parsed?.success ? parsed.data : null;
     const down = sent === null || sent.late;

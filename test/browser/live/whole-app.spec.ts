@@ -175,6 +175,28 @@ test("signing out and in again works, and a wrong password doesn't", async () =>
   await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 });
 
+test("a draft without AI: an outline, a claim that is marked, and a reader who sees it once it's ready", async () => {
+  await owner.goto(`${HUB}/m/write?recipe=battlecard`);
+  await owner.getByRole("button", { name: /outline/ }).click();
+  const text = owner.getByRole("textbox", { name: "Text", exact: true });
+  await expect(text).toHaveValue(/^## /);
+  await text.fill("Our customers cut overtime by 31%. The Standard plan is $9 per person per month.");
+  await expect(owner.locator(".write-layer mark")).toHaveText(["Our customers cut overtime by 31%."]);
+  await expect(owner.getByText("1 sentence with a source")).toBeVisible();
+  await owner.getByRole("button", { name: "Delete the sentence: Our customers cut overtime by 31%." }).click();
+  await owner.getByRole("textbox", { name: "Name of this draft" }).fill("Price note");
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(owner.getByText("Draft saved.")).toBeVisible();
+
+  await reader.goto(`${HUB}/m/write`);
+  await expect(reader.getByRole("link", { name: "Price note" })).toBeHidden();
+  await owner.getByRole("button", { name: "Mark it ready for readers" }).click();
+  await expect(owner.getByRole("button", { name: "Hide it from readers" })).toBeVisible();
+  await reader.reload();
+  await reader.getByRole("link", { name: "Price note" }).click();
+  await expect(reader.getByRole("article")).toContainText("The Standard plan is $9 per person per month.");
+});
+
 test("a backup is made and downloaded, and it can't be read", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("button", { name: "Back up now" }).click();

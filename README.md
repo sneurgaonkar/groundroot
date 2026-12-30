@@ -70,6 +70,7 @@ week.
 - [Ask a question, and what the AI may do](docs/ask.md)
 - [Connect your own AI assistant, such as Claude](docs/assistant.md)
 - [Clean up your CRM, and automations](docs/clean-up.md)
+- [Write first drafts from your facts](docs/write.md)
 - [What the brain is, and who can approve](docs/brain.md)
 - [Your data on one page](docs/privacy-one-page.md), [all the details](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
 - [Decisions we'd rather not undo](docs/decisions/0001-wrangler.md), one short note each

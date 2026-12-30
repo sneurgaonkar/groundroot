@@ -257,7 +257,8 @@ function Copy({ answer, say }: { answer: Answer; say: (message: string) => void 
 }
 
 function Kept({ item, onGone }: { item: Returns<"answers">["answers"][number]; onGone: () => void }) {
-  const { workspace, say } = useSignedIn();
+  const { workspace, modules, person, say } = useSignedIn();
+  const canWrite = person.role !== "reader" && modules.some((module) => module.name === "write");
   const [asking, setAsking] = useState(false);
   const { answer } = item;
   return (
@@ -268,6 +269,7 @@ function Kept({ item, onGone }: { item: Returns<"answers">["answers"][number]; o
           <AnswerBody answer={answer} />
           <div className="actions">
             <Copy answer={answer} say={say} />
+            {canWrite && <Link className="button" to={`/m/write?answer=${encodeURIComponent(item.id)}`}>Turn into a draft</Link>}
             <Button onClick={() => setAsking(true)} label={`Delete the answer to: ${answer.question}`}>Delete</Button>
           </div>
         </div>

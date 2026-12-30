@@ -43,6 +43,13 @@ test("a good answer comes back checked, with one row for its cost and no text", 
   expect(JSON.stringify(row)).not.toMatch(/Lovely|good|mood/);
 });
 
+test("only the job that writes long texts asks a model to think less", async () => {
+  const { ctx, sent } = fake(says(JSON.stringify(GOOD)), says(JSON.stringify(GOOD)));
+  await askModel(ctx(), request);
+  await askModel(ctx(), { ...request, job: "write.draft", module: "write" });
+  expect(sent.map(({ body }) => body.reasoning_effort)).toEqual([undefined, "low"]);
+});
+
 test("a field called like a limit is still sent", async () => {
   const { ctx, sent } = fake(says('{"format":"short"}'));
   await askModel(ctx(), { ...request, schema: z.object({ format: z.string().max(9) }) });

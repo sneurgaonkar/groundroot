@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { DATA_KINDS, MENU_GROUPS, ROLES, checkManifest, generateModuleList } from "./generate.mjs";
+import { DATA_KINDS, MENU_GROUPS, ROLES, checkManifest, checkRecipes, generateModuleList, generateRecipeList } from "./generate.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = { name: "team-news", title: "Team news", description: "What the team is running.", release: 1, roles: ["owner"], needs: [], enabledByDefault: true, order: 900 };
@@ -77,6 +77,22 @@ test("a mistake stops the command with plain words and no stack trace", (t) => {
   assert.equal(status, 1);
   assert.match(stderr, /src\/modules\/broken\/module\.json isn't valid JSON/);
   assert.doesNotMatch(stderr, /\n\s+at /);
+});
+
+test("a recipe is found by itself, and a wrong one stops the build and names the file", { skip: !existsSync(join(repo, "node_modules")) && "needs npm ci" }, (t) => {
+  const root = temp(t), recipes = join(root, "src/recipes");
+  cpSync(join(repo, "src"), join(root, "src"), { recursive: true });
+  symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "junction");
+  // The recipe printed in the guide.
+  const shown = readFileSync(join(repo, "docs/write-a-recipe.md"), "utf8").match(/```text\n([\s\S]*?)```/)[1];
+  const make = () => { writeFileSync(join(recipes, "index.gen.ts"), generateRecipeList(recipes)); checkRecipes(recipes); };
+  writeFileSync(join(recipes, "event-invitation.md"), shown);
+  make();
+  assert.match(readFileSync(join(recipes, "index.gen.ts"), "utf8"), /"event-invitation": "---/);
+  writeFileSync(join(recipes, "event-invitation.md"), shown.replace(/^group: .*$/m, "group: Misc"));
+  assert.throws(make, (error) => /src\/recipes\/event-invitation\.md:\n- group: Use one of: Selling/.test(error.message) && !/\n\s+at /.test(error.message));
+  writeFileSync(join(recipes, "Event.md"), shown);
+  assert.throws(make, /use small letters/);
 });
 
 test("the lists here match the ones the app uses", () => {

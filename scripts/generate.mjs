@@ -1,8 +1,10 @@
-// Finds every folder in src/modules and writes the list the app loads. Folders
-// that start with "_" are templates. Adding a module needs no other change.
+// Finds every folder in src/modules and every recipe in src/recipes, and writes
+// the lists the app loads. Names that start with "_" are templates. Adding a
+// module or a recipe needs no other change.
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", "Screen.tsx"];
 
@@ -74,6 +76,28 @@ export function generateModuleList(folder) {
   ].join("\n");
 }
 
+/** The words of every recipe. What is in them is checked by checkRecipes(). */
+export function generateRecipeList(folder) {
+  const files = readdirSync(folder).filter((file) => file.endsWith(".md") && !file.startsWith("_")).sort();
+  for (const file of files) if (!/^[a-z][a-z0-9-]*\.md$/.test(file)) throw new Error(`src/recipes/${file}: use small letters, digits and "-" in a recipe's file name.`);
+  const items = files.map((file) => `  ${JSON.stringify(file.slice(0, -3))}: ${JSON.stringify(readFileSync(join(folder, file), "utf8"))},`);
+  return ["// Made by scripts/generate.mjs. Don't edit.", "export const recipeFiles: Record<string, string> = {", ...items, "};", ""].join("\n");
+}
+
+// The app's own check, src/recipes/format.ts, on the list that was just made. It is TypeScript, which Node 22 reads only with a flag.
+const CHECK = `
+const [format, list] = process.argv.slice(1);
+const { readRecipe } = await import(format);
+const { recipeFiles } = await import(list);
+for (const [name, file] of Object.entries(recipeFiles)) {
+  const read = readRecipe(file);
+  if ("problems" in read) { console.error("src/recipes/" + name + ".md:\\n- " + read.problems.join("\\n- ")); process.exitCode = 1; }
+}`;
+export function checkRecipes(folder) {
+  const { status, stderr } = spawnSync(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", CHECK, ...["format.ts", "index.gen.ts"].map((file) => pathToFileURL(join(folder, file)).href)], { encoding: "utf8" });
+  if (status !== 0) throw new Error(`${stderr.trim()}\nSee docs/write-a-recipe.md.`);
+}
+
 function readIfThere(file) {
   try {
     return readFileSync(file, "utf8");
@@ -84,12 +108,14 @@ function readIfThere(file) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const folder = join(dirname(fileURLToPath(import.meta.url)), "../src/modules");
-  const target = join(folder, "index.gen.ts");
+  const source = join(dirname(fileURLToPath(import.meta.url)), "../src");
+  // Writing only on a change keeps the dev server from reloading forever.
+  const write = (target, text) => { if (readIfThere(target) !== text) writeFileSync(target, text); };
   try {
-    const text = generateModuleList(folder);
-    // Writing only on a change keeps the dev server from reloading forever.
-    if (readIfThere(target) !== text) writeFileSync(target, text);
+    write(join(source, "modules/index.gen.ts"), generateModuleList(join(source, "modules")));
+    const recipes = join(source, "recipes");
+    write(join(recipes, "index.gen.ts"), generateRecipeList(recipes));
+    checkRecipes(recipes);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

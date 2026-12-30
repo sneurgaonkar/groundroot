@@ -20,6 +20,11 @@ export type JobSettings = {
   /** Both models think first, and that counts too. Too low a cap gives an empty answer. */
   maxTokens: number;
   timeoutMs: number;
+  /**
+   * How long it thinks, if not as long as it likes. Both models know this setting.
+   * https://developers.cloudflare.com/changelog/post/2026-12-14-deepseek-v4.1-flash-1214-workers-ai/
+   */
+  effort?: "low";
 };
 export const JOBS: Record<AiJob, JobSettings> = {
   "ask.plan": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 20_000 },
@@ -32,7 +37,8 @@ export const JOBS: Record<AiJob, JobSettings> = {
   // Five findings in one answer, with nobody waiting for it on a screen.
   "review.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 12_000, timeoutMs: 180_000 },
   "accounts.brief": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 4_000, timeoutMs: 45_000 },
-  "write.draft": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  // Left alone, it wrote each draft several times in its head and ran out of room for one in three.
+  "write.draft": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000, effort: "low" },
   "signals.tell": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
 };
 

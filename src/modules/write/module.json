@@ -1,0 +1,11 @@
+{
+  "name": "write",
+  "title": "Write",
+  "description": "First drafts from your approved facts and cleared quotes. It never publishes or sends.",
+  "release": 3,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["facts"],
+  "enabledByDefault": true,
+  "order": 200,
+  "menu": { "group": "work", "note": "Drafts from your facts" }
+}
