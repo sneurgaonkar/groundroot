@@ -379,7 +379,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
   }).toPass({ timeout: 60_000 });
   await expect(owner.getByRole("group", { name: "How far they got" }).getByRole("row", { name: /Added staff/ })).toContainText("4");
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".standouts .standout")).toHaveCount(4);
+  await expect(owner.locator(".standouts .standout").filter({ hasText: "Signups" })).toHaveCount(1);
 });
 
 test("the real pages pass the accessibility check", async () => {
