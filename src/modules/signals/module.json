@@ -8,5 +8,5 @@
   "showsWith": ["companies"],
   "enabledByDefault": true,
   "order": 50,
-  "menu": { "group": "work", "note": "What changed out there" }
+  "menu": { "group": "work", "note": "What changed outside" }
 }

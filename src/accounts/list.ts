@@ -7,7 +7,7 @@ import type { Db } from "../db/index.ts";
 import { formatValue } from "../metrics/index.ts";
 
 export type AccountPage = z.output<typeof accountsApi.accounts.returns>;
-const PAGE = 50;
+const PAGE = 25;
 const DAY = 24 * 60 * 60_000;
 /** A call this many days back still counts as recent. */
 const RECENT_DAYS = 30;

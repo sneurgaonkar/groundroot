@@ -19,7 +19,7 @@ export type View = z.output<typeof voicesView>;
 type QuoteView = z.output<typeof quoteView>;
 export type Filters = z.output<typeof voiceQuery>;
 
-const PAGE = 20;
+const PAGE = 10;
 const MOST_COMPANIES = 500;
 const LISTED_CALLS = 20;
 const DAYS = { "4w": 28, "13w": 91, "26w": 182 } as const;
