@@ -30,6 +30,9 @@ test("loading saves every row, sealed and connected", async () => {
   expect([person.email_hash, person.is_internal]).toEqual([await emailFingerprint(env.ENCRYPTION_SECRET, email), 1]);
   // Emails typed two ways are the same person to a fingerprint.
   expect(await one("SELECT count(*) AS n FROM (SELECT email_hash FROM people GROUP BY email_hash HAVING count(*) = 2)")).toBe(10);
+  // An owner is a colleague, known by the same fingerprint, and the address itself isn't kept.
+  expect(await one("SELECT count(*) AS n FROM owners JOIN people ON people.email_hash = owners.email_hash AND people.is_internal")).toBe(8);
+  expect(await one("SELECT count(*) AS n FROM activities JOIN deals ON deals.id = activities.deal_id WHERE deals.owner_id = activities.owner_id")).toBeGreaterThan(1_000);
   // A guest's fingerprint finds the contact, and nothing holds a plain address.
   expect(await one("SELECT count(*) AS n FROM meetings, json_each(guests_hash_json) WHERE value IN (SELECT email_hash FROM people)")).toBe(40);
   expect(await one("SELECT count(*) AS n FROM people WHERE email_encrypted LIKE '%example%' OR email_hash LIKE '%@%'")).toBe(0);
@@ -80,6 +83,7 @@ test("removing takes every sample row and leaves what people made", async () => 
     "INSERT INTO companies (id, source_id, external_id, name) VALUES ('smpXnot', 'mine', '2', 'Only looks like ours')",
     "INSERT INTO people (id, source_id, external_id, company_id) VALUES ('mine', 'mine', '1', 'smp_company_0001')",
     "INSERT INTO deals (id, source_id, external_id, company_id, name, stage, created_on, is_open, is_won) VALUES ('mine', 'mine', '1', 'smp_company_0001', 'Mine', 'Demo', 0, 1, 0)",
+    "INSERT INTO activities (id, source_id, external_id, kind, happened_at, owner_id, deal_id) VALUES ('mine', 'mine', '1', 'note', 0, 'smp_owner_01', 'smp_deal_0001')",
     "INSERT INTO calls (id, source_id, external_id, deal_id, title, started_at) VALUES ('mine', 'mine', '1', 'smp_deal_0001', 'Mine', 0)",
     "INSERT INTO quotes (id, utterance_id, company_id, topic, text) VALUES ('mine', 'smp_call_0001_01', 'smp_company_0001', 'price', 'Mine')",
     "INSERT INTO facts (id, key, type, statement, status, supersedes_id) VALUES ('mine', 'tone.mine', 'tone', 'Mine', 'approved', 'smp_fact_01')",
@@ -92,7 +96,7 @@ test("removing takes every sample row and leaves what people made", async () => 
   expect(view.loaded).toBe(false);
   expect(new Set(Object.values(view.counts))).toEqual(new Set([0]));
   expect(await sampleRowsLeft()).toBe(0);
-  for (const table of ["sources", "people", "deals", "calls", "quotes", "facts"]) expect(await one(`SELECT count(*) AS n FROM ${table}`), table).toBe(1);
+  for (const table of ["sources", "people", "deals", "calls", "quotes", "facts", "activities"]) expect(await one(`SELECT count(*) AS n FROM ${table}`), table).toBe(1);
   expect(await one("SELECT count(*) AS n FROM companies")).toBe(2);
   expect(await one("SELECT count(*) AS n FROM sync_runs")).toBe(0);
   expect(await one("SELECT (SELECT company_id FROM people) IS NULL AND (SELECT company_id FROM deals) IS NULL AND (SELECT deal_id FROM calls) IS NULL AND (SELECT company_id FROM quotes) IS NULL AS n")).toBe(1);

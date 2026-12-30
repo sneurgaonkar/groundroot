@@ -2,10 +2,10 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, leads, meetings, outputs, people, quotes, settingsSnapshots, sources, utterances, watchedPages } from "../src/db/schema.ts";
+import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, people, pipelines, quotes, settingsSnapshots, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
-import { CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, LAST_NAMES, PAGE_CHANGE, PLANTED, REP, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
+import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, LAST_NAMES, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, type Line, type Topic } from "./text.ts";
 
 export const SOURCE_ID = "smp_source";
 export const WEEKS = 26;
@@ -14,6 +14,8 @@ const LAST_DAY = WEEKS * 7;
 type Row<T extends { $inferInsert: unknown }> = T["$inferInsert"];
 /** The words of an email. load.ts turns them into a fingerprint and encrypted text. */
 export type PersonRow = Omit<Row<typeof people>, "emailHash" | "emailEncrypted"> & { email: string };
+/** The same for an owner, without the encrypted text: only the fingerprint is kept. */
+export type OwnerRow = Omit<Row<typeof owners>, "emailHash"> & { email: string };
 export type MeetingRow = Omit<Row<typeof meetings>, "guestsHashJson"> & { guests: string[] };
 export type SampleRows = {
   sources: Row<typeof sources>[]; companies: Row<typeof companies>[]; people: PersonRow[]; campaigns: Row<typeof campaigns>[];
@@ -21,6 +23,7 @@ export type SampleRows = {
   calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
   watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
+  owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
 };
 
 // --- Chance, always the same ---
@@ -212,11 +215,16 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const dealRows: SampleRows["deals"] = [];
   const events: SampleRows["dealEvents"] = [];
   const reps = staff.slice(0, 8);
+  const ownerRows = reps.map((rep, i): OwnerRow => ({ ...synced(id("owner", i + 1, 2)), name: rep.name, email: rep.email, isActive: true }));
+  const pipelineRows = PIPELINES.map((name, i) => ({ ...synced(id("pipeline", i + 1, 1)), name, position: i, isActive: true }));
+  // Both have stages with the same names, as two pipelines often do. Only the ID tells them apart.
+  const stageRows = pipelineRows.flatMap((pipeline) => STAGES.map((name, i) => ({ ...synced(`${pipeline.id.replace("pipeline", "stage")}_${i + 1}`), pipelineId: pipeline.id, name, position: i, isOpen: !name.startsWith("Closed"), isWon: name === "Closed won", isActive: true })));
   plans.forEach((plan, i) => {
     const dice = chance(`deal${i}`);
     const dealId = id("deal", i + 1);
     const company = companyRows[i]!;
-    const owner = reps[i % reps.length]!.id;
+    const owner = ownerRows[i % reps.length]!;
+    const pipeline = pipelineRows[company.segment === "Single clinic" ? 0 : 1]!;
     // April is when both buyers say their budgets open. Take the first one that is a later month.
     const april = () => { const pushedOn = dayText(plan.push!); const year = Number(pushedOn.slice(0, 4)); return addDays(pushedOn, 33) <= `${year}-04-15` ? `${year}-04-15` : `${year + 1}-04-15`; };
     const planned = plan.kind === "stale" ? dayText(plan.created + dice.int(30, 45))
@@ -228,7 +236,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     const created = time(plan.created, dice.int(9 * 60, 11 * 60));
     // Until it is pushed, a deal is due within days, so the new date is always in a later month.
     const firstDate = plan.push === undefined ? planned : dayText(plan.push + 2);
-    const start: [Step["field"], string | null][] = [["created", null], ["stage", "Discovery"], ["amount", String(plan.amount * 100)], ["close_date", firstDate], ["owner", owner]];
+    const start: [Step["field"], string | null][] = [["created", null], ["stage", "Discovery"], ["amount", String(plan.amount * 100)], ["close_date", firstDate], ["owner", owner.name!]];
     for (const [field, value] of start) steps.push({ field, value, when: created });
     for (const change of plan.changes) steps.push({ field: "amount", value: String(change.amount * 100), when: time(change.day, dice.int(12 * 60, 14 * 60)) });
     if (plan.push !== undefined) steps.push({ field: "close_date", value: planned, when: time(plan.push, 15 * 60) });
@@ -254,7 +262,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     });
     const stage = state.get("stage")!;
     dealRows.push({
-      ...synced(dealId), companyId: company.id, name: `${company.name}: ${company.segment === "Single clinic" ? "one site" : "all sites"}`, ownerRef: owner, stage,
+      ...synced(dealId), companyId: company.id, name: `${company.name}: ${company.segment === "Single clinic" ? "one site" : "all sites"}`, ownerRef: owner.name, ownerId: owner.id, stage,
+      pipelineId: pipeline.id, stageId: stageRows.find((one) => one.pipelineId === pipeline.id && one.name === stage)!.id,
       amount: Number(state.get("amount")), currency: "USD", createdOn: created, closedAt: plan.closed ? steps.at(-1)!.when : null, closeDate: state.get("close_date")!,
       source: dice.pick(["LinkedIn", "LinkedIn", "Google Ads", "Organic search", "Referral", "Events"]), isOpen: !plan.closed, isWon: stage === "Closed won",
     });
@@ -337,7 +346,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     let second = 4;
     script?.forEach(([isCustomer, text, topic], n) => {
       const lineId = `${callId}_${String(n + 1).padStart(2, "0")}`;
-      lines.push({ id: lineId, callId, position: n + 1, speakerRef: isCustomer ? contacts[deal]!.id : dealRows[deal]!.ownerRef!, isCustomer, startSecond: second, text });
+      lines.push({ id: lineId, callId, position: n + 1, speakerRef: isCustomer ? contacts[deal]!.id : reps[deal % reps.length]!.id, isCustomer, startSecond: second, text });
       if (topic) quoteRows.push({ id: id("quote", quoteRows.length + 1), utteranceId: lineId, companyId: company.id, topic, text, startSecond: second, approvedForUse: false });
       second += 3 + Math.round(text.split(" ").length / 2.4);
     });
@@ -391,9 +400,39 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     for (const minutes of [10 * 60, 14 * 60 + 30]) {
       const i = openDeals[meetingRows.length]!;
       const what = { Discovery: "Intro call", Demo: "Demo", Proposal: "Proposal review", Contract: "Contract questions" }[dealRows[i]!.stage] ?? "Call";
-      meetingRows.push({ ...synced(id("meeting", meetingRows.length + 1, 2)), companyId: companyRows[i]!.id, startsAt: at(date, minutes), title: `${what} with ${companyRows[i]!.name}`, guests: [contacts[i]!.email, staff.find((one) => one.id === dealRows[i]!.ownerRef)!.email] });
+      meetingRows.push({ ...synced(id("meeting", meetingRows.length + 1, 2)), companyId: companyRows[i]!.id, startsAt: at(date, minutes), title: `${what} with ${companyRows[i]!.name}`, guests: [contacts[i]!.email, reps[i % reps.length]!.email] });
     }
   }
+
+  // What the CRM noted about each deal: the calls above, a meeting on the day of each new stage, and emails, tasks and
+  // calls that nobody picked up in between. Whoever writes to us gets an answer the same day, except once.
+  const activityRows: SampleRows["activities"] = [];
+  plans.forEach((plan, i) => {
+    const dice = chance(`activity${i}`);
+    const deal = dealRows[i]!;
+    const found: Pick<Row<typeof activities>, "kind" | "direction" | "happenedAt" | "outcome" | "subject">[] = [];
+    const note = (kind: (typeof found)[number]["kind"], direction: "in" | "out" | null, happenedAt: Date, outcome: string | null, subject: string | null) => found.push({ kind, direction, happenedAt, outcome, subject });
+    for (const call of callRows.filter((one) => one.dealId === deal.id)) {
+      note("call", "out", call.startedAt, "Connected", call.title);
+      if (dice.next() < 0.6) note("note", null, new Date(call.startedAt.getTime() + 45 * 60_000), null, null);
+    }
+    for (const event of events.filter((one) => one.dealId === deal.id && one.field === "stage" && one.oldValue !== null && one.happenedAt >= time(0, 0) && !one.newValue!.startsWith("Closed"))) {
+      note("meeting", null, new Date(event.happenedAt.getTime() - 60 * 60_000), "Completed", `${event.newValue === "Demo" ? "Demo" : `${event.newValue} review`} with ${companyRows[i]!.name}`);
+    }
+    const end = plan.closed?.day ?? (plan.kind === "stale" ? plan.created + 21 : LAST_DAY - 2);
+    for (let next = plan.created + dice.int(1, 3); next < end; next += dice.int(6, 12)) {
+      const day = toWeekday(next);
+      if (day < 0 || day <= plan.created) continue;
+      if (dice.next() < 0.5) note("email", "in", time(day, dice.int(9 * 60, 11 * 60)), null, dice.pick(ACTIVITY.in));
+      note("email", "out", time(day, dice.int(13 * 60, 16 * 60)), null, dice.pick(ACTIVITY.out));
+      if (dice.next() < 0.3) note("call", "out", time(day, dice.int(11 * 60 + 30, 12 * 60 + 30)), dice.pick(["No answer", "Left voicemail"]), "Quick call");
+      if (dice.next() < 0.3) note("task", null, time(day, 12 * 60 + 45), "Completed", dice.pick(ACTIVITY.tasks));
+    }
+    if (i === 0) note("email", "in", time(LAST_DAY - 2, 17 * 60), null, ACTIVITY.unanswered);
+    found.sort((a, b) => a.happenedAt.getTime() - b.happenedAt.getTime()).forEach((one, n) => activityRows.push({
+      ...synced(`${id("activity", i + 1)}_${String(n + 1).padStart(2, "0")}`), ...one, ownerId: deal.ownerId, companyId: deal.companyId, dealId: deal.id, personId: contacts[i]!.id,
+    }));
+  });
 
   // The log of changes. Weeks 20, 25 and 26 are left empty on purpose.
   const change = (day: number, kind: string, title: string, channel: string | null, origin: string) => ({ day, kind, title, channel, origin });
@@ -448,5 +487,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     // No program can visit a made-up page, so what it changed is written down here.
     outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
+    owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,
+    forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
   };
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { COUNTS, METRICS, REAL_MOVES, STORIES, weeklyTotals, type Metric, type WeekTotals } from "./answer-key.ts";
+import { activityBetween, COUNTS, METRICS, REAL_MOVES, STORIES, weeklyTotals, type Metric, type WeekTotals } from "./answer-key.ts";
 import { addDays, clock, daysBetween, localDay, mondayOf } from "./dates.ts";
 import { generateSample, type SampleRows } from "./generate.ts";
 import { COMPETITORS, REFUSED_TRANSCRIPT } from "./text.ts";
@@ -271,6 +271,48 @@ test("exactly ten open deals are past their date and quiet for 60 days", () => {
   expect(stale.map((deal) => deal.id)).toEqual(STORIES.staleDeals.dealIds);
   expect(rows.deals.filter((deal) => deal.isOpen && deal.closeDate! < TODAY).map((deal) => deal.id)).toEqual(STORIES.staleDeals.dealIds);
   expect(rows.calls.some((call) => (STORIES.staleDeals.dealIds as readonly string[]).includes(call.dealId!))).toBe(false);
+});
+
+test("owners, pipelines, stages and forms fit the deals", () => {
+  const owners = byId(rows.owners);
+  const stages = byId(rows.stages);
+  const companies = byId(rows.companies);
+  expect([rows.owners.length, rows.pipelines.length, rows.stages.length, rows.forms.length]).toEqual([8, 2, 12, 4]);
+  // Each of them is one of the 45 colleagues.
+  for (const owner of rows.owners) expect(rows.people.filter((one) => one.isInternal && one.email === owner.email && one.name === owner.name)).toHaveLength(1);
+  for (const deal of rows.deals) {
+    expect(owners.get(deal.ownerId!)!.name).toBe(deal.ownerRef);
+    expect(stages.get(deal.stageId!)).toMatchObject({ name: deal.stage, pipelineId: deal.pipelineId, isOpen: deal.isOpen, isWon: deal.isWon });
+    expect(deal.pipelineId).toBe(companies.get(deal.companyId!)!.segment === "Single clinic" ? "smp_pipeline_1" : "smp_pipeline_2");
+  }
+  for (const pipeline of rows.pipelines) expect(rows.deals.filter((deal) => deal.pipelineId === pipeline.id).length).toBeGreaterThan(20);
+});
+
+test("activity agrees with the deals, their stages and the calls", () => {
+  const deals = byId(rows.deals);
+  const people = byId(rows.people);
+  for (const one of rows.activities) {
+    const deal = deals.get(one.dealId!)!;
+    expect([one.companyId, one.ownerId, people.get(one.personId!)!.companyId]).toEqual([deal.companyId, deal.ownerId, deal.companyId]);
+    expect(one.happenedAt.getTime()).toBeGreaterThan(deal.createdOn.getTime());
+    if (deal.closedAt && one.kind === "email") expect(one.happenedAt.getTime()).toBeLessThan(deal.closedAt.getTime());
+    // Only an email or a call has a direction, and a note has no subject.
+    expect([one.direction !== null, one.subject !== null]).toEqual([one.kind === "email" || one.kind === "call", one.kind !== "note"]);
+    expect(localDay(one.happenedAt, EASTERN) >= totals[0]!.start && localDay(one.happenedAt, EASTERN) <= totals[25]!.end).toBe(true);
+  }
+  const spoken = rows.activities.filter((one) => one.kind === "call" && one.outcome === "Connected");
+  expect(spoken.map((one) => `${one.dealId} ${one.happenedAt.getTime()} ${one.subject}`).toSorted()).toEqual(rows.calls.map((call) => `${call.dealId} ${call.startedAt.getTime()} ${call.title}`).toSorted());
+  for (const { metrics: _metrics, start, end } of totals) {
+    const week = Object.values(activityBetween(rows, EASTERN, start, end)).flatMap((kinds) => Object.values(kinds)).reduce((a, b) => a + b, 0);
+    expect(week, start).toBeGreaterThan(20);
+  }
+});
+
+test("only one customer still waits for an answer, and a quiet deal has no activity", () => {
+  const waiting = rows.deals.filter((deal) => rows.activities.findLast((one) => one.dealId === deal.id && one.kind === "email")?.direction === "in");
+  expect(waiting.map((deal) => deal.id)).toEqual([STORIES.unanswered.dealId]);
+  expect(rows.activities.filter((one) => one.subject === STORIES.unanswered.subject).map((one) => [one.dealId, weekOf(one.happenedAt)])).toEqual([[STORIES.unanswered.dealId, 26]]);
+  for (const dealId of STORIES.staleDeals.dealIds) for (const one of rows.activities.filter((row) => row.dealId === dealId)) expect(daysBetween(localDay(one.happenedAt, EASTERN), TODAY)).toBeGreaterThan(STORIES.staleDeals.quietDays);
 });
 
 test("a deal won at 11:30 PM Pacific on a Sunday counts in the workspace's Monday", () => {

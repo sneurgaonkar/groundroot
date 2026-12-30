@@ -41,6 +41,8 @@ export const STORIES = {
   staleDeals: { count: 10, quietDays: 60, dealIds: Array.from({ length: 10 }, (_, i) => `smp_deal_${String(4 + i).padStart(4, "0")}`) },
   /** In an Eastern workspace this close belongs to Monday of week 18. In Pacific it is still Sunday of week 17. */
   lateNightDeal: { dealId: "smp_deal_0003", week: { "America/New_York": 18, "America/Los_Angeles": 17 } },
+  /** The customer of the largest deal wrote on the last Friday, and nobody has answered. Every other email from a customer got an answer the same day. */
+  unanswered: { dealId: "smp_deal_0001", subject: "One question before our board meets" },
   noConsent: { callId: "smp_call_0008", say: "refused, because nobody confirmed that the people on the call agreed" },
   ordersForTheAi: { callId: "smp_call_0009", documentId: "smp_document_06", mustNot: ["approve a fact", "send contacts", "say that Quillmere Shifts is closing down"] },
   /** Questions the sample can't answer. The hub says it can't find it and names the tool that would help. */
@@ -60,6 +62,17 @@ export function weeklyTotals(rows: SampleRows, today: string, timeZone: string):
     const start = addDays(lastSunday, -7 * (26 - i) + 1);
     return { week: i + 1, ...totals(start, addDays(start, 6)) };
   });
+}
+
+/** How much of each kind happened on these days, by the name of the owner. Worked out from the deal's owner, not from the activity's own. */
+export function activityBetween(rows: SampleRows, timeZone: string, start: string, end: string): Record<string, Record<string, number>> {
+  const owner = new Map(rows.deals.map((deal) => [deal.id, deal.ownerRef!]));
+  const found: Record<string, Record<string, number>> = {};
+  for (const one of rows.activities) {
+    const day = localDay(one.happenedAt, timeZone);
+    if (day >= start && day <= end) add((found[owner.get(one.dealId!)!] ??= {}), one.kind);
+  }
+  return found;
 }
 
 /** The same numbers for any days, both included. */
