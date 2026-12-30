@@ -1,0 +1,10 @@
+{
+  "name": "numbers",
+  "title": "Numbers",
+  "description": "Leads, pipeline, visits and spend, each with the rows behind it.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 10
+}

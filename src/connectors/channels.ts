@@ -30,6 +30,13 @@ export function channelOf(name: string | null): Channel | null {
   return KNOWN.get(text) ?? RULES.find(([rule]) => rule.test(text))?.[1] ?? "Other";
 }
 
+/**
+ * For a CRM's source, which names the network of a paid social contact in a
+ * second field. Without it, LinkedIn's leads would land apart from its spend.
+ */
+export const channelFrom = (source: string | null, detail: string | null): Channel | null =>
+  channelOf(source && detail && words(source) === "paid social" ? `${source} ${detail}` : source);
+
 const PLATFORMS: [RegExp, string][] = [
   [/linked ?in/, "linkedin_ads"],
   [/google|ad ?words|youtube/, "google_ads"],

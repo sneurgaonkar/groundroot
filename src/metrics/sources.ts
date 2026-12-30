@@ -1,0 +1,109 @@
+// Which source fills each kind of number. Two tools can hold the same deals or
+// visits, so one is picked and never added to another: the CRM for leads and
+// deals, the analytics tool for visits, the ad platform's report for spend.
+import { sql } from "drizzle-orm";
+import { addDays, formatDateTime, formatDay, instantOf, localDay } from "../core/dates.ts";
+import type { Family } from "./definitions.ts";
+import type { Span } from "./periods.ts";
+import type { MetricsContext, Period } from "./types.ts";
+
+export const LATE_AFTER_MS = 26 * 60 * 60_000;
+/** Search numbers are not settled before this. */
+const SEARCH_DELAY_DAYS = 3;
+
+/** Best first. */
+const KINDS: Record<Family, readonly string[]> = {
+  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["ad_spend"],
+};
+export const DAY_METRICS: Record<Exclude<Family, "leads" | "deals">, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
+const WORDS: Record<Family, { rows: string; tool: string }> = {
+  leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
+  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "your ad spend" },
+};
+
+type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };
+export type Picked = {
+  family: Family; id: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
+  /** Sources that hold the same kind of rows and are left out. */
+  others: string[];
+  /** For daily numbers, the first and last day there is anything. */
+  firstDay: string | null; lastDay: string | null;
+};
+export type Sources = Partial<Record<Family, Picked>>;
+
+const isSample = (row: Pick<Row, "route">) => row.route === "sample";
+
+export async function pickSources({ db }: Pick<MetricsContext, "db">, families: readonly Family[]): Promise<Sources> {
+  const found = await Promise.all(families.map(async (family): Promise<[Family, Picked | undefined]> => {
+    const kinds = KINDS[family];
+    const metrics = family === "leads" || family === "deals" ? null : JSON.stringify(DAY_METRICS[family]);
+    const has = metrics === null
+      ? sql`exists(select 1 from ${sql.identifier(family)} r where r.source_id = s.id)`
+      : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
+    const rows = (await db.all<Row>(sql`
+      select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, ${has} as has
+      from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(kinds)}))`)).filter((row) => row.has === 1);
+    // A real tool beats the sample, a connected one beats one that was disconnected, then the order above.
+    const rank = (row: Row) => [Number(isSample(row)), Number(row.status === "disconnected"), kinds.indexOf(row.kind), row.createdAt];
+    const [best, ...others] = rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
+    if (!best) return [family, undefined];
+    let firstDay: string | null = null, lastDay: string | null = null;
+    if (metrics !== null) {
+      const edge = (order: "asc" | "desc") => sql`(select day from daily_metrics where metric = m.value and source_id = ${best.id} order by day ${sql.raw(order)} limit 1)`;
+      const [edges] = await db.all<{ first: string | null; last: string | null }>(sql`select min(${edge("asc")}) as first, max(${edge("desc")}) as last from json_each(${metrics}) m`);
+      firstDay = edges?.first ?? null;
+      lastDay = edges?.last ?? null;
+    }
+    const { id, label, route, status, lastOkAt, createdAt } = best;
+    return [family, { family, id, label, route, status, lastOkAt, createdAt, others: others.map((row) => row.label), firstDay, lastDay }];
+  }));
+  return Object.fromEntries(found.filter(([, picked]) => picked));
+}
+
+export const isLate = (source: Picked, now: Date): boolean =>
+  source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" && now.getTime() - (source.lastOkAt ?? source.createdAt) > LATE_AFTER_MS;
+
+export type Coverage = { /** Is there anything to count at all? */ known: boolean; complete: boolean; notes: string[] };
+
+/** How much of a period a source has brought in so far. */
+export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span): Coverage {
+  const { rows, tool } = WORDS[family];
+  if (!source) return { known: false, complete: false, notes: [`No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
+  const zone = ctx.workspace.timeZone;
+  const notes: string[] = [];
+  let known = true, complete = true;
+
+  if (source.others.length > 0) notes.push(`${new Intl.ListFormat("en-US").format([source.label, ...source.others])} ${source.others.length === 1 ? "both" : "all"} have ${rows}. This uses ${source.label} only, so that nothing counts twice.`);
+  if (source.status === "disconnected") notes.push(`${source.label} is disconnected, so nothing newer comes in.`);
+  if (span.to > ctx.now.getTime()) { complete = false; notes.push("This period isn't over yet."); }
+
+  if (source.route === "csv" && source.lastDay !== null) {
+    // An upload can hold older days only, whenever it was uploaded.
+    if (source.lastDay < period.from) known = false;
+    if (source.lastDay < period.to) { complete = false; notes.push(`The newest day in the uploaded file is ${formatDay(source.lastDay)}.`); }
+  } else if (source.lastOkAt === null) {
+    complete = false;
+    notes.push(`${source.label} is still loading for the first time.`);
+  } else {
+    if (source.lastOkAt < span.from) known = false;
+    if (source.lastOkAt < Math.min(span.to, ctx.now.getTime() - LATE_AFTER_MS)) notes.push(`${source.label} last sent data on ${formatDateTime(new Date(source.lastOkAt), zone)}, so later days are missing.`);
+    if (source.lastOkAt < span.to) complete = false;
+    else if (family === "search" && addDays(period.to, SEARCH_DELAY_DAYS) > localDay(new Date(source.lastOkAt), zone)) {
+      complete = false;
+      notes.push("Google sends search numbers two to three days late, so the newest days can still change.");
+    }
+  }
+  if (source.firstDay !== null && period.from < source.firstDay) {
+    complete = false;
+    if (period.to < source.firstDay) known = false;
+    notes.push(`The first day ${source.label} has is ${formatDay(source.firstDay)}.`);
+  }
+  return { known, complete, notes };
+}
+
+/** A tool can't tell us about deals that were deleted before we first read them. */
+export function deletedBefore(ctx: MetricsContext, source: Picked, period: Period): string[] {
+  const since = localDay(new Date(source.createdAt), ctx.workspace.timeZone);
+  if (source.route === "sample" || instantOf(period.from, "00:00", ctx.workspace.timeZone).getTime() >= source.createdAt) return [];
+  return [`Days before ${formatDay(since)}, when ${source.label} was connected, can be slightly off: deals that had already been deleted are missing.`];
+}

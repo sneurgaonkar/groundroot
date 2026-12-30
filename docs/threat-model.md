@@ -2,7 +2,7 @@
 
 What could go wrong, what stops it today, and what's still missing. Update this page with every new source and every new way the app acts on the outside.
 
-**Status: Phase 1.** The app holds accounts, settings and a made-up company. It has no connections to other tools and no AI yet. It isn't ready for real customer data.
+**Status: Phase 2.** The app holds accounts, settings and a made-up company, and it can connect to other tools. It has no AI yet. It isn't ready for real customer data.
 
 ## What we protect
 
@@ -25,9 +25,12 @@ What could go wrong, what stops it today, and what's still missing. Update this 
 | A weak or lost encryption password | Shorter than 32 characters is refused. A deploy never replaces one that exists | No way yet to change it and encrypt everything again |
 | Someone hides their tracks | The activity log is written together with each change, and the database refuses to change or delete its rows | Someone with full access to the Cloudflare account can remove the rule or the database |
 | Customer text ends up in logs | The logger takes a short list of fields and drops the rest. A test plants a made-up name, email and transcript line, runs every route, and fails if one turns up in a log, an error or a job. Cloudflare's own request logs are off | AI logs and saved workflow steps join the test when they hold anything |
-| A stolen connection key | Not possible yet, because nothing connects | Phase 2: encryption, a list of allowed actions, quick disconnect |
+| A stolen connection key | Keys and settings are encrypted, each tied to its own row. They never go to the browser, a log or an error. The platform's key is sent only to the platform's own address, and a redirect is never followed. A HubSpot key can be limited to reading in HubSpot. Disconnecting ends the sign-in on the platform | A pasted HubSpot key can only be ended in HubSpot, and the platform's key only on its website. We say so, but can't do it for the owner |
+| Groundroot changes something in a connected tool | One short list of read requests, checked right before each one leaves. A test tries every write that the platform offers for HubSpot, Google and Slack, and nothing is sent. The platform is told "read only" as well | The platform's sign-in pages ask for permission to edit, and we can't ask for less. The owner is told before signing in |
 | A call or web page that gives the AI orders | Not possible yet, because there is no AI | Release 1 and 2: fixed lookups, fixed answer shape, a person approves |
-| The connection platform is broken into | Not possible yet | Phase 2: few permissions, transcripts never pass through it |
+| The connection platform is broken into | Groundroot uses its own space there, and each connection has a random name without a person or company in it. Notes from calls never pass through it. HubSpot can be connected with a key instead, and every tool but Slack with a file | It holds the sign-ins, and it may keep a copy of what we read. Whoever breaks into it could also edit in HubSpot, Google and Slack until the owner removes the permission there |
+| A connected tool sends harmful or broken data | Every answer has a size and time limit and has to fit a schema. A record that doesn't fit is left out. Skipped records are named by ID, never by their content | Text from a tool can still be false or misleading |
+| A note in Slack is misused | Only our own text, only to the channel an owner picked, checked right before it leaves. Special characters are made harmless, so a note can't mention or alert anyone. A decision note explains [the one exception](decisions/0007-posting-to-slack.md) | Everyone in that channel sees the notes. Slack's permission is far wider than what we use |
 | A bad package | Few packages, exact versions, a lock file, a license check, and a scan for known problems on every pull request | A planted package that nobody has reported yet would pass |
 | A bad update reaches installs | The Update job takes only a version tag that is on `main`. It opens a pull request, and a person merges it. An unhealthy version is taken back | Tags aren't signed yet (Gate B). Someone who controls the source repo could publish a bad version |
 | A bad deploy or migration | Databases change first and only by adding. A failed change stops the deploy. A failed health check brings the old code back. A test runs every migration on filled tables | A rollback rehearsed on staging |

@@ -3,7 +3,8 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { ALERT, type Answers, EMPTY_HOME, expect, homePage, NEW_INSTALL, OWNER, REFUSED, test, TOKEN, VISITOR } from "./mock.ts";
+import { LATE, NO_NUMBERS } from "./board.ts";
+import { ALERT, type Answers, EMPTY_HOME, expect, homePage, NEW_INSTALL, numbersPage, OWNER, REFUSED, test, TOKEN, VISITOR, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -18,6 +19,12 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["home", "/", { alerts }],
   ["empty home", "/", { module: homePage({ body: EMPTY_HOME }) }],
   ["late home", "/", { module: homePage({ state: "late" }) }],
+  ["numbers", "/m/numbers", { session: withNumbers() }],
+  ["numbers for other days", "/m/numbers?custom=yes", { session: withNumbers() }],
+  ["no numbers", "/m/numbers", { session: withNumbers(), module: numbersPage(NO_NUMBERS) }],
+  ["late numbers", "/m/numbers?period=this_week", { session: withNumbers(), numbers: LATE }],
+  ["one number", "/m/numbers?metric=leads", { session: withNumbers() }],
+  ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],
   ["module without data", "/m/weekly-review", { session: { ...OWNER, sampleLoaded: false } }],
   ["error", "/people", { people: REFUSED }],
   ["people", "/people"],
