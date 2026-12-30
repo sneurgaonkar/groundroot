@@ -1,36 +1,8 @@
 // The size in docs/plan.md, "Speed and size targets", against Cloudflare's limits.
-import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { addWorkspace } from "../ops/test-helpers.ts";
 import { company, contact, deal, fakeConnector } from "./fake-connector.ts";
-import { addSource, count, later, range, sync } from "./test-kit.ts";
-
-/** Notes the size of everything sent to D1. */
-function measured() {
-  const most = { bound: 0, sqlBytes: 0, valueBytes: 0, statements: 0 };
-  let queries = 0;
-  const real = new WeakMap<object, D1PreparedStatement>();
-  const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
-    const wrapped = new Proxy(statement, { get: (target, key) => {
-      if (key === "bind") return (...values: unknown[]) => {
-        most.bound = Math.max(most.bound, values.length);
-        for (const value of values) if (typeof value === "string") most.valueBytes = Math.max(most.valueBytes, new TextEncoder().encode(value).length);
-        return wrap(target.bind(...values));
-      };
-      const found = Reflect.get(target, key);
-      return typeof found === "function" ? (...args: unknown[]) => { queries++; return found.apply(target, args); } : found;
-    } });
-    real.set(wrapped, statement);
-    return wrapped;
-  };
-  const DB = new Proxy(env.DB, { get: (target, key) => {
-    if (key === "prepare") return (sql: string) => { most.sqlBytes = Math.max(most.sqlBytes, sql.length); return wrap(target.prepare(sql)); };
-    if (key === "batch") return (list: D1PreparedStatement[]) => { queries++; most.statements = Math.max(most.statements, list.length); return target.batch(list.map((one) => real.get(one) ?? one)); };
-    const found = Reflect.get(target, key);
-    return typeof found === "function" ? found.bind(target) : found;
-  } });
-  return { using: { ...env, DB } as Env, most, queries: () => queries };
-}
+import { addSource, count, later, measured, range, sync } from "./test-kit.ts";
 
 test("50,000 contacts, 20,000 companies and 10,000 deals with history load within every limit, and a second sync adds nothing", async () => {
   await addWorkspace();

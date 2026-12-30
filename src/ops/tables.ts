@@ -16,7 +16,7 @@ const LEFT_OUT_COLUMNS: Record<string, string[]> = { jobs: ["locked_until", "loc
 /** Kept by SQLite, Cloudflare and the migrations. */
 const INTERNAL = /^(sqlite_|_cf_|d1_)/;
 
-export type Table = { name: string; columns: string[]; parents: { column: string; table: string; required: boolean }[] };
+export type Table = { name: string; columns: string[]; /** The columns that hold text. */ texts: string[]; parents: { column: string; table: string; required: boolean }[] };
 
 export const quote = (name: string): string => {
   if (!/^\w+$/.test(name)) throw new Error("unexpected_table_name");
@@ -38,7 +38,7 @@ export async function readTables(db: D1Database): Promise<Table[]> {
       table: String(key.table),
       required: columns.some((column) => column.name === key.from && column.notnull === 1),
     }));
-    return { name, columns: columns.map((column) => String(column.name)), parents };
+    return { name, columns: columns.map((column) => String(column.name)), texts: columns.filter((column) => column.type === "TEXT" || column.type === "text").map((column) => String(column.name)), parents };
   });
 
   const ordered: Table[] = [];
@@ -50,3 +50,9 @@ export async function readTables(db: D1Database): Promise<Table[]> {
   }
   return ordered;
 }
+
+/** For a batch that also holds statements written by hand. */
+export const asStatement = (env: Env, query: { toSQL(): { sql: string; params: unknown[] } }): D1PreparedStatement => {
+  const { sql: text, params } = query.toSQL();
+  return env.DB.prepare(text).bind(...params);
+};

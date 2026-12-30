@@ -83,6 +83,33 @@ Open your GitHub copy, then **Actions, Update Groundroot, Run workflow**. If it'
 
 Open **Settings** as an owner and start one by hand. If it fails again, check that R2 is still turned on and paid for in Cloudflare.
 
+## An export stopped, or can't be downloaded
+
+- **"Stopped partway":** open **Settings, Your data** and make a new one. Nothing was changed.
+- **"That export isn't there any more":** each is kept for one day, and it's deleted when someone is forgotten. Make a new one.
+- **It never becomes ready:** a stopped one shows as such after an hour at most. Then make a new one.
+
+## Forgetting someone stopped partway
+
+Press **Forget this person** again with the same details. It carries on, and nothing happens twice. They are kept out of syncs and uploads from the first try on.
+
+If they turn up again later, a tool has a new record with another email, or a new deal has their name. Look them up again, by email and by name.
+
+## Deleting everything doesn't finish
+
+Setup says that this Groundroot is still being deleted. It takes a few minutes, and up to half an hour if a step failed, because it starts again by itself. If it still says so after an hour, open your Worker in Cloudflare and look at **Workflows**.
+
+## I want to stop using Groundroot
+
+1. Make an export under **Settings, Your data** and download it, if you want a copy.
+2. On the same page, choose **Delete everything**. This also ends the access to your tools where the tool allows it. Do what the last page says for the others: for a HubSpot key, delete the private app in HubSpot. If you have an account at the connection platform, delete it there.
+3. In Cloudflare, open **Workers & Pages**, choose your Worker, then **Settings**, and delete it.
+4. Under **D1**, delete both databases. One has your Worker's name, and the other ends in `-search`. Cloudflare can bring them back for 7 days.
+5. Under **R2**, delete the bucket that ends in `-files`. Under **Queues**, delete the two that end in `-jobs` and `-jobs-failed`.
+6. Delete your copy on GitHub, and the values you saved in your password manager.
+
+If you only do steps 3 to 6, your tools don't know that you left. Remove Groundroot there too.
+
 ## Numbers look wrong
 
 Everything you see in this version is the sample company, and it's made up.

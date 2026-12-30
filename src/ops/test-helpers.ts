@@ -80,6 +80,7 @@ export async function contents(auditIds?: string[]): Promise<Record<string, { co
     if (["session", "verification", "attempts"].includes(name)) continue;
     let { results } = await env.DB.prepare(`SELECT * FROM "${name}" ORDER BY id`).all();
     if (name === "jobs") results = results.map(({ locked_until: _a, lock_token: _b, ...row }) => row);
+    if (name === "alerts") results = results.filter((row) => row.kind !== "backup_restored"); // the restore's own note
     if (name === "audit_events" && auditIds) results = results.filter((row) => auditIds.includes(row.id as string));
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(results)));
     found[name] = { count: results.length, hash: [...new Uint8Array(digest)].map((byte) => byte.toString(16)).join("-") };

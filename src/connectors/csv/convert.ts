@@ -18,10 +18,12 @@ export type DayNumber = { day: string; source: string; metric: string; dimension
 export type Converted = { record: unknown } | { days: DayNumber[] } | { problem: Problem } | { note: Problem };
 
 const EMPTY = "this is empty";
+export const FORGOTTEN = "This person asked to be forgotten, so the row was left out.";
 const FAULTS: Record<NonNullable<Row["fault"]>, string> = {
   quotes: "A quotation mark is in the wrong place, so this row, and perhaps the one after it, couldn't be read.",
   extra: "This row has more cells than there are column names, so we can't tell which value belongs where.",
   second_table: "Another table starts here. Only the first table in a file is read.",
+  forgotten: FORGOTTEN,
 };
 
 class Stop extends Error {
@@ -161,7 +163,7 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
 const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
 
 export function convertRow(object: ObjectName, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
-  if (row.fault) return { result: { [row.fault === "second_table" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
+  if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
   const cells = new Cells(row.values);
   if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   try {

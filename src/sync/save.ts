@@ -6,8 +6,9 @@ import { emailFingerprint, encryptText } from "../core/crypto.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
 import { companies, dailyMetrics, dealEvents, deals, leads, people } from "../db/schema.ts";
+import { guardContacts, guardNames } from "../your-data/forgotten.ts";
 
-export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
+export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
 
 /** Mail services anyone can use. An owner who signs in with one doesn't make everyone else on it a colleague. */
 const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
@@ -31,11 +32,13 @@ export async function savePage(context: SaveContext, object: ObjectName, records
 
 const synced = ({ sourceId, now }: SaveContext, externalId: string, id = newId()) => ({ id, sourceId, externalId, updatedAt: now });
 
-function saveCompanies(context: SaveContext, records: CompanyRecord[]): D1PreparedStatement[] {
+async function saveCompanies(context: SaveContext, records: CompanyRecord[]): Promise<D1PreparedStatement[]> {
   const rows = once(records, (one) => one.externalId).map(({ externalId, name, domain, employees, segment }) => ({ ...synced(context, externalId), name, domain, employees, segment }));
-  return [...markSeen(context.env.DB, companies, context.sourceId, rows.map((row) => row.externalId), context.now), ...saveRows(context.env.DB, companies, rows)];
+  const ids = rows.map((row) => row.externalId);
+  return [...markSeen(context.env.DB, companies, context.sourceId, ids, context.now), ...saveRows(context.env.DB, companies, rows), ...(await guardNames(context.env, context.tool, "companies", context.sourceId, ids))];
 }
 
+/** Whoever asked to be forgotten is left out by the caller. The guard at the end is for someone who asks while this page is being saved. */
 async function saveContacts(context: SaveContext, records: ContactRecord[]): Promise<D1PreparedStatement[]> {
   const { env: { DB, ENCRYPTION_SECRET: secret }, sourceId, now, ownDomains } = context;
   const contacts = once(records, (one) => one.externalId);
@@ -58,6 +61,7 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
   return [
     ...markSeen(DB, people, sourceId, ids, now), ...saveRows(DB, people, personRows, { links: { companyId: companies }, noisy: ["emailEncrypted"] }),
     ...markSeen(DB, leads, sourceId, ids, now), ...saveRows(DB, leads, leadRows, { links: { companyId: companies } }),
+    ...(await guardContacts(context.env, context.tool, contacts.map(({ externalId, email }, i) => ({ externalId, email, ids: [leadRows[i]!.id, ...(saved.has(externalId) ? [] : [personRows[i]!.id])] })))),
   ];
 }
 
@@ -87,6 +91,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     // What an upload could only guess at gives way to the tool's own history.
     ...removeEvents("origin = 'upload'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
     ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, { links: { companyId: companies } }),
+    ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
     ...saveRows(DB, dealEvents, events, { links: { dealId: deals }, keepIfEmpty: ["oldValue"] }),
   ];

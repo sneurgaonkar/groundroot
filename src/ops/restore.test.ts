@@ -6,7 +6,8 @@ import { sealFrame, type Frame } from "./backup-format.ts";
 import { recordError } from "./errors.ts";
 import { clearUnfinishedRestore } from "./restore.ts";
 import { takeLock } from "./locks.ts";
-import { BACKUP_ID, call, contents, db, fillEveryTable, freshInstall, makeBackup } from "./test-helpers.ts";
+import { addWorkspace, BACKUP_ID, call, contents, db, fillEveryTable, freshInstall, makeBackup, request } from "./test-helpers.ts";
+import { yourDataRoutes } from "../your-data/routes.ts";
 
 const CODE = { "x-setup-code": env.SETUP_CODE };
 const restore = (file: BodyInit | null, headers: Record<string, string> = CODE, using: Env = env) => call("POST", "/api/restore", null, { body: file, headers }, using);
@@ -49,6 +50,25 @@ test("every table comes back with the same rows and the same content", async () 
   expect(await db.select().from(session)).toHaveLength(0);
   expect(await events()).toEqual(["ok"]);
 }, 60_000);
+
+test("the owner is told that people forgotten since the backup are back, until they say it's done", async () => {
+  await restore(file);
+  const routes = yourDataRoutes;
+  const view = async () => ((await (await request("GET", "/api/your-data", "owner", {}, env, routes)).json()) as any).restored;
+  const { madeAt } = await view();
+  expect(Math.abs(Date.now() - Date.parse(madeAt))).toBeLessThan(120_000);
+  await env.DB.prepare("DELETE FROM alerts WHERE kind <> 'backup_restored'").run(); // the others are made up and have no words
+  const note = (await call("GET", "/api/alerts", "owner")).body.alerts.find((alert: any) => alert.kind === "backup_restored");
+  expect(note.what).toMatch(/^This install was put back from a backup made on [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/);
+  expect(note.next).toContain("forget them again");
+  for (const role of ["editor", "reader", null] as const) expect((await request("POST", "/api/your-data/restored", role, {}, env, routes)).status).toBe(role ? 403 : 401);
+  for (let i = 0; i < 2; i++) expect((await request("POST", "/api/your-data/restored", "owner", {}, env, routes)).status).toBe(200);
+  expect(await view()).toBeNull();
+  // An install that was set up afresh has nothing to say about it.
+  await freshInstall();
+  await addWorkspace();
+  expect(await view()).toBeNull();
+});
 
 test("jobs come back without their locks, and the restore leaves no lock of its own", async () => {
   await restore(file);

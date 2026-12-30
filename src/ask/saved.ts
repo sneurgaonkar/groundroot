@@ -8,10 +8,11 @@ import type { Actor } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, type Json } from "../db/schema.ts";
+import { countForgotten } from "../your-data/forgotten.ts";
 import type { Answer } from "./answer.ts";
 
 defineErrors({
-  answer_changed: { status: 400, what: "That answer isn't one we gave you, so it wasn't saved.", next: "Ask the question again, then save the new answer." },
+  answer_changed: { status: 400, what: "That answer is out of date or isn't one we gave you, so it wasn't saved.", next: "Ask the question again, then save the new answer." },
   answers_full: { status: 409, what: "You already have 200 saved answers, which is the most we keep for one person.", next: "Delete a few, then save this one again." },
 });
 
@@ -19,19 +20,24 @@ const MODULE = "ask";
 const MOST = 200;
 /** Whose answer it is. The table has no column for that, so it goes in subject_ref. */
 const mine = (actorId: string) => and(eq(outputs.module, MODULE), eq(outputs.kind, "answer"), eq(outputs.subjectRef, `user:${actorId}`));
-const sign = (secret: string, actorId: string, text: string) => fingerprint(secret, "ask.answer", `${actorId}|${text}`);
+/**
+ * How many were forgotten before the answer was made is part of it. An answer still open
+ * on a screen may quote someone forgotten since, so it can't be saved any more.
+ */
+const sign = (secret: string, actorId: string, forgotten: number, text: string) => fingerprint(secret, "ask.answer", `${actorId}|${forgotten}|${text}`);
+
 
 /** The answer with our signature, so that only what we checked can be saved, and only by who asked. */
-export async function seal(env: Env, actorId: string, answer: Answer): Promise<string> {
+export async function seal(env: Env, actorId: string, answer: Answer, forgotten: number): Promise<string> {
   const text = JSON.stringify(answer);
-  return `${await sign(env.ENCRYPTION_SECRET, actorId, text)}.${text}`;
+  return `${await sign(env.ENCRYPTION_SECRET, actorId, forgotten, text)}.${text}`;
 }
 
 /** Saving twice keeps one copy: the ID comes from the signature. */
 export async function saveAnswer(env: Env, db: Db, actor: Actor, ipHash: string, sealed: string): Promise<string> {
   const dot = sealed.indexOf(".");
   const text = sealed.slice(dot + 1);
-  const signature = await sign(env.ENCRYPTION_SECRET, actor.id, text);
+  const signature = await sign(env.ENCRYPTION_SECRET, actor.id, await countForgotten(env), text);
   if (dot < 1 || !(await sameText(env.ENCRYPTION_SECRET, sealed.slice(0, dot), signature))) throw new AppError("answer_changed");
   const { sources, ...body } = answerView.parse(JSON.parse(text));
   const id = (await fingerprint(env.ENCRYPTION_SECRET, "ask.id", signature)).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);

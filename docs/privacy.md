@@ -20,10 +20,12 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
-| Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted, and when an owner removes your account |
+| Answers you save in Ask, with your question and any customer quotes in them | Main database | Until you delete them. They stay when the call they quote is deleted. They go when an owner removes your account, or forgets the person they quote |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
+| An export you asked for, encrypted while it waits | Your file storage (R2) | One day. It is also deleted when you forget someone |
+| The list of forgotten people: one-way fingerprints of an email and of a tool's own record ID. Nobody can read a name or email out of it | Main database | Until you delete everything |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
 To stop guessing of passwords and codes, tries are counted by a one-way fingerprint, not by a name or address. The activity log uses a fingerprint too.
@@ -74,9 +76,67 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 - **A connected tool:** disconnect it under Connections. That deletes its key here and its sign-in on the platform. Also remove Corsair from the connected apps in HubSpot, Google or Slack, or delete the service key in HubSpot. Copies that Corsair kept are deleted on its side: ask them, or delete your account there.
 - **The sample company:** an owner removes it in Settings.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
-- **Everything:** in Cloudflare, delete the Worker, both databases, the storage bucket and the queues. Then delete your copy on GitHub. Cloudflare can bring back a deleted database for 7 days.
+- **One customer or lead:** see [Forget a person](#forget-a-person).
+- **Everything:** see [Delete everything](#delete-everything).
 
 After something is deleted, it can still be in backups you downloaded, in older backups in your storage, and for up to 30 days in Cloudflare's undo.
+
+### Take it with you
+
+An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, and the uploaded files that are still stored. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and the answers people saved for themselves in Ask. A cell that a spreadsheet could run as a formula gets a `'` in front. Transcript files of calls aren't in it. Groundroot doesn't store any yet, and the lines of each call are in a table.
+
+### Forget a person
+
+An owner types an email, a full name or both, sees what was found, and confirms. This is what happens to each kind of data:
+
+| What | What happens | Why |
+| --- | --- | --- |
+| Their contact records, from every tool | Deleted | |
+| What they said on calls, and quotes from it | Deleted, also from the word search, at once | |
+| Stored transcript files of those calls | Deleted | They hold their words |
+| Saved answers in Ask, suggested facts, sources of facts and reasons that quote them | Deleted as a whole | They make no sense without the quote, or say it again in other words |
+| Their full name, email and copied words in any other text: facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
+| A fact or document whose short name is the person's name | Deleted | It is about them |
+| Their rows in uploaded files | Deleted. | |
+| Exports that are waiting | Deleted | |
+| Meetings | Kept, without them as a guest | The time and company are your own calendar |
+| Their leads | Kept as a number: no record ID, no company, and the day in place of the exact time | Past totals don't change, and nothing leads to the person |
+| Saved weeks and other totals | Kept unchanged | They hold only numbers |
+| Deals and companies | Kept. If one was named after them, its name is taken out for good | They are your business with a company |
+| Activity log | Kept. It says that an owner forgot someone, and never whom | Nobody can change it |
+
+From then on, syncs and uploads leave them out. That works by the list of fingerprints, so it knows their email and their record in a tool, and not their name.
+
+What it can't do:
+
+- A **first name alone** stays, because we can't tell whose it is. A misspelled name stays too.
+- **Everyone with the same full name** loses it in texts. Their own contact records stay.
+- **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
+- A **new deal, company or call** that names them can come in later. Look them up again by name.
+- **Quotes whose call was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.
+- Someone who **signs in to Groundroot** has to be removed under People first.
+
+What still holds them:
+
+| Where | Until when |
+| --- | --- |
+| Your weekly backups | About eight weeks, until newer ones have replaced them |
+| Cloudflare's undo for the databases | 30 days, or 7 on the free plan |
+| Backups and exports that someone downloaded | Until you delete them |
+| The connected tool itself, and copies that Corsair kept | Until you delete them there |
+
+[Putting back an older backup](restore.md#people-you-had-forgotten) brings them back.
+
+### Delete everything
+
+Under **Settings, Your data**, an owner types the company's name, their password and a code. Every account, record, file, backup, search entry and saved key goes, and access to the connected tools is ended where the tool allows it. The page names the ones you have to end yourself. Everyone is out from the first second. The rest takes a few minutes, continues by itself if it stops, and until it's done nobody can set Groundroot up again.
+
+What stays:
+
+- The **activity log**, because nobody can change or delete its rows. It holds codes, IDs and times, and no names.
+- **Cloudflare's undo** for the databases, for 30 days, or 7 on the free plan.
+- **Downloaded** backups and exports.
+- **Groundroot itself**, empty. The [runbook](runbook.md#i-want-to-stop-using-groundroot) says how to delete that too.
 
 ## Your duties
 

@@ -154,6 +154,26 @@ export const answerView = z.object({
 export const askedView = z.object({ answer: answerView, sealed: z.string() });
 export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
 
+// --- Your data ---
+/** Who to forget: an email, a name for records without one, and the records the owner ticked. */
+const whoToForget = z.object({ email: z.union([email, z.literal("")]), name: z.string().trim().max(100, "Use 100 characters or fewer."), picked: z.array(id).max(50) })
+  .refine((who) => who.email !== "" || who.name !== "", { path: ["email"], error: "Enter an email address, or a name if there is none." });
+/** Rows by kind. `leads` stay as numbers, without a link to the person. The rest is deleted or loses their name. */
+export const personCounts = z.object({ records: z.number(), leads: z.number(), meetings: z.number(), lines: z.number(), quotes: z.number(), mentions: z.number(), answers: z.number(), uploads: z.number() });
+export const personLookUp = z.object({
+  people: z.array(z.object({ id, name: z.string().nullable(), company: z.string().nullable(), source: z.string(), hasEmail: z.boolean(), /** Found by the email typed, so it always goes. */ sure: z.boolean() })),
+  /** The full names that are looked for in texts. */
+  names: z.array(z.string()), counts: personCounts,
+  /** Quotes whose call is gone, so nobody can tell any more who said them. */
+  untraceable: z.number(),
+});
+export const yourDataView = z.object({
+  export: z.object({ state: z.enum(["none", "running", "ready", "failed"]), readyAt: instant.nullable(), expiresAt: instant.nullable(), bytes: z.number().nullable(), problem: z.object({ what: z.string(), next: z.string() }).nullable() }),
+  backups: z.object({ count: z.number(), oldest: instant.nullable() }),
+  /** Set after this install was put back from a backup, until an owner says that the people forgotten since are forgotten again. */
+  restored: z.object({ madeAt: instant }).nullable(),
+});
+
 // --- Two-step sign-in ---
 const typedPassword = z.string().min(1, "Enter your password.").max(128);
 /** Six digits from the app, or a backup code. People type both with spaces, dashes and capitals. */
@@ -260,6 +280,18 @@ export const API = {
   answers: { method: "GET", path: "/api/answers", access: ["owner", "editor", "reader"], returns: z.object({ answers: z.array(z.object({ id, answer: answerView })) }) },
   saveAnswer: { method: "POST", path: "/api/answers", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(100_000) }), returns: z.object({ id }) },
   deleteAnswer: { method: "DELETE", path: "/api/answers/:id", access: ["owner", "editor", "reader"], returns: ok },
+
+  // --- Your data ---
+  yourData: { method: "GET", path: "/api/your-data", access: ["owner"], returns: yourDataView },
+  /** Starts building the export in the background. Asking again while one runs changes nothing. */
+  startExport: { method: "POST", path: "/api/your-data/export", access: ["owner"], returns: ok },
+  downloadExport: { method: "GET", path: "/api/your-data/export", access: ["owner"], returns: "file" },
+  /** Only counts. A POST, so that the email never stands in an address or a log. */
+  lookUpPerson: { method: "POST", path: "/api/your-data/look-up", access: ["owner"], body: whoToForget, returns: personLookUp },
+  forgetPerson: { method: "POST", path: "/api/your-data/forget", access: ["owner"], body: whoToForget.safeExtend({ confirm: z.literal("forget", "Type the word forget.") }), returns: z.object({ counts: personCounts }) },
+  confirmRestored: { method: "POST", path: "/api/your-data/restored", access: ["owner"], returns: ok },
+  /** `left` names the tools whose access we couldn't end from here. */
+  deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;

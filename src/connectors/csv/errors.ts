@@ -16,6 +16,8 @@ export const UPLOAD_ERRORS = defineErrors({
   upload_too_many_columns: { status: 413, what: "That file has more than 1,000 columns.", next: "Export only the columns you need, and upload it again." },
   upload_wrong_kind: { status: 400, what: "This tool doesn't take that kind of file.", next: "Reload the page and pick one of the files it lists." },
   upload_gone: { status: 404, what: "That uploaded file isn't stored any more.", next: "Upload it again, then import it." },
+  upload_again: { status: 409, what: "Someone was forgotten under Your data while your file was being read, so we stopped.", next: "Do the same step again. It takes that person out." },
+  export_upload_replaced: { status: 409, what: "An uploaded file was replaced by a newer one while the export was being made.", next: "Start the export again." },
   upload_match: { status: 400, what: "The columns aren't matched yet.", next: "Pick a column for each marked line, then import again." },
   upload_unclear: { status: 400, what: "Some dates or numbers in that file can be read in two ways, so nothing was imported.", next: "Follow the note at each marked column, then upload the file again." },
   upload_nothing_usable: { status: 400, what: "None of the rows in that file could be used, so nothing was imported.", next: "Check that each column is matched to the right one. The marked line says what was wrong first." },

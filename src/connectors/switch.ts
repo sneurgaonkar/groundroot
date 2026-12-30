@@ -71,6 +71,24 @@ export async function endPlatformAccess(context: ConnectorContext, source: Sourc
   return saveSource(context, source, { settings: rest, evenWhileDeleting: true, alongside: [] });
 }
 
+/** For the end of an install. Returns the tools whose access could not be ended from here, by name. */
+export async function endAllAccess(context: ConnectorContext, openConnector: OpenConnector): Promise<string[]> {
+  const left: string[] = [];
+  for (const source of await context.db.select().from(sources)) {
+    if (!Object.hasOwn(TOOLS, source.kind)) continue; // the sample, or the platform itself
+    const { title } = TOOLS[source.kind as ToolKind];
+    try {
+      const { key } = await openSettings(context.env, source);
+      await endPlatformAccess(context, source, openConnector);
+      if (key) left.push(title); // the owner made this key at the tool, and only they can delete it there
+    } catch (error) {
+      await recordError(context.db, "old_access_not_ended", "endAllAccess", codeOf(error));
+      left.push(title);
+    }
+  }
+  return left;
+}
+
 type SwitchOptions = {
   alongside: BatchItem<"sqlite">[];
   openConnector: OpenConnector;

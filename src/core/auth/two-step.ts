@@ -259,7 +259,7 @@ const remove = (db: Db, userId: string) => [
 ];
 
 /** The password first: only someone who knows it may use up tries for the code. Answers with the setup that the code belongs to. */
-async function checkBoth(ctx: SignedIn<{ password: string; code: string }>, { password, code }: { password: string; code: string }, action: string): Promise<string> {
+export async function checkBoth(ctx: SignedIn<unknown>, { password, code }: { password: string; code: string }, action: string): Promise<string> {
   await requirePassword(ctx, password, action, "password");
   const [current] = await rowFor(ctx.db, ctx.actor.id);
   if (!current) throw new AppError("two_step_off");

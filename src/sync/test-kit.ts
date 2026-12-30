@@ -58,3 +58,30 @@ export const runOf = async (runId: string) => (await db.select().from(syncRuns).
 export const sourceOf = async (id = "s1") => (await db.select().from(sources).where(eq(sources.id, id)))[0]!;
 export const count = async (table: string, where = "1") => (await env.DB.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).first<number>("n"))!;
 export const range = <T>(n: number, make: (n: number) => T, from = 1): T[] => Array.from({ length: n }, (_, i) => make(i + from));
+
+/** Notes the size of everything sent to D1. */
+export function measured() {
+  const most = { bound: 0, sqlBytes: 0, valueBytes: 0, statements: 0 };
+  let queries = 0;
+  const real = new WeakMap<object, D1PreparedStatement>();
+  const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const wrapped = new Proxy(statement, { get: (target, key) => {
+      if (key === "bind") return (...values: unknown[]) => {
+        most.bound = Math.max(most.bound, values.length);
+        for (const value of values) if (typeof value === "string") most.valueBytes = Math.max(most.valueBytes, new TextEncoder().encode(value).length);
+        return wrap(target.bind(...values));
+      };
+      const found = Reflect.get(target, key);
+      return typeof found === "function" ? (...args: unknown[]) => { queries++; return found.apply(target, args); } : found;
+    } });
+    real.set(wrapped, statement);
+    return wrapped;
+  };
+  const DB = new Proxy(env.DB, { get: (target, key) => {
+    if (key === "prepare") return (sql: string) => { most.sqlBytes = Math.max(most.sqlBytes, sql.length); return wrap(target.prepare(sql)); };
+    if (key === "batch") return (list: D1PreparedStatement[]) => { queries++; most.statements = Math.max(most.statements, list.length); return target.batch(list.map((one) => real.get(one) ?? one)); };
+    const found = Reflect.get(target, key);
+    return typeof found === "function" ? found.bind(target) : found;
+  } });
+  return { using: { ...env, DB } as Env, most, queries: () => queries };
+}

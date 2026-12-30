@@ -155,6 +155,17 @@ export const BACKUPS: Returns<"backups"> = { running: false, backups: [
   { key: "backups/2027-02-28.grb", createdAt: at("2027-02-28", "09:00"), bytes: 3_420_000 },
   { key: "backups/2027-02-21.grb", createdAt: at("2027-02-21", "09:00"), bytes: 3_180_000 },
 ] };
+export const YOUR_DATA: Returns<"yourData"> = { export: { state: "none", readyAt: null, expiresAt: null, bytes: null, problem: null }, backups: { count: 2, oldest: at("2027-02-21", "09:00") }, restored: null };
+export const EXPORT_READY: Returns<"yourData"> = { ...YOUR_DATA, export: { state: "ready", readyAt: at("2027-03-01"), expiresAt: at("2027-03-02"), bytes: 47_200_000, problem: null } };
+export const NO_COUNTS: Returns<"forgetPerson">["counts"] = { records: 0, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
+export const FOUND: Returns<"lookUpPerson"> = {
+  people: [
+    { id: "p1", name: "Odalys Vantrell", company: "Larkhollow Family Clinic", source: "HubSpot", hasEmail: true, sure: true },
+    { id: "p2", name: "Odalys Vantrell", company: null, source: "Trade show list", hasEmail: false, sure: false },
+  ],
+  names: ["Odalys Vantrell"], untraceable: 3,
+  counts: { records: 1, leads: 1, meetings: 2, lines: 41, quotes: 3, mentions: 6, answers: 1, uploads: 0 },
+};
 export const TOKEN = "made-up-token-made-up-token-made-up-token";
 
 const DEFAULTS: Answers = {
@@ -173,6 +184,9 @@ const DEFAULTS: Answers = {
   audit: ({ query }) => (query.before ? { events: [event("e9", "2027-02-20", "setup")], before: null } : EVENTS),
   health: HEALTH,
   backups: BACKUPS,
+  yourData: YOUR_DATA,
+  lookUpPerson: FOUND,
+  forgetPerson: { counts: FOUND.counts },
   lookUpLink: { purpose: "invite", email: "sam.whitlock@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" },
 };
 

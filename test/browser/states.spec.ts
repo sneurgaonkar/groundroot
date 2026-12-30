@@ -1,6 +1,6 @@
 // Every page in its four states: loading, empty, error, and late or partial.
 import { NO_NUMBERS } from "./board.ts";
-import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withAsk, withNumbers } from "./mock.ts";
+import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withAsk, withNumbers, YOUR_DATA } from "./mock.ts";
 
 const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, aiSpendUsd: 0, jobs: [], sources: [], errors: [] };
 const noSample = { ...OWNER, sampleLoaded: false };
@@ -12,6 +12,7 @@ const pages: { path: string; title: string; key: keyof Answers; answers: Answers
   { path: "/people", title: "People", key: "people", answers: { people: { people: [], invites: [] } }, empty: "No links are waiting to be used.", next: { role: "button", name: "Invite someone" } },
   { path: "/activity", title: "Activity log", key: "audit", answers: { audit: { events: [], before: null } }, empty: "Nothing has happened yet" },
   { path: "/health", title: "Health", key: "health", answers: { health: EMPTY_HEALTH }, empty: "No tool is connected yet." },
+  { path: "/your-data", title: "Your data", key: "yourData", answers: { yourData: YOUR_DATA }, empty: "No export yet.", next: { role: "button", name: "Make an export" } },
   { path: "/settings", title: "Settings", key: "backups", answers: { backups: { backups: [], running: false } }, empty: "No backup yet.", next: { role: "button", name: "Back up now" } },
 ];
 

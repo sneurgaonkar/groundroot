@@ -7,7 +7,7 @@ import { z } from "zod";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { TOOLS } from "../connectors/tools.ts";
-import { TryAgain, type Connector, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { TryAgain, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { addDays, localDay, localParts, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -20,6 +20,7 @@ import { closeCursor, countSaved, findGone, removeGone, routeRow } from "./gone.
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
 import { ownDomainsOf, savePage } from "./save.ts";
+import { leaveOutForgotten } from "../your-data/forgotten.ts";
 import { EXAMPLES, missingText, safeRef, type Outcome } from "./words.ts";
 
 /** How the parts of a run are carried out. The Workflow repeats a failed step, and tests call the work directly. */
@@ -54,10 +55,12 @@ const position = z.object({
   done: z.boolean(),
   from: z.iso.date(), to: z.iso.date(),
   rowsIn: z.number(), skipped: z.number(), examples: z.array(skippedRecord),
+  /** Records of people who asked to be forgotten. They are at the tool and not here, which is as it should be. */
+  forgotten: z.number().default(0),
 });
 type Position = z.output<typeof position>;
 
-type Counts = { started: string; rowsIn: number; skipped: number; examples: { ref: string; why: string }[] };
+type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[] };
 type Waiting = { state: "wait"; code: string; seconds: number; counts: Counts | null };
 type Failed = { state: "failed"; code: string; attention: boolean; counts: Counts | null };
 type Read = { state: "more" | "read"; counts: Counts };
@@ -115,9 +118,9 @@ async function readAll(job: Job): Promise<SyncResult> {
   }
 
   if (plan.compares) {
-    for (const { object, code } of outcomes) {
+    for (const { object, code, forgotten } of outcomes) {
       if (code !== null || object === "days") continue;
-      const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object));
+      const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object, forgotten));
       if (found.state === "counted") gap = (gap ?? false) || found.gap;
       else await steps.run(`count ${object} failed`, async () => { await recordError(job.db, found.code, "job:sync_count", job.params.runId); return true; });
     }
@@ -182,7 +185,7 @@ class Waits extends Error {
   constructor(readonly again: TryAgain, readonly counts: Counts | null) { super(again.code); }
 }
 
-const NOTHING = { started: null, rowsIn: 0, skipped: 0, examples: [] };
+const NOTHING = { started: null, rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
 
 async function readObject(job: Job, object: ObjectName, before: { rowsIn: number; skipped: number }, pagesLeft: number): Promise<{ outcome: Outcome; attention: string | null; pages: number }> {
   let counts: Counts | null = null;
@@ -216,7 +219,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const saved = readPosition(cursor?.position ?? null, route, file);
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(upload, localDay(now, zone), cursor?.updatedThrough ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -234,15 +237,17 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     return { state: "failed", code: error.code, attention, counts: resumed && countsOf(resumed) };
   }
 
+  const records = object === "contacts" ? await leaveOutForgotten(env, source.kind, page.records as ContactRecord[]) : page.records;
   const after: Position = {
     ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + page.records.length, skipped: here.skipped + page.skipped.length,
+    forgotten: here.forgotten + page.records.length - records.length,
     examples: [...here.examples, ...page.skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
   };
   // Never before the start of the read, or a slow clock would make a record look gone.
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(await savePage({ env, sourceId: source.id, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, page.records)),
+    ...(await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
@@ -252,7 +257,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   return { state: after.done ? "read" : "more", counts: countsOf(after) };
 }
 
-const countsOf = ({ started, rowsIn, skipped, examples }: Position): Counts => ({ started, rowsIn, skipped, examples });
+const countsOf = ({ started, rowsIn, skipped, forgotten, examples }: Position): Counts => ({ started, rowsIn, skipped, forgotten, examples });
 
 function readPosition(text: string | null, route: Position["route"], file: string | null): Position | null {
   if (text === null) return null;
@@ -314,13 +319,13 @@ async function dropGone(job: Job, object: ObjectName, removes: boolean): Promise
 }
 
 /** Once a week: does the tool say it has as many records as we do? */
-async function compareCount(job: Job, object: ObjectName): Promise<Counted | Failed> {
+async function compareCount(job: Job, object: ObjectName, forgotten: number): Promise<Counted | Failed> {
   const { source } = await load(job);
   try {
     const theirs = await (await job.open({ env: job.env, db: job.db }, source)).read("count", { object });
     if (theirs === null) return { state: "counted", gap: false };
     const ours = await countSaved(job.env, source.id, object);
-    return { state: "counted", gap: Math.abs(theirs - ours) > 0.01 * theirs };
+    return { state: "counted", gap: Math.abs(theirs - ours - forgotten) > 0.01 * theirs };
   } catch (error) {
     if (error instanceof TryAgain) throw new Waits(error, null);
     if (!(error instanceof AppError)) throw error;
