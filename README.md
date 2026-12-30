@@ -64,6 +64,7 @@ week.
 - [Connect your tools](docs/connect.md): what each one shares, and how to stop it
 - [Install](docs/install.md), [upgrade](docs/upgrade.md), [restore](docs/restore.md) and [what to do when it's broken](docs/runbook.md)
 - [What the numbers mean](docs/numbers.md)
+- [How fast it is at full size](docs/load-test.md)
 - [Ask a question, and what the AI may do](docs/ask.md)
 - [What the brain is, and who can approve](docs/brain.md)
 - [Your data on one page](docs/privacy-one-page.md), [all the details](docs/privacy.md), and [what could go wrong](docs/threat-model.md)

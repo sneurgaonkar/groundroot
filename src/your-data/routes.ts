@@ -34,10 +34,11 @@ const lookUp = route({
   handler: async ({ env, db, actor, body }) => {
     await takeTry(db, `look-up:${actor.id}`, 40);
     const [here] = await db.select().from(workspace);
-    const target = await targetOf(env, body);
+    const found = await candidates(env, body);
+    const target = await targetOf(env, body, found);
     await refuseMembers(env.DB, target);
     return {
-      people: (await candidates(env, body)).map(({ id, name, company, source, hasEmail, sure }) => ({ id, name, company, source, hasEmail, sure })),
+      people: found.map(({ id, name, company, source, hasEmail, sure }) => ({ id, name, company, source, hasEmail, sure })),
       names: target.names,
       counts: await sweep(env, target, here!.timeZone, false),
       untraceable: (await env.DB.prepare("SELECT count(*) AS n FROM quotes WHERE utterance_id IS NULL").first<number>("n"))!,

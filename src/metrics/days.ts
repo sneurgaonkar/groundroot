@@ -1,7 +1,7 @@
 // Sums and rows of contacts and of daily numbers. The database adds up; only
 // totals by channel, campaign or search come back.
 import { sql, type SQL } from "drizzle-orm";
-import type { Cursor } from "./deals.ts";
+import { spansOf, type Cursor } from "./deals.ts";
 import type { Span } from "./periods.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
@@ -11,16 +11,20 @@ export type LeadDate = "created" | "qualified";
 export type LeadSum = { i: number; label: string; counted: number; imported: number };
 const dateOf = (date: LeadDate): SQL => sql.raw(date === "created" ? "created_on" : "qualified_on");
 
-/** `cross join` keeps SQLite from reading every contact: it looks up each span in the index. */
+/**
+ * `cross join` keeps SQLite from reading every contact: it looks up each span in the index on the date.
+ * The plus sign keeps it off the index on the source, which would read every contact once for each span.
+ */
 export const leadSums = ({ db }: Read, sourceId: string, date: LeadDate, spans: readonly Span[]): Promise<LeadSum[]> =>
   db.all<LeadSum>(sql`
-  select s.value ->> 0 as i, coalesce(l.source, '') as label, sum(not l.created_by_import) as counted, sum(l.created_by_import) as imported
-  from json_each(${JSON.stringify(spans.map(({ from, to }, i) => [i, from, to]))}) s
-  cross join leads l on l.${dateOf(date)} >= s.value ->> 1 and l.${dateOf(date)} < s.value ->> 2
-  where l.source_id = ${sourceId} group by 1, 2`);
+  with ${spansOf("spans", spans)}
+  select s.i, coalesce(l.source, '') as label, sum(not l.created_by_import) as counted, sum(l.created_by_import) as imported
+  from spans s cross join leads l on l.${dateOf(date)} >= s.f and l.${dateOf(date)} < s.t
+  where +l.source_id = ${sourceId} group by 1, 2`);
 
+/** With the plus sign too, so that it takes the first one by date and doesn't sort them all. */
 export const firstLead = async ({ db }: Read, sourceId: string): Promise<number | null> =>
-  (await db.get<{ at: number } | undefined>(sql`select created_on as at from leads where source_id = ${sourceId} order by created_on limit 1`))?.at ?? null;
+  (await db.get<{ at: number } | undefined>(sql`select created_on as at from leads where +source_id = ${sourceId} order by created_on limit 1`))?.at ?? null;
 
 export type Row = { id: string; title: string; detail: string | null; at: number | string; value: number; total: number };
 
@@ -51,12 +55,13 @@ const labelOf = sql`coalesce(case d.metric when 'ad_spend' then coalesce((select
 /** `wanted` says for each metric which source it is read from. */
 export const daySums = ({ db }: Read, wanted: readonly { metric: string; sourceId: string }[], periods: readonly Period[], terms: readonly string[] | null): Promise<DaySum[]> =>
   db.all<DaySum>(sql`
+  with ${spansOf("periods", periods)},
+  wanted as materialized (select value ->> 0 as metric, value ->> 1 as source_id from json_each(${JSON.stringify(wanted.map(({ metric, sourceId }) => [metric, sourceId]))}))
   select i, metric, platform, ${labelOf} as label, brand, currency, sum(value) as value, sum(unsettled) as unsettled from (
-    select s.value ->> 0 as i, d.metric, d.source as platform, d.dimensions_json, ${brandOf(terms)} as brand, d.dimensions_json ->> 'currency' as currency, sum(d.value) as value, sum(not d.is_final) as unsettled
-    from json_each(${JSON.stringify(periods.map(({ from, to }, i) => [i, from, to]))}) s
-    cross join json_each(${JSON.stringify(wanted.map(({ metric, sourceId }) => [metric, sourceId]))}) w
-    cross join daily_metrics d on d.metric = w.value ->> 0 and d.day >= s.value ->> 1 and d.day <= s.value ->> 2
-    where d.source_id = w.value ->> 1 group by 1, 2, 3, 4) d
+    select s.i, d.metric, d.source as platform, d.dimensions_json, ${brandOf(terms)} as brand, d.dimensions_json ->> 'currency' as currency, sum(d.value) as value, sum(not d.is_final) as unsettled
+    from periods s cross join wanted w
+    cross join daily_metrics d on d.metric = w.metric and d.day >= s.f and d.day <= s.t
+    where d.source_id = w.source_id group by 1, 2, 3, 4) d
   group by i, metric, platform, label, brand, currency`);
 
 export const dayRows = ({ db }: Read, metric: string, sourceId: string, period: Period, page: { label?: string; brand?: "yes" | "no"; terms: readonly string[] | null; currency?: string; after: { value: string; id: string } | null; size: number }): Promise<Row[]> => {

@@ -40,30 +40,38 @@ function namePattern(names: readonly string[], emails: readonly string[]): RegEx
 }
 
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu;
-const tokens = (text: string) => [...text.matchAll(WORD)].map((match) => ({ word: match[0].toLowerCase().replaceAll("’", "'"), from: match.index, to: match.index + match[0].length }));
+const wordsIn = (text: string): string[] => (text.replaceAll("’", "'").match(WORD) ?? []).map((word) => word.toLowerCase());
 
 export function cleaner({ names = [], emails = [], said = [] }: { names?: readonly string[]; emails?: readonly string[]; said?: readonly string[] }): Cleaner {
   const pattern = namePattern(names, emails);
   const runs = new Set<string>();
   const sizes = new Set<number>();
+  /** The first word of each run, with the words that follow it. Most places in a text can't start a run, so this saves gluing eight words together at each. */
+  const starts = new Map<string, Set<string>>();
   /** Lines too short for a run count only when they are the whole text. */
   const short = new Set<string>();
   for (const line of said) {
-    const words = tokens(line).map(({ word }) => word);
+    const words = wordsIn(line);
     if (words.length < SHORTEST_LINE) { if (words.length >= 3) short.add(words.join(" ")); continue; }
     const size = Math.min(words.length, COPIED_WORDS);
     sizes.add(size);
-    for (let i = 0; i + size <= words.length; i++) runs.add(words.slice(i, i + size).join(" "));
+    for (let i = 0; i + size <= words.length; i++) {
+      starts.set(words[i]!, (starts.get(words[i]!) ?? new Set()).add(words[i + 1]!));
+      runs.add(words.slice(i, i + size).join(" "));
+    }
   }
 
   function withoutWords(value: string): string {
     if (runs.size + short.size === 0) return value;
-    const found = tokens(value);
-    if (short.has(found.map(({ word }) => word).join(" "))) return REMOVED;
+    const words = wordsIn(value);
+    if (words.length <= SHORTEST_LINE && short.has(words.join(" "))) return REMOVED;
     const copied = new Set<number>();
-    for (const size of sizes) for (let i = 0; i + size <= found.length; i++) {
-      if (runs.has(found.slice(i, i + size).map(({ word }) => word).join(" "))) for (let n = i; n < i + size; n++) copied.add(n);
+    for (let i = 0; i + 1 < words.length; i++) {
+      if (!starts.get(words[i]!)?.has(words[i + 1]!)) continue;
+      for (const size of sizes) if (i + size <= words.length && runs.has(words.slice(i, i + size).join(" "))) for (let n = i; n < i + size; n++) copied.add(n);
     }
+    if (copied.size === 0) return value;
+    const found = [...value.matchAll(WORD)].map((match) => ({ from: match.index, to: match.index + match[0].length }));
     let out = "";
     let at = 0;
     for (const n of [...copied].sort((a, b) => a - b)) {
@@ -114,10 +122,16 @@ export function cleanColumn(clean: Cleaner, value: string): Cleaned<string> {
   return clean.text(value);
 }
 
+/** D1 takes 50 bytes at most behind LIKE. */
+const LIKE_LETTERS = 48;
+
 /**
  * The part of the search that the database can do: which rows may hold the
  * person. It finds too many rather than too few, since `lower()` there knows
  * only the letters a to z. Returns conditions on `column`, and the values to bind.
+ *
+ * LIKE looks in half the time, but stops at a zero byte. So a text whose length in
+ * letters isn't its length in bytes is searched the exact way too.
  */
 export function mayHold(names: readonly string[], emails: readonly string[], firstBound: number): { where(column: string): string; values: string[] } {
   const values: string[] = [];
@@ -125,17 +139,24 @@ export function mayHold(names: readonly string[], emails: readonly string[], fir
     if (!values.includes(value)) values.push(value);
     return `?${firstBound + values.indexOf(value)}`;
   };
-  type Test = (column: string) => string;
+  type Test = { quick(column: string): string; exact(column: string): string };
+  /** `text` without capitals, and the longest part of it that LIKE takes as it is: a to z and digits. */
+  const holds = (text: string): Test | null => {
+    const letters = (text.normalize("NFC").toLowerCase().match(/[a-z0-9]+/g) ?? []).sort((a, b) => b.length - a.length)[0];
+    if (!letters) return null;
+    const [like, at] = [bound(`%${letters.slice(0, LIKE_LETTERS)}%`), bound(text.includes("@") ? text.toLowerCase() : letters)];
+    const exact = (column: string) => `instr(lower(${column}), ${at}) > 0`;
+    return { quick: (column) => (text.includes("@") ? `(${column} LIKE ${like} AND ${exact(column)})` : `${column} LIKE ${like}`), exact };
+  };
   const word = (one: string): Test => {
-    const plain = (one.normalize("NFC").toLowerCase().match(/[a-z0-9]+/g) ?? []).sort((a, b) => b.length - a.length)[0];
-    if (plain) { const at = bound(plain); return (column) => `instr(lower(${column}), ${at}) > 0`; }
+    const found = holds(one);
+    if (found) return found;
     const all = [one, one.toLowerCase(), one.toUpperCase()].map(bound);
-    return (column) => `(${all.map((at) => `instr(${column}, ${at}) > 0`).join(" OR ")})`;
+    const either = (column: string) => `(${all.map((at) => `instr(${column}, ${at}) > 0`).join(" OR ")})`;
+    return { quick: either, exact: either };
   };
   // The version without middle names finds the full one too.
-  const tests: Test[] = [
-    ...names.flatMap((name) => variants(name).slice(-1)).map((words) => { const all = words.map(word); return (column: string) => `(${all.map((test) => test(column)).join(" AND ")})`; }),
-    ...emails.map((email) => { const at = bound(email.toLowerCase()); return (column: string) => `instr(lower(${column}), ${at}) > 0`; }),
-  ];
-  return { where: (column) => (tests.length > 0 ? `(${tests.map((test) => test(column)).join(" OR ")})` : "0"), values };
+  const tests = [...names.flatMap((name) => variants(name).slice(-1)).map((words) => words.map(word)), ...emails.map((email) => [word(email)])];
+  const any = (way: keyof Test, column: string) => `(${tests.map((all) => `(${all.map((test) => test[way](column)).join(" AND ")})`).join(" OR ")})`;
+  return { where: (column) => (tests.length > 0 ? `(${any("quick", column)} OR (octet_length(${column}) <> length(${column}) AND ${any("exact", column)}))` : "0"), values };
 }

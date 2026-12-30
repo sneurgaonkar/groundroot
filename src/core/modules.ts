@@ -79,7 +79,7 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
   return [
     route({
       ...API.module,
-      handler: async ({ db, env, actor, params }): Promise<z.output<typeof modulePage>> => {
+      handler: async ({ db, env, actor, params, query }): Promise<z.output<typeof modulePage>> => {
         const { manifest, job, output } = find(list, params.name);
         if (!manifest.roles.includes(actor.role)) throw new AppError("no_access");
         const view = (await listModules(db, "owner", list)).find((module) => module.name === manifest.name);
@@ -92,7 +92,7 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
 
         const now = new Date();
         const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, manifest.needs, now);
-        const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role }));
+        const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query }));
         if (!body.success) throw new AppError("module_output");
         return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
       },

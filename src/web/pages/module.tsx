@@ -1,7 +1,7 @@
 // The one page every module shares. It handles the four states, so that a
 // module's own Screen.tsx only draws data that passed its checks.
-import { Suspense, useEffect, type ComponentType } from "react";
-import { Link, useParams } from "react-router";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { kindsInWords } from "../choices.ts";
 import { when } from "../format.ts";
@@ -33,7 +33,10 @@ export default function ModulePage() {
 
 function Module({ name }: { name: string }) {
   const { modules, workspace, isOwner, sampleLoaded } = useSignedIn();
-  const page = useLoad("module", { params: { name } });
+  // As it was when the page opened. What someone picks after that, the page asks for itself.
+  const { search } = useLocation();
+  const [query] = useState(() => Object.fromEntries(new URLSearchParams(search)));
+  const page = useLoad("module", { params: { name }, query });
   const about = page.data?.module ?? modules.find((module) => module.name === name);
   const screen = screens.get(name);
   // Fetched next to the data, not after it.

@@ -4,10 +4,12 @@ import { weeklyTotals, STORIES, REAL_MOVES, type Metric } from "../../sample/ans
 import { generateSample } from "../../sample/generate.ts";
 import { loadSample } from "../../sample/load.ts";
 import { localDay } from "../core/dates.ts";
+import { eq } from "drizzle-orm";
 import { openDb } from "../db/index.ts";
-import { workspace } from "../db/schema.ts";
-import { bridgeOf, prepare, readAll } from "./read.ts";
-import { BRIDGE_PARTS, formatValue, METRICS, presetPeriod, readBoard, readBridge, readBridgeRows, readMetric, readRows, readWeeks, type MetricsContext } from "./index.ts";
+import { metricSnapshots, workspace } from "../db/schema.ts";
+import { prepare, readAll } from "./read.ts";
+import { saveWeeks } from "./snapshots.ts";
+import { BRIDGE_PARTS, formatValue, METRICS, presetPeriod, readBoard, readBridge, readBridgeRows, readMetric, readPipeline, readRows, readWeeks, type MetricsContext } from "./index.ts";
 
 const db = openDb(env);
 const NOW = new Date("2026-12-29T15:00:00Z");
@@ -29,7 +31,7 @@ describe("the sample company", () => {
     const weeks = key();
     const periods = weeks.map(({ start, end }) => ({ from: start, to: end }));
     const setup = await prepare(ctx, METRICS);
-    const [found, bridges] = await Promise.all([readAll(ctx, setup, METRICS, periods), bridgeOf(ctx, setup, periods)]);
+    const [found, bridges] = await Promise.all([readAll(ctx, setup, METRICS, periods), Promise.all(periods.map((period) => readBridge(ctx, period)))]);
     weeks.forEach((week, i) => {
       for (const metric of Object.keys(week.metrics) as Metric[]) {
         const { value, parts, definition } = found.get(metric)![i]!;
@@ -46,6 +48,17 @@ describe("the sample company", () => {
       if (i > 0) expect(bridge.openAtStart).toBe(bridges[i - 1]!.openAtEnd);
     });
     expect(found.get("leads")![22]!.notes).toContain("300 imported contacts are left out.");
+  });
+
+  test("the bridge comes with the same open pipeline as the number itself, and with its saved copy", async () => {
+    const [week] = key().slice(-2);
+    const period = { from: week!.start, to: week!.end };
+    await saveWeeks(ctx);
+    await ctx.db.update(metricSnapshots).set({ value: 1 }).where(eq(metricSnapshots.metric, "open_pipeline"));
+    const { bridge, open } = await readPipeline(ctx, period);
+    expect(open).toEqual(await readMetric(ctx, "open_pipeline", period));
+    expect(open.value).toBe(bridge.openAtEnd);
+    expect(open.notes.join(" ")).toContain("When this week was saved");
   });
 
   test("the rows behind every number add up to it, page by page and part by part", async () => {

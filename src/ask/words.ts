@@ -99,6 +99,8 @@ export type Search = { said: Said[]; companies: number; hidden: boolean; leftOut
 
 type Ask = { env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; role: Role; phrases: readonly string[]; topic: Topic | null; period: Period | null };
 const MOST = 300;
+/** Bound to matchText() and to the most rows to give. `npm run load` times it too, because searching what people type needs the AI. */
+export const BEST_MATCHES = "SELECT kind, ref FROM search_text WHERE search_text MATCH ?1 AND kind IN ('line', 'quote') ORDER BY rank, ref LIMIT ?2";
 
 /** What customers said, best match first. Only customers' words, and only from calls whose recording was agreed to. */
 export async function searchWords({ env, db, workspace, role, phrases, topic, period }: Ask): Promise<Search> {
@@ -106,7 +108,7 @@ export async function searchWords({ env, db, workspace, role, phrases, topic, pe
   const match = matchText(phrases);
   const order = new Map<string, number>();
   if (match) {
-    const { results } = await env.SEARCH.prepare("SELECT kind, ref FROM search_text WHERE search_text MATCH ?1 AND kind IN ('line', 'quote') ORDER BY rank, ref LIMIT ?2").bind(match, MOST).all<{ kind: string; ref: string }>();
+    const { results } = await env.SEARCH.prepare(BEST_MATCHES).bind(match, MOST).all<{ kind: string; ref: string }>();
     results.forEach(({ kind, ref }, i) => order.set(`${kind}|${ref}`, i));
   }
   const refs = (kind: "line" | "quote") => JSON.stringify([...order.keys()].filter((key) => key.startsWith(`${kind}|`)).map((key) => key.slice(kind.length + 1)));

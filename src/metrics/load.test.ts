@@ -79,6 +79,8 @@ test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }
         const scans = results.map((row) => row.detail).filter((detail) => /^SCAN (l|e|leads|deal_events|daily_metrics|metric_snapshots)\b/.test(detail) && !/USING/.test(detail));
         // Contacts, history and daily numbers are always found through an index.
         expect(scans, sql.slice(0, 200)).toEqual([]);
+        // Contacts of a period are found by their date. By source it would read all of them for each week on the page.
+        if (/\bcross join leads\b/.test(sql)) expect(results.map((row) => row.detail).filter((detail) => /^SEARCH l /.test(detail)), sql.slice(0, 200)).toEqual([expect.stringMatching(/leads_(created|qualified)/)]);
       }
     }
     return result;

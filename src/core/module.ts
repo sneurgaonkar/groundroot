@@ -22,8 +22,12 @@ export type ModuleManifest = {
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
 export type DataKind = (typeof DATA_KINDS)[number];
 
-export type ReadContext = { db: Db; env: Env; now: Date; workspace: Workspace; role: Role };
-export type JobContext = Omit<ReadContext, "role">;
+export type ReadContext = {
+  db: Db; env: Env; now: Date; workspace: Workspace; role: Role;
+  /** What stood behind the "?" when the page was opened. Anyone can type there, so check it. Lets a page answer the first time with what was asked. */
+  query?: Readonly<Record<string, string>>;
+};
+export type JobContext = Omit<ReadContext, "role" | "query">;
 
 /** job.ts: `export const job = defineJob({...})` */
 export type ModuleJob<Body> = {

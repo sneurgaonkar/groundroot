@@ -42,10 +42,11 @@ export default function Screen({ body }: ScreenProps<Body>) {
   const [from, to] = [query.get("from"), query.get("to")];
   const period = presetName.safeParse(query.get("period") ?? "last_week").data ?? "last_week";
   const custom = from !== null && to !== null;
+  const here = custom ? body.preset === null && body.period.from === from && body.period.to === to : body.preset === period;
   return (
     <>
       <PeriodPicker current={custom || query.has("custom") ? "custom" : period} from={from ?? body.period.from} to={to ?? body.period.to} />
-      {custom || period !== "last_week" ? <Other key="other" asked={custom ? { from, to } : { period }} /> : <View board={body} />}
+      {here ? <View board={body} /> : <Other key="other" asked={custom ? { from, to } : { period }} />}
     </>
   );
 }
@@ -97,7 +98,7 @@ function PeriodPicker({ current, from, to }: { current: string; from: string; to
   );
 }
 
-function View({ board }: { board: Body }) {
+function View({ board }: { board: Omit<Body, "preset"> }) {
   const [query] = useSearchParams();
   const { isOwner, sampleLoaded, modules } = useSignedIn();
   const address = useAddress();

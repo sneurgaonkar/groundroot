@@ -22,8 +22,10 @@ export type Target = { records: Record_[]; emails: string[]; names: string[] };
 
 const LISTED = 50;
 const PAGE = 1_000;
-/** Rows with long text, such as documents, are read a few at a time. */
-const TEXT_PAGE = 50;
+/** For rows with more text, such as saved answers. */
+const TEXT_PAGE = 250;
+/** Documents can be very long, so only a few are held at once. */
+const DOCUMENT_PAGE = 50;
 
 const RECORD = `SELECT p.id, p.source_id AS sourceId, p.external_id AS externalId, s.kind AS tool, s.label AS source, p.name, c.name AS company, p.email_encrypted AS email, p.email_hash AS hash
   FROM people p JOIN sources s ON s.id = p.source_id LEFT JOIN companies c ON c.id = p.company_id`;
@@ -41,10 +43,10 @@ export async function candidates({ DB, ENCRYPTION_SECRET: secret }: Env, { email
   return [...byEmail, ...byName].map(({ email: sealed, hash: _hash, ...one }) => ({ ...one, hasEmail: sealed !== null, sure: _hash === hash && hash !== "" }));
 }
 
-/** Everything we go by: the records that are theirs, every email on them, and their full names. */
-export async function targetOf(env: Env, who: Who): Promise<Target> {
+/** Everything we go by: the records that are theirs, every email on them, and their full names. `found` saves looking for the records again. */
+export async function targetOf(env: Env, who: Who, found?: readonly Record_[]): Promise<Target> {
   const picked = new Set(who.picked);
-  const chosen = (await candidates(env, who)).filter((one) => one.sure || picked.has(one.id));
+  const chosen = (found ?? await candidates(env, who)).filter((one) => one.sure || picked.has(one.id));
   const { results } = await env.DB.prepare("SELECT id, email_encrypted AS sealed FROM people WHERE email_encrypted IS NOT NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(chosen.map(({ id }) => id))).all<{ id: string; sealed: string }>();
   const emails = await Promise.all(results.map(({ id, sealed }) => decryptText(env.ENCRYPTION_SECRET, `person:${id}`, sealed)));
   return {
@@ -102,7 +104,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const byIds = (sql: string, ids: Iterable<string>) => [...jsonChunks([...ids])].map((chunk) => DB.prepare(sql).bind(chunk));
 
   // What they said themselves, and the quotes taken from it.
-  const lines = await linesOf(DB, target);
+  const { lines, mentions } = await linesOf(DB, target);
   const quotes = (await Promise.all(byIds("SELECT id FROM quotes WHERE utterance_id IN (SELECT value FROM json_each(?1))", lines.keys()).map((one) => one.all<{ id: string }>()))).flatMap(({ results }) => results.map(({ id }) => id));
   counts.lines = lines.size;
   const goneIds = new Set([...records.map(({ id }) => id), ...lines.keys(), ...quotes]);
@@ -111,7 +113,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
 
   counts.meetings = await cleanGuests(env, emails, run);
-  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), lines, calls, run });
+  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), lines, mentions: apply ? null : mentions, calls, run });
   const found = await searched();
   counts.quotes = found.quotes;
   counts.mentions = found.mentions;
@@ -145,19 +147,27 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
 }
 
 type Line = { text: string; callId: string };
-/** A line is theirs if its speaker is one of their records, or carries their name or email. */
-async function linesOf(db: D1Database, { records, emails, names }: Target): Promise<Map<string, Line>> {
+type TextRow = Record<string, string | null> & { "row number": number };
+/**
+ * A line is theirs if its speaker is one of their records, or carries their name or email. `mentions` are the
+ * other lines that may hold them, from the same look through all calls, which is the slow part of a look-up.
+ */
+async function linesOf(db: D1Database, { records, emails, names }: Target): Promise<{ lines: Map<string, Line>; mentions: TextRow[] }> {
   const ids = new Set(records.map(({ id }) => id));
   const { where, values } = mayHold(names, emails, 4);
   const { text } = cleaner({ names, emails });
-  const found = new Map<string, Line>();
+  const lines = new Map<string, Line>();
+  const mentions: TextRow[] = [];
   for (let after = 0; ;) {
-    const { results } = await db.prepare(`SELECT rowid AS r, id, call_id AS callId, speaker_ref AS speaker, text FROM utterances
-      WHERE rowid > ?1 AND (speaker_ref IN (SELECT value FROM json_each(?2)) OR ${where("speaker_ref")}) ORDER BY rowid LIMIT ?3`)
-      .bind(after, JSON.stringify([...ids]), PAGE, ...values).all<{ r: number; id: string; callId: string; speaker: string; text: string }>();
-    for (const row of results) if (ids.has(row.speaker) || text(row.speaker).named) found.set(row.id, { text: row.text, callId: row.callId });
-    if (results.length < PAGE) return found;
-    after = results.at(-1)!.r;
+    const { results } = await db.prepare(`SELECT rowid AS "row number", id, call_id, speaker_ref, text FROM utterances
+      WHERE rowid > ?1 AND (speaker_ref IN (SELECT value FROM json_each(?2)) OR ${where("speaker_ref")} OR ${where("text")}) ORDER BY rowid LIMIT ?3`)
+      .bind(after, JSON.stringify([...ids]), PAGE, ...values).all<TextRow>();
+    for (const row of results) {
+      if (ids.has(row.speaker_ref!) || text(row.speaker_ref!).named) lines.set(row.id!, { text: row.text!, callId: row.call_id! });
+      else mentions.push(row);
+    }
+    if (results.length < PAGE) return { lines, mentions };
+    after = results.at(-1)!["row number"];
   }
 }
 
@@ -171,23 +181,29 @@ async function cleanGuests({ DB, ENCRYPTION_SECRET: secret }: Env, emails: strin
 }
 
 type Search = { names: string[]; emails: string[]; clean: Cleaner; goneIds: ReadonlySet<string> };
-type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; calls: Set<string>; run: Run };
+type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; /** The lines to go through, if they were just read. */ mentions: readonly TextRow[] | null; calls: Set<string>; run: Run };
 
-async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, lines, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
+async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, lines, mentions, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
   const { DB, ENCRYPTION_SECRET: secret } = env;
   const counts = { mentions: 0, quotes: quotes.size, answers: 0 };
   const tools = new Map((await DB.prepare("SELECT id, kind FROM sources").all<{ id: string; kind: string }>()).results.map(({ id, kind }) => [id, kind]));
   const { where, values } = mayHold(names, emails, 3);
   const onlyNames = cleaner({ names, emails });
-  for (const { name: table, columns, texts } of (await readTables(DB)).filter(({ name }) => !NOT_SEARCHED.has(name))) {
+  for (const { name: table, columns, texts, parents } of (await readTables(DB)).filter(({ name }) => !NOT_SEARCHED.has(name))) {
     const synced = columns.includes("source_id");
     // The words themselves can't be searched for in the database, so tables that could quote them are read whole.
     const whole = lines.size > 0 && !synced && !NO_SENTENCES.has(table);
     if (!whole && names.length + emails.length === 0) continue;
-    const size = whole || SHORT_NAMES[table] ? TEXT_PAGE : PAGE;
-    const select = `SELECT rowid AS "row number", ${texts.map(quote).join(", ")} FROM ${quote(table)} WHERE rowid > ?1 AND ${whole ? "1" : `(${texts.map((column) => where(quote(column))).join(" OR ")})`} ORDER BY rowid LIMIT ?2`;
+    // Our own IDs are random or a one-way hash, so no name is ever in one, and looking through them all would be
+    // half of the work. A tool's own ID, external_id, can hold one and is searched.
+    const wordy = texts.filter((column) => column !== "id" && !parents.some((parent) => parent.column === column));
+    if (!whole && wordy.length === 0) continue;
+    // A quote is no longer than a line of a call.
+    const size = table === "documents" ? DOCUMENT_PAGE : whole && table !== "quotes" ? TEXT_PAGE : PAGE;
+    const select = `SELECT rowid AS "row number", ${texts.map(quote).join(", ")} FROM ${quote(table)} WHERE rowid > ?1 AND ${whole ? "1" : `(${wordy.map((column) => where(quote(column))).join(" OR ")})`} ORDER BY rowid LIMIT ?2`;
     for (let after = 0; ;) {
-      const { results } = await DB.prepare(select).bind(after, size, ...(whole ? [] : values)).all<Record<string, string | null> & { "row number": number }>();
+      const ready = table === "utterances" ? mentions : null;
+      const results: readonly TextRow[] = ready ?? (await DB.prepare(select).bind(after, size, ...(whole ? [] : values)).all<TextRow>()).results;
       const statements: D1PreparedStatement[] = [];
       for (const { "row number": rowNumber, ...row } of results) {
         const id = row.id!;
@@ -195,8 +211,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, li
         // Two customers can say the same thing. A quote that knows its line belongs to whoever said that one.
         const looking = table === "quotes" && row.utterance_id ? onlyNames : clean;
         const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
-        const quotesThem = cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds));
-        if (quotesThem && GOES_WITH_QUOTE.has(table)) {
+        if (GOES_WITH_QUOTE.has(table) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds)))) {
           counts[table === "quotes" ? "quotes" : table === "outputs" ? "answers" : "mentions"]++;
           statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
           continue;
@@ -219,7 +234,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, li
         if (changes.length > 0) statements.push(DB.prepare(`UPDATE OR REPLACE ${quote(table)} SET ${changes.map(({ column }, i) => `${quote(column)} = ?${i + 2}`).join(", ")} WHERE id = ?1`).bind(id, ...changes.map(({ value }) => value)));
       }
       await run(statements);
-      if (results.length < size) break;
+      if (ready || results.length < size) break;
       after = results.at(-1)!["row number"];
     }
   }
@@ -228,7 +243,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, li
 
 /** True if the row names one of these rows, alone in a column, in a list or in a link. */
 const pointsTo = (row: Record<string, string | null>, ids: ReadonlySet<string>): boolean =>
-  Object.values(row).some((value) => value !== null && (ids.has(value) || [...value.matchAll(/[\w-]{8,64}/g)].some(([word]) => ids.has(word))));
+  Object.values(row).some((value) => value !== null && (ids.has(value) || (value.match(/[\w-]{8,64}/g) ?? []).some((word) => ids.has(word))));
 
 /** The word search holds copies of lines and quotes. They go at once, not with the next tidy-up. */
 async function cleanSearch({ SEARCH }: Env, { names, emails, clean, goneIds }: Search): Promise<void> {

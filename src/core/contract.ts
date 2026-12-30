@@ -226,7 +226,7 @@ export const API = {
   /** For someone who lost their phone and their backup codes. */
   resetTwoStep: { method: "DELETE", path: "/api/people/:id/two-step", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean() }).partial(), returns: workspaceView },
-  module: { method: "GET", path: "/api/modules/:name", access: ["owner", "editor", "reader"], returns: modulePage },
+  module: { method: "GET", path: "/api/modules/:name", access: ["owner", "editor", "reader"], query: z.record(z.string(), z.string()), returns: modulePage },
   switchModule: { method: "PATCH", path: "/api/modules/:name", access: ["owner"], body: z.object({ enabled: z.boolean() }), returns: moduleView },
   audit: { method: "GET", path: "/api/audit", access: ["owner"], query: z.object({ before: z.string().max(200).optional() }), returns: z.object({ events: z.array(auditView), before: z.string().nullable() }) },
   exportAudit: { method: "GET", path: "/api/audit/export", access: ["owner"], returns: "file" },
