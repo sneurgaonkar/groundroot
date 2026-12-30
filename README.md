@@ -64,6 +64,7 @@ week.
 - [Connect your tools](docs/connect.md): what each one shares, and how to stop it
 - [Install](docs/install.md), [upgrade](docs/upgrade.md), [restore](docs/restore.md) and [what to do when it's broken](docs/runbook.md)
 - [What the numbers mean](docs/numbers.md)
+- [What the brain is, and who can approve](docs/brain.md)
 - [What is stored and who touches it](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
 - [Decisions we'd rather not undo](docs/decisions/0001-wrangler.md), one short note each
 - [How to contribute](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md)

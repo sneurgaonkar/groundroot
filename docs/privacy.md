@@ -18,6 +18,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
+| The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -31,6 +32,8 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 | --- | --- |
 | Cloudflare | Everything, because the app and its data run there |
 | GitHub | Your copy of the code and its settings. No passwords, keys or company data |
+
+When you ask for facts from your website, Groundroot opens up to five of its public pages, like any visitor. The website sees a request from "Groundroot", and nothing about you or your company. The text of those pages then goes to the AI you set up. If AI is off, it goes nowhere.
 
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
 

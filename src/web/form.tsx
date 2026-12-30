@@ -1,5 +1,5 @@
 // Forms: labels, hints and errors tied to their fields, one way to send.
-import { createContext, use, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, use, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Button, ErrorNote } from "./parts.tsx";
 import { useAction } from "./use.ts";
 
@@ -68,6 +68,17 @@ export function Field({ label, hint, ...input }: Shared & InputHTMLAttributes<HT
     <div className="field">
       <label htmlFor={control.id}>{label}</label>
       <input type="text" {...input} {...control} />
+      {notes}
+    </div>
+  );
+}
+
+export function TextAreaField({ label, hint, ...input }: Shared & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { control, notes } = useField({ label, hint, name: input.name });
+  return (
+    <div className="field">
+      <label htmlFor={control.id}>{label}</label>
+      <textarea rows={4} {...input} {...control} />
       {notes}
     </div>
   );

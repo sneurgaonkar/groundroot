@@ -2,6 +2,7 @@
 // this every 15 minutes. Each call works out the latest time each job was due,
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
+import { checkBrain } from "../brain/checks.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -37,6 +38,7 @@ export const coreJobs: Job[] = [
   { name: "sync_sources", schedule: NIGHTLY, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, run: async (context) => { await saveWeeks(context); } },
+  { name: "check_facts", schedule: { at: "05:30" }, run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 
