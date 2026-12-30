@@ -222,7 +222,7 @@ test("a new password needs the current one", async ({ page, api }) => {
   const server = await api({ session: READER, changePassword: DONE });
   await page.goto("/settings");
   // A reader gets only what is theirs.
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your password", "Two-step sign-in", "Signed-in devices"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your AI assistant", "Your password", "Two-step sign-in", "Signed-in devices"]);
   await page.getByLabel("New password", { exact: true }).fill("tangerine bicycle parade");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByLabel("Current password", { exact: true })).toBeFocused();

@@ -163,6 +163,7 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
   expect((await tell("grk_made-up", { id: 4, method: "ping" })).status).toBe(401);
   await reader.reload();
   await expect(reader.getByText(/^Last used /)).toBeVisible();
+  await reader.goto(HUB);
 });
 
 test("signing out and in again works, and a wrong password doesn't", async () => {
