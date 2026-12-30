@@ -74,6 +74,8 @@ Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of 
 
 When you ask for facts from your website, Groundroot opens up to five of its public pages, like any visitor. The website sees a request from "Groundroot", and nothing about you or your company. The text of those pages then goes to the AI described below. If AI is off, it goes nowhere.
 
+Each night, Groundroot reads your own website's public list of its pages (its sitemap) and up to 100 of those pages, so that reports can tell which articles are old or short. It keeps each page's address, title, dates and number of words, and not its text. Pages whose address has an email in it are left out. It does this only if an approved fact named `company.website` or your Search Console choice says which website is yours.
+
 Pages you watch under Signals are opened once a day, and when you press "Check now". Each website sees the same kind of request from "Groundroot", and nothing about you. We read its rules for automated visits first, and leave the page alone if it says no.
 
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
@@ -183,6 +185,7 @@ What it can't do:
 - **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
 - **Activity from a CRM** is recognized by the contacts it is linked to. If the title of a new one names them and isn't linked to them, the name comes in.
+- A page of **your own website** that names them comes back in the list of your pages when it is read again, about every four weeks. Take the name off the website first.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
 - An **uploaded transcript** often holds only names, so a new one that they speak in can come in later. Calls from a recorder are recognized by the email.
 - **Quotes whose transcript was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.

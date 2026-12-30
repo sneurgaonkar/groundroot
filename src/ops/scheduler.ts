@@ -24,6 +24,7 @@ import { asJob } from "./identity.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { MORNING, MORNING_TABLES, sendMorning } from "./morning.ts";
 import { tidyUp } from "./tidy.ts";
+import { SITE_TABLES, updateSitePages } from "../site/index.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
 import { tidyExports } from "../your-data/export.ts";
@@ -56,6 +57,8 @@ export const coreJobs: Job[] = [
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },
   { name: "check_facts", schedule: { at: "05:30" }, tables: ["facts", "decisions", "deals", "stages", "leads", "daily_metrics", "sources"], run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
+  // The company's own public pages, for whatever looks at them: the content report, page groups and links between pages.
+  { name: "read_own_website", schedule: { at: "05:45" }, tables: SITE_TABLES, run: async ({ env, db, now }) => { await updateSitePages({ env, db, fetcher: (url, init) => fetch(url, init) }, now); } },
   { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },

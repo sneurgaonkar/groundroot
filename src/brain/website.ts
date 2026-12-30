@@ -30,7 +30,7 @@ export function publicAddress(typed: string, own?: string): URL | null {
 
 type Opened = { url: URL; response: Response };
 /** Follows redirects by hand, because each stop needs the same check. */
-async function open(fetcher: Fetch, start: URL, own: string | undefined, allowed: (url: URL) => Promise<boolean>, deadline: number): Promise<Opened | "refused" | "robots" | "failed"> {
+export async function open(fetcher: Fetch, start: URL, own: string | undefined, allowed: (url: URL) => Promise<boolean>, deadline: number, accept = HEADERS.accept): Promise<Opened | "refused" | "robots" | "failed"> {
   let url = start;
   for (let hop = 0; hop <= LIMITS.redirects; hop++) {
     if (!(await allowed(url))) return "robots";
@@ -38,7 +38,7 @@ async function open(fetcher: Fetch, start: URL, own: string | undefined, allowed
     if (left <= 0) return "failed";
     let response: Response;
     try {
-      response = await fetcher(url.href, { headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(left) });
+      response = await fetcher(url.href, { headers: { ...HEADERS, accept }, redirect: "manual", signal: AbortSignal.timeout(left) });
     } catch {
       return "failed"; // No answer. The page is listed as not read.
     }
@@ -53,7 +53,7 @@ async function open(fetcher: Fetch, start: URL, own: string | undefined, allowed
 }
 
 /** Stops at the limit and uses what came before it. */
-async function takeBytes(response: Response, most: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function takeBytes(response: Response, most: number): Promise<Uint8Array<ArrayBuffer>> {
   const reader = response.body?.getReader();
   const parts: Uint8Array[] = [];
   for (let size = 0; reader && size < most;) {
@@ -113,7 +113,7 @@ function fits(pattern: string, path: string): boolean {
 // --- Text ---
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", copy: "©", reg: "®", trade: "™", mdash: "—", ndash: "–", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", bull: "•", middot: "·", euro: "€", pound: "£", times: "×" };
-const plain = (text: string): string => text
+export const plain = (text: string): string => text
   .replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]{2,8}));/gi, (all, hex?: string, decimal?: string, name?: string) => {
     if (name) return NAMED[name.toLowerCase()] ?? all;
     const code = hex ? parseInt(hex, 16) : Number(decimal);
@@ -147,17 +147,23 @@ export async function readHtml(html: Uint8Array<ArrayBuffer>, letters = LIMITS.t
 const USEFUL = ["pricing", "plans", "product", "platform", "features", "solutions", "about", "company", "customers", "why", "who-we-help", "industries"];
 const rank = (path: string): number => { const found = USEFUL.findIndex((word) => path.toLowerCase().includes(word)); return found < 0 ? 99 : found; };
 /** "www." is the same website. */
-const site = (url: URL): string => url.hostname.replace(/^www\./, "");
+export const site = (url: URL): string => url.hostname.replace(/^www\./, "");
 
 /** Asks each website's robots.txt once, before any of its pages. */
-function gate(fetcher: Fetch, own: string | undefined, deadline: number) {
+export function gate(fetcher: Fetch, own: string | undefined, deadline: number) {
   const rules = new Map<string, Promise<Rule[] | null>>();
+  /** Where the website says its lists of pages are. They count for every program, whatever group they stand in. */
+  const sitemaps = new Map<string, string[]>();
   /** No robots.txt means yes. One that can't be read means no, as the standard says. */
   const loadRules = async (host: string): Promise<Rule[] | null> => {
     const opened = await open(fetcher, new URL(`https://${host}/robots.txt`), own, async () => true, deadline);
     if (typeof opened === "string") return null;
     const { status } = opened.response;
-    if (status >= 200 && status < 300) return robotsRules(new TextDecoder().decode(await takeBytes(opened.response, LIMITS.robotsBytes)));
+    if (status >= 200 && status < 300) {
+      const text = new TextDecoder().decode(await takeBytes(opened.response, LIMITS.robotsBytes));
+      sitemaps.set(host, text.split(/\r\n?|\n/).slice(0, 5000).flatMap((line) => /^\s*sitemap\s*:\s*(\S+)/i.exec(line)?.[1] ?? []));
+      return robotsRules(text);
+    }
     await opened.response.body?.cancel();
     return status >= 400 && status < 500 ? [] : null;
   };
@@ -166,7 +172,7 @@ function gate(fetcher: Fetch, own: string | undefined, deadline: number) {
     const found = await rules.get(url.hostname);
     return found !== null && found !== undefined && robotsAllow(found, url.pathname + url.search);
   };
-  return { allowed, rules };
+  return { allowed, rules, sitemaps };
 }
 
 /** The given page and the few it links to that most often say what a company does. */
@@ -220,7 +226,7 @@ export async function readWebsite(fetcher: Fetch, typed: string, own: string, { 
 }
 
 /** What a website answers to say that programs aren't welcome, that a page needs a sign-in, or that it wants money. */
-const KEEP_OUT = [401, 402, 403, 451];
+export const KEEP_OUT = [401, 402, 403, 451];
 export type OnePage =
   | { state: "ok"; title: string; text: string; /** Longer than we read, so its end is missing. */ cut: boolean }
   /** The website doesn't want programs on this page. */

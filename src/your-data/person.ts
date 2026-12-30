@@ -96,7 +96,7 @@ const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "
 /** Rows that make no sense without the words they quote, or say them again in other words. So does a question that the nightly look opened. */
 const GOES_WITH_QUOTE = new Set(["outputs", "chat_turns", "reasons", "quotes", "fact_sources", "proposals", "proposed_changes"]);
 /** A row whose short name is the person is about the person. */
-const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug", watched_pages: "url" };
+const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug", watched_pages: "url", site_pages: "url" };
 
 type Run = (statements: D1PreparedStatement[]) => Promise<void>;
 
