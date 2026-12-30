@@ -249,3 +249,11 @@ for (const [name, more, open] of looks) {
     })).toEqual([]);
   });
 }
+
+test("a call that was left out says so in the list", async ({ page, api }) => {
+  await api(answers({ calls: { calls: [{ ...ITEMS[0]!, transcript: "read", asks: null, leftOut: "one_speaker" }], before: null } }));
+  await page.goto("/m/voices");
+  const row = page.locator("li", { hasText: "Shift planning with Larkhollow" }).last();
+  await expect(row.locator(".tag")).toHaveText("Left out");
+  await expect(row).toContainText("Its transcript doesn't tell the speakers apart.");
+});

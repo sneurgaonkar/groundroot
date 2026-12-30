@@ -445,3 +445,13 @@ test("removing the uploaded calls, and forgetting a person, leave nothing behind
   expect(await env.SEARCH.prepare("SELECT count(*) AS n FROM search_text WHERE kind IN ('line', 'quote')").first("n")).toBe(0);
   expect(await whereIs([SAID, "spreadsheet", "Tallowell"])).toEqual([]);
 });
+
+test("why a call was left out is for owners and editors, and goes once someone says who the customers are", async () => {
+  await agree();
+  const { id } = (await upload()).body;
+  await db.update(schema.calls).set({ readState: "read", leftOut: "internal" }).where(eq(schema.calls.id, id));
+  const seen = async (role: Role) => [(await get("/api/calls", role)).body.calls[0].leftOut, (await get(`/api/calls/${id}`, role)).body.call.leftOut];
+  expect([await seen("owner"), await seen("editor"), await seen("reader")]).toEqual([["internal", "internal"], ["internal", "internal"], [null, null]]);
+  expect((await send("POST", `/api/calls/${id}/customers`, { customers: ["Maya Ortiz"] }, "editor")).status).toBe(200);
+  expect(await callOf(id)).toMatchObject({ leftOut: null, readState: "waiting" });
+});

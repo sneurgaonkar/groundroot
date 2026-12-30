@@ -38,6 +38,8 @@ An answer that a person gave is never changed by a later sync.
 
 **Calls with only your own people** are not saved. If Groundroot can't tell whether a customer was there, it leaves the call out, and the Connections page lists it.
 
+**Calls that give no quotes** are saved and marked "Left out": nobody came, fewer than 20 words were said, no customer is marked, or the transcript doesn't tell the speakers apart. [Voices](voices.md) lists them with the reason. If you say who the customers are, the call is read again.
+
 ## Who can read them
 
 Owners and editors can read a transcript. Readers see that a call took place, and not what was said, unless an owner opens calls to them.
