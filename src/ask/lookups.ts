@@ -98,7 +98,7 @@ export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
   }
 }
 
-const spanOf = (ctx: LookupContext, when: When): Span => {
+export const spanOf = (ctx: Pick<LookupContext, "now" | "workspace">, when: When): Span => {
   if ("named" in when) return namedPeriod(when.named, ctx.now, ctx.workspace);
   // Days to come hold nothing yet, so a period that runs into them ends today.
   const today = localDay(ctx.now, ctx.workspace.timeZone);
@@ -159,13 +159,14 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
   /** One number, and how it differs from the time before. */
   const add = (label: string | null, value: number, old: number | null) => {
     const of = label ? `${name} from ${label}` : name;
+    const small = of.replace(name, name.toLowerCase());
     const moved = old !== null && earlier ? change(value, old, unit) : null;
     facts.push({ label: `${of}, ${title(period)}`, shown: show(value, unit, currency), about: about(period, label, moved && earlier!.name), direction: moved?.direction, source: source(period) });
     if (!moved || !earlier) return;
     facts.push({ label: `${of}, ${title(earlier)}`, shown: show(old!, unit, currency), about: about(earlier, label), source: source(earlier) });
     const than = `against ${earlier.name ?? earlier.dates}: ${wayWord[moved.direction]}`;
-    facts.push({ label: `Difference in ${of.toLowerCase()} ${than}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
-    if (moved.share !== null) facts.push({ label: `Difference in ${of.toLowerCase()} ${than}, in percent`, shown: show(moved.share, "rate", null), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
+    facts.push({ label: `Difference in ${small} ${than}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
+    if (moved.share !== null) facts.push({ label: `Difference in ${small} ${than}, in percent`, shown: show(moved.share, "rate", null), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
   };
   const addShare = (label: string, value: number) => {
     const portion = unit === "rate" ? null : share(value, now.value!);

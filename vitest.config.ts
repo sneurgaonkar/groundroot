@@ -17,5 +17,5 @@ export default defineConfig({
       },
     })),
   ],
-  test: { include: ["src/**/*.test.ts", "sample/**/*.test.ts", "test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
+  test: { include: ["src/**/*.test.ts", "sample/**/*.test.ts", "evals/**/*.test.ts", "test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
 });

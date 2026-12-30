@@ -11,3 +11,4 @@ worker-configuration.d.ts
 test-results/
 playwright-report/
 .DS_Store
+evals/live/

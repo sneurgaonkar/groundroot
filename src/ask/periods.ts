@@ -73,7 +73,7 @@ const UNIT: Partial<Record<NamedPeriod, [months: 0 | 1 | 3 | 12, word: string]>>
 export function before(period: Span, named: NamedPeriod | null): Span {
   const length = daysBetween(period.from, period.to) + 1;
   const [months, word] = (named && UNIT[named]) ?? (nameOf(period.from, period.to) ? [1, "month"] as const : [null, null]);
-  if (word === null) return span(addDays(period.from, -length), addDays(period.from, -1), length === 1 ? "the day before" : "the same number of days before");
+  if (word === null) return span(addDays(period.from, -length), addDays(period.from, -1), length === 1 ? "the day before" : length === 7 ? "the week before" : `the ${length} days before`);
   const from = months === 0 ? addDays(period.from, -7) : addMonths(period.from, -months!);
   const whole = addDays(period.from, -1);
   if (!named?.startsWith("this_")) return span(from, whole, `the ${word} before`);
