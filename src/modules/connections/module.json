@@ -1,0 +1,10 @@
+{
+  "name": "connections",
+  "title": "Connections",
+  "description": "The tools your numbers come from, what each one shares, and how to stop it.",
+  "release": 1,
+  "roles": ["owner", "editor"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 10
+}

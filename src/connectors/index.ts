@@ -8,7 +8,7 @@ export { openSettings, routeOf, sealSettings } from "./settings.ts";
 export { TOOLS } from "./tools.ts";
 export type { Connector, SourceRow, ToolKind } from "./types.ts";
 
-export type ConnectorContext = { env: Env; db: Db };
+export type ConnectorContext = { env: Env; db: Db; /** Where the person lands after signing in. */ returnTo?: string };
 /** Tests pass their own, so nothing leaves the machine. */
 export type OpenConnector = (context: ConnectorContext, source: SourceRow) => Promise<Connector>;
 
