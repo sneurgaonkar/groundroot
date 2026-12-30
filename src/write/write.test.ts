@@ -10,12 +10,13 @@ import { API } from "../core/contract.ts";
 import { buildApp, type Actor, type Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
-import { auditEvents, calls, facts, moduleSettings, outputs, quotes, user, workspace } from "../db/schema.ts";
+import { auditEvents, calls, facts, moduleSettings, outputs, quotes, sources, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/write/job.ts";
 import { output } from "../modules/write/output.ts";
 import { RECIPES } from "../recipes/index.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import { yourDataRoutes } from "../your-data/routes.ts";
+import { readCleared } from "./material.ts";
 import { writeRoutes } from "./routes.ts";
 
 const ZONE = "America/New_York";
@@ -302,4 +303,14 @@ test("each route, for each role and for nobody", async () => {
       else expect([200, 400, 404], `${role} ${method} ${at}`).toContain(status);
     }
   }
+});
+
+test("once a tool of your own is connected, no made-up customer gets into a draft", async () => {
+  const before = await readCleared(db, {});
+  expect(before.length).toBeGreaterThan(0);
+  await db.insert(quotes).values({ id: "mine", topic: "praise", text: "We plan a week in ten minutes.", approvedForUse: true, saidOn: "2027-03-01" });
+  await db.insert(sources).values({ id: "own", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
+  expect((await readCleared(db, {})).map(({ id }) => id)).toEqual(["mine"]);
+  const page = await job.read({ db, env, now: NOW, role: "editor", workspace: space } as never) as { campaigns: unknown[] };
+  expect(page.campaigns).toEqual([]);
 });

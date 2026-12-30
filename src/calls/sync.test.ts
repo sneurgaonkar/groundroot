@@ -148,3 +148,29 @@ test("a page of long calls stays inside D1's limits", async () => {
   expect(most.valueBytes).toBeLessThan(2_000_000);
   expect(queries()).toBeLessThan(200);
 }, 60_000);
+
+test("a call that came before its company gets it later, with its quotes, and a person's answer stays", async () => {
+  const guest = (n: number) => ({ guests: [{ name: null, email: `new@later${n}.example`, internal: null }] });
+  const calls = [call(1, { ...guest(1), startedAt: "2026-10-05T12:00:00.000Z" }), call(2, guest(1)), call(3, guest(2))];
+  await sync({ calls }, rec);
+  expect((await all()).map((one) => one.companyId)).toEqual([null, null, null]);
+  await db.update(schema.calls).set({ matchConfidence: 1 }).where(eq(schema.calls.externalId, "t2")); // "none of them"
+  const [old] = await all();
+  await db.insert(schema.quotes).values([{ id: "q1", callId: old!.id, topic: "price", text: "Too much." }, { id: "q2", topic: "price", text: "Another." }]);
+  await db.insert(schema.companies).values({ id: "new", sourceId: "crm", externalId: "77", name: "Later One", domain: "later1.example" });
+  // An ordinary night reads only the last days.
+  const night = fakeConnector({ calls: [] });
+  await sync(night, { ...rec, now: later(1) });
+  expect(night.reads[0]!.from).toMatch(/^2027-01/);
+  // The first sync of a CRM since then: everything is read once more, and only once.
+  await db.insert(schema.syncRuns).values({ id: "first", sourceId: "crm", started: later(1, 30), finished: later(1, 40), status: "ok" });
+  const again = fakeConnector({ calls });
+  expect(await sync(again, { ...rec, now: later(2) })).toMatchObject({ status: "ok" });
+  expect(again.reads[0]!.from).toMatch(/^2026-07/);
+  expect((await all()).map((one) => [one.externalId, one.companyId, one.matchConfidence])).toEqual([["t1", "new", 0.8], ["t2", null, 1], ["t3", null, 0]]);
+  expect((await db.select().from(schema.quotes).orderBy(schema.quotes.id)).map((one) => one.companyId)).toEqual(["new", null]);
+  const third = fakeConnector({ calls: [] });
+  await sync(third, { ...rec, now: later(3) });
+  expect(third.reads[0]!.from).toMatch(/^2027-01/);
+  expect(await count("utterances")).toBe(6);
+});

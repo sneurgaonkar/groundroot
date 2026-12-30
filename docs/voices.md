@@ -22,7 +22,7 @@ Only calls where someone confirmed that the people on them agreed are read.
 
 ## How we count
 
-We count companies, not mentions. A customer who says something nine times counts once. A call whose company we don't know counts for nobody, and the page says how many of those there are.
+We count companies, not mentions. A customer who says something nine times counts once. A call whose company we don't know counts for nobody, and the page says how many of those there are. The sample company's calls are shown until the first call of your own is here. They are never counted together.
 
 "More than before" appears only when luck alone would hardly make such a difference: less than 1 chance in 20, given how many companies had calls in each period. With few companies, that takes a big difference. If nothing passes, the page says so.
 

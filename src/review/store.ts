@@ -1,6 +1,6 @@
 // Saves reviews and everything a person can change in one. Each change is one
 // batch with its line in the activity log, and refuses if the review moved on.
-import { and, asc, desc, eq, exists, inArray, ne, notExists, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, ne, not, notExists, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 import { idsIn } from "../ai/verify.ts";
@@ -75,11 +75,16 @@ export async function nextVersion(db: Db, weekStart: string): Promise<number> {
   return (row?.version ?? 0) + 1;
 }
 
+/** Made by itself on a Monday, and nobody has changed a word or a mark since. */
+export const isUntouched = and(isNull(outputs.createdBy), revIs(0))!;
+
 /** Saves a finished draft in place of the one that was there. A repeated step finds its own and changes nothing. */
 export async function saveDraft(db: Db, draft: Draft, createdBy: string | null, now: Date): Promise<void> {
   const [there] = await db.select({ id: outputs.id }).from(outputs).where(eq(outputs.id, draft.id)).limit(1);
   if (there) return;
-  await db.batch([
+  // Nobody pressed a button for this one, so it never takes the place of a draft that someone made or changed.
+  const mayReplace = createdBy !== null ? sql`1` : notExists(db.select({ id: outputs.id }).from(outputs).where(and(isReview, eq(outputs.subjectRef, subjectOf(draft.body.week.from)), eq(outputs.status, "draft"), not(isUntouched))));
+  await changeIf(db, { review_has_draft: mayReplace }, [
     db.delete(outputs).where(and(isReview, eq(outputs.subjectRef, subjectOf(draft.body.week.from)), eq(outputs.status, "draft"))),
     ...insertRows(db, draft, createdBy, now),
   ]);

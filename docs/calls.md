@@ -32,7 +32,7 @@ Groundroot compares the email domains of the guests with the companies in your C
 
 - **One company, one open deal on that day:** they are linked.
 - **More than one fits:** the call waits under **Which deal was this about?** until an owner or editor picks one. Groundroot never picks for you.
-- **None fits:** the call stays without a company. Open it to choose one.
+- **None fits:** the call stays without a company. If it was in the last days, the next sync looks again, in case the company has reached your CRM since. After the first sync of a new CRM, it looks again at the calls of the last 26 weeks. For any other, open the call and choose the company.
 
 An answer that a person gave is never changed by a later sync.
 

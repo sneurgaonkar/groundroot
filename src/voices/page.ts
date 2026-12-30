@@ -10,8 +10,8 @@ import { AppError } from "../core/errors.ts";
 import type { ReadContext as PageContext, Workspace } from "../core/module.ts";
 import type { Role } from "../core/http.ts";
 import type { Db } from "../db/index.ts";
-import { calls, companies, quotes, utterances } from "../db/schema.ts";
-import { countVoices, mainVoice } from "../metrics/voices.ts";
+import { calls, companies, quotes, SAMPLE_PREFIX, utterances } from "../db/schema.ts";
+import { countVoices, heardFrom, mainVoice, onlySampleHeard } from "../metrics/voices.ts";
 import { countWaiting, TRY_AGAIN_DAYS } from "./read.ts";
 import { PROMISE } from "./topics.ts";
 
@@ -35,9 +35,11 @@ export async function readVoices(ctx: Pick<PageContext, "db" | "env" | "now" | "
   const open = seesCalls(role, workspace);
   const from = Number(after ?? 0);
   // Our own side's promises are not in the search for customers' words, so they come as a plain list.
+  const isSample = words === "" ? false : await onlySampleHeard(db);
+  const ofOurs = ({ quoteId, utteranceId }: { quoteId: string | null; utteranceId: string | null }) => (quoteId ?? utteranceId ?? "").startsWith(SAMPLE_PREFIX) === isSample;
   const list = words !== "" && topic !== PROMISE
     ? searchWords({ env, db, now, workspace, role, phrases: [words], topic: topic ?? null, period, companyId: company ?? null })
-        .then((found) => ({ ...found, meaning: found.meaning as View["meaning"], more: found.said.length > from + PAGE, quotes: found.said.slice(from, from + PAGE).map(({ quoteId, utteranceId, cleared, startedAt: _startedAt, topic: about, ...said }): QuoteView => ({ ...said, id: quoteId, lineId: utteranceId, topic: about as QuoteView["topic"], safe: cleared })) }))
+        .then((all) => ({ ...all, said: all.said.filter(ofOurs) })).then((found) => ({ ...found, meaning: found.meaning as View["meaning"], more: found.said.length > from + PAGE, quotes: found.said.slice(from, from + PAGE).map(({ quoteId, utteranceId, cleared, startedAt: _startedAt, topic: about, ...said }): QuoteView => ({ ...said, id: quoteId, lineId: utteranceId, topic: about as QuoteView["topic"], safe: cleared })) }))
     : listQuotes(ctx, { topic, company, period, from, open }).then((found) => ({ ...found, leftOut: 0, finished: true, meaning: "none" as const }));
   const [counts, { quotes: shown, more, hidden, leftOut, finished, meaning }, named, reading] = await Promise.all([
     countVoices(ctx, period), list, withQuotes(db, open), role === "reader" ? null : readReading(ctx),
@@ -52,6 +54,7 @@ export async function readVoices(ctx: Pick<PageContext, "db" | "env" | "now" | "
 async function listQuotes({ db, workspace: { timeZone } }: Pick<PageContext, "db" | "workspace">, { topic, company, period, from, open }: { topic?: Filters["topic"]; company?: string; period: { from: string; to: string }; from: number; open: boolean }): Promise<{ quotes: QuoteView[]; more: boolean; hidden: boolean }> {
   const ours = topic === PROMISE;
   const wanted = and(
+    heardFrom(quotes.id),
     topic ? eq(quotes.topic, topic) : undefined, company ? eq(quotes.companyId, company) : undefined,
     ours ? sql`coalesce(${calls.consentConfirmed}, 1) = 1` : customersOnly, ...duringPeriod(period, timeZone),
   );
@@ -73,7 +76,7 @@ async function listQuotes({ db, workspace: { timeZone } }: Pick<PageContext, "db
 /** For the filter. Someone who sees only cleared quotes learns only about those companies. */
 const withQuotes = (db: Db, open: boolean): Promise<View["companies"]> =>
   db.select({ id: companies.id, name: companies.name }).from(companies)
-    .where(sql`exists (select 1 from quotes q where q.company_id = ${companies.id} and q.topic <> ${PROMISE}${open ? sql`` : sql` and q.approved_for_use = 1`})`).orderBy(sql`lower(${companies.name})`).limit(MOST_COMPANIES);
+    .where(sql`exists (select 1 from quotes q where q.company_id = ${companies.id} and ${heardFrom(sql`q.id`)} and q.topic <> ${PROMISE}${open ? sql`` : sql` and q.approved_for_use = 1`})`).orderBy(sql`lower(${companies.name})`).limit(MOST_COMPANIES);
 
 async function readReading({ db, env, now, workspace: { timeZone } }: Pick<PageContext, "db" | "env" | "now" | "workspace">): Promise<NonNullable<View["reading"]>> {
   const isFailed = and(eq(calls.readState, "failed"), eq(calls.consentConfirmed, true));

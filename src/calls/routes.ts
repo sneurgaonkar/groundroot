@@ -51,7 +51,7 @@ export const callsRoutes: Route[] = [
   }),
   route({ ...API.findCompanies, handler: async ({ env, body }) => findCompanies(env, body.search) }),
 
-  route({ ...API.calls, handler: async ({ env, query }) => listCalls(env, query) }),
+  route({ ...API.calls, handler: async ({ env, db, actor, query }) => listCalls(env, query, mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts)) }),
   route({ ...API.callDetail, handler: async ({ env, db, actor, params, query }) => showCall(env, params.id, Number(query.after ?? 0), mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts)) }),
   route({ ...API.callChoices, handler: async ({ env, params, query }) => choicesFor(env, params.id, query.company) }),
   route({ ...API.matchCall, handler: async (ctx) => { await matchCall(ctx, ctx.params.id, ctx.body); return ok; } }),

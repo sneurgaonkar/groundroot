@@ -5,7 +5,7 @@ import type { AskModel } from "../ai/index.ts";
 import { readDecisions } from "../brain/decisions.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { appErrors, auditEvents, calls, companies, jobs, quotes, sources, utterances, workspace } from "../db/schema.ts";
+import { appErrors, auditEvents, calls, companies, facts, jobs, quotes, sources, utterances, workspace } from "../db/schema.ts";
 import { chanceOfSplit, companiesIn, countVoices, mainVoice } from "../metrics/voices.ts";
 import { modules } from "../modules/index.gen.ts";
 import { addWorkspace, db, request } from "../ops/test-helpers.ts";
@@ -347,4 +347,20 @@ describe("the page and its routes", () => {
     expect((await press("reader")).error.code).toBe("no_access");
     expect((await db.select().from(auditEvents)).map((event) => event.action)).toEqual(["calls.read", "calls.read", "calls.read"]);
   });
+});
+
+test("the sample company and your own calls are never counted together", async () => {
+  await loadSample(env, { timeZone: ZONE }, NOW);
+  await env.DB.prepare("UPDATE quotes SET created_at = ?1").bind(NOW.getTime()).run();
+  expect((await page({})).companies.length).toBeGreaterThan(5);
+  await addCall("mine", ["Hi", "It is too expensive for a scheduling tool."]);
+  await readCall(ctx(points(point("price", [2]))), "mine");
+  const view = await page({ when: "26w" });
+  expect(await countVoices({ db, workspace: space }, view.period)).toMatchObject({ heard: 1, unmatched: 0 });
+  expect(view.companies.map(({ id }) => id)).toEqual(["c1"]);
+  expect(view.quotes.map(({ text }) => text)).toEqual(["It is too expensive for a scheduling tool."]);
+  expect((await page({ when: "26w", words: "scheduling" })).quotes.map(({ text }) => text)).toEqual(["It is too expensive for a scheduling tool."]);
+  // Made-up customers put no question to a fact of yours, nor the other way around.
+  await db.insert(facts).values({ id: "real", type: "price", key: "price.mine", statement: "Our price page is clear to all.", status: "approved" });
+  expect(await checkFactsAgainstCalls({ env, db, workspace: { timeZone: ZONE }, now: NOW, ask: async () => { throw new Error("asked"); } })).toBe(0);
 });

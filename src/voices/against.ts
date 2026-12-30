@@ -2,7 +2,7 @@
 // the last 30 days of quotes and may only point: this quote doesn't fit that
 // fact. Code counts the companies, and three of them make it a question for a
 // person. Nothing here changes a fact.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { askModel, type AskModel } from "../ai/index.ts";
 import { openDecision, type DecisionOption } from "../brain/decisions.ts";
@@ -10,8 +10,8 @@ import { unsafe } from "../ask/words.ts";
 import { formatDay, localDay } from "../core/dates.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { facts, type Json } from "../db/schema.ts";
-import { companiesIn } from "../metrics/voices.ts";
+import { facts, SAMPLE_PREFIX, type Json } from "../db/schema.ts";
+import { companiesIn, heardFrom, onlySampleHeard } from "../metrics/voices.ts";
 import { PROMISE } from "./topics.ts";
 
 const DAYS = 30;
@@ -41,17 +41,20 @@ type Quote = { id: string; company_id: string; company: string; text: string; st
 
 const FROM = `FROM quotes q JOIN companies co ON co.id = q.company_id LEFT JOIN utterances u ON u.id = q.utterance_id JOIN calls c ON c.id = coalesce(q.call_id, u.call_id)
   WHERE q.topic <> '${PROMISE}' AND c.consent_confirmed = 1 AND coalesce(u.is_customer, 1) = 1`;
+const HALF = (isSample: boolean) => `AND (q.id GLOB '${SAMPLE_PREFIX}*') = ${isSample ? 1 : 0}`;
 
 /** Returns how many facts have become a question, new or not. */
 export async function checkFactsAgainstCalls({ env, db, workspace: { timeZone }, now, ask = askModel, timeoutMs }: { env: Env; db: Db; workspace: Pick<Workspace, "timeZone">; now: Date; ask?: AskModel; timeoutMs?: number }): Promise<number> {
   const since = now.getTime() - DAYS * DAY_MS;
-  const isNew = await env.DB.prepare(`SELECT 1 AS ok ${FROM} AND c.started_at >= ?1 AND q.created_at >= ?2 LIMIT 1`).bind(since, now.getTime() - NIGHTS * DAY_MS).first("ok");
+  const half = HALF(await onlySampleHeard(db));
+  const isNew = await env.DB.prepare(`SELECT 1 AS ok ${FROM} ${half} AND c.started_at >= ?1 AND q.created_at >= ?2 LIMIT 1`).bind(since, now.getTime() - NIGHTS * DAY_MS).first("ok");
   if (!isNew) return 0;
   const { results } = await env.DB.prepare(`SELECT id, company_id, company, text, started_at FROM (
-      SELECT q.id, q.company_id, co.name AS company, q.text, c.started_at, row_number() OVER (PARTITION BY q.company_id ORDER BY c.started_at DESC, q.id) AS place ${FROM} AND c.started_at >= ?1 AND c.started_at <= ?4)
+      SELECT q.id, q.company_id, co.name AS company, q.text, c.started_at, row_number() OVER (PARTITION BY q.company_id ORDER BY c.started_at DESC, q.id) AS place ${FROM} ${half} AND c.started_at >= ?1 AND c.started_at <= ?4)
     WHERE place <= ?2 ORDER BY place, started_at DESC, id LIMIT ?3`).bind(since, PER_COMPANY, MOST_QUOTES, now.getTime()).all<Quote>();
   const said = results.filter((quote) => !unsafe(quote.text));
-  const approved = await db.select({ id: facts.id, key: facts.key, statement: facts.statement }).from(facts).where(eq(facts.status, "approved")).orderBy(facts.key).limit(MOST_FACTS);
+  // A fact and what speaks against it are both real, or both of the sample company.
+  const approved = await db.select({ id: facts.id, key: facts.key, statement: facts.statement }).from(facts).where(and(eq(facts.status, "approved"), heardFrom(facts.id))).orderBy(facts.key).limit(MOST_FACTS);
   if (approved.length === 0 || companiesIn(said.map((quote) => quote.company_id)) < COMPANIES) return 0;
 
   const { against } = await ask({ env, db, now, timeoutMs }, {

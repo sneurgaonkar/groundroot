@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { TryAgain } from "../connectors/types.ts";
 import { API } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
-import { attempts, auditEvents, companies, findings, outputs, people, quotes, reasons, sharedLinks, sources, user, workspace } from "../db/schema.ts";
+import { attempts, auditEvents, calls, companies, findings, outputs, people, quotes, reasons, sharedLinks, sources, user, utterances, workspace } from "../db/schema.ts";
 import { makeMask } from "./mask.ts";
 import { loadReview, type Loaded } from "./store.ts";
 import { makeCall } from "./test-calls.ts";
@@ -164,4 +164,12 @@ describe("Slack", () => {
     await Promise.all([1, 2, 3].map(() => makeCall("owner", API.sendReview, { id }, undefined, post)));
     expect(sent).toBe(1);
   });
+});
+
+test("someone who is known only from a call is hidden too", async () => {
+  await db.insert(sources).values({ id: "rec", kind: "fireflies", route: "direct", label: "Fireflies", status: "connected", allowedActions: [] });
+  await db.insert(calls).values({ id: "k", sourceId: "rec", externalId: "k", title: "t", startedAt: new Date(), consentConfirmed: true });
+  await db.insert(utterances).values({ id: "k1", callId: "k", position: 1, speakerRef: "Odalys Vantrell", isCustomer: true, text: "Hello." });
+  const text = "Odalys Vantrell told us so.";
+  expect((await makeMask(db, [text], []))(text)).toBe("someone told us so.");
 });

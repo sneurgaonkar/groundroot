@@ -1,13 +1,14 @@
 // Turns a call with its words into rows, in one way for every source. A call
 // that is here already is never written again, so what someone matched, deleted
-// or forgot stays that way when a tool sends it once more.
+// or forgot stays that way when a tool sends it once more. Only a call without a
+// company is matched again: the CRM may have learned of the customer since.
 import type { CallRecord, Skipped } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { cleaner } from "../your-data/clean.ts";
 import { countForgotten, onTheList, recordPrint } from "../your-data/forgotten.ts";
-import { directoryFor, emailFor, matchOf, type Directory, type Guest, type Match } from "./match.ts";
+import { CONFIDENCE, directoryFor, emailFor, matchOf, type Directory, type Guest, type Match } from "./match.ts";
 import { tidyLines, type Line } from "./transcript.ts";
 
 type Keys = Pick<Env, "DB" | "ENCRYPTION_SECRET">;
@@ -67,6 +68,17 @@ export function toRows(directory: Directory, guests: readonly Guest[], lines: re
   });
 }
 
+/** The company and deal of calls that had none, now that the CRM knows more. What a person picked stays. */
+function matchAgain(DB: D1Database, sourceId: string, found: readonly ({ externalId: string } & Match)[]): D1PreparedStatement[] {
+  const OPEN = `source_id = ?1 AND external_id = ?2 AND company_id IS NULL AND match_confidence < ${CONFIDENCE.person}`;
+  return found.flatMap(({ externalId, companyId, dealId, confidence }) => [
+    // The quotes first, while the call still has no company. A company or deal may be deleted between the matching and this batch.
+    DB.prepare(`UPDATE quotes SET company_id = (SELECT id FROM companies WHERE id = ?3) WHERE company_id IS NULL AND EXISTS (SELECT 1 FROM calls c
+      WHERE c.id = coalesce(quotes.call_id, (SELECT u.call_id FROM utterances u WHERE u.id = quotes.utterance_id)) AND c.source_id = ?1 AND c.external_id = ?2 AND c.company_id IS NULL AND c.match_confidence < ${CONFIDENCE.person})`).bind(sourceId, externalId, companyId),
+    DB.prepare(`UPDATE calls SET company_id = (SELECT id FROM companies WHERE id = ?3), deal_id = (SELECT id FROM deals WHERE id = ?4), match_confidence = ?5, updated_at = ?6 WHERE ${OPEN}`).bind(sourceId, externalId, companyId, dealId, confidence, Date.now()),
+  ]);
+}
+
 type Saved = { statements: D1PreparedStatement[]; /** Calls that are here now, new or not. */ kept: number; skipped: Skipped[] };
 type Context = { env: Keys; sourceId: string; tool: string; now: Date };
 
@@ -77,12 +89,16 @@ export async function saveCalls({ env, sourceId, tool, now }: Context, page: rea
   const all = [...new Map(page.map((one) => [one.externalId, one])).values()];
   const prints = await Promise.all(all.map((one) => recordPrint(secret, tool, "calls", one.externalId)));
   const deleted = await onTheList(DB, prints);
-  const here = new Set((await DB.prepare("SELECT external_id FROM calls WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, JSON.stringify(all.map((one) => one.externalId))).all<{ external_id: string }>()).results.map((row) => row.external_id));
+  const { results: known } = await DB.prepare(`SELECT external_id AS id, company_id IS NULL AND match_confidence < ${CONFIDENCE.person} AS isOpen FROM calls WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))`)
+    .bind(sourceId, JSON.stringify(all.map((one) => one.externalId))).all<{ id: string; isOpen: number }>();
+  const here = new Set(known.map(({ id }) => id));
+  const open = new Set(known.filter(({ isOpen }) => isOpen).map(({ id }) => id));
   const keepDays = await DB.prepare("SELECT transcript_days FROM workspace").first<number>("transcript_days");
   const from = oldest(keepDays ?? 0, now);
   // Left out without a word: calls that someone deleted, that would be deleted tonight, or that are here already.
   const fresh = all.filter((one, i) => !here.has(one.externalId) && !deleted.has(prints[i]!) && new Date(one.startedAt) > from);
-  const directory = await directoryFor(env, fresh.flatMap((one) => [...one.guests.flatMap(({ email }) => email ?? []), ...one.lines.flatMap(({ email }) => email ?? [])]));
+  const unmatched = all.filter((one) => open.has(one.externalId));
+  const directory = await directoryFor(env, [...fresh, ...unmatched].flatMap((one) => [...one.guests.flatMap(({ email }) => email ?? []), ...one.lines.flatMap(({ email }) => email ?? [])]));
 
   const calls: NewCall[] = [];
   const skipped: Skipped[] = [];
@@ -91,13 +107,18 @@ export async function saveCalls({ env, sourceId, tool, now }: Context, page: rea
     if (typeof made === "string") skipped.push({ ref: one.externalId, why: made });
     else if (made) calls.push(made);
   }
-  return { statements: insertCalls(DB, sourceId, calls, forgottenBefore), kept: calls.length + here.size, skipped };
+  const found = unmatched.map((one) => ({ externalId: one.externalId, ...matchOf(directory, outsidersOf(directory, one).filter((email) => !directory.isForgotten(email)), new Date(one.startedAt)) })).filter((one) => one.companyId !== null);
+  return { statements: [...insertCalls(DB, sourceId, calls, forgottenBefore), ...matchAgain(DB, sourceId, found)], kept: calls.length + here.size, skipped };
 }
+
+const emailsOf = (guests: readonly Guest[]): string[] => [...new Set(guests.flatMap(({ email }) => (email?.includes("@") ? [email.toLowerCase()] : [])))];
+const outsidersOf = (directory: Directory, { guests }: Pick<CallRecord, "guests">): string[] =>
+  emailsOf(guests).filter((email) => !directory.isInsider({ email, internal: guests.find((one) => one.email?.toLowerCase() === email && one.internal !== null)?.internal ?? null }));
 
 /** null for a call among the owner's own team, and words for one that can't be kept for another reason. */
 function toCall(directory: Directory, { externalId, title, startedAt, minutes, internalOnly, guests, lines: raw }: CallRecord): NewCall | string | null {
-  const emails = [...new Set(guests.flatMap(({ email }) => (email?.includes("@") ? [email.toLowerCase()] : [])))];
-  const outsiders = emails.filter((email) => !directory.isInsider({ email, internal: guests.find((one) => one.email?.toLowerCase() === email && one.internal !== null)?.internal ?? null }));
+  const emails = emailsOf(guests);
+  const outsiders = outsidersOf(directory, { guests });
   if (internalOnly || (outsiders.length === 0 && emails.length > 1)) return null;
   if (outsiders.length === 0) return "Its guest list doesn't show anyone from outside your company, so it was left out. If it was with a customer, upload its transcript.";
   let lines: Line[];

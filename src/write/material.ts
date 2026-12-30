@@ -1,7 +1,7 @@
 // What a draft may be written from and checked against: approved facts, quotes
 // marked safe to use, and a few numbers from src/metrics. Code picks it. The
 // recipe says which kinds, and can't open anything else.
-import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 import { findClaims, type Claim, type ClaimSources, type Evidence } from "../ai/claims.ts";
 import { namesIn } from "../ask/answer.ts";
 import { look, realDoors } from "../ask/lookups.ts";
@@ -14,7 +14,7 @@ import { AppError } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, changes, companies, facts, quotes, utterances } from "../db/schema.ts";
+import { calls, campaigns, changes, companies, facts, quotes, SAMPLE_PREFIX, utterances } from "../db/schema.ts";
 import { formatValue } from "../metrics/index.ts";
 import type { Recipe } from "../recipes/format.ts";
 
@@ -30,12 +30,15 @@ const DAYS_OF_CHANGES = 30;
 export const factLabel = (key: string): string => `Approved fact: ${key.replace(/[._]/g, " ")}`;
 export const factLink = (key: string): string => `/m/brain?${new URLSearchParams({ fact: key })}`;
 
+/** Once a tool or a file of your own is here, the sample company's customers, campaigns and changes stay out of drafts. Its facts stay until the sample is removed, as Settings says. */
+export const notMadeUp = (id: SQLWrapper) => sql`(${id} not glob ${`${SAMPLE_PREFIX}*`} or not exists (select 1 from sources where route <> 'sample' and kind <> 'slack'))`;
+
 /** Only quotes a person marked safe to use, only from calls whose recording was agreed to, and none that holds a contact detail or an order to an AI. */
 export async function readCleared(db: Db, { topics, inText }: { topics?: readonly string[]; inText?: string }): Promise<ClearedQuote[]> {
   const rows = await db.select({ id: quotes.id, topic: quotes.topic, text: quotes.text, company: companies.name })
     .from(quotes).leftJoin(utterances, eq(utterances.id, quotes.utteranceId)).leftJoin(calls, eq(calls.id, sql`coalesce(${utterances.callId}, ${quotes.callId})`)).leftJoin(companies, eq(companies.id, quotes.companyId))
     .where(and(
-      eq(quotes.approvedForUse, true), or(isNull(calls.id), eq(calls.consentConfirmed, true)), or(isNull(utterances.id), eq(utterances.isCustomer, true)),
+      eq(quotes.approvedForUse, true), notMadeUp(quotes.id), or(isNull(calls.id), eq(calls.consentConfirmed, true)), or(isNull(utterances.id), eq(utterances.isCustomer, true)),
       topics && sql`${quotes.topic} in (select value from json_each(${JSON.stringify(topics)}))`,
       inText === undefined ? undefined : sql`instr(${inText}, ${quotes.text}) > 0`,
     )).orderBy(desc(sql`coalesce(${calls.startedAt}, ${quotes.createdAt})`), quotes.id).limit(300);
@@ -65,7 +68,7 @@ export async function readExtras(ctx: MaterialContext, recipe: Recipe, picked: {
     extras.push(...details.flatMap(([what, value]) => (value ? [{ label: `Campaign: ${name}`, text: `${name}, ${what}: ${value}`, link: null }] : [])));
   }
   if (recipe.also.includes("company") && picked.company) {
-    const [company] = await db.select({ id: companies.id, name: companies.name }).from(companies).where(sql`lower(${companies.name}) = ${picked.company.toLowerCase()}`).limit(1);
+    const [company] = await db.select({ id: companies.id, name: companies.name }).from(companies).where(and(notMadeUp(companies.id), sql`lower(${companies.name}) = ${picked.company.toLowerCase()}`)).limit(1);
     if (!company) notes.push("No company in your CRM has exactly that name, so only what you typed is used.");
     else {
       const [call] = await db.select({ startedAt: calls.startedAt }).from(calls).where(eq(calls.companyId, company.id)).orderBy(desc(calls.startedAt)).limit(1);
@@ -73,7 +76,7 @@ export async function readExtras(ctx: MaterialContext, recipe: Recipe, picked: {
     }
   }
   if (recipe.also.includes("changes")) {
-    const rows = await db.select().from(changes).where(gte(changes.happenedOn, addDays(today, -DAYS_OF_CHANGES))).orderBy(desc(changes.happenedOn), changes.id).limit(10);
+    const rows = await db.select().from(changes).where(and(notMadeUp(changes.id), gte(changes.happenedOn, addDays(today, -DAYS_OF_CHANGES)))).orderBy(desc(changes.happenedOn), changes.id).limit(10);
     extras.push(...rows.map((row) => ({ label: "Change you logged", text: `${formatDay(row.happenedOn)}: ${row.title}`, link: null })));
   }
   if (picked.answer) {

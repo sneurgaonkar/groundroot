@@ -362,3 +362,19 @@ test("a saved answer becomes a draft: from Ask, by way of a recipe, for those wh
   await expect(button(page, "Copy")).toBeVisible();
   await expect(page.getByRole("link", { name: "Turn into a draft" })).toBeHidden();
 });
+
+test("what someone types while a save is on its way stays, and isn't called saved", async ({ page, api }) => {
+  const server = await api(writing());
+  await page.goto(OPEN);
+  await box(page).fill("First words.");
+  let answer!: () => void;
+  const waits = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/write/drafts/**", async (route) => { if (route.request().method() !== "GET" && !route.request().url().endsWith("/check")) await waits; await route.fallback(); });
+  await button(page, "Save").click();
+  await box(page).fill("First words. And more.");
+  answer();
+  await expect(said(page)).toHaveText("Draft saved.");
+  await expect(box(page)).toHaveValue("First words. And more.");
+  await expect(page.getByText("Not saved yet")).toBeVisible();
+  expect(server.last("saveDraft").body).toMatchObject({ text: "First words." });
+});

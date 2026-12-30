@@ -65,7 +65,7 @@ function Automation({ row }: { row: AutomationRow }) {
       <div className="row-aside">
         <button type="button" role="switch" className="switch" aria-checked={on} aria-labelledby={`automation-${id}`} aria-disabled={busy || undefined} onClick={() => void run(async () => {
           await call("switchAutomation", { params: { id }, body: { on: !on } });
-          say(on ? "The automation is off." : "The automation is on. It acts on what happens from now on.");
+          say(on ? "The automation is off." : rule?.when === "standout" ? "The automation is on. It starts with last week's numbers." : "The automation is on. It acts on what happens from now on.");
           await refresh();
         })}>
           <span className="knob" aria-hidden="true" />{busy ? "Saving…" : on ? "On" : "Off"}

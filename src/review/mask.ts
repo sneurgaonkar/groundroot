@@ -30,7 +30,8 @@ export async function makeMask(db: Db, texts: readonly string[], kept: readonly 
   const matches = (column: string) => sql`(exists (select 1 from json_each(${like}) w where instr(lower(${sql.raw(column)}), w.value) > 0) or ${sql.raw(column)} glob ${"*[^ -~]*"})`;
   const [firms, people] = await Promise.all([
     db.all<{ name: string; domain: string | null }>(sql`select distinct name, domain from companies where ${matches("name")} or (domain is not null and ${matches("domain")})`),
-    db.all<{ name: string }>(sql`select distinct name from people where name is not null and ${matches("name")}`),
+    db.all<{ name: string }>(sql`select name from people where name is not null and ${matches("name")}
+      union select speaker_ref from utterances u where not exists (select 1 from people p where p.id = u.speaker_ref) and ${matches("speaker_ref")}`),
   ]);
   const keep = new Set(kept.map((name) => bare(name.trim())));
   const keepWords = new Set(kept.flatMap(wordsIn).map(bare));

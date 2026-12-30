@@ -252,11 +252,12 @@ describe("who may see what", () => {
   test("readers see that a call took place, and its words only when an owner allows it", async () => {
     const { id } = (await upload()).body;
     const seen = await get(`/api/calls/${id}`, "reader");
-    expect(seen.body).toMatchObject({ call: { title: "Shift planning", transcript: "waiting" }, transcript: null });
-    expect(JSON.stringify([seen.body, (await get("/api/calls", "reader")).body])).not.toContain("spreadsheet");
+    expect(seen.body).toMatchObject({ call: { title: "A call", transcript: "waiting" }, transcript: null });
+    expect(JSON.stringify([seen.body, (await get("/api/calls", "reader")).body])).not.toMatch(/spreadsheet|Shift planning/);
     expect((await get(`/api/calls/${id}`, "editor")).body.transcript.lines[1]).toMatchObject({ speaker: "Bram Tallowell", text: SAID, isCustomer: true });
     await db.update(schema.workspace).set({ readersSeeTranscripts: true });
-    expect((await get(`/api/calls/${id}`, "reader")).body.transcript.lines).toHaveLength(4);
+    expect((await get(`/api/calls/${id}`, "reader")).body).toMatchObject({ call: { title: "Shift planning" }, transcript: { lines: { length: 4 } } });
+    expect((await get("/api/calls", "reader")).body.calls[0].title).toBe("Shift planning");
   });
 
   test("every route has its roles", async () => {

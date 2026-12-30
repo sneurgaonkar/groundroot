@@ -4,6 +4,7 @@ export const AUTOMATION_ERRORS = defineErrors({
   automation_too_many: { status: 409, what: "There are 50 automations already, which is the most.", next: "Remove one you don't need, then add this one." },
   automation_exists: { status: 409, what: "You already have this automation.", next: "Find it in the list. If it is off, turn it on there." },
   automation_no_slack: { status: 409, what: "Slack isn't connected, so the note wasn't sent.", next: "Connect Slack under Connections. The next event sends a note again." },
+  automation_write_off: { status: 409, what: "The Write page is switched off, so no draft was started.", next: "Switch Write on in Settings, or remove this automation. The next event starts a draft again." },
   automation_slack_busy: { status: 503, what: "Slack didn't take notes just then, so this one wasn't sent.", next: "Nothing to do. The next event sends a note of its own." },
   automation_daily_limit: { status: 409, what: "This automation had already acted 10 times that day, so it left this one out.", next: "If that happens often, raise the amount or remove the automation." },
   automation_stopped: { status: 409, what: "It stopped partway, so we can't tell whether this one was done.", next: "Look in the place where it should be. It isn't tried again, so that nothing is done twice." },

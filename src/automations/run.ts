@@ -12,7 +12,7 @@ import { AppError } from "../core/errors.ts";
 import { idFrom, newId } from "../core/ids.ts";
 import type { JobContext } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { automationRuns, automations, changes } from "../db/schema.ts";
+import { automationRuns, automations, changes, moduleSettings } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { startDraft } from "../write/drafts.ts";
 import { eventsOf, OWN } from "./events.ts";
@@ -95,6 +95,8 @@ async function act({ db, env, now, workspace }: JobContext, { when, then, names 
       return null;
     }
     if (then === "start_draft") {
+      const [off] = await db.select({ id: moduleSettings.id }).from(moduleSettings).where(and(eq(moduleSettings.id, "write"), eq(moduleSettings.enabled, false))).limit(1);
+      if (off) return "automation_write_off";
       await startDraft({ db, now }, { id: await idFrom("", OWN, event.key), recipe: recipeFor(when), note: draftNote(event) });
       return null;
     }

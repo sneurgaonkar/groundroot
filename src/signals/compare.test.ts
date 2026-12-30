@@ -30,3 +30,12 @@ describe("a page longer than we read", () => {
   test("a line pushed over the end isn't called gone", () => expect(compare(read("a line", "b line"), { text: "new line\na line", cut: true })).toEqual({ added: ["new line"], removed: [], more: 0 }));
   test("a line that came into view isn't called new", () => expect(compare({ text: "a line\ngone line", cut: true }, read("a line", "b line"))).toEqual({ added: [], removed: ["gone line"], more: 0 }));
 });
+
+test("a page made to be slow isn't", () => {
+  for (const word of ["cookie ", "accept ", "1,", "© ", "1 ", "jan 1 ", "a:"]) {
+    const long = word.repeat(Math.floor(199_000 / word.length));
+    const started = performance.now();
+    expect(compare(read(`${long}x`), read(`${long}y`))).not.toBeNull();
+    expect(performance.now() - started, word).toBeLessThan(500);
+  }
+});

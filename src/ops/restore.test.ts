@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { aiRuns, appErrors, auditEvents, companies, facts, jobs, session, user, watchedPages, workspace } from "../db/schema.ts";
+import { aiRuns, appErrors, auditEvents, automations, companies, facts, jobs, session, sharedLinks, user, watchedPages, workspace } from "../db/schema.ts";
 import { sealFrame, type Frame } from "./backup-format.ts";
 import { recordError } from "./errors.ts";
 import { clearUnfinishedRestore } from "./restore.ts";
@@ -21,6 +21,9 @@ let auditIds: string[];
 
 async function backUp(rows: number): Promise<void> {
   await fillEveryTable(rows);
+  // These are switched off by a restore, which has its own test below.
+  await db.update(workspace).set({ callsConsentAt: null, callsConsentBy: null });
+  await db.update(automations).set({ enabled: false });
   // The fingerprint before the backup, since the backup writes to these two tables when it ends.
   file = await makeBackup();
   auditIds = Array.from({ length: rows }, (_, i) => `audit_events-id-${i}`);
@@ -44,7 +47,7 @@ test("every table comes back with the same rows and the same content", async () 
     // The backup's own row was still marked as running inside the backup.
     if (table === "jobs") expect(after[table]!.count).toBe(jobsBefore);
     // One that was ended since would work again, so everyone makes a new one.
-    else if (table === "personal_keys") expect(after[table]!.count).toBe(0);
+    else if (table === "personal_keys" || table === "shared_links") expect(after[table]!.count).toBe(0);
     else expect(after[table], table).toEqual(content);
     if (table !== "audit_events") expect(body.counts[table], table).toBe(content.count);
   }
@@ -136,8 +139,8 @@ test("a restore that died halfway is cleared and started over, although audit ro
   await db.update(jobs).set({ lockedUntil: new Date(0) }).where(eq(jobs.name, "restore"));
   expect((await restore(file)).status).toBe(200);
   const after = await contents(auditIds);
-  for (const table of Object.keys(before)) if (table !== "jobs" && table !== "personal_keys") expect(after[table], table).toEqual(before[table]);
-  expect(after.personal_keys!.count).toBe(0);
+  for (const table of Object.keys(before)) if (table !== "jobs" && !["personal_keys", "shared_links"].includes(table)) expect(after[table], table).toEqual(before[table]);
+  expect([after.personal_keys!.count, after.shared_links!.count]).toEqual([0, 0]);
 });
 
 test("setting up from scratch after a restore that died first clears what it left", async () => {
@@ -257,4 +260,17 @@ test("rows the database refuses stop the restore and are cleared", async () => {
   expect(await code(await build(tables, "0.0.1"))).toBe("restore_failed");
   expect(await db.select().from(facts)).toHaveLength(0);
   expect(await events()).toEqual(["failed"]);
+});
+
+test("what may have ended since the backup doesn't start again by itself", async () => {
+  await freshInstall();
+  await fillEveryTable(2);
+  await db.update(workspace).set({ callsConsentAt: new Date(), callsConsentBy: "someone" });
+  await db.update(automations).set({ enabled: true });
+  const backup = await makeBackup();
+  await freshInstall();
+  expect((await restore(backup)).status).toBe(200);
+  expect((await db.select().from(workspace))[0]).toMatchObject({ callsConsentAt: null, callsConsentBy: null });
+  expect((await db.select().from(automations)).map((one) => one.enabled)).toEqual([false, false]);
+  expect(await db.select().from(sharedLinks)).toEqual([]);
 });
