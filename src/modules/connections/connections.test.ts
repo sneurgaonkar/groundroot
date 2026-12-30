@@ -14,13 +14,19 @@ const source = (id: string, kind: string, more: Partial<typeof sources.$inferIns
 test("a new install lists every tool, how to connect it, and nothing as connected", async () => {
   await db.insert(sources).values(source("smp_source", "sample", { route: "sample" }));
   const { tools } = await read();
-  expect(tools.map((tool) => tool.kind)).toEqual(Object.keys(TOOLS));
+  // Uploaded calls are nothing to connect. They show here once there are some.
+  expect(tools.map((tool) => tool.kind)).toEqual(Object.keys(TOOLS).filter((kind) => kind !== "call_files"));
   expect(tools.every((tool) => tool.connection === null)).toBe(true);
   expect(tools[0]!.routes.map((way) => way.route)).toEqual(["direct", "csv"]);
   // The steps ask for reading and nothing else.
   const scopes = tools[0]!.routes[0]!.needsKey!.steps.join(" ").match(/crm\.[\w.]+\w/g)!;
   expect(scopes).toHaveLength(3);
   expect(scopes.every((scope) => scope.endsWith(".read"))).toBe(true);
+});
+
+test("uploaded calls show once there are some, so that they can be deleted", async () => {
+  await db.insert(sources).values(source("s1", "call_files", { route: "csv" }));
+  expect((await read()).tools.find((tool) => tool.kind === "call_files")).toMatchObject({ routes: [], uploads: [], connection: { state: "connected", late: false } });
 });
 
 test("a stopped tool says why, how late it is and what is missing, and never shows its key", async () => {
@@ -45,7 +51,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar)\.google\.com|knowledge\.workspace\.google\.com)$/);
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));

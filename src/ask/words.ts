@@ -61,6 +61,25 @@ export async function updateIndex(env: Pick<Env, "DB" | "SEARCH">, pages = PAGES
   return finished;
 }
 
+/** Each statement reads the whole index, because it can't look up a ref. 20,000 of our IDs stay well under D1's limit for one value. */
+const IDS_AT_ONCE = 20_000;
+/**
+ * Without this setting, FTS5 only marks a word as deleted, and the word itself
+ * stays in the index until a later clean-up: https://www.sqlite.org/fts5.html#the_secure_delete_configuration_option
+ * It is kept with the index, so setting it again does nothing.
+ */
+export const FORGET_WORDS = "INSERT INTO search_text (search_text, rank) VALUES ('secure-delete', 1)";
+
+/** Takes these lines and quotes out of the word search, for good. */
+export async function dropFromIndex({ SEARCH }: Pick<Env, "SEARCH">, ids: readonly string[]): Promise<void> {
+  for (let at = 0; at < ids.length; at += IDS_AT_ONCE) {
+    await SEARCH.batch([
+      SEARCH.prepare(FORGET_WORDS),
+      SEARCH.prepare("DELETE FROM search_text WHERE kind IN ('line', 'quote') AND ref IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids.slice(at, at + IDS_AT_ONCE))),
+    ]);
+  }
+}
+
 /** Nightly: also drops copies of lines that were deleted, by starting over when the counts differ. */
 export async function tidyIndex(env: Pick<Env, "DB" | "SEARCH">): Promise<boolean> {
   if (!(await updateIndex(env, 100))) return false;

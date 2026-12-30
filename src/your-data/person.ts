@@ -4,7 +4,7 @@
 // It goes through the tables as the database lists them, not as this file knows
 // them, so a new table is covered by itself. docs/privacy.md says, table by
 // table, what goes, what loses its link and what stays.
-import { matchText } from "../ask/words.ts";
+import { dropFromIndex, FORGET_WORDS, matchText } from "../ask/words.ts";
 import { cleanUploads } from "../connectors/csv/forget.ts";
 import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
@@ -114,7 +114,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
 
   counts.meetings = await cleanGuests(env, emails, run);
-  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), lines, mentions: apply ? null : mentions, calls, run });
+  const dropped = new Set<string>();
+  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), dropped, lines, mentions: apply ? null : mentions, calls, run });
   const found = await searched();
   counts.quotes = found.quotes;
   counts.mentions = found.mentions;
@@ -142,12 +143,28 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   // A sync, or someone's edit, may have added a row behind us. The word search is cleaned after
   // its lines are gone, so that a search at this moment can't copy one into it again.
   if (apply) await searched();
-  if (apply) await cleanSearch(env, { names, emails, clean, goneIds });
+  if (apply) await cleanSearch(env, { names, emails, clean, goneIds: new Set([...goneIds, ...dropped]) });
   counts.leads = await cutLeads(DB, records, zone, run);
   // A clean-up proposal holds no name, only the IDs of the two contacts that look the same.
   await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
   return counts;
+}
+
+/**
+ * For a call that is deleted: takes out what copies its words, and what points
+ * to it or to its quotes. The call's own lines are left to src/calls/remove.ts.
+ */
+export async function dropWords(env: Env, { said, quoteIds, callId }: { said: readonly { id: string; text: string }[]; quoteIds: readonly string[]; callId: string }): Promise<void> {
+  if (said.length === 0) return;
+  const search = { names: [], emails: [], clean: cleaner({ said: said.map(({ text }) => text) }), goneIds: new Set([callId, ...said.map(({ id }) => id)]) };
+  const dropped = new Set<string>();
+  const run: Run = async (statements) => { for (let at = 0; at < statements.length; at += 100) await env.DB.batch(statements.slice(at, at + 100)); };
+  await cleanTables(env, {
+    ...search, quotes: new Set(quoteIds), dropped,
+    lines: new Map(said.map(({ id, text }) => [id, { text, callId }])), mentions: null, calls: new Set(), run,
+  });
+  await cleanSearch(env, { ...search, goneIds: dropped });
 }
 
 type Line = { text: string; callId: string };
@@ -185,9 +202,9 @@ async function cleanGuests({ DB, ENCRYPTION_SECRET: secret }: Env, emails: strin
 }
 
 type Search = { names: string[]; emails: string[]; clean: Cleaner; goneIds: ReadonlySet<string> };
-type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; /** The lines to go through, if they were just read. */ mentions: readonly TextRow[] | null; calls: Set<string>; run: Run };
+type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; /** Other quotes of the same words that were deleted. Their copies in the word search have to go too. */ dropped: Set<string>; /** The lines to go through, if they were just read. */ mentions: readonly TextRow[] | null; calls: Set<string>; run: Run };
 
-async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, lines, mentions, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
+async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dropped, lines, mentions, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
   const { DB, ENCRYPTION_SECRET: secret } = env;
   const counts = { mentions: 0, quotes: quotes.size, answers: 0 };
   const tools = new Map((await DB.prepare("SELECT id, kind FROM sources").all<{ id: string; kind: string }>()).results.map(({ id, kind }) => [id, kind]));
@@ -217,6 +234,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, li
         const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
         if (GOES_WITH_QUOTE.has(table) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds)))) {
           counts[table === "quotes" ? "quotes" : table === "outputs" ? "answers" : "mentions"]++;
+          if (table === "quotes") dropped.add(id);
           statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
           continue;
         }
@@ -250,8 +268,9 @@ const pointsTo = (row: Record<string, string | null>, ids: ReadonlySet<string>):
   Object.values(row).some((value) => value !== null && (ids.has(value) || (value.match(/[\w-]{8,64}/g) ?? []).some((word) => ids.has(word))));
 
 /** The word search holds copies of lines and quotes. They go at once, not with the next tidy-up. */
-async function cleanSearch({ SEARCH }: Env, { names, emails, clean, goneIds }: Search): Promise<void> {
-  for (const chunk of jsonChunks([...goneIds])) await SEARCH.prepare("DELETE FROM search_text WHERE kind IN ('line', 'quote') AND ref IN (SELECT value FROM json_each(?1))").bind(chunk).run();
+async function cleanSearch(env: Env, { names, emails, clean, goneIds }: Search): Promise<void> {
+  const { SEARCH } = env;
+  await dropFromIndex(env, [...goneIds]);
   const match = matchText([...names, ...emails]);
   if (!match) return;
   for (let after = 0; ;) {
@@ -259,6 +278,7 @@ async function cleanSearch({ SEARCH }: Env, { names, emails, clean, goneIds }: S
     const dirty = results.flatMap((row) => { const { value, named, quoted } = clean.text(row.body); return named || quoted ? [{ ...row, body: value }] : []; });
     for (const chunk of jsonChunks(dirty.map(({ r, kind, ref, body }) => [r, kind, ref, body]))) {
       await SEARCH.batch([
+        SEARCH.prepare(FORGET_WORDS),
         SEARCH.prepare("DELETE FROM search_text WHERE rowid IN (SELECT value ->> 0 FROM json_each(?1))").bind(chunk),
         SEARCH.prepare("INSERT INTO search_text (kind, ref, body) SELECT value ->> 1, value ->> 2, value ->> 3 FROM json_each(?1)").bind(chunk),
       ]);

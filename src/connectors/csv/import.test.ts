@@ -4,7 +4,7 @@ import { AppError } from "../../core/errors.ts";
 import { openDb } from "../../db/index.ts";
 import { workspace } from "../../db/schema.ts";
 import { TOOLS } from "../tools.ts";
-import type { Connector, DayRecord, ObjectName, Page, ToolKind } from "../types.ts";
+import type { Connector, DayRecord, TableObject, Page, ToolKind } from "../types.ts";
 import { csvFixture, streamOf } from "./fixture.ts";
 import { importUpload } from "./import.ts";
 import { openCsv } from "./index.ts";
@@ -14,7 +14,7 @@ import { takeUpload } from "./upload.ts";
 const NOW = new Date("2027-03-05T18:00:00Z");
 const EVER = { from: "2000-01-01", to: "2100-01-01" };
 
-async function readAll(connector: Connector, object: ObjectName, range = EVER) {
+async function readAll(connector: Connector, object: TableObject, range = EVER) {
   const pages: Page<any>[] = [];
   let position: string | null = null;
   do {
@@ -24,7 +24,7 @@ async function readAll(connector: Connector, object: ObjectName, range = EVER) {
   } while (position);
   return { pages, records: pages.flatMap((page) => page.records), skipped: pages.flatMap((page) => page.skipped) };
 }
-async function imported(kind: ToolKind, object: ObjectName, content: string) {
+async function imported(kind: ToolKind, object: TableObject, content: string) {
   const { connector, source, fileId } = await csvFixture(kind, object, content, NOW);
   return { ...(await readAll(connector, object)), listed: (await load(env, source.id, fileId, "rejected")).rows };
 }
@@ -167,7 +167,7 @@ test("days that repeat add up even when they are far apart in the file", async (
   expect(pages).toHaveLength(3);
 });
 
-test.each<[string, ToolKind, ObjectName, string, string, RegExp]>([
+test.each<[string, ToolKind, TableObject, string, string, RegExp]>([
   ["day-first dates", "other_crm", "contacts", "ID,Created\n1,3/1/2027\n2,25/12/2026\n", "createdAt", /^Row 3 has the day before the month/],
   ["dotted dates", "google_analytics", "days", "Date,Channel,Sessions\n1.3.2027,Direct,2\n", "day", /^Row 2 has the day before the month/],
   ["decimal commas", "ad_spend", "days", 'Day;Platform;Campaign;Spend\n2027-03-01;Meta;A;12.400,00\n', "spend", /^Row 2 uses a comma for decimals/],

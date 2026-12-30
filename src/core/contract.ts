@@ -4,6 +4,7 @@ import { z } from "zod";
 import { accountsApi } from "./api/accounts.ts";
 import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
+import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { reviewApi } from "./api/review.ts";
@@ -48,9 +49,9 @@ export const modulePage = z.object({ module: moduleView, state: z.enum(["ready",
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "slack"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack"]);
 export const routeName = z.enum(["direct", "csv"]);
-export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings", "calls"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
 export const syncView = z.object({
@@ -339,6 +340,7 @@ export const API = {
   deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
 
   // --- Later releases, one file for each ---
+  ...callsApi,
   ...voicesApi,
   ...reviewApi,
   ...accountsApi,

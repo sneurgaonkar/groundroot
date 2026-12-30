@@ -2,6 +2,7 @@
 // connection is never touched until the new one is known to work.
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { z } from "zod";
+import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
 import { auditInsert } from "../core/audit.ts";
@@ -136,6 +137,10 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (!TOOLS[kind].routes.includes(body.route)) throw new AppError("bad_input", { route: "Choose one of the ways shown for this tool." });
         if (body.route === "direct" && !body.key && !body.sharedKey) throw new AppError("bad_input", { key: "Paste the key." });
         await takeTry(db, `connect:${ctx.actor.id}`, 20);
+        // Transcripts wait for the owner's word that everyone on the calls agrees.
+        const bringsCalls = TOOLS[kind].objects.includes("calls");
+        if (bringsCalls && !(await consentGiven(db))) throw new AppError("calls_no_consent");
+        const checks = { ...byOwner(ctx), ...(bringsCalls && { calls_no_consent: consentStands }) };
 
         const [found] = await db.select().from(sources).where(and(eq(sources.kind, kind), ne(sources.route, "sample")));
         const now = new Date();
@@ -144,8 +149,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const settings = await openSettings(env, source);
         /** Notes what is asked for, next to the way in that is in use. */
         const save = (next: ConnectionSettings) => (found
-          ? saveSource(ctx, source, { settings: next, checks: byOwner(ctx), alongside: [audit(ctx, "connection.connect", id)] })
-          : addSource(ctx, id, kind, body.route, next, [audit(ctx, "connection.connect", id)], byOwner(ctx)));
+          ? saveSource(ctx, source, { settings: next, checks, alongside: [audit(ctx, "connection.connect", id)] })
+          : addSource(ctx, id, kind, body.route, next, [audit(ctx, "connection.connect", id)], checks));
 
         if (body.route === "csv") {
           // The import confirms it. Until then, whatever works now keeps working.
@@ -172,8 +177,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           await save({ ...settings, waiting: { key: next.key!, startedAt: now.toISOString() } });
           return { next: "choose", id };
         }
-        const row = found ? source : await addSource(ctx, id, kind, "direct", {}, [], byOwner(ctx));
-        await switchRoute(ctx, row, { route: "direct", settings: next }, { openConnector, checks: byOwner(ctx), alongside: [audit(ctx, "connection.connect", id)] });
+        const row = found ? source : await addSource(ctx, id, kind, "direct", {}, [], checks);
+        await switchRoute(ctx, row, { route: "direct", settings: next }, { openConnector, checks, alongside: [audit(ctx, "connection.connect", id)] });
         return load(ctx, source);
       },
     }),
@@ -289,7 +294,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         });
         // Deleting the data deletes the file too, and keeps trying by itself.
         if (remove) await helpers.startDelete(env, db, source.id);
-        else if (routeOf(source) === "csv") {
+        else if (routeOf(source) === "csv" && TOOLS[source.kind].uploads.length > 0) {
           try {
             await (await openConnector(ctx, saved)).disconnect();
           } catch (error) {

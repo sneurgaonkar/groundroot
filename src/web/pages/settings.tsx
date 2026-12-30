@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { call, checkFields, download } from "../api.ts";
+import { CallSettings } from "../calls/settings.tsx";
 import { currencyChoices, kindsInWords, MONTHS, WEEKDAYS, zoneChoices } from "../choices.ts";
 import { CheckField, Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { bytes, clock, when } from "../format.ts";
@@ -17,7 +18,7 @@ export default function Settings() {
   return (
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
-      {isOwner && <><Workspace /><Modules /><Sample /><Backups /><YourData /></>}
+      {isOwner && <><Workspace /><CallSettings /><Modules /><Sample /><Backups /><YourData /></>}
       <Assistant />
       <Password onChanged={() => setChanges((n) => n + 1)} />
       <TwoStepSettings />

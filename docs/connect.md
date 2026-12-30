@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Slack) | Someone who can make a key in that tool. About 5 minutes for HubSpot and Slack, 15 for Google | Nobody else |
+| **A key** (HubSpot, Google, Fireflies, Fathom, Slack) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
 | **A file** (every tool but Slack) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -145,6 +145,36 @@ Google's own guide is [Share your calendar with someone](https://support.google.
 
 Press **Use a file instead** beside Google Calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
 
+## Fireflies
+
+**Brings:** finished transcripts with their title, day, speakers and guests. The first load covers 26 weeks.
+**Shares:** what that person can see in Fireflies. Groundroot can't change anything there, and never joins a call.
+
+First, an owner [confirms](calls.md#before-the-first-one) that everyone on your calls agrees to it.
+
+1. Sign in to Fireflies as the person whose calls you want. The key of a team admin also sees the team's calls.
+2. Open **Integrations**, then **Fireflies API**, and press **Get API Key**. It is also in Settings, under **Developer settings**.
+3. Copy the key. If you are offered a key with chosen rights, one that may only read meetings is enough.
+4. In Groundroot, press **Connect** beside Fireflies, paste the key and press **Connect**.
+
+On the free plan, Fireflies answers a limited number of requests a day. A long history can take a few nights. Each night goes on where the last one stopped.
+
+## Fathom
+
+**Brings:** finished transcripts with their title, day, speakers and guests. The first load covers 26 weeks.
+**Shares:** the calls that person recorded, and the ones shared with them or their team. Groundroot can't change anything there, and never joins a call.
+
+First, an owner [confirms](calls.md#before-the-first-one) that everyone on your calls agrees to it.
+
+1. Sign in to Fathom as the person whose calls you want.
+2. Open **User Settings** and find **API Access**.
+3. Make a new key and copy it.
+4. In Groundroot, press **Connect** beside Fathom, paste the key and press **Connect**.
+
+If some calls are missing, share them in Fathom with the person who made the key.
+
+You can also upload transcripts as files. [Bring in your calls](calls.md) says how, and how calls find their company and deal.
+
 ## Slack
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
@@ -194,6 +224,8 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 
 - **HubSpot:** Development, Keys, Service keys.
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
+- **Fireflies:** Integrations, Fireflies API.
+- **Fathom:** User Settings, API Access.
 - **Slack:** your Slack app, Incoming Webhooks.
 
 ## Replace a key
@@ -212,6 +244,7 @@ Make a new key as above. Then press **Replace the key** at the tool, or **Replac
 | Google says the time is wrong | Try again in a few minutes. If it stays, open an issue: the clock is Cloudflare's, not your computer's |
 | Your website isn't in the list | The address of the service account isn't in it yet. Open **The right website isn't here** and follow the steps |
 | None of the calendars is shared any more | Someone stopped sharing, or only shares free and busy times. Follow [Share a calendar](#share-a-calendar) again |
+| Some calls were left out | The note under the tool names them, and says why. A call that failed is tried again. One without a transcript yet is looked at again for five days |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |

@@ -1,9 +1,11 @@
 // Turns the records a connector gives into rows. Saving the same page twice
 // leaves the same rows. sample/generate.ts writes deal history in the same way,
 // because the Numbers page reads both.
-import { domainOf, matchCompanies, outsiders } from "../connectors/company-match.ts";
+import { matchCompanies, outsiders } from "../connectors/company-match.ts";
 import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName } from "../connectors/types.ts";
+import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
+import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
 import { companies, dailyMetrics, dealEvents, deals, leads, meetings, people } from "../db/schema.ts";
@@ -23,6 +25,8 @@ export async function savePage(context: SaveContext, object: ObjectName, records
     case "deals": return saveDeals(context, records as DealRecord[]);
     case "days": return saveDays(context, records as DayRecord[]);
     case "meetings": return saveMeetings(context, records as MeetingRecord[]);
+    // A call can still turn out to be nobody's customer, so run.ts saves calls with src/calls/save.ts.
+    case "calls": throw new AppError("internal");
   }
 }
 

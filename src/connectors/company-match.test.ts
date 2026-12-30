@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { companies, deals, sources } from "../db/schema.ts";
 import { db } from "../ops/test-helpers.ts";
-import { matchCompanies, ownDomainsOf } from "./company-match.ts";
+import { ownDomainsOf } from "../core/domains.ts";
+import { matchCompanies } from "./company-match.ts";
 
 test("a company is matched by its guests' domain, and never guessed", async () => {
   await db.insert(sources).values({ id: "s1", kind: "hubspot", route: "direct", label: "CRM", status: "connected", allowedActions: [] });

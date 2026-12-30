@@ -11,7 +11,7 @@ import { find } from "../connectors/csv/store.ts";
 import { guessMatch } from "../connectors/csv/table.ts";
 import { takeUpload } from "../connectors/csv/upload.ts";
 import { TOOLS } from "../connectors/tools.ts";
-import type { ObjectName, ToolKind } from "../connectors/types.ts";
+import type { TableObject, ToolKind } from "../connectors/types.ts";
 import { decryptText, emailFingerprint, encryptText } from "../core/crypto.ts";
 import { API } from "../core/contract.ts";
 import { newId } from "../core/ids.ts";
@@ -258,7 +258,7 @@ describe("what comes in afterwards", () => {
     expect(await whereIs([NAME, EMAIL])).toEqual([]);
   });
 
-  async function upload(kind: ToolKind, object: ObjectName, content: string, during?: () => Promise<unknown>) {
+  async function upload(kind: ToolKind, object: TableObject, content: string, during?: () => Promise<unknown>) {
     const source = await addCsvSource(kind);
     const wanted = TOOLS[kind].uploads.find((one) => one.object === object)!;
     const fileId = newId();

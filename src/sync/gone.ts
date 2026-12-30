@@ -14,6 +14,8 @@ const TABLES = {
   deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
   days: { table: "daily_metrics", present: "1", removable: "1" },
   meetings: { table: "meetings", present: "1", removable: "1" },
+  // A sync reads only the newest calls, so an older one that it didn't see isn't gone.
+  calls: { table: "calls", present: "1", removable: "0" },
 } as const satisfies Record<ObjectName, { table: string; present: string; removable: string }>;
 
 /** Only a part of these is read, so only that part can be missing. */

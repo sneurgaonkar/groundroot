@@ -16,13 +16,15 @@ export type Request = {
   method: "GET" | "POST";
   /** Sent as "Authorization: Bearer". Left out where the key is in the address or the form. */
   key?: string;
+  /** For a tool that wants the key alone in a header of its own. */
+  keyHeader?: "x-api-key";
   body?: object;
   form?: Record<string, string>;
 };
 
 /** `service` says whose key this is. It can only go to that service's own addresses. */
 export async function send(service: Service, address: string, request: Request): Promise<Answer> {
-  return sendChecked(checkAllowed(service, request.method, address), request);
+  return sendChecked(checkAllowed(service, request.method, address, request.body), request);
 }
 
 /**
@@ -32,7 +34,7 @@ export async function send(service: Service, address: string, request: Request):
  */
 export async function sendChecked(url: string, request: Request): Promise<Answer> {
   const headers: Record<string, string> = { accept: "application/json" };
-  if (request.key !== undefined) headers.authorization = `Bearer ${request.key}`;
+  if (request.key !== undefined) headers[request.keyHeader ?? "authorization"] = request.keyHeader ? request.key : `Bearer ${request.key}`;
   if (request.body) headers["content-type"] = "application/json";
   if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
   let response: Response;

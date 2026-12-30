@@ -7,12 +7,19 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "calenda
   ? { label: "Calendars", pick: "Add the calendars", change: "Change calendars", left: "The key works. Add the calendars, and loading starts." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
 
+/** Slack only gets notes. Everything else leaves data here. */
+export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => tool.kind !== "slack";
+/** Files that people upload on the Voices page. Here they can only be deleted. */
+export const isUploadedCalls = (tool: Pick<ToolShown, "kind">): boolean => tool.kind === "call_files";
+
 /** Where the owner deletes a key for good, after Groundroot has forgotten it. */
 export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   hubspot: "The key itself keeps working until you delete it in HubSpot, under Service keys.",
   google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",
+  fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
+  fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
 };
 

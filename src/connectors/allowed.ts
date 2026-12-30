@@ -25,17 +25,26 @@ const ALLOWED = {
   ],
   /** Only the list of events of one calendar. */
   google_calendar: [["GET", /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/[^/]{1,300}\/events$/]],
+  // One address for every question, so what is asked is checked too: see readsOnly.
+  fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
+  fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
   slack: [["POST", /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/]],
   /** For the connector in _template. No real address can end in ".example". */
   example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Service = keyof typeof ALLOWED;
 
+/** GraphQL reads and writes at the same address. Only a question for transcripts may leave, never a change. */
+const readsOnly = (body: unknown): boolean => {
+  const query = (body as { query?: unknown } | undefined)?.query;
+  return typeof query === "string" && /^query \w+(?:\([^)]*\))? \{\s*transcripts\(/.test(query) && !/\b(?:mutation|subscription)\b/i.test(query);
+};
+
 /** Asked right before every request leaves. Returns the address exactly as it was checked. */
-export function checkAllowed(service: Service, method: string, address: string): string {
+export function checkAllowed(service: Service, method: string, address: string, body?: unknown): string {
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits) throw new AppError("tool_action_refused");
+  if (!fits || (service === "fireflies" && !readsOnly(body))) throw new AppError("tool_action_refused");
   return url.href;
 }

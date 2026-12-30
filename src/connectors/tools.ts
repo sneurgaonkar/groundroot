@@ -1,9 +1,9 @@
 // What each tool is, how it can be connected and what it brings. Plain facts
 // only: nothing here talks to the outside. The wording is what the owner reads.
-import type { ObjectName, RouteName, ToolKind } from "./types.ts";
+import type { ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
 
 export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
-export type Upload = { object: ObjectName; title: string; columns: readonly Column[] };
+export type Upload = { object: TableObject; title: string; columns: readonly Column[] };
 export type Tool = {
   kind: ToolKind;
   title: string;
@@ -112,6 +112,22 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
     routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
   },
+  fireflies: {
+    kind: "fireflies", title: "Fireflies", description: "Transcripts of the calls that Fireflies records.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
+  fathom: {
+    kind: "fathom", title: "Fathom", description: "Transcripts of the calls that Fathom records.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
+  // It holds what people upload on the Voices page. Connections shows it only once there is something, so that it can be deleted.
+  call_files: {
+    kind: "call_files", title: "Uploaded calls", description: "Transcript files that your team uploaded on the Voices page.",
+    brings: "What customers say on calls, in their own words.",
+    routes: [], objects: [], choice: null, uploads: [],
+  },
   slack: {
     kind: "slack", title: "Slack", description: "Where Groundroot tells you that something needs a look.",
     brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
@@ -119,7 +135,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   },
 };
 
-/** False for Slack: nothing is read from it. */
+/** False for Slack and uploaded calls: nothing is read from them. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
 
 /**

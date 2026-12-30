@@ -2,14 +2,16 @@
 // and the next position in one batch, so a stop at any moment loses nothing and
 // counts nothing twice. Cloudflare stores what steps return: only counts, ids,
 // codes and our own wording.
+import { consentGiven } from "../calls/consent.ts";
+import { saveCalls } from "../calls/save.ts";
 import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
-import { ownDomainsOf } from "../connectors/company-match.ts";
 import { TOOLS } from "../connectors/tools.ts";
-import { TryAgain, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
-import { addDays, localDay, localParts, weekStart } from "../core/dates.ts";
+import { TryAgain, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { addDays, dayRange, localDay, localParts, weekStart } from "../core/dates.ts";
+import { ownDomainsOf } from "../core/domains.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import { openDb, type Db } from "../db/index.ts";
@@ -37,6 +39,11 @@ const FIRST_WAIT = 15;
 const MAX_WAIT = 60 * 60;
 /** Below Cloudflare's 10,000 steps and 10,000 requests in one Workflow, for all kinds of records together. */
 const MAX_PAGES = 1_500;
+/**
+ * Transcripts are large, and the free plan of Fireflies answers 500 requests a day:
+ * https://docs.fireflies.ai/fundamentals/limits. This leaves room for a second run and for other apps.
+ */
+const MAX_CALL_PAGES = 300;
 const FIRST_WEEKS = 26;
 const RESTATED_DAYS = 5;
 const NIGHTS_BEFORE_STOP = 3;
@@ -97,7 +104,7 @@ async function readAll(job: Job): Promise<SyncResult> {
   let progress = false;
   let gap: boolean | null = null;
   const before = { rowsIn: 0, skipped: 0 };
-  let pagesLeft = MAX_PAGES;
+  let pagesLeft = plan.objects.includes("calls") ? MAX_CALL_PAGES : MAX_PAGES;
 
   for (const object of plan.objects) {
     const read = await readObject(job, object, before, pagesLeft);
@@ -121,7 +128,7 @@ async function readAll(job: Job): Promise<SyncResult> {
 
   if (plan.compares) {
     for (const { object, code, forgotten } of outcomes) {
-      if (code !== null || object === "days") continue;
+      if (code !== null || object === "days" || object === "calls") continue;
       const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object, forgotten));
       if (found.state === "counted") gap = (gap ?? false) || found.gap;
       else await steps.run(`count ${object} failed`, async () => { await recordError(job.db, found.code, "job:sync_count", job.params.runId); return true; });
@@ -151,6 +158,7 @@ async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEveryth
   const { source, zone } = await load(job);
   const upload = routeOf(source) === "csv";
   const plan = { listsEverything: !upload, compares: !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
   if (!upload) return { ...plan, objects: [...TOOLS[kindOf(source)].objects] };
   try {
     const { file } = await openSettings(job.env, source);
@@ -229,7 +237,10 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   try {
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
-    page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range) : await connector.read(`${object}.page`, { position: here.at });
+    page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
+      // Up to the end of today, so that "Sync now" brings this morning's call.
+      : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
+      : await connector.read(`${object}.page`, { position: here.at });
     if (page.next !== null && page.next === here.at) throw new AppError("sync_same_page");
   } catch (error) {
     if (error instanceof TryAgain) throw new Waits(error, resumed && countsOf(resumed));
@@ -241,16 +252,18 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   }
 
   const records = object === "contacts" ? await leaveOutForgotten(env, source.kind, page.records as ContactRecord[]) : page.records;
+  const calls = object === "calls" ? await saveCalls({ env, sourceId: source.id, tool: source.kind, now }, page.records as CallRecord[]) : null;
+  const skipped = [...page.skipped, ...(calls?.skipped ?? [])];
   const after: Position = {
-    ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + page.records.length, skipped: here.skipped + page.skipped.length,
+    ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + (calls?.kept ?? page.records.length), skipped: here.skipped + skipped.length,
     forgotten: here.forgotten + page.records.length - records.length,
-    examples: [...here.examples, ...page.skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
+    examples: [...here.examples, ...skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
   };
   // Never before the start of the read, or a slow clock would make a record look gone.
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records)),
+    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.

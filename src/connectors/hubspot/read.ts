@@ -9,7 +9,7 @@ import { collect, expectShape } from "../records.ts";
 import { companyRecord, contactRecord, dealRecord, type Connector, type ObjectName, type Page } from "../types.ts";
 import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, refOf, toCompany, toContact, toDeal, type DealContext } from "./map.ts";
 
-export type HubspotObject = Exclude<ObjectName, "days" | "meetings">;
+export type HubspotObject = Exclude<ObjectName, "days" | "meetings" | "calls">;
 export type ListQuery = { limit: number; after?: string; properties: string[]; propertiesWithHistory?: string[]; associations?: string[] };
 /** What it needs from HubSpot. */
 export type HubspotApi = {
@@ -52,7 +52,7 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
       const about = await dealContext();
       return page("deals", position, { limit: PAGE_WITH_HISTORY, properties: DEAL_FIELDS, propertiesWithHistory: DEAL_HISTORY, associations: ["companies"] }, dealRecord, (item) => toDeal(item, about));
     },
-    count: async ({ object }: { object: ObjectName }) => (object === "days" || object === "meetings" ? null : expectShape(total, await api.search(object)).total),
+    count: async ({ object }: { object: ObjectName }) => (object === "days" || object === "meetings" || object === "calls" ? null : expectShape(total, await api.search(object)).total),
   };
   return reader(reads);
 }
