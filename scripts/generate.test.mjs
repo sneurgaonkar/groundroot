@@ -62,7 +62,7 @@ test("a folder name that can't be an address is refused", (t) => {
 test("each mistake in module.json is explained", () => {
   assert.deepEqual(checkManifest(manifest, "team-news"), []);
   for (const menu of [{}, { group: "setup" }, { note: "Who does what" }, { group: "main", note: "x".repeat(30) }]) assert.deepEqual(checkManifest({ ...manifest, menu }, "team-news"), []);
-  const wrong = [{ menu: "setup" }, { menu: null }, { menu: ["setup"] }, { menu: { place: 1 } }, { menu: { group: "bottom" } }, { menu: { note: " " } }, { menu: { note: "x".repeat(31) } }, { name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { enabledByDefault: "yes" }, { order: "1" }];
+  const wrong = [{ menu: "setup" }, { menu: null }, { menu: ["setup"] }, { menu: { place: 1 } }, { menu: { group: "bottom" } }, { menu: { note: " " } }, { menu: { note: "x".repeat(31) } }, { name: "other" }, { title: " " }, { description: undefined }, { release: 5 }, { roles: [] }, { roles: ["admin"] }, { needs: ["contacts"] }, { needs: undefined }, { showsWith: [] }, { showsWith: ["contacts"] }, { showsWith: "deals" }, { enabledByDefault: "yes" }, { order: "1" }];
   for (const change of wrong) assert.equal(checkManifest({ ...manifest, ...change }, "team-news").length, 1, JSON.stringify(change));
 });
 

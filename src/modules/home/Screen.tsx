@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { day, days, plural, when, words } from "../../web/format.ts";
 import { Button, Empty, type Row, Rows, Section, Tag } from "../../web/parts.tsx";
-import { useSignedIn } from "../../web/session.tsx";
+import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { NumberCard } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
 import type { Body } from "./output.ts";
@@ -52,13 +52,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   );
 }
 
-/** Modules come and go, so nothing here links to one that isn't there. */
-function useCanOpen() {
-  const { modules, person } = useSignedIn();
-  return (name: string) => modules.some((module) => module.name === name && module.enabled && module.roles.includes(person.role));
-}
-
-function Waiting({ waiting: { draftFacts, review, meetings, questions, connections, problems } }: Pick<Body, "waiting">) {
+function Waiting({ waiting: { draftFacts, review, meetings, questions, connections, signals, campaigns, problems } }: Pick<Body, "waiting">) {
   const canOpen = useCanOpen();
   const brain = canOpen("brain") ? "/m/brain" : null;
   const items: { id: string; text: string; detail?: string | null; to: string | null }[] = [
@@ -68,6 +62,8 @@ function Waiting({ waiting: { draftFacts, review, meetings, questions, connectio
     ...connections.map(({ id, label }) => ({ id, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
     ...(questions.total > 0 ? [{ id: "questions", text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
     ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),
+    ...(campaigns > 0 && canOpen("campaigns") ? [{ id: "campaigns", text: `${plural(campaigns, "planned campaign")} to get ready`, detail: "The first day is within a week or already past.", to: "/m/campaigns" }] : []),
+    ...(signals > 0 && canOpen("signals") ? [{ id: "signals", text: `${plural(signals, "change")} on pages you watch`, to: "/m/signals" }] : []),
   ];
   if (items.length === 0) return null;
   return (

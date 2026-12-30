@@ -56,6 +56,7 @@ test("removes every row, file and search entry, and leaves an install that can b
   await updateIndex(env, 50);
   await csvFixture("hubspot", "contacts", "Record ID,Email,Create Date\n1,odalys@vantrell.example,1/4/2027\n");
   await env.FILES.put("exports/x/part", "x");
+  await env.FILES.put("watched/w1.txt", "Quillmere");
   await makeBackup();
   expect((await left()).length).toBeGreaterThan(25);
 

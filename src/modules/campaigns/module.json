@@ -1,0 +1,12 @@
+{
+  "name": "campaigns",
+  "title": "Campaigns",
+  "description": "What is running and what's next, with tagged links, a launch list and what each one brought in.",
+  "release": 3,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "showsWith": ["campaigns"],
+  "enabledByDefault": true,
+  "order": 40,
+  "menu": { "group": "work" }
+}

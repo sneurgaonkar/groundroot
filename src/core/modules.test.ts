@@ -128,6 +128,18 @@ test("a new install shows release 1, and later modules once their data is there"
   expect(await shown()).toEqual(["first", "later"]);
 });
 
+test("a later module that works without data waits in Settings until the data it goes with is there, and then opens without needing it", async () => {
+  const list = [fake("plans", { release: 3, showsWith: ["campaigns", "deals"] })];
+  expect((await listModules(db, "owner", list))[0]).toMatchObject({ enabled: false, dataReady: true });
+  expect(await listModules(db, "reader", list)).toEqual([]);
+  // The owner's switch opens it on an empty install: no dead end.
+  await ask(list, "PATCH", "plans", "owner", { enabled: true });
+  expect((await ask(list, "GET", "plans", "reader")).body).toMatchObject({ state: "ready", body: { n: 1 } });
+  await db.delete(moduleSettings);
+  await addSource("crm");
+  expect((await listModules(db, "reader", list)).map((module) => module.name)).toEqual(["plans"]);
+});
+
 test("the menu's main pages come before those for setting up, each part in its own order", async () => {
   const list = [fake("tools", { order: 0, menu: { group: "setup" } }), fake("facts", { order: 5, menu: { note: "What is true" } }), fake("start", { order: 1, menu: { group: "main" } })];
   const views = (await listModules(db, "owner", list)).map((view) => moduleView.parse(view));

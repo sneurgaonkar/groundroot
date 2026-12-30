@@ -1,6 +1,7 @@
 // Reading facts, and adding drafts. Nothing here can approve: that lives in
 // approval.ts, which only routes.ts may use, for a signed-in person.
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import type { factView } from "../core/contract.ts";
 import { factKey } from "../core/contract.ts";
@@ -74,7 +75,8 @@ export async function proposeFact(db: Db, draft: { key: string; type: FactType; 
   return id;
 }
 
-export async function proposeOnce(db: Db, draft: { key: string; type: FactType; statement: string; value?: Json; sources: FactSource[] }): Promise<{ id: string; added: boolean }> {
+/** `also` is saved together with the draft, such as the line in the activity log when a person asked for it. */
+export async function proposeOnce(db: Db, draft: { key: string; type: FactType; statement: string; value?: Json; sources: FactSource[] }, also: BatchItem<"sqlite">[] = []): Promise<{ id: string; added: boolean }> {
   const fact = cleanFact(draft);
   const now = new Date();
   const known = await db.select().from(facts).where(eq(facts.key, fact.key)).orderBy(desc(facts.createdAt)).limit(200);
@@ -86,6 +88,7 @@ export async function proposeOnce(db: Db, draft: { key: string; type: FactType; 
   const [added] = await db.batch([
     db.insert(facts).values({ id, key: fact.key, type: fact.type, statement: fact.statement, valueJson: fact.value, status: "draft", supersedesId: known.find((row) => row.status === "approved")?.id ?? null, createdAt: now }).onConflictDoNothing().returning({ id: facts.id }),
     ...sourceRows(id, draft.sources, now).map((row, i) => db.insert(factSources).values({ ...row, id: `${id}_${i}` }).onConflictDoNothing()),
+    ...also,
   ]);
   return { id, added: added.length > 0 };
 }

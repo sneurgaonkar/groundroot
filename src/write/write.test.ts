@@ -111,7 +111,7 @@ describe("a draft", () => {
     expect(open((await create("linkedin-post", { how: "ai" }, { AI: weak.AI })).body)).toEqual(["We save you money."]);
     const never = model("linkedin-post", wrong);
     expect((await create("linkedin-post", { how: "ai" }, { AI: never.AI })).body.error.code).toBe("ai_unreadable");
-    expect(await db.select().from(outputs)).toHaveLength(3);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "write"))).toHaveLength(3);
   });
 
   test("a quote that is in the draft twice is sent back once", async () => {
@@ -170,7 +170,7 @@ describe("a draft", () => {
     const { AI } = model("linkedin-post", FILL);
     const slow = { run: async (name: string, body: Call) => { await env.DB.prepare("INSERT INTO forgotten (id, fingerprint) VALUES ('f1', 'print')").run(); return AI.run(name, body); } };
     expect((await create("linkedin-post", { how: "ai" }, { AI: slow })).body.error.code).toBe("draft_stopped");
-    expect(await db.select().from(outputs)).toEqual([]);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "write"))).toEqual([]);
   });
 
   test("a person can ask for fifteen drafts in fifteen minutes", async () => {
@@ -233,7 +233,7 @@ describe("editing", () => {
   test("deleting twice is one line in the log", async () => {
     const draft = await start();
     for (let i = 0; i < 2; i++) expect((await send("owner", "DELETE", path(draft))).body).toEqual({ ok: true });
-    expect(await db.select().from(outputs)).toEqual([]);
+    expect(await db.select().from(outputs).where(eq(outputs.module, "write"))).toEqual([]);
     expect(await actions()).toEqual(["draft.create", "draft.delete"]);
   });
 
@@ -253,7 +253,7 @@ describe("editing", () => {
     const [person] = await env.DB.prepare("SELECT id FROM people WHERE name = ?1").bind(said!.name).all<{ id: string }>().then(({ results }) => results);
     const gone = await send("owner", "POST", "/api/your-data/forget", { email: "", name: said!.name, picked: [person!.id], confirm: "forget" });
     expect(gone.status).toBe(200);
-    const left = await db.select().from(outputs);
+    const left = await db.select().from(outputs).where(eq(outputs.module, "write"));
     expect(left.map((row) => row.id).sort()).toEqual([naming.id, other.id].sort());
     expect(JSON.stringify(left)).not.toContain(said!.name);
     expect((await send("editor", "GET", path(naming))).body.text).toBe("Ask [removed] about it.");

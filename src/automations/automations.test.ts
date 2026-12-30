@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import { loadSample } from "../../sample/load.ts";
@@ -14,7 +15,9 @@ import { eventsOf } from "./events.ts";
 import { readAutomations } from "./read.ts";
 import { automationsRoutes } from "./routes.ts";
 import { runAutomations } from "./run.ts";
-import { sentence } from "./words.ts";
+import { recipeFor, sentence } from "./words.ts";
+import { listDrafts, startDraft } from "../write/drafts.ts";
+import { findRecipe } from "../write/recipes.ts";
 
 const NOW = new Date("2027-03-03T15:00:00Z");
 const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
@@ -138,6 +141,24 @@ describe("each action", () => {
     expect(await runs()).toHaveLength(3);
   });
 
+  test("a draft is started once, says why, and is an outline that owners and editors see", async () => {
+    await happen.deal_stale();
+    await on(rule("deal_stale", "start_draft"), "a1");
+    await on(rule("deal_stale", "start_draft"), "a2");
+    for (let n = 0; n < 3; n++) await run(new Date(NOW.getTime() + n * 900_000));
+    const list = await listDrafts(db, false);
+    expect(list).toMatchObject([{ title: "Follow-up after a call", status: "draft", by: null }]);
+    expect(await listDrafts(db, true)).toEqual([]);
+    const [row] = await db.select({ body: outputs.bodyJson }).from(outputs).where(eq(outputs.id, list[0]!.id));
+    expect(row!.body).toMatchObject({ notes: ['An automation started this: An open deal of $5,000 has had no change for 60 days. The deal is "Tern & Co 1".'], text: expect.stringContaining("## Subject line") });
+    expect((await runs()).map(([, status]) => status)).toEqual(["ok", "ok"]);
+    expect(posted).toEqual([]);
+  });
+
+  test("every draft has a recipe that ships", async () => {
+    for (const when of TRIGGERS.filter((one) => FITS[one].includes("start_draft"))) expect((await findRecipe(db, recipeFor(when))).recipe.title).not.toBe("");
+  });
+
   test("nothing an action leaves behind is something a trigger looks at", async () => {
     for (const when of TRIGGERS) for (const then of FITS[when]) {
       const context = { db, now: NOW, workspace: await settings() };
@@ -145,6 +166,7 @@ describe("each action", () => {
       const before = await Promise.all(TRIGGERS.map((one) => eventsOf(context, rule(one), look)));
       if (then === "open_decision") await openDecision(db, { kind: "automation", about: `automation:${when}`, question: "q", optionA: {}, optionB: {}, evidence: [] });
       if (then === "add_change") await db.insert(changes).values({ id: `c-${when}`, happenedOn: "2027-03-03", kind: "other", title: "t", origin: "automation" });
+      if (then === "start_draft") await startDraft({ db, now: NOW }, { id: `d-${when}`, recipe: recipeFor(when), note: "n" });
       expect(await Promise.all(TRIGGERS.map((one) => eventsOf(context, rule(one), look)))).toEqual(before);
     }
   });
