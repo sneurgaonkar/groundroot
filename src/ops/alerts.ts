@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
 import { syncs } from "../connectors/tools.ts";
+import { TryAgain } from "../connectors/types.ts";
 import { API } from "../core/contract.ts";
 import { route } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
@@ -94,6 +95,8 @@ export async function checkAlerts(db: Db, now: Date): Promise<void> {
 
 /** What `sent_to` holds: empty until the first note is out. */
 const SENT = "slack";
+/** Slack didn't answer in time, so the note may have arrived. It is sent once more, and not for ever. */
+const MAYBE_SENT = "slack, not sure";
 const SENT_BOTH = "slack, closed";
 /** Nobody hears that this one is over. */
 export const REPLACED = "replaced";
@@ -103,22 +106,25 @@ const NOTES_AT_ONCE = 20;
 export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postNote = postNote): Promise<void> {
   const waiting = await db.select().from(alerts)
     // A new owner's note goes away by itself, which is no news.
-    .where(or(and(isNull(alerts.closedAt), isNull(alerts.sentTo)), and(isNotNull(alerts.closedAt), eq(alerts.sentTo, SENT), ne(alerts.kind, "new_owner"))))
+    .where(or(and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT))), and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), ne(alerts.kind, "new_owner"))))
     .orderBy(asc(alerts.openedAt)).limit(NOTES_AT_ONCE);
   if (waiting.length === 0) return;
   // The tool's own name, not the label someone typed, and no person's name: this text leaves Groundroot.
   const names = jobNames();
   const tools = await db.select({ id: sources.id, kind: sources.kind }).from(sources).where(inArray(sources.id, waiting.map((alert) => alert.subject)));
   for (const { id, kind } of tools) if (Object.hasOwn(TOOLS, kind)) names.set(id, TOOLS[kind as ToolKind].title);
+  const mark = async (id: string, sentTo: string) => void await db.update(alerts).set({ sentTo, updatedAt: now }).where(eq(alerts.id, id));
   for (const alert of waiting) {
     if (alert.kind.startsWith("sync_") && !names.has(alert.subject)) names.set(alert.subject, "A tool");
     const { what, next } = wordsFor(alert, names);
     try {
       if (!(await post({ env, db }, alert.closedAt ? `No longer a problem: ${what}` : `${what} ${next}`))) return; // no channel is set
-      await db.update(alerts).set({ sentTo: alert.closedAt ? SENT_BOTH : SENT, updatedAt: now }).where(eq(alerts.id, alert.id));
+      await mark(alert.id, alert.closedAt ? SENT_BOTH : SENT);
     } catch (error) {
-      // It stays unsent, so the next call tries again.
-      await recordError(db, codeOf(error), "job:send_alerts", alert.id);
+      const late = error instanceof TryAgain && error.code === "tool_timeout";
+      await recordError(db, error instanceof TryAgain ? error.code : codeOf(error), "job:send_alerts", alert.id);
+      // After any other error it stays unsent, so the next call tries again.
+      if (late) await mark(alert.id, alert.closedAt ? SENT_BOTH : alert.sentTo === MAYBE_SENT ? SENT : MAYBE_SENT);
     }
   }
 }

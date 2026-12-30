@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { and, isNull } from "drizzle-orm";
 import { expect, test, vi } from "vitest";
 import { alertView, auditView, healthView } from "../core/contract.ts";
+import { TryAgain } from "../connectors/types.ts";
 import { VERSION } from "../core/version.ts";
 import { aiRuns, alerts, appErrors, auditEvents, jobs, sources, syncRuns, user } from "../db/schema.ts";
 import { checkAlerts, closeAlert, DATABASE_LIMIT_BYTES, openAlert, sendAlerts } from "./alerts.ts";
@@ -291,4 +292,16 @@ test("without a channel nothing is marked as sent, and a problem that ended befo
   const sent: string[] = [];
   await sendAlerts(env, db, NOW, async (_context, text) => { sent.push(text); return true; });
   expect(sent).toEqual([expect.stringMatching(/^The database is more than 70% full\./)]);
+});
+
+test("a note that may have arrived is sent once more, never for ever", async () => {
+  let tries = 0;
+  const post = async () => { tries++; throw new TryAgain("tool_timeout"); };
+  await openAlert(db, "backup_failed", "", ago(2));
+  for (let n = 0; n < 4; n++) await sendAlerts(env, db, NOW, post);
+  expect(tries).toBe(2);
+  await closeAlert(db, "backup_failed", "", NOW);
+  for (let n = 0; n < 4; n++) await sendAlerts(env, db, NOW, post);
+  expect(tries).toBe(3);
+  expect(await db.select().from(appErrors)).toMatchObject([{ code: "tool_timeout", times: 3 }]);
 });

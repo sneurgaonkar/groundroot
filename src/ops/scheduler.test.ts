@@ -5,6 +5,7 @@ import { z } from "zod";
 import { addDays, instantOf, localParts } from "../core/dates.ts";
 import type { LoadedModule, ModuleJob } from "../core/module.ts";
 import { alerts, appErrors, attempts, auditEvents, invites, jobs, moduleRuns, moduleSettings, session, sources, user } from "../db/schema.ts";
+import { PLATFORM_ROUTE } from "../connectors/settings.ts";
 import { modules } from "../modules/index.gen.ts";
 import { handleQueue } from "./queue.ts";
 import { coreJobs, isAllowed, lastDue, runDueJobs, type Job } from "./scheduler.ts";
@@ -247,7 +248,7 @@ test("a message nobody knows is retried, so that it ends in the failed queue, an
 });
 
 describe("the nightly sync", { timeout: 60_000 }, () => {
-  const source = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: "corsair" as const, label: id, status: "connected" as const, allowedActions: [], ...values });
+  const source = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: PLATFORM_ROUTE as typeof PLATFORM_ROUTE, label: id, status: "connected" as const, allowedActions: [], ...values });
   /** Goes through a stretch of time in quarter hours and notes when each source was started, in local time. */
   async function starts(from: Date, hours: number, zone: string): Promise<string[]> {
     const found: string[] = [];
