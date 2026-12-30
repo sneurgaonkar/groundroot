@@ -36,6 +36,7 @@ test("a number opens what it means and its rows by keyboard, and the way back", 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/show=sessions&part=LinkedIn&from=2027-02-01&to=2027-02-28/);
   await expect(page.getByRole("heading", { level: 2, name: "Visits", exact: true })).toBeVisible();
+  await expect(page.locator(".card-value")).toHaveCount(1); // the report before it is gone
   await expect(page.locator(".card-value")).toHaveText("1,930");
   await expect(page.getByText("Visits to your website, as your analytics tool counts them.")).toBeVisible();
   await expect(page.getByText("Showing 2 of 29 rows.")).toBeVisible();
