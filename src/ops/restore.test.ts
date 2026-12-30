@@ -136,7 +136,8 @@ test("a restore that died halfway is cleared and started over, although audit ro
   await db.update(jobs).set({ lockedUntil: new Date(0) }).where(eq(jobs.name, "restore"));
   expect((await restore(file)).status).toBe(200);
   const after = await contents(auditIds);
-  for (const table of Object.keys(before)) if (table !== "jobs") expect(after[table], table).toEqual(before[table]);
+  for (const table of Object.keys(before)) if (table !== "jobs" && table !== "personal_keys") expect(after[table], table).toEqual(before[table]);
+  expect(after.personal_keys!.count).toBe(0);
 });
 
 test("setting up from scratch after a restore that died first clears what it left", async () => {
