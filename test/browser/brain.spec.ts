@@ -334,7 +334,7 @@ for (const [name, body, open] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {
     await api(answers(body));
     await page.goto("/m/brain");
-    await page.locator(".bar").waitFor();
+    await page.locator(".tools").waitFor();
     await open(page);
     const shoot = async (how: string) => {
       const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();

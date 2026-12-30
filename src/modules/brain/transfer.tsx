@@ -5,7 +5,7 @@ import { Field, Form, SelectField } from "../../web/form.tsx";
 import { plural } from "../../web/format.ts";
 import { Button, Dialog, LateNote, Tag } from "../../web/parts.tsx";
 import { Details, useBrain } from "./shared.tsx";
-import { nameOf } from "./words.ts";
+import { nameOf, TYPES } from "./words.ts";
 
 type Preview = Returns<"previewImport">;
 const BRING = [{ value: "draft", label: "Bring in as a draft" }, { value: "approved", label: "Bring in and approve" }, { value: "leave", label: "Leave out" }];
@@ -76,10 +76,10 @@ function Choose({ preview, back, onClose }: { preview: Preview; back: () => void
             <div><Button onClick={() => setStart(start === "draft" ? "approved" : "draft")}>{start === "draft" ? "Set them to “approve”" : "Set them back to drafts"}</Button></div>
           </div>
         )}
-        <ul className="cards">
+        <ul className="fact-list">
           {facts.map((item, i) => (
             <li key={item.path} className="fact">
-              <h3>{nameOf(item.file.key)}</h3>
+              <h3><span className="muted">{TYPES[item.file.type].title}: </span>{nameOf(item.file.key)}</h3>
               {tag(item.state)}
               <p className="says">{item.file.statement}</p>
               <Details of={item.file.key} value={item.file.value} />

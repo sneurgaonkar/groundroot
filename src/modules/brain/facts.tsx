@@ -59,7 +59,7 @@ function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; ch
   ].filter(Boolean).join(" · ");
   return (
     <li id={fact.status === "approved" ? `fact-${fact.key}` : undefined} tabIndex={-1} className={`fact${marked ? " marked" : ""}`}>
-      <h3>{nameOf(fact.key)}</h3>
+      <h3>{fact.status === "draft" && <span className="muted">{TYPES[fact.type].title}: </span>}{nameOf(fact.key)}</h3>
       <p className="says">{fact.statement}</p>
       <Details of={fact.key} value={fact.value} />
       {(fact.questioned || due) && <div className="tags">{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}</div>}
@@ -117,7 +117,7 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
             {TYPE_ORDER.filter((type) => found.some((fact) => fact.type === type)).map((type) => (
               <section key={type} aria-labelledby={`type-${type}`} className="kind">
                 <h2 id={`type-${type}`}>{TYPES[type].title}</h2>
-                <ul className="cards">
+                <ul className="fact-list">
                   {found.filter((fact) => fact.type === type).map((fact) => (
                     <FactCard key={fact.id} fact={fact} marked={fact.key === wanted}>
                       {body.canEdit && (
@@ -152,7 +152,7 @@ function Drafts({ onEdit }: { onEdit: (fact: Fact) => void }) {
   if (body.drafts.length === 0) return null;
   return (
     <Section title="Drafts to approve" note="Nothing uses a draft until a person approves it.">
-      <ul className="cards">
+      <ul className="fact-list">
         {body.drafts.map((draft) => {
           const now = body.facts.find((fact) => fact.key === draft.key);
           const name = nameOf(draft.key);

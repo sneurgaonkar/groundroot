@@ -41,7 +41,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
     <BrainContext value={brain}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {body.canEdit && (
-        <div className="actions bar">
+        <div className="actions tools">
           {!empty && add}
           <Button onClick={() => setOpen({ kind: "website" })}>Suggest from your website</Button>
           <Button onClick={() => setOpen({ kind: "import" })}>Import</Button>

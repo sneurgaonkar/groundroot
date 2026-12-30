@@ -43,13 +43,13 @@ function ValueForm({ of, value, rows, setRows }: { of: string; value: FactValue 
         const remove = <Button kind="quiet" label={`Remove ${row.was === "new" ? row.name || "this detail" : name}`} onClick={() => setRows(rows.filter((_, at) => at !== i))}>Remove</Button>;
         // Rows have no ids of their own. Their place is enough, because each field holds what the row holds.
         return row.was === "new" ? (
-          <div key={i} className="pair">
+          <div key={i} className="typed">
             <Field name={`name-${i}`} label="Name" value={row.name} autoComplete="off" onChange={(event) => change(i, { name: event.target.value })} />
             <Field {...text} label="What it is" autoComplete="off" hint={'Start an amount of money with "$".'} />
             {remove}
           </div>
         ) : (
-          <div key={i} className="pair one">
+          <div key={i} className="typed one">
             {row.was === "list" ? <TextAreaField {...text} label={name} hint="One on each line." />
               : <Field {...text} label={row.was === "cents" ? `${name} in dollars` : row.was === "yes_no" ? `${name}: yes or no` : name} autoComplete="off" inputMode={row.was === "text" || row.was === "yes_no" ? "text" : "decimal"} />}
             {remove}
