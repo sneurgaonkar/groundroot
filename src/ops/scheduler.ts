@@ -53,7 +53,7 @@ export const coreJobs: Job[] = [
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },
-  { name: "check_facts", schedule: { at: "05:30" }, tables: ["facts", "decisions", "deals", "leads", "daily_metrics", "sources"], run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
+  { name: "check_facts", schedule: { at: "05:30" }, tables: ["facts", "decisions", "deals", "stages", "leads", "daily_metrics", "sources"], run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
   { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },

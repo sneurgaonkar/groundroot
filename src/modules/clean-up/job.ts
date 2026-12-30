@@ -9,7 +9,7 @@ import type { Body } from "./output.ts";
 export const job = defineJob<Body>({
   // After the night's syncs and the check of facts.
   schedule: { at: "06:10" },
-  tables: ["proposals", "sources", "deals", "deal_events", "people", "companies"],
+  tables: ["proposals", "sources", "deals", "deal_events", "stages", "people", "companies"],
   async read(context) {
     const { db, workspace } = context;
     const [cleanup, automations, slack] = await Promise.all([
