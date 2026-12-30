@@ -206,6 +206,21 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
 });
 
+test("their name leaves topics, comments on drafts and a colleague's stories, and the rest of those stays", async () => {
+  await addTraces();
+  await db.insert(schema.user).values({ id: "u-writer", name: "Test writer", email: "writer@groundroot.example", role: "editor" });
+  await db.insert(schema.topics).values({ id: "topic-1", title: `What ${NAME} asked about trades`, brief: `Ask ${NAME} first.`, status: "idea", origin: "person", fingerprint: "print-1" });
+  await db.insert(schema.outputs).values({ id: "draft-1", module: "write", kind: "draft", bodyJson: {}, sourcesJson: {}, status: "draft" });
+  await db.insert(schema.reviewComments).values({ id: "comment-1", outputId: "draft-1", textHash: "hash", pass: "buyer", grade: "must", quote: `As ${NAME} says, it works.`, note: "Says who?", status: "open" });
+  await db.insert(schema.voiceProfiles).values({ id: "voice-1", userId: "u-writer", howJson: { about: "", how: "Short.", avoid: [] }, storiesJson: [{ title: "A call", text: `I called ${NAME} at six.` }], approvedAt: TUESDAY });
+  expect((await forget()).status).toBe(200);
+  const left = JSON.stringify([await db.select().from(schema.topics), await db.select().from(schema.reviewComments), await db.select().from(schema.voiceProfiles)]);
+  expect(left).not.toContain("Vantrell");
+  expect(left).toContain("asked about trades");
+  expect(left).toContain("Says who?");
+  expect(left).toContain("at six.");
+});
+
 test("the sample: forgetting a customer leaves the past numbers alone, and loading it again doesn't bring them back", async () => {
   const now = new Date();
   await loadSample(env, { timeZone: EASTERN }, now);

@@ -109,3 +109,6 @@ export function namesIn(text: string): Map<string, Named> {
   }
   return found;
 }
+
+/** The same text with a sign in place of each address, phone, card and bank number, for an AI that needs only the wording. */
+export const hideContacts = (text: string): string => [EMAIL, PHONE, CARD, IBAN].reduce((left, pattern) => left.replace(pattern, "[contact detail]"), text);
