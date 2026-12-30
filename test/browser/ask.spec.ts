@@ -1,4 +1,5 @@
 // The Ask page: asking, what an answer opens, saving, and every way it can stop.
+import type { Page } from "@playwright/test";
 import { ANSWER, given, PLAIN, stop } from "./answers.ts";
 import { askPage, expect, NEVER, READER, Refusal, REFUSED, test, withAsk } from "./mock.ts";
 
@@ -67,6 +68,51 @@ test("a slow answer says so, and can be stopped", async ({ page, api }) => {
   await page.keyboard.press("Enter");
   await page.clock.runFor(101_000);
   await expect(page.getByRole("alert")).toContainText("This is taking too long.");
+});
+
+/** Lets the test send an answer line by line, which the pretend server can't. */
+const inParts = (page: Page) => page.addInitScript(() => {
+  const real = window.fetch;
+  window.fetch = async (address, init) => {
+    if (String(address) !== "/api/ask") return real(address, init);
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    Object.assign(window, { sendLine: (text: string) => void writer.write(new TextEncoder().encode(text)), endLines: () => void writer.close() });
+    return new Response(readable, { headers: { "content-type": "application/x-ndjson" } });
+  };
+});
+const sendLine = (page: Page, text: string) => page.evaluate((line) => (window as unknown as { sendLine: (line: string) => void }).sendLine(line), text);
+const endLines = (page: Page) => page.evaluate(() => (window as unknown as { endLines: () => void }).endLines());
+
+test("the numbers show while the AI still writes, and the answer takes their place", async ({ page, api }) => {
+  await inParts(page);
+  await api({ session: withAsk() });
+  await page.goto("/m/ask");
+  const ask = async () => { await page.getByRole("textbox", { name: "Your question" }).fill("how many leads?"); await page.keyboard.press("Enter"); await page.waitForFunction(() => "sendLine" in window); };
+  await ask();
+  const early = `${JSON.stringify({ early: PLAIN })}\n`;
+  await sendLine(page, early.slice(0, 40)); // a line can arrive in pieces
+  await sendLine(page, early.slice(40));
+  await expect(page.getByText("New leads, last week: 31").first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "how many leads?" })).toContainText("This is what we looked up.");
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0); // not an answer yet
+  await sendLine(page, `${JSON.stringify({ done: given(ANSWER) })}\n`);
+  await endLines(page);
+  await expect(page.getByRole("article", { name: ANSWER.question })).toContainText("new leads last week.");
+  await expect(page.getByText("This is what we looked up.")).toBeHidden();
+  await expect(page.locator(".early")).toHaveCount(0);
+
+  // An error, and a line that breaks off, leave no half answer behind.
+  for (const [last, says] of [[`${JSON.stringify({ error: { code: "internal", what: "Something went wrong on our side.", next: "Try again.", fields: {}, ref: "abc" } })}\n`, "Something went wrong on our side."], ['{"done": {"ans', "We couldn't reach Groundroot."]] as const) {
+    await page.evaluate(() => { delete (window as unknown as { sendLine?: unknown }).sendLine; });
+    await ask();
+    await sendLine(page, early);
+    await expect(page.locator(".early")).toBeVisible();
+    await sendLine(page, last);
+    await endLines(page);
+    await expect(page.getByRole("alert")).toContainText(says);
+    await expect(page.locator(".early")).toHaveCount(0);
+  }
 });
 
 test("off, at its limit, refused, not found and failed each say what to do next", async ({ page, api }) => {

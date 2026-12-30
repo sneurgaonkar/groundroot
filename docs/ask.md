@@ -60,6 +60,8 @@ The recording of December 30, 2026, with the real AI and made-up data, got 91 of
 
 The one wrong answer was "That isn't something this workspace has data about", without naming the accounting tool. On first sight, the three sets of twelve got 8, 9 and 12 right. The AI took 5.2 seconds for a question in the middle of the list and 18.7 for the slowest. That is one run: another can differ by a few.
 
+Nobody waits that long for the numbers. The page shows what was looked up as soon as the first request to the AI is back, and says that the AI is still checking and writing. In the recorded run that request took 1.7 seconds in the middle and under 3.4 for nine in ten. The checked answer then takes its place. If the AI finds that the rows are about something else, they go away again and the answer says so.
+
 The AI can still misread a question. The number it then shows is right and says what it counts, but it answers something else. Read the words next to it.
 
 `src/ai/models.ts` says which models are used. The first one needs the Workers Paid plan and allows 20 requests a minute. When it can't answer, the second one does.

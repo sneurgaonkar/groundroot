@@ -6,7 +6,7 @@ It is being built for US B2B companies of about 5 to 300 people, where one or tw
 
 ## Status
 
-**In development. Don't use it with real data.** There is no release yet. The groundwork is being built: sign-in, roles, databases, backups, updates and a made-up company to look around in. Connections to your tools, numbers and AI come after that.
+**In development. Don't use it with real data.** There is no release yet. The first one is nearly built: sign-in, connections, numbers, the brain, a question box, backups and a made-up company to look around in. What is left is proving it on real Cloudflare accounts and with real tools.
 
 **No Deploy button yet.** It arrives here with the first release, once a full install has passed on a clean account. [How installing will work](docs/install.md) is written down already.
 
@@ -66,7 +66,7 @@ week.
 - [What the numbers mean](docs/numbers.md)
 - [Ask a question, and what the AI may do](docs/ask.md)
 - [What the brain is, and who can approve](docs/brain.md)
-- [What is stored and who touches it](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
+- [Your data on one page](docs/privacy-one-page.md), [all the details](docs/privacy.md), and [what could go wrong](docs/threat-model.md)
 - [Decisions we'd rather not undo](docs/decisions/0001-wrangler.md), one short note each
 - [How to contribute](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md)
 - [Where to ask what](SUPPORT.md)

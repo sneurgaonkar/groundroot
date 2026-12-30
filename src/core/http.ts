@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { openDb, type Db } from "../db/index.ts";
 import type { ROLES } from "../db/schema.ts";
 import { recordError } from "../ops/errors.ts";
+import { IN_PARTS } from "./contract.ts";
 import { fingerprint } from "./crypto.ts";
 import { AppError } from "./errors.ts";
 import { newId } from "./ids.ts";
@@ -141,9 +142,37 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
 }
 
 async function errorResponse(error: unknown, env: Env, path: string, ref: string, headers: Headers): Promise<Response> {
+  const { status, body } = await errorParts(error, env, path, ref);
+  return Response.json(body, { status, headers });
+}
+
+async function errorParts(error: unknown, env: Env, path: string, ref: string) {
   const known = error instanceof AppError ? error : new AppError("internal");
   if (known.status >= 500) await recordError(openDb(env), known.code, path, ref);
-  return Response.json({ error: { code: known.code, what: known.what, next: known.next, fields: known.fields, ref } }, { status: known.status, headers });
+  return { status: known.status, body: { error: { code: known.code, what: known.what, next: known.next, fields: known.fields, ref } } };
+}
+
+/**
+ * Sends something early, and the real answer or its error when `work` is done.
+ * The status is 200 by then, so an error is a line of its own.
+ */
+export function inParts({ env, ref, waitUntil }: Pick<RouteContext<unknown, unknown>, "env" | "ref" | "waitUntil">, path: string, early: unknown, work: Promise<unknown>): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const send = (line: unknown) => writer.write(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  const finish = async () => {
+    const last = work.then((done) => ({ done }), async (error: unknown) => (await errorParts(error, env, path, ref)).body);
+    // Writing fails only when the person has left the page. The work still ends in order.
+    try {
+      await send({ early });
+      await send(await last);
+      await writer.close();
+    } catch {
+      await last;
+    }
+  };
+  waitUntil(finish());
+  return new Response(readable, { headers: { "content-type": IN_PARTS } });
 }
 
 /** Refuses changes asked for by another website while the person is signed in here. */

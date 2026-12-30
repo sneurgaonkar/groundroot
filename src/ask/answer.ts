@@ -21,7 +21,7 @@ import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasure
 
 export type Answer = z.output<typeof answerView>;
 type Part = z.output<typeof answerPart>;
-export type AskContext = { env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number };
+export type AskContext = { env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number; /** Gets what was looked up, before the AI writes about it. */ onFound?: (found: Answer) => void };
 
 export const planSchema = z.object({
   refuse: z.enum(REFUSALS).nullable(),
@@ -77,6 +77,7 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
   if (plan.refuse === "cause") answer.notes.unshift(REFUSAL_TEXT.cause.what);
 
   if (Date.now() - started > NO_WRITING_AFTER_MS && !ctx.timeoutMs) return answer;
+  ctx.onFound?.(answer);
   try {
     const lines = await write(ctx, ask, question, gathered);
     // Someone who asks why gets what changed, which never is the whole answer.

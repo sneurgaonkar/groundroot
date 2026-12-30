@@ -1,13 +1,13 @@
 import { aiState } from "../ai/index.ts";
-import { API } from "../core/contract.ts";
+import { API, IN_PARTS } from "../core/contract.ts";
 import { fingerprint } from "../core/crypto.ts";
 import { AppError } from "../core/errors.ts";
-import { route, type Actor, type Route } from "../core/http.ts";
+import { inParts, route, type Actor, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
-import { answerQuestion, answerReady, type AskContext } from "./answer.ts";
+import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
 import { READY } from "./ready.ts";
 import { deleteAnswer, listAnswers, saveAnswer, seal } from "./saved.ts";
 
@@ -29,9 +29,19 @@ export const askRoutes: Route[] = [
       await takeTry(db, `ask-address:${ctx.ipHash}`, PER_ADDRESS);
       const state = await aiState(env, db);
       if (state !== "on") throw new AppError(state === "off" ? "ai_off" : "ai_limit");
+      const asking = await context(ctx);
       const forgotten = await countForgotten(env);
-      const answer = await answerQuestion(await context(ctx), body.question);
-      return { answer, sealed: await seal(env, actor.id, answer, forgotten) };
+      const ask = async (onFound?: (found: Answer) => void) => {
+        const answer = await answerQuestion({ ...asking, onFound }, body.question);
+        return { answer, sealed: await seal(env, actor.id, answer, forgotten) };
+      };
+      if (!ctx.request.headers.get("accept")?.includes(IN_PARTS)) return ask();
+      let tell!: (found: Answer) => void;
+      const found = new Promise<Answer>((done) => { tell = done; });
+      const work = ask(tell);
+      // Whatever ends before anything was found is a normal answer or error.
+      const early = await Promise.race([found, work.then(() => null)]);
+      return early ? inParts(ctx, API.ask.path, early, work) : work;
     },
   }),
   route({
