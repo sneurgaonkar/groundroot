@@ -9,7 +9,7 @@ import type { Row } from "./table.ts";
 /** Everything as uploaded, waiting for the match. Gone once the import is done. */
 export type Waiting = { object: ObjectName; columns: string[]; rows: number; parts: number };
 /** The finished records, a page per sync step. */
-export type Ready = { object: ObjectName; match: Record<string, string>; pages: number };
+export type Ready = { object: ObjectName; match: Record<string, string>; fixed: Record<string, string>; pages: number };
 export type ReadyPage = { records: unknown[]; skipped: Skipped[] };
 export type Rejected = { rows: Skipped[]; more: number };
 type Kinds = { waiting: Waiting; ready: Ready; rejected: Rejected; [part: `part-${number}`]: Row[]; [page: `page-${number}`]: ReadyPage };

@@ -57,7 +57,7 @@ export const toolView = z.object({
   /** Every way to connect it, best first. `needsKey` is what to paste, or null. */
   routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: z.object({ label: z.string(), help: z.string(), link: z.string().nullable() }).nullable(), access: accessNote })),
   choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean() }).nullable(),
-  uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean() })) })),
+  uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });
 export const platformView = z.object({ name: z.string(), saved: z.boolean(), why: z.string(), steps: z.array(z.string()), link: z.string() });
@@ -178,9 +178,9 @@ export const API = {
   /** `data=delete` also removes every row that came from it. */
   disconnect: { method: "DELETE", path: "/api/connections/:id", access: ["owner"], query: z.object({ data: z.enum(["keep", "delete"]) }), returns: ok },
   /** The body is the file itself. Answers with its columns, a few rows and our best guess at the match. */
-  uploadFile: { method: "POST", path: "/api/connections/:id/files", access: ["owner"], query: z.object({ object: recordKind }), returns: z.object({ fileId: z.string(), rows: z.number(), columns: z.array(z.string()), examples: z.array(z.array(z.string())), match: z.record(z.string(), z.string()) }) },
-  /** `match` goes from our column name to theirs. */
-  importFile: { method: "POST", path: "/api/connections/:id/imports", access: ["owner"], body: z.object({ fileId: z.string().regex(/^[0-9a-f]{32}$/), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)) }), returns: nextStep },
+  uploadFile: { method: "POST", path: "/api/connections/:id/files", access: ["owner"], query: z.object({ object: recordKind }), returns: z.object({ fileId: z.string(), rows: z.number(), columns: z.array(z.string()), examples: z.array(z.array(z.string())), match: z.record(z.string(), z.string()), fixed: z.record(z.string(), z.string()) }) },
+  /** `match` goes from our column name to theirs. `fixed` holds what the owner says is the same in every row, such as the ad platform. */
+  importFile: { method: "POST", path: "/api/connections/:id/imports", access: ["owner"], body: z.object({ fileId: z.string().regex(/^[0-9a-f]{32}$/), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)), fixed: z.record(z.string().max(60), z.string().max(300)).optional() }), returns: nextStep },
   rejectedRows: { method: "GET", path: "/api/connections/:id/rejected", access: ["owner"], returns: z.object({ rows: z.array(rejectedRow), more: z.number() }) },
   sendTestNote: { method: "POST", path: "/api/connections/:id/test-note", access: ["owner"], returns: ok },
   // --- Numbers ---

@@ -17,7 +17,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   if (body.sources.length === 0 && body.stored.length === 0 && body.changes.length === 0 && body.openDecisions.total === 0 && body.waiting.draftFacts === 0) {
     return (
       <>
-      <Empty title="Nothing here yet" action={isOwner && <Link className="button main" to="/settings#sample">Load the sample company</Link>}>
+      <Empty title="Nothing here yet" action={isOwner && <div className="actions"><Link className="button main" to="/settings#sample">Load the sample company</Link><Link className="button plain" to="/m/connections">Connect your tools</Link></div>}>
         This page shows what changed, what needs an answer and what's running, once there is something to show.{" "}
         {isOwner ? "A made-up company is the quickest way to look around." : "Ask an owner to load the sample company or to connect a tool."}
       </Empty>

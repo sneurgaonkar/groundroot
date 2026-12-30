@@ -104,8 +104,12 @@ export const connectionSettings = z.object({
   tenant: z.string().optional(),
   /** For uploads: which column goes where, by kind of record. */
   matches: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
+  /** For uploads: what the owner said is the same in every row, by kind of record. */
+  fixed: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),
   /** Uploads waiting to be read, or last read. */
   file: z.object({ id: z.string(), object: z.enum(OBJECTS) }).optional(),
+  /** A new way of connecting that isn't confirmed yet. Until it is, the source keeps working the old way. */
+  pending: z.object({ route: z.enum(["platform", "csv"]), startedAt: z.iso.datetime(), signedIn: z.boolean() }).optional(),
 });
 export type ConnectionSettings = z.output<typeof connectionSettings>;
 

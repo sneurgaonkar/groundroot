@@ -17,5 +17,6 @@ export default defineConfig({
       },
     })),
   ],
-  test: { include: ["src/**/*.test.ts", "sample/**/*.test.ts", "test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
+  // Password checks are slow on purpose, and one test does fifty of them. Five seconds, the default, is too tight for a busy computer.
+  test: { testTimeout: 30_000, include: ["src/**/*.test.ts", "sample/**/*.test.ts", "test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
 });

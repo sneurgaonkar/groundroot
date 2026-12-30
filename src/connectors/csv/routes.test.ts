@@ -41,7 +41,7 @@ test("upload, match, import, then read every page", async () => {
   const first = await upload(id);
   expect(API.uploadFile.returns.parse(first.body)).toEqual({
     fileId: expect.stringMatching(/^[0-9a-f]{32}$/), rows: 3, columns: ["Record ID", "Company name", "Phone"],
-    examples: [["1", "Harbor Lane", "555-0100"], ["2", "Fernhill Clinic", ""], ["3", "", ""]], match: MATCH,
+    examples: [["1", "Harbor Lane", "555-0100"], ["2", "Fernhill Clinic", ""], ["3", "", ""]], match: MATCH, fixed: {},
   });
   // Nothing changes before the owner confirms the match.
   expect(await row(id)).toMatchObject({ status: "disconnected", secretEncrypted: null });
@@ -52,7 +52,7 @@ test("upload, match, import, then read every page", async () => {
   expect(sync.startSync).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), id);
   const source = await row(id);
   expect(source).toMatchObject({ status: "connected", route: "csv" });
-  expect(await openSettings(env, source)).toEqual({ file: { id: fileId, object: "companies" }, matches: { companies: MATCH } });
+  expect(await openSettings(env, source)).toEqual({ file: { id: fileId, object: "companies" }, matches: { companies: MATCH }, fixed: { companies: {} } });
 
   const connector = await openCsv({ env, db }, source);
   const page = await connector.read("companies.page", { position: null });
@@ -116,6 +116,39 @@ test("an import can be repeated after its answer got lost", async () => {
   expect((await importIt(id, fileId)).body).toEqual({ next: "syncing", id });
   expect((await importIt(id, fileId, { externalId: "Record ID", name: "Phone" })).code).toBe("upload_gone");
   expect((await row(id)).status).toBe("connected");
+});
+
+test("the platform can be said once for a whole file, and is filled in next time", async () => {
+  const { id } = await addSource("ad_spend");
+  // Google's own "Network" column isn't the ad platform, but its heading looks like it.
+  const file = "Day,Network,Campaign,Cost\n2026-03-01,Search,Spring,10.50\n2026-03-01,Display,Spring,2\n";
+  const day = { day: "Day", campaign: "Campaign", spend: "Cost" };
+  const send = async (fileId: string, match: object, fixed?: object) => call(`/api/connections/${id}/imports`, { method: "POST", body: JSON.stringify({ fileId, object: "days", match, fixed }), headers: { "content-type": "application/json" } });
+  const first = (await upload(id, file, "days")).body;
+  expect(first).toMatchObject({ match: { ...day, platform: "Network" }, fixed: {} });
+
+  expect((await send(first.fileId, day)).body.error.fields).toEqual({ platform: "Pick the column that holds this." });
+  expect((await send(first.fileId, day, { platform: "  " })).body.error.fields).toEqual({ platform: "Pick the column that holds this." });
+  expect((await send(first.fileId, first.match, { platform: "Google Ads" })).body.error.fields).toEqual({ platform: expect.stringContaining("not both") });
+  expect((await send(first.fileId, day, { platform: "Google Ads", campaign: "Spring", nope: "x" })).body.error.fields)
+    .toEqual({ campaign: expect.stringContaining("can't be the same"), nope: expect.stringContaining("can't be the same") });
+  expect((await send(first.fileId, day, { platform: "x".repeat(301) })).code).toBe("bad_input");
+  expect((await send(first.fileId, day, { platform: "--" })).body.error).toMatchObject({ code: "upload_nothing_usable", fields: { platform: "This has no letters or numbers in it." } });
+
+  expect((await send(first.fileId, day, { platform: " Google Ads " })).code).toBe("ok");
+  const { records } = await (await openCsv({ env, db }, await row(id))).read("days.page", { position: null, from: "2026-01-01", to: "2026-12-31" });
+  expect(records).toMatchObject([{ source: "google_ads", metric: "ad_spend", value: 1250 }]);
+  // The same answer again is a repeat. Another platform isn't.
+  expect((await send(first.fileId, day, { platform: "Google Ads" })).code).toBe("ok");
+  expect((await send(first.fileId, day, { platform: "LinkedIn Ads" })).code).toBe("upload_gone");
+  expect((await send(first.fileId, day)).code).toBe("upload_gone");
+
+  const second = (await upload(id, file, "days")).body;
+  expect(second).toMatchObject({ match: day, fixed: { platform: "Google Ads" } });
+  expect(second.match).not.toHaveProperty("platform");
+  // Picking a column after all forgets the answer.
+  expect((await send(second.fileId, { ...day, platform: "Network" })).code).toBe("ok");
+  expect((await upload(id, file, "days")).body).toMatchObject({ match: { platform: "Network" }, fixed: {} });
 });
 
 test("while another sync runs, the older file stays readable and the import can be finished later", async () => {

@@ -24,7 +24,7 @@ To add newer data, upload a new file the same way. A record that is already ther
 
 **Google Search Console.** Open Performance, choose the dates, and press Export, then Download CSV. Open the zip and upload the file with the dates.
 
-**Ad spend.** Export one row per day and campaign, with the cost. The file also needs a column that names the platform, such as LinkedIn Ads. Add one if your export has none, with the same text in every row. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
+**Ad spend.** Export one row per day and campaign, with the cost. Exports from Google Ads and LinkedIn have no column that names the platform. At **Platform**, choose **The whole file is from…** and pick it, or choose Other and type a name. Groundroot fills it in next time, so check it when you upload a file from another platform. If one file holds several platforms, choose the column that names them. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
 
 ## What a file must look like
 

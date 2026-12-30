@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { bytes, dollars, number, plural, when, words } from "../format.ts";
 import { Load, PageHead, Rows, Section, Tag } from "../parts.tsx";
@@ -49,7 +50,7 @@ function Details({ health, timeZone }: { health: Returns<"health">; timeZone: st
           items={health.sources.map((source) => ({
             id: source.id,
             title: source.label,
-            detail: source.lastOkAt ? `Last updated ${when(source.lastOkAt, timeZone)}` : "Not loaded yet",
+            detail: <>{source.lastOkAt ? `Last updated ${when(source.lastOkAt, timeZone)}` : "Not loaded yet"}{(source.late || source.status === "needs_attention") && <>. <Link to="/m/connections">Fix it in Connections</Link></>}</>,
             aside: <>{source.late && <Tag tone="warn">Late</Tag>}<Tag tone={source.status === "connected" ? "good" : source.status === "needs_attention" ? "bad" : "plain"}>{words(source.status)}</Tag></>,
           }))}
         />
