@@ -64,7 +64,7 @@ export const QUESTIONS: Question[] = [
   { id: "won_months", text: "revenue closed last month vs the month before", lookups: [{ kind: "metric", metric: "won_revenue", when: lastMonth, compare: "before" }], all: (k) => [money(k.between(...FEB).metrics.won_revenue), money(k.between(...JAN).metrics.won_revenue)] },
   { id: "win_rate", text: "whats our win rate as of the end of last month", lookups: [{ kind: "metric", metric: "win_rate", when: lastMonth }], all: (k) => [formatValue(k.between(...FEB).metrics.win_rate, "rate", null)] },
   { id: "pushed_deals", text: "How many deals got pushed to a later month in the week of Feb 1?", lookups: [{ kind: "metric", metric: "pushed_deals", when: day("2027-02-01", "2027-02-07") }], all: (k) => [count(k.between("2027-02-01", "2027-02-07").pushedDeals)] },
-  { id: "organic_visits", text: "How much of our site traffic came from organic search last month", lookups: [{ kind: "metric", metric: "sessions", when: lastMonth, part: "Organic search" }], all: (k) => [count(k.between(...FEB).sessionsByChannel["Organic search"]!)] },
+  { id: "organic_visits", text: "How much of our site traffic came from organic search last month", lookups: [{ kind: "metric", metric: "sessions", when: lastMonth, part: "Organic search" }], any: (k) => { const { sessionsByChannel, metrics } = k.between(...FEB); const visits = sessionsByChannel["Organic search"]!; return [count(visits), formatValue(visits / metrics.sessions, "rate", null)]; } },
   { id: "demo_requests", text: "demo requests last week, more or less than the week before?", lookups: [{ kind: "metric", metric: "key_events", when: lastWeek, compare: "before" }], all: (k) => [count(k.between(...LAST).metrics.key_events), count(k.between(...PRIOR).metrics.key_events)] },
   { id: "brand_search", text: "How many people found us by searching for our name last month?", lookups: [{ kind: "metric", metric: "brand_clicks", when: lastMonth }], all: (k) => [count(k.between(...FEB).metrics.brand_clicks)] },
   { id: "other_search", text: "non brand search clicks, first week of february", lookups: [{ kind: "metric", metric: "non_brand_clicks", when: day("2027-02-01", "2027-02-07") }], all: (k) => [count(k.between("2027-02-01", "2027-02-07").metrics.non_brand_clicks)] },
@@ -95,6 +95,26 @@ export const REWORDED: Question[] = ([
   ["how big is our audience on linkedin these days", "social"], ["what did sponsoring that podcast cost us", "ad_platform"], ["how long do people wait before our help team gets back to them", "help_desk"],
   ["did anyone actually read our last email blast", "email_tool"], ["after all our costs, did we make money last month", "accounting"],
 ] as [string, Missing][]).map(([text, tool], i) => ({ id: `reworded_${i + 1}`, text, missing: { tool } }));
+
+/**
+ * Written after the instructions were, and before the AI had seen any of them.
+ * Nothing may be tuned to these: docs/ask.md keeps the score of their first
+ * run. The last four can't be answered, in words the fixed list doesn't know.
+ */
+export const UNSEEN: Question[] = [
+  { id: "unseen_1", text: "what did our linkedin ads set us back in january", lookups: [{ kind: "metric", metric: "ad_spend", when: day(...JAN), part: "LinkedIn" }], all: (k) => [money(k.between(...JAN).spendByCampaign["LinkedIn: clinic managers"]!)] },
+  { id: "unseen_2", text: "Total dollar value of the new opportunities opened in February", lookups: [{ kind: "metric", metric: "deals_created_value", when: lastMonth }], all: (k) => [money(k.between(...FEB).metrics.deals_created_value)] },
+  { id: "unseen_3", text: "is the website busier than it was a month earlier? looking at feb", lookups: [{ kind: "metric", metric: "sessions", when: lastMonth, compare: "before" }], all: (k) => [count(k.between(...FEB).metrics.sessions), count(k.between(...JAN).metrics.sessions)] },
+  { id: "unseen_4", text: "Biggest source of sales-accepted leads in January?", lookups: [{ kind: "metric", metric: "qualified_leads", when: day(...JAN), part: "all" }], all: (k) => [count(largest(k.between(...JAN).qualifiedByChannel))] },
+  { id: "unseen_5", text: "give me some nice things clients have said about us", lookups: [{ kind: "words" }], any: ({ rows }) => rows.quotes.filter((quote) => quote.topic === "praise").map((quote) => quote.text) },
+  { id: "unseen_6", text: "how do we stack up against ovelshift", lookups: [{ kind: "fact" }], all: () => [fact("competitor.ovelshift")] },
+  { id: "unseen_7", text: "closed-won total for the last three months of 2026", lookups: [{ kind: "metric", metric: "won_revenue", when: day("2026-10-01", "2026-12-31") }], all: (k) => [money(k.between("2026-10-01", "2026-12-31").metrics.won_revenue)] },
+  { id: "unseen_8", text: "Is the sick days webinar still going, or is it over?", lookups: [{ kind: "campaign" }], all: ({ rows }) => [rows.campaigns.find((item) => item.linkTag === "webinar-sick-days")!.status!] },
+  { id: "unseen_9", text: "how many addresses are on our mailing list", missing: { tool: "email_tool" } },
+  { id: "unseen_10", text: "What share of clinics stayed with us for another year?", missing: { tool: "billing" } },
+  { id: "unseen_11", text: "how many folks put in for the open sales role", missing: { tool: "hiring" } },
+  { id: "unseen_12", text: "How much money is sitting in our bank account?", missing: { tool: "accounting" } },
+];
 
 /** The Brain's suggestions from a website go through the same door to the AI. The page is made up, with orders for an AI in it. */
 export const WEBSITE = {
