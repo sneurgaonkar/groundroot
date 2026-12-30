@@ -63,7 +63,7 @@ If the old value is gone, one owner uses the four lines [above](#i-lost-my-phone
 
 ## An update failed
 
-The build is red. Read its last lines:
+Home shows an alert, and so does Slack if it is connected. The build in Cloudflare is red. Read its last lines:
 
 | It says | It means |
 | --- | --- |

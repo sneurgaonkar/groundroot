@@ -56,13 +56,13 @@ test("ten refused sign-ins within 15 minutes open an alert, for a day", async ()
   await addWorkspace();
   const nine = Array.from({ length: 9 }, (_, i) => signIn(`a${i}`, ago(60 + i)));
   await db.insert(auditEvents).values([...nine, signIn("fine", ago(60), "ok"), signIn("long-before", ago(60 + 24))]);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual([]);
   await db.insert(auditEvents).values(signIn("tenth", ago(74)));
-  await checkAlerts(db, NOW);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["failed_sign_ins"]);
-  await checkAlerts(db, new Date(NOW.getTime() + 24 * HOUR * 60_000));
+  await checkAlerts(env, db, new Date(NOW.getTime() + 24 * HOUR * 60_000));
   expect(await open()).toEqual([]);
 });
 
@@ -73,10 +73,10 @@ test("a source is late after 26 hours without a good sync, unless it doesn't syn
     source("late", {}), source("never", { lastOkAt: null }), source("in-time", { lastOkAt: ago(26 * HOUR) }), source("new", { lastOkAt: null, createdAt: ago(5) }),
     source("sample", { route: "sample" }), source("csv", { route: "csv" }), source("off", { status: "disconnected" }),
   ]);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["sync_late:late", "sync_late:never"]);
   await db.update(sources).set({ lastOkAt: NOW });
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual([]);
 });
 
@@ -85,10 +85,10 @@ test("a failed sync opens an alert until a later one works", async () => {
   await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: NOW });
   const run = (id: string, minutes: number, status: "ok" | "failed" | "running" | "partial") => ({ id, sourceId: "s", started: ago(minutes), status });
   await db.insert(syncRuns).values([run("1", 40, "ok"), run("2", 30, "failed"), run("3", 1, "running")]);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["sync_failed:s"]);
   await db.update(syncRuns).set({ status: "partial" }).where(isNull(syncRuns.finished));
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual([]);
 });
 
@@ -99,25 +99,57 @@ test("repeated errors, a missing backup and a week-old new owner open and close 
   await openAlert(db, "new_owner", "old", ago(8 * 24 * HOUR));
   await openAlert(db, "new_owner", "recent", ago(6 * 24 * HOUR));
   await openAlert(db, "two_step_reset", "old", ago(8 * 24 * HOUR));
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["backup_failed", "new_owner:recent"]);
   await db.update(appErrors).set({ times: 10 });
   await db.insert(jobs).values({ id: "j", name: "backup", lastOkAt: ago(60) });
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["new_owner:recent", "repeated_errors"]);
   await db.update(jobs).set({ failuresInARow: 1 });
   await db.update(appErrors).set({ lastSeen: ago(25 * HOUR) });
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["backup_failed", "new_owner:recent"]);
 });
 
 test("a database at 70% of its limit opens an alert", async () => {
   await addWorkspace();
   const withSize = (bytes: number) => new Proxy(db, { get: (target, name) => (name === "run" ? async () => ({ meta: { size_after: bytes } }) : (target as any)[name].bind?.(target) ?? (target as any)[name]) });
-  await checkAlerts(withSize(0.69 * DATABASE_LIMIT_BYTES), NOW);
+  await checkAlerts(env, withSize(0.69 * DATABASE_LIMIT_BYTES), NOW);
   expect(await open()).toEqual([]);
-  await checkAlerts(withSize(0.7 * DATABASE_LIMIT_BYTES), NOW);
+  await checkAlerts(env, withSize(0.7 * DATABASE_LIMIT_BYTES), NOW);
   expect(await open()).toEqual(["database_size"]);
+});
+
+test("80% of the AI limit opens an alert, which closes with the new month or a higher limit", async () => {
+  await addWorkspace();
+  const limited = (usd: string) => ({ ...env, AI_MONTHLY_LIMIT_USD: usd }) as Env;
+  const run = (id: string, costEstimate: number) => ({ id, module: "ask", model: "m", tokensIn: 1, tokensOut: 1, status: "ok" as const, costEstimate, createdAt: ago(60) });
+  await db.insert(aiRuns).values(run("a", 7.99));
+  await checkAlerts(limited("10"), db, NOW);
+  expect(await open()).toEqual([]);
+  await db.insert(aiRuns).values(run("b", 0.01));
+  await checkAlerts(limited("0"), db, NOW); // turned off
+  expect(await open()).toEqual([]);
+  await checkAlerts(limited("10"), db, NOW);
+  expect(await open()).toEqual(["ai_limit"]);
+  await checkAlerts(limited("20"), db, NOW);
+  expect(await open()).toEqual([]);
+  await checkAlerts(limited("10"), db, NOW);
+  expect(await open()).toEqual(["ai_limit"]);
+  await db.update(jobs).set({ lastOkAt: new Date("2027-02-01T12:00:00Z") });
+  await checkAlerts(limited("10"), db, new Date("2027-02-01T12:00:00Z"));
+  expect(await open()).not.toContain("ai_limit");
+});
+
+test("an alert that a newer version left behind is shown, and breaks nothing", async () => {
+  await addWorkspace();
+  await db.insert(alerts).values({ id: "x", kind: "from_the_future", subject: "", openedAt: NOW });
+  const { status, body } = await call("GET", "/api/alerts", "owner");
+  expect(status).toBe(200);
+  expect(body.alerts[0].what).toContain("newer version");
+  const sent: string[] = [];
+  await sendAlerts(env, db, NOW, async (_, text) => (sent.push(text), true));
+  expect(sent.join()).toContain("newer version");
 });
 
 test("healthz says ok and the version, and nothing about why it isn't", async () => {
@@ -218,7 +250,7 @@ test("Slack and the platform's own row are never late or failed, and aren't on t
   await db.insert(sources).values([tool("chat", { kind: "slack", lastOkAt: null }), tool("key", { kind: "platform", lastOkAt: null }), tool("crm")]);
   await db.insert(syncRuns).values({ id: "r", sourceId: "chat", started: ago(5), status: "failed" });
   await db.insert(jobs).values([{ id: "1", name: "sync:crm" }, { id: "2", name: "delete:crm" }, { id: "3", name: "tidy_up" }]);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual([]);
   const { body } = await call("GET", "/api/health", "owner");
   expect(body.sources.map((source: any) => source.id)).toEqual(["crm"]);
@@ -229,10 +261,10 @@ test("a source has one alert at a time, the one that says the most", async () =>
   await addWorkspace();
   await db.insert(sources).values(tool("s", { lastOkAt: ago(27 * HOUR) }));
   await db.insert(syncRuns).values({ id: "r", sourceId: "s", started: ago(5), status: "failed" });
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["sync_failed:s"]);
   await db.update(sources).set({ status: "needs_attention" });
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   expect(await open()).toEqual(["sync_stopped:s"]);
   const said = (await call("GET", "/api/alerts", "owner")).body.alerts[0];
   expect(said.what).toBe("Groundroot can't read Odalys's CRM any more, so it stopped syncing it.");
@@ -260,7 +292,7 @@ test("Slack hears about each problem once and once when it is over, in our words
   // Failed became late: another alert takes over, so this isn't the end of the problem. A new owner's note just goes away.
   await closeAlert(db, "new_owner", "u1", NOW);
   await closeAlert(db, "job_failed", "tidy_up", NOW);
-  await checkAlerts(db, NOW);
+  await checkAlerts(env, db, NOW);
   await db.delete(alerts).where(isNull(alerts.sentTo));
   await send();
   await send();
