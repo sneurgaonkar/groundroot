@@ -1,0 +1,57 @@
+// What counts as being in contact with a customer, and whether the CRM tells
+// us enough to say that nobody was. The follow-up list and the activity view
+// both read it from here.
+import { and, eq, inArray, like, ne, sql, type SQL } from "drizzle-orm";
+import { LATE_AFTER_HOURS } from "../connectors/late.ts";
+import { TOOLS } from "../connectors/tools.ts";
+import type { ToolKind } from "../connectors/types.ts";
+import type { Db } from "../db/index.ts";
+import { SAMPLE_PREFIX, sources, syncCursors } from "../db/schema.ts";
+import type { MetricsContext } from "./types.ts";
+
+/** What a calendar or a mail program writes by itself. "Re: Invitation" is a person who answers, so only the start counts. */
+const NOTICES = [
+  "accepted:", "declined:", "tentative:", "tentatively accepted:", "invitation:", "updated invitation:", "canceled:", "cancelled:", "canceled event:", "cancelled event:",
+  "new time proposed:", "proposed new time:", "notification:", "automatic reply:", "auto-reply:", "autoreply:", "out of office:",
+];
+export const isNotice = (subject: SQL): SQL => sql`coalesce(exists (select 1 from json_each(${JSON.stringify(NOTICES)}) n where instr(lower(trim(${subject})), n.value) = 1), 0)`;
+/** A meeting that didn't take place. */
+export const isOff = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) in ('canceled', 'cancelled', 'rescheduled', 'no show'), 0)`;
+
+export const CONTACT_KINDS = ["email", "call", "meeting"] as const;
+export type ContactKind = (typeof CONTACT_KINDS)[number];
+const LATE_MS = LATE_AFTER_HOURS * 60 * 60_000;
+
+export type Knowledge = {
+  /** "none": no CRM that can tell. "off": not all of it is copied. "reading": the first copy isn't finished. */
+  state: "ok" | "none" | "off" | "reading";
+  sample: boolean;
+  /** The connections that bring activity. */
+  sourceIds: string[];
+  /** Kinds that nobody picked, or that the key may not read. */
+  missing: ContactKind[];
+  /** Up to when all of it is known. Nothing after this moment can be missed, so rules look no further. */
+  through: Date | null;
+  late: boolean;
+};
+
+/** Real and made-up companies never stand in one list. The sample counts until a CRM of your own brings deals or activity. */
+export const onlySample = async (db: Db): Promise<boolean> => (await db.get<{ only: number }>(sql.raw(`select not exists (select 1 from deals where id not glob '${SAMPLE_PREFIX}*') and not exists (select 1 from activities where id not glob '${SAMPLE_PREFIX}*')
+  and exists (select 1 from deals where id glob '${SAMPLE_PREFIX}*') as only`)))!.only === 1;
+
+/** `wanted`: the kinds without which the answer would be a guess. */
+export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "now">, wanted: readonly ContactKind[]): Promise<Knowledge> {
+  if (await onlySample(db)) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], through: now, late: false };
+  const able = Object.values(TOOLS).filter((tool) => tool.activity).map((tool) => tool.kind);
+  const found = await db.select({ id: sources.id, kinds: sources.activityKinds, noRight: sources.missingRights }).from(sources)
+    .where(and(inArray(sources.kind, able satisfies ToolKind[]), eq(sources.route, "direct"), ne(sources.status, "disconnected")));
+  const nothing = { sample: false, sourceIds: found.map((one) => one.id), through: null, late: false };
+  if (found.length === 0) return { ...nothing, state: "none", missing: [...wanted] };
+  const missing = wanted.filter((kind) => !found.every((one) => one.kinds?.includes(kind) && !one.noRight?.includes(`activity_${kind}`)));
+  if (missing.length > 0) return { ...nothing, state: "off", missing };
+  const cursors = await db.select({ sourceId: syncCursors.sourceId, object: syncCursors.object, through: syncCursors.updatedThrough }).from(syncCursors).where(like(syncCursors.object, "activity_%"));
+  const times = found.flatMap(({ id }) => wanted.map((kind) => cursors.find((one) => one.sourceId === id && one.object === `activity_${kind}`)?.through?.getTime() ?? null));
+  if (times.includes(null)) return { ...nothing, state: "reading", missing: [] };
+  const through = Math.min(now.getTime(), ...(times as number[]));
+  return { ...nothing, state: "ok", missing: [], through: new Date(through), late: now.getTime() - through > LATE_MS };
+}

@@ -75,6 +75,29 @@ export function activityBetween(rows: SampleRows, timeZone: string, start: strin
   return found;
 }
 
+export type Waiting = { dealId: string; kind: "answer" | "meeting" | "deal"; owner: string; /** Of the last contact. null if there was none. */ day: string | null };
+/**
+ * Who waits to hear from us on a day, by the standard rules: one business day for an answer, three after a meeting, and seven days
+ * for a quiet deal without a meeting ahead. Worked out by walking through each open deal's days, the way a person would.
+ */
+export function waitingOn(rows: SampleRows, timeZone: string, today: string): Waiting[] {
+  const isWorkday = (day: string) => ![0, 6].includes(new Date(day).getUTCDay());
+  const daysAgo = (day: string) => daysBetween(day, today);
+  /** How many whole business days lie between the two. */
+  const workdaysSince = (day: string) => Array.from({ length: Math.max(0, daysAgo(day) - 1) }, (_, i) => addDays(day, i + 1)).filter(isWorkday).length;
+  return rows.deals.filter((deal) => deal.isOpen).flatMap((deal): Waiting[] => {
+    const all = rows.activities.filter((one) => one.dealId === deal.id && ["email", "call", "meeting"].includes(one.kind)).sort((a, b) => a.happenedAt.getTime() - b.happenedAt.getTime());
+    const last = all.at(-1);
+    const day = localDay(last?.happenedAt ?? deal.createdOn, timeZone);
+    const found = (kind: Waiting["kind"]): Waiting[] => [{ dealId: deal.id, kind, owner: deal.ownerId!, day: last ? day : null }];
+    if (last?.kind === "email" && last.direction === "in" && daysAgo(day) <= 30 && workdaysSince(day) >= 1) return found("answer");
+    const isBooked = rows.meetings.some((meeting) => meeting.companyId === deal.companyId && localDay(meeting.startsAt, timeZone) >= today);
+    if (isBooked) return [];
+    if (last?.kind === "meeting" && daysAgo(day) <= 30 && workdaysSince(day) >= 3) return found("meeting");
+    return daysAgo(day) >= 7 ? found("deal") : [];
+  });
+}
+
 /** The same numbers for any days, both included. */
 export function totalsBetween(rows: SampleRows, timeZone: string): (start: string, end: string) => Totals {
   const days = new Map<number, string>();

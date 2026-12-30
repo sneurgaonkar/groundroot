@@ -77,6 +77,16 @@ export const addDays = (day: string, count: number): string => toDay(parseDay(da
 export const daysBetween = (from: string, to: string): number => (parseDay(to) - parseDay(from)) / DAY;
 export const weekdayOf = (day: string): number => new Date(parseDay(day)).getUTCDay();
 
+/** Monday to Friday. We know nothing about holidays. The day `count` business days after `day`, which may be a weekend itself. */
+export function addBusinessDays(day: string, count: number): string {
+  let found = day;
+  for (let left = count; left > 0;) {
+    found = addDays(found, 1);
+    if (![0, 6].includes(weekdayOf(found))) left--;
+  }
+  return found;
+}
+
 /** The first day of the week that holds `day`. `firstWeekday` is 0 for Sunday, 1 for Monday. */
 export const weekStart = (day: string, firstWeekday: number): string => addDays(day, -((weekdayOf(day) - firstWeekday + 7) % 7));
 

@@ -1,6 +1,7 @@
 import { lt, or } from "drizzle-orm";
 import { oldBriefs } from "../accounts/briefs.ts";
 import { forgetOldTries } from "../core/limits.ts";
+import { oldMarks } from "../followups/list.ts";
 import type { Db } from "../db/index.ts";
 import { appErrors, invites, personalKeys, session, verification } from "../db/schema.ts";
 
@@ -15,5 +16,6 @@ export async function tidyUp(db: Db, now: Date): Promise<void> {
     db.delete(personalKeys).where(or(lt(personalKeys.expiresAt, daysAgo(30)), lt(personalKeys.revokedAt, daysAgo(30)))),
     db.delete(appErrors).where(lt(appErrors.lastSeen, daysAgo(90))),
     oldBriefs(db, now),
+    oldMarks(db, now),
   ]);
 }

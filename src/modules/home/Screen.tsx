@@ -4,6 +4,8 @@ import type { ScreenProps } from "../../core/module.ts";
 import { day, days, plural, when, words } from "../../web/format.ts";
 import { Button, Empty, type Row, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
+import { useLoad } from "../../web/use.ts";
+import { countInWords, FOLLOWUPS } from "../follow-ups/count.tsx";
 import { NumberCard } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
 import type { Body } from "./output.ts";
@@ -30,7 +32,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   return (
     <>
       <Standouts of={standouts} days={days(numbers.period)} to={numberLink} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
-      <Waiting waiting={body.waiting} />
+      {canOpen("follow-ups") ? <WaitingToo waiting={body.waiting} /> : <Waiting waiting={body.waiting} followups={null} />}
       {numbers.cards.length > 0 && (
         <Section title="Last week's numbers" note={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>
           <ul className="cards">
@@ -52,13 +54,20 @@ export default function Screen({ body }: ScreenProps<Body>) {
   );
 }
 
-function Waiting({ waiting: { draftFacts, review, meetings, questions, connections, signals, campaigns, problems } }: Pick<Body, "waiting">) {
+/** Whose follow-ups these are depends on the person, and not only on their role like the rest of the page. */
+function WaitingToo({ waiting }: Pick<Body, "waiting">) {
+  const { data, failure } = useLoad("followupCount");
+  return <Waiting waiting={waiting} followups={failure ? "We couldn't count your follow-ups just now" : data && countInWords(data)} />;
+}
+
+function Waiting({ waiting: { draftFacts, review, meetings, questions, connections, signals, campaigns, problems }, followups }: Pick<Body, "waiting"> & { followups: string | null }) {
   const canOpen = useCanOpen();
   const brain = canOpen("brain") ? "/m/brain" : null;
   const items: { id: string; text: string; detail?: string | null; to: string | null }[] = [
     ...(problems ? [{ id: "problems", text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
     ...(review && canOpen("weekly-review") ? [{ id: "review", text: `The weekly review of ${days(review)} is ready to check`, detail: "Others see it once you approve it.", to: `/m/weekly-review?review=${review.id}` }] : []),
     ...(meetings && canOpen("accounts") ? [{ id: "meetings", text: `${plural(meetings.meetings, "meeting")} to prepare for tomorrow`, detail: "Each gets a half-page brief at 6 PM.", to: `/m/accounts?day=${meetings.day}` }] : []),
+    ...(followups ? [{ id: "followups", text: followups, detail: "Emails without an answer, meetings with nothing after them, and quiet deals.", to: FOLLOWUPS }] : []),
     ...connections.map(({ id, label }) => ({ id, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
     ...(questions.total > 0 ? [{ id: "questions", text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
     ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),

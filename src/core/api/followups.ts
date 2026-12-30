@@ -1,0 +1,66 @@
+// Follow-ups: each person's own list, and who is who in the CRM. Part of the
+// agreement in ../contract.ts.
+import { z } from "zod";
+
+const everyone = ["owner", "editor", "reader"] as const;
+const id = z.string().min(1).max(64);
+const ok = z.object({ ok: z.literal(true) });
+/** "deal:" and the ID of the record it is about. */
+const item = z.string().regex(/^(email|meeting|deal):[\w-]{1,64}$/, "This isn't something from the list.");
+/** Longer than this isn't putting something off, it is forgetting it. */
+export const LONGEST_SNOOZE_DAYS = 90;
+export const MOST_FOLLOWUPS = 100;
+
+const rules = z.object({ replyDays: z.number(), meetingDays: z.number(), quietDays: z.number() });
+const rulesFrom = z.enum(["standard", "fact", "unreadable"]);
+const state = z.enum(["ok", "none", "off", "reading"]);
+const missing = z.array(z.enum(["email", "call", "meeting"]));
+export const followupsView = z.object({
+  /** Without "ok" there is no list, because we can't know: no CRM that tells, kinds that aren't copied, or a first copy under way. */
+  state, missing, through: z.iso.datetime().nullable(), late: z.boolean(), sample: z.boolean(),
+  rules, rulesFrom,
+  /** Does the CRM know this person? */
+  linked: z.boolean(),
+  /** Whose list this is: "mine", "all", or an owner in the CRM. */
+  who: z.string(),
+  /** Whose lists an owner can pick. null for everyone else. In the order of the alphabet, and without counts. */
+  people: z.array(z.object({ id, name: z.string() })).nullable(),
+  canMark: z.boolean(), total: z.number(), today: z.iso.date(),
+  items: z.array(z.object({
+    item: z.string(), kind: z.enum(["answer", "meeting", "deal"]),
+    company: z.object({ id, name: z.string() }).nullable(), deal: z.object({ id, name: z.string(), stage: z.string() }).nullable(),
+    /** Both are null for a reader. */
+    person: z.string().nullable(), title: z.string().nullable(),
+    since: z.iso.date().nullable(),
+    /** Only on the list of everyone. */
+    owners: z.array(z.string()).nullable(),
+  })),
+});
+export const setupView = z.object({
+  rules, rulesFrom,
+  /** The newest version of the fact that holds the rules, for a change to build on. */
+  ruleFact: id.nullable(),
+  /** `how`: found by the same email, or chosen by an owner of the workspace. */
+  owners: z.array(z.object({ id, name: z.string(), isActive: z.boolean(), personId: id.nullable(), how: z.enum(["email", "chosen"]).nullable() })),
+  people: z.array(z.object({ id, name: z.string() })),
+});
+
+export const followupsApi = {
+  followups: { method: "GET", path: "/api/followups", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: followupsView },
+  /** For Home and the briefs. `all` is null unless an owner asks who has no list of their own. */
+  followupCount: { method: "GET", path: "/api/followups/count", access: everyone, returns: z.object({ mine: z.number().nullable(), all: z.number().nullable() }) },
+  /** `until` is a day, not a number of days, so that asking twice puts nothing off twice. */
+  markFollowup: { method: "POST", path: "/api/followups/mark", access: ["owner", "editor"], body: z.object({ item, action: z.enum(["done", "snooze"]), until: z.iso.date("Pick a day.").nullable() }).refine((body) => body.action === "done" || body.until !== null, { path: ["until"], error: "Pick a day." }), returns: ok },
+  unmarkFollowup: { method: "POST", path: "/api/followups/unmark", access: ["owner", "editor"], body: z.object({ item }), returns: ok },
+  followupSetup: { method: "GET", path: "/api/followups/setup", access: ["owner"], returns: setupView },
+  /** null goes back to the email. */
+  linkOwner: { method: "POST", path: "/api/followups/people/:id", access: ["owner"], body: z.object({ personId: id.nullable() }), returns: ok },
+} as const;
+
+/** Each action in the activity log: as it reads when it worked, and after "Tried to". */
+export const followupsActions: Record<string, [done: string, tried: string]> = {
+  "followup.done": ["Marked a follow-up as done", "mark a follow-up as done"],
+  "followup.snooze": ["Put off a follow-up", "put off a follow-up"],
+  "followup.undo": ["Put a follow-up back on the list", "put a follow-up back on the list"],
+  "followup.link": ["Changed who someone is in the CRM", "change who someone is in the CRM"],
+};
