@@ -671,7 +671,7 @@ test("Slack channels: pick them, post the notice, and say what happened when Sla
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   serve(server, with_("none", "none"));
   await button(page, "Save").click();
-  expect(server.last("saveChannels").body).toEqual({ channels: ["C0PRODUCT1", "G0SALES001"] });
+  await expect.poll(() => server.lastBody("saveChannels")).toEqual({ channels: ["C0PRODUCT1", "G0SALES001"] });
   const card = tool(page, "Slack channels");
   await expect(card.getByText("2 channels aren't read yet.")).toBeVisible();
   serve(server, with_("posted", "unsure"));
@@ -699,7 +699,7 @@ test("PostHog: paste the key and the address, then say what counts, by keyboard 
   await dialog(page).getByLabel("Address of your project in PostHog").fill("https://eu.posthog.com/project/12");
   serve(server, waiting);
   await button(page, "Connect").click();
-  expect(server.last("connect").body).toMatchObject({ kind: "posthog", key: "phx_made-up", address: "https://eu.posthog.com/project/12" });
+  await expect.poll(() => server.lastBody("connect")).toMatchObject({ kind: "posthog", key: "phx_made-up", address: "https://eu.posthog.com/project/12" });
   await expect(dialog(page).getByText("PostHog has had no events in the last 30 days")).toBeVisible();
   server.now({ signupRules: STEPS });
   await button(page, "Look again").click();
@@ -713,7 +713,7 @@ test("PostHog: paste the key and the address, then say what counts, by keyboard 
   await expect(dialog(page).getByText("Number 2 in your list isn't a full email address.")).toBeVisible();
   await dialog(page).getByLabel("Testers to leave out").fill("");
   await button(page, "Save").click();
-  expect(server.last("saveSignupRules").body).toEqual({ signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["agency.example"], testers: null });
+  await expect.poll(() => server.lastBody("saveSignupRules")).toEqual({ signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["agency.example"], testers: null });
 });
 
 test("BigQuery: name a table, check its columns, and allow it", async ({ page, api }) => {
