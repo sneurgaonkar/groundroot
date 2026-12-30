@@ -62,7 +62,7 @@ function brokenEnv(): Env {
       return key === "batch" || key === "exec" ? fail : Reflect.get(db, key);
     },
   });
-  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken(), SYNC: broken(), AI: broken() } as unknown as Env;
+  return { ...env, DB, SEARCH: broken(), FILES: broken(), JOBS: broken(), BACKUP: broken(), SYNC: broken(), AI: broken(), VECTORS: broken() } as unknown as Env;
 }
 /** Starting a real backup would outlive the test, so the starter is a stand-in. */
 const workingEnv = (): Env => ({ ...env, BACKUP: { create: async () => ({ id: "backup-1" }), get: async () => ({ id: "backup-1", status: async () => ({ status: "running" }) }) }, SYNC: { create: async () => ({ id: "sync-1" }) } }) as unknown as Env;

@@ -24,6 +24,7 @@ import { tidyUp } from "./tidy.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
 import { tidyExports } from "../your-data/export.ts";
+import { tidyVectors } from "../voices/vectors.ts";
 
 export type Schedule = NonNullable<ModuleJob<unknown>["schedule"]>;
 type Context = { db: Db; env: Env; now: Date; workspace: Workspace };
@@ -50,6 +51,8 @@ export const coreJobs: Job[] = [
   { name: "morning_briefs", schedule: { at: "06:15" }, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
+  // After new calls were read. Ask searches by meaning too, so it goes on when the Voices page is off.
+  { name: "search_by_meaning", schedule: { at: "05:15" }, run: async ({ env, db, now }) => { await tidyVectors({ env, db, now }); } },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },
 ];
 

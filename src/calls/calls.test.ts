@@ -14,6 +14,8 @@ import { startDelete } from "../sync/index.ts";
 import { addSource, count, noted, range, TUESDAY } from "../sync/test-kit.ts";
 import { addPrints, emailPrint } from "../your-data/forgotten.ts";
 import { sweep, targetOf } from "../your-data/person.ts";
+import { listed, pretendMeaning } from "../voices/test-kit.ts";
+import { addVectors } from "../voices/vectors.ts";
 import { whereIs } from "../your-data/test-kit.ts";
 import { expireCalls } from "./expire.ts";
 import { callsRoutes } from "./routes.ts";
@@ -313,6 +315,28 @@ describe("deleting one call", () => {
     expect((await send("DELETE", `/api/calls/${id}`)).status).toBe(200);
     expect([await count("calls"), await count("utterances"), (await env.FILES.list({ prefix: "uploads/" })).objects.length]).toEqual([0, 0, 0]);
   });
+});
+
+test("the search by meaning forgets what other customers, a deleted call and an old transcript take away", async () => {
+  await agree();
+  const { env: using, state } = pretendMeaning();
+  const lines = async (id: string) => (await db.select().from(schema.utterances).where(eq(schema.utterances.callId, id))).map((line) => line.id);
+  const held = async () => { expect([...state.held.keys()].sort()).toEqual(await listed()); return listed(); };
+  const one = (await upload()).body.id;
+  const said = (await db.select().from(schema.utterances).where(eq(schema.utterances.isCustomer, true)))[0]!;
+  await db.insert(schema.quotes).values([{ id: "keep", callId: one, utteranceId: said.id, topic: "price", text: SAID, approvedForUse: true }, { id: "drop", callId: one, utteranceId: said.id, topic: "price", text: SAID }]);
+  await addVectors({ env: using, db, now: TUESDAY }, { most: 100 });
+  expect(await held()).toEqual(expect.arrayContaining(["keep", "drop", said.id]));
+  await send("POST", `/api/calls/${one}/customers`, { customers: ["Maya Ortiz"] }, "editor", using);
+  expect((await held()).filter((ref) => ref !== "keep")).toEqual([]);
+  await addVectors({ env: using, db, now: TUESDAY }, { most: 100 });
+  expect((await held()).some((ref) => ref !== "keep")).toBe(true);
+  await db.update(schema.calls).set({ startedAt: new Date("2020-01-01T12:00:00Z") });
+  await expireCalls({ env: using, now: TUESDAY, workspace: (await db.select().from(schema.workspace))[0]! });
+  expect((await held()).filter((ref) => ref !== "keep")).toEqual([]);
+  expect(await lines(one)).toEqual([]);
+  expect((await send("DELETE", `/api/calls/${one}`, undefined, "owner", using)).status).toBe(200);
+  expect(await held()).toEqual([]);
 });
 
 describe("transcripts that are too old", () => {

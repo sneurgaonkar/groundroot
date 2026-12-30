@@ -8,6 +8,7 @@ import { localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
 import type { Db } from "../db/index.ts";
+import { forgetVectors } from "../voices/vectors.ts";
 import { dropWords } from "../your-data/person.ts";
 import { addPrints, recordPrint } from "../your-data/forgotten.ts";
 
@@ -43,7 +44,9 @@ export async function removeTranscripts(env: Pick<Env, "DB" | "SEARCH" | "FILES"
   ]);
   // Last, so that a search at this very moment can't copy a line into it again. If this part
   // stops, the nightly tidy-up finds more copies than lines and builds the word search anew.
-  await dropFromIndex(env, [...lines!.results, ...gone!.results].map(({ id }) => id));
+  const removed = [...lines!.results, ...gone!.results].map(({ id }) => id);
+  await dropFromIndex(env, removed);
+  await forgetVectors(env, removed);
 }
 
 /** Deletes one call and everything taken from it. If it stops partway, the call is still listed, and deleting it again finishes the work. */

@@ -38,7 +38,7 @@ We checked each maker's own help on December 30, 2026. We didn't try each progra
 | Logged changes | Up to 20 at a time |
 | The weekly review | The summary of the newest one that someone approved, with a link to the rest. Nobody gets a draft here, not even an owner |
 
-Each answer names its sources, says how new the data is, and says so when sample data is loaded. Groundroot uses no AI of its own for this, so it costs you nothing here.
+Each answer names its sources, says how new the data is, and says so when sample data is loaded. No AI of Groundroot's writes any of it. If your install can search calls by meaning, a small model turns the words your assistant searches for into numbers, which costs a tiny part of a cent.
 
 ## Keys
 

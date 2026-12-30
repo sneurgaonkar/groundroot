@@ -4,7 +4,8 @@
 // It goes through the tables as the database lists them, not as this file knows
 // them, so a new table is covered by itself. docs/privacy.md says, table by
 // table, what goes, what loses its link and what stays.
-import { dropFromIndex, FORGET_WORDS, matchText } from "../ask/words.ts";
+import { matchText } from "../ask/match.ts";
+import { dropFromIndex, FORGET_WORDS } from "../ask/words.ts";
 import { cleanUploads } from "../connectors/csv/forget.ts";
 import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
@@ -12,6 +13,7 @@ import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import { quote, readTables } from "../ops/tables.ts";
 import { cleanWatched } from "../signals/store.ts";
+import { forgetVectors } from "../voices/vectors.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
 import { addPrints, emailPrint, NAME_OF, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
 
@@ -99,6 +101,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const { DB } = env;
   const { records, emails, names } = target;
   const counts: Counts = { records: records.length, leads: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
+  /** Lines and quotes that go or lose some of their words. The search by meaning was made from what they said before. */
+  const reworded = new Set<string>();
   const run: Run = async (statements) => {
     for (let at = 0; apply && at < statements.length; at += 100) await DB.batch(statements.slice(at, at + 100));
   };
@@ -115,7 +119,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
 
   counts.meetings = await cleanGuests(env, emails, run);
   const dropped = new Set<string>();
-  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), dropped, lines, mentions: apply ? null : mentions, calls, run });
+  const searched = async () => cleanTables(env, { names, emails, clean, goneIds, quotes: new Set(quotes), dropped, lines, mentions: apply ? null : mentions, calls, reworded, run });
   const found = await searched();
   counts.quotes = found.quotes;
   counts.mentions = found.mentions;
@@ -144,6 +148,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   // its lines are gone, so that a search at this moment can't copy one into it again.
   if (apply) await searched();
   if (apply) await cleanSearch(env, { names, emails, clean, goneIds: new Set([...goneIds, ...dropped]) });
+  // It keeps a list of its own, so if it doesn't answer now, the night goes on with it.
+  if (apply) await forgetVectors(env, [...lines.keys(), ...quotes, ...dropped, ...reworded]);
   counts.leads = await cutLeads(DB, records, zone, run);
   // A clean-up proposal holds no name, only the IDs of the two contacts that look the same.
   await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
@@ -158,13 +164,14 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
 export async function dropWords(env: Env, { said, quoteIds, callId }: { said: readonly { id: string; text: string }[]; quoteIds: readonly string[]; callId: string }): Promise<void> {
   if (said.length === 0) return;
   const search = { names: [], emails: [], clean: cleaner({ said: said.map(({ text }) => text) }), goneIds: new Set([callId, ...said.map(({ id }) => id)]) };
-  const dropped = new Set<string>();
+  const dropped = new Set<string>(), reworded = new Set<string>();
   const run: Run = async (statements) => { for (let at = 0; at < statements.length; at += 100) await env.DB.batch(statements.slice(at, at + 100)); };
   await cleanTables(env, {
     ...search, quotes: new Set(quoteIds), dropped,
-    lines: new Map(said.map(({ id, text }) => [id, { text, callId }])), mentions: null, calls: new Set(), run,
+    lines: new Map(said.map(({ id, text }) => [id, { text, callId }])), mentions: null, calls: new Set(), reworded, run,
   });
   await cleanSearch(env, { ...search, goneIds: dropped });
+  await forgetVectors(env, [...dropped, ...reworded]);
 }
 
 type Line = { text: string; callId: string };
@@ -202,9 +209,9 @@ async function cleanGuests({ DB, ENCRYPTION_SECRET: secret }: Env, emails: strin
 }
 
 type Search = { names: string[]; emails: string[]; clean: Cleaner; goneIds: ReadonlySet<string> };
-type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; /** Other quotes of the same words that were deleted. Their copies in the word search have to go too. */ dropped: Set<string>; /** The lines to go through, if they were just read. */ mentions: readonly TextRow[] | null; calls: Set<string>; run: Run };
+type TableSearch = Search & { quotes: ReadonlySet<string>; lines: ReadonlyMap<string, Line>; /** Other quotes of the same words that were deleted. Their copies in the word search have to go too. */ dropped: Set<string>; /** The lines to go through, if they were just read. */ mentions: readonly TextRow[] | null; calls: Set<string>; reworded: Set<string>; run: Run };
 
-async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dropped, lines, mentions, calls, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
+async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dropped, lines, mentions, calls, reworded, run }: TableSearch): Promise<{ mentions: number; quotes: number; answers: number }> {
   const { DB, ENCRYPTION_SECRET: secret } = env;
   const counts = { mentions: 0, quotes: quotes.size, answers: 0 };
   const tools = new Map((await DB.prepare("SELECT id, kind FROM sources").all<{ id: string; kind: string }>()).results.map(({ id, kind }) => [id, kind]));
@@ -233,6 +240,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
         const looking = table === "quotes" && row.utterance_id ? onlyNames : clean;
         const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
         if (GOES_WITH_QUOTE.has(table) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds)))) {
+          if (table === "quotes") reworded.add(id);
           counts[table === "quotes" ? "quotes" : table === "outputs" ? "answers" : "mentions"]++;
           if (table === "quotes") dropped.add(id);
           statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
@@ -244,6 +252,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
           statements.push(DB.prepare(`DELETE FROM ${quote(table)} WHERE id = ?1`).bind(id));
           continue;
         }
+        if (table === "utterances" || table === "quotes") reworded.add(id);
         if (table === "calls") calls.add(id);
         if (table === "utterances") calls.add(row.call_id!);
         if (Object.hasOwn(NAME_OF, table) && cleaned.some(({ column }) => column === NAME_OF[table as Nameless])) {

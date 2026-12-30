@@ -115,6 +115,7 @@ test("only real version tags count, and 0.0.10 is newer than 0.0.9", () => {
 test("new resources in a release get the install's own name, and its other settings stay", () => {
   const release = settings({ vars: { MODE: "default", NEW: "1" }, workers_dev: true, env: { staging: {} } });
   release.d1_databases.push({ binding: "EXTRA", database_name: "groundroot-extra", database_id: "placeholder" });
+  release.vectorize = [{ binding: "VECTORS", index_name: "groundroot-voices" }];
   release.r2_buckets.push({ binding: "ARCHIVE", bucket_name: "groundroot-archive" });
   release.queues.producers.push({ binding: "MAIL", queue: "groundroot-mail" });
   release.queues.consumers.push({ queue: "groundroot-mail", dead_letter_queue: "groundroot-mail-failed" });
@@ -128,6 +129,8 @@ test("new resources in a release get the install's own name, and its other setti
   const merged = mergeConfig(theirs, release);
   assert.deepEqual(merged.d1_databases.map((item) => [item.database_name, item.database_id]), [["groundroot-db", "real-id"], ["acme-hub-extra", "placeholder"]]);
   assert.deepEqual(merged.r2_buckets.map((item) => item.bucket_name), ["groundroot-files", "acme-hub-archive", "acme-own"]);
+  assert.deepEqual(merged.vectorize, [{ binding: "VECTORS", index_name: "acme-hub-voices" }]);
+  assert.deepEqual(mergeConfig({ ...theirs, vectorize: [{ binding: "VECTORS", index_name: "mine" }] }, release).vectorize, [{ binding: "VECTORS", index_name: "mine" }]);
   assert.deepEqual(merged.queues.producers.map((item) => item.queue), ["acme-jobs", "acme-hub-mail"]);
   assert.deepEqual(merged.queues.consumers, [{ queue: "acme-jobs", max_retries: 9, dead_letter_queue: "acme-jobs-lost" }, { queue: "acme-hub-mail", dead_letter_queue: "acme-hub-mail-failed" }]);
   assert.deepEqual(merged.vars, { MODE: "mine", NEW: "1" });

@@ -30,6 +30,7 @@ const LISTS = {
   d1_databases: ["database_name", "database_id", "jurisdiction"],
   r2_buckets: ["bucket_name", "jurisdiction"],
   workflows: ["name"],
+  vectorize: ["index_name"],
 };
 
 /** The new release's settings, with this install's names, IDs and variables. */

@@ -1,6 +1,7 @@
 // What the Voices page shows about calls, and the two things a person can put
 // right: which company and deal a call was about, and who the customers were.
 import { dropFromIndex } from "../ask/words.ts";
+import { forgetVectors } from "../voices/vectors.ts";
 import { auditInsert } from "../core/audit.ts";
 import type { Returns } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
@@ -138,5 +139,6 @@ export async function setCustomers(ctx: Context, id: string | undefined, custome
   // The word search holds only what customers said. If this part stops, the nightly tidy-up finds that the counts differ.
   const said = (await DB.prepare("SELECT id, text FROM utterances WHERE call_id = ?1 AND is_customer = 1").bind(call.id).all<{ id: string; text: string }>()).results;
   await dropFromIndex(ctx.env, ids!.results.map((one) => one.id));
+  await forgetVectors(ctx.env, ids!.results.map((one) => one.id)); // the night adds the new customers' lines
   for (const chunk of jsonChunks(said.map(({ id, text }) => [id, text]))) await SEARCH.prepare("INSERT INTO search_text (kind, ref, body) SELECT 'line', value ->> 0, value ->> 1 FROM json_each(?1)").bind(chunk).run();
 }

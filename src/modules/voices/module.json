@@ -1,0 +1,11 @@
+{
+  "name": "voices",
+  "title": "Voices",
+  "description": "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 40,
+  "menu": { "group": "main", "note": "What customers say" }
+}

@@ -1,7 +1,7 @@
 // Nightly, after the syncs: looks for facts that need a person, and opens a
 // question for each. Every rule compares things exactly. None of them guesses,
 // uses AI or changes a fact. The question about what several companies say in
-// calls comes with Voices, in release 2.
+// calls is in src/voices/against.ts.
 import { eq, sql } from "drizzle-orm";
 import { addDays, formatDay, instantOf, localDay } from "../core/dates.ts";
 import type { Workspace } from "../core/module.ts";

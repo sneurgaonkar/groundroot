@@ -12,6 +12,7 @@ import { REPLACED } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { keepLock } from "../ops/locks.ts";
 import { quote, readTables } from "../ops/tables.ts";
+import { forgetOrphans } from "../voices/vectors.ts";
 import { deleteLock, LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import type { Steps, SyncResult } from "./run.ts";
 
@@ -36,6 +37,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
       const at: number = from;
       from = await steps.run(`rows ${n}`, async () => { await stillMine(); return removeRows(env.DB, sourceId, at); });
     }
+    // Whatever the rows took along: the search by meaning goes by what is left. If it doesn't answer, the night does it.
+    await steps.run("meaning", async () => { await stillMine(); await forgetOrphans(env); return true; });
     await steps.run("source", async () => {
       const [source] = await db.select({ id: sources.id }).from(sources).where(eq(sources.id, sourceId));
       if (!source) return true; // this step was saved before, and is being repeated

@@ -1,20 +1,15 @@
 // The calls panel and the part of Settings about calls: states, flows, and how
-// they look and read. The panel stands on a page of its own, see calls-answers.ts.
+// they look and read. Nothing was read yet, so the panel is all there is on the Voices page.
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
-import { buildPanel, CALLS, DETAIL, ITEMS, PREVIEW, serve, VOICES_PAGE, withVoices } from "./calls-answers.ts";
+import { CALLS, DETAIL, ITEMS, PREVIEW, VOICES_PAGE, withVoices } from "./calls-answers.ts";
 import { type Answers, CALLS_STATE, EDITOR, expect, NEVER, READER, Refusal, REFUSED, test } from "./mock.ts";
-
-let built: Awaited<ReturnType<typeof buildPanel>>;
-test.beforeAll(async () => { test.setTimeout(120_000); built = await buildPanel(); });
-test.afterAll(() => built.remove());
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
 const answers = (more: Answers = {}): Answers => ({ session: withVoices(), module: VOICES_PAGE, ...CALLS, ...more });
 type Start = (more?: Answers) => ReturnType<Parameters<Parameters<typeof test>[2]>[0]["api"]>;
 const opener = (page: Page, api: Start): Start => async (more) => {
-  await serve(page, built.folder);
   const server = await api(answers(more));
   await page.goto("/m/voices");
   return server;
