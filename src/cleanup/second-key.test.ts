@@ -17,7 +17,7 @@ import { FakeHubspot, setUp, work } from "./test-kit.ts";
 // The second key, the one that may change deals, goes with everything that ends or replaces a connection.
 const source = async () => (await db.select().from(sources).where(eq(sources.id, "s1")))[0]!;
 const gone = async () => expect(await source()).toMatchObject({ writesOn: false, writeSecretEncrypted: null });
-const routes = buildConnectionRoutes({ openConnector, startSync: async () => true, startDelete: async () => {}, postNote: async () => false, postChannelNotice: async () => {}, suggestNames: async () => ({ names: [], note: null }) });
+const routes = buildConnectionRoutes({ openConnector, startSync: async () => true, startDelete: async () => {}, postNote: async () => false, postChannelNotice: async () => {}, openWarehouse: () => { throw new Error("not here"); }, suggestNames: async () => ({ names: [], note: null }) });
 /** Starts the deletion, and hands over what the workflow would get. */
 async function deletion(): Promise<SyncParams> {
   const asked: SyncParams[] = [];

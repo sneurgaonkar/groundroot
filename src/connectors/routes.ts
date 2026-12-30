@@ -17,7 +17,7 @@ import { route, type Route, type SignedIn } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import type { Db } from "../db/index.ts";
-import { dailyMetrics, signups, sources, user, workspace } from "../db/schema.ts";
+import { dailyMetrics, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { forgetReports } from "../reports/saved.ts";
 import { canAsk, readRules, type SignupRules } from "../signups/shape.ts";
@@ -32,6 +32,11 @@ import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
+import { checkMatch } from "./csv/import.ts";
+import { guessMatch } from "./csv/table.ts";
+import { bigquery } from "./warehouse/bigquery.ts";
+import { TABLE_KINDS, type ApprovedTables, type TableKind } from "./warehouse/names.ts";
+import { onlyTables, tablesChoice, type Warehouse } from "./warehouse/tables.ts";
 import { ACTIVITY_KINDS, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
 
 type Next = z.output<typeof nextStep>;
@@ -45,6 +50,7 @@ export type ConnectionHelpers = {
   postNote: typeof postNote;
   postChannelNotice: typeof postChannelNotice;
   suggestNames: SuggestNames;
+  openWarehouse: (key: string) => Warehouse;
 };
 
 defineErrors({
@@ -85,6 +91,12 @@ async function findChannels(db: Db, id: string | undefined): Promise<Known> {
   return source;
 }
 
+async function findTables(db: Db, id: string | undefined): Promise<Known> {
+  const source = await findSource(db, id);
+  if (TOOLS[source.kind].choice?.what !== "tables") throw new AppError("not_found");
+  return source;
+}
+
 async function findSignups(db: Db, id: string | undefined): Promise<Known> {
   const source = await findSource(db, id);
   if (TOOLS[source.kind].choice?.what !== "steps") throw new AppError("not_found");
@@ -93,6 +105,8 @@ async function findSignups(db: Db, id: string | undefined): Promise<Known> {
 const rulesOf = async (db: Db): Promise<SignupRules> => readRules((await getWorkspace(db)).signupRulesJson);
 /** What Connections says is set for a product tool. */
 const stepsLabel = ({ steps }: SignupRules) => (steps.length === 0 ? "No setup steps" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"}`);
+
+const uploadFor = (kind: ToolKind, object: TableKind) => TOOLS[kind].uploads.find((one) => one.object === object)!;
 
 /** Small letters, no doubles. */
 const tidyWords = (words: string[]) => [...new Set(words.map((word) => word.toLowerCase()))];
@@ -161,6 +175,13 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     await switchRoute(ctx, source, { route: "direct", settings: next }, { openConnector, ...changed, checks: byOwner(ctx), alongside: [...alongside, audit(ctx, "connection.choose", source.id)] });
     return load(ctx, source, next);
   }
+
+  /** The columns of a table that an owner is about to allow, with the newest key. */
+  const columnsOf = async (settings: ConnectionSettings, table: string): Promise<string[]> => {
+    const key = settings.waiting?.key ?? settings.key;
+    if (!key) throw new AppError("not_connected");
+    return (await onlyTables(helpers.openWarehouse(key), [table]).columns(table)).map(({ name }) => name);
+  };
 
   return [
     route({
@@ -358,6 +379,59 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     }),
 
     route({
+      ...API.tables,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findTables(ctx.db, ctx.params.id);
+        const settings = await openSettings(ctx.env, source), { tables = {} } = settings;
+        return { email: keyEmail(source.kind, settings), tables: TABLE_KINDS.flatMap((object) => (tables[object] ? [{ object, ...tables[object] }] : [])) };
+      },
+    }),
+
+    route({
+      ...API.tableColumns,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findTables(ctx.db, ctx.params.id), { object, table } = ctx.query;
+        const saved = await openSettings(ctx.env, source), before = saved.tables?.[object];
+        const columns = await ask(() => columnsOf(saved, table));
+        // A warehouse writes "created_at" where a file says "Created at".
+        const spoken = new Map(columns.map((name) => [name.replaceAll("_", " "), name]));
+        const known = before?.table === table ? Object.fromEntries(Object.entries(before.match).map(([ours, theirs]) => [ours, theirs.replaceAll("_", " ")])) : {};
+        const guess = guessMatch(uploadFor(source.kind, object), [...spoken.keys()], known);
+        return { table, columns, match: Object.fromEntries(Object.entries(guess).map(([ours, theirs]) => [ours, spoken.get(theirs)!])) };
+      },
+    }),
+
+    route({
+      ...API.saveTables,
+      handler: async (ctx): Promise<Next> => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findTables(ctx.db, ctx.params.id);
+        const saved = await openSettings(ctx.env, source), before = saved.tables ?? {}, key = saved.waiting?.key ?? saved.key;
+        if (!key) throw new AppError("not_connected");
+        const tables: ApprovedTables = {};
+        const wrong: Record<string, string> = {};
+        for (const { object, table, match } of ctx.body.tables) {
+          const columns = await checked(ctx, "connection.choose", source.id, () => columnsOf(saved, table));
+          try {
+            tables[object] = { table, match: checkMatch(uploadFor(source.kind, object), columns, match).match };
+          } catch (error) {
+            if (!(error instanceof AppError) || !error.fields) throw error;
+            for (const [name, why] of Object.entries(error.fields)) wrong[`${object}-${name}`] = why;
+          }
+        }
+        if (Object.keys(wrong).length > 0) throw new AppError("bad_input", wrong);
+        // The rows of a table that was read stay until their data is deleted. Two tables would leave a mix that nobody can take apart.
+        const read = new Set((await ctx.db.select({ object: syncCursors.object }).from(syncCursors).where(eq(syncCursors.sourceId, source.id))).map(({ object }) => object));
+        if (TABLE_KINDS.some((object) => before[object] && before[object].table !== tables[object]?.table && read.has(object))) throw new AppError("warehouse_other_table");
+        const changed = JSON.stringify(tables) !== JSON.stringify(before);
+        if (!saved.waiting && !changed && source.status === "connected") return { next: "done", id: source.id };
+        return useChoice(ctx, source, { ...saved, key, tables, choice: tablesChoice(tables) }, { otherSite: false, otherWords: changed });
+      },
+    }),
+
+    route({
       ...API.signupRules,
       handler: async (ctx) => {
         await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
@@ -502,4 +576,4 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   ];
 }
 
-export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote, postChannelNotice, suggestNames: suggestNamesWith({ ask: askModel, fetcher: (url, init) => fetch(url, init) }) });
+export const connectionRoutes: Route[] = buildConnectionRoutes({ openConnector, startSync, startDelete, postNote, postChannelNotice, openWarehouse: (key) => bigquery(key), suggestNames: suggestNamesWith({ ask: askModel, fetcher: (url, init) => fetch(url, init) }) });

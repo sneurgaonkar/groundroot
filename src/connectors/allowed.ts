@@ -3,6 +3,7 @@
 // fixed notice that a channel is read from now on.
 import { AppError } from "../core/errors.ts";
 import { CHANNEL_ID, CHANNEL_NOTICE } from "./slack-channels/notice.ts";
+import { MOST_BYTES } from "./warehouse/limits.ts";
 
 type Rule = readonly [method: "GET" | "POST", address: RegExp];
 
@@ -50,6 +51,12 @@ const ALLOWED = {
   ],
   // One address for every question, so what is asked is checked too: see onlySelects.
   posthog: [["POST", /^https:\/\/(us|eu)\.posthog\.com\/api\/projects\/\d{1,12}\/query\/$/]],
+  // The columns of one table, one question, and more of its answer. What is asked is checked too: see onlyColumns.
+  bigquery: [
+    ["GET", /^https:\/\/bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[a-z][a-z0-9-]{4,29}\/datasets\/\w{1,300}\/tables\/[\w-]{1,300}$/],
+    ["POST", /^https:\/\/bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[a-z][a-z0-9-]{4,29}\/queries$/],
+    ["GET", /^https:\/\/bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[a-z][a-z0-9-]{4,29}\/queries\/[\w-]{1,1024}$/],
+  ],
   /** For the connector in _template. No real address can end in ".example". */
   example: [["GET", /^https:\/\/api\.crm\.example\/v1\/companies$/]],
 } as const satisfies Record<string, readonly Rule[]>;
@@ -80,11 +87,19 @@ const onlySelects = (body: unknown): boolean => {
   return Object.keys(rest).length === 0 && Object.keys(query ?? {}).join() === "kind,query" && query!.kind === "HogQLQuery" && typeof query!.query === "string" && /^SELECT [^;]+$/.test(query!.query);
 };
 
+const QUESTION_KEYS = ["query", "useLegacySql", "maximumBytesBilled", "maxResults", "timeoutMs", "formatOptions"];
+/** Named columns of one whole table, with a limit on what it may cost. No other SQL can leave. Which table is checked in warehouse/tables.ts. */
+const onlyColumns = (body: unknown): boolean => {
+  const asked = (body ?? {}) as Record<string, unknown>;
+  return Object.keys(asked).every((name) => QUESTION_KEYS.includes(name)) && asked.useLegacySql === false && asked.maximumBytesBilled === String(MOST_BYTES)
+    && typeof asked.query === "string" && /^SELECT `\w+`(?:, `\w+`)* FROM `[a-z][a-z0-9-]{4,29}\.\w+\.[\w-]+`$/.test(asked.query);
+};
+
 /** Asked right before every request leaves. Returns the address exactly as it was checked. */
 export function checkAllowed(service: Service, method: string, address: string, body?: unknown): string {
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body))) throw new AppError("tool_action_refused");
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))) throw new AppError("tool_action_refused");
   return url.href;
 }

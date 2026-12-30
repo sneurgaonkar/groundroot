@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
+| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
 | **A file** (every tool but Slack) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -273,6 +273,28 @@ If you change what counts or who is left out, all signups are read again by the 
 
 Only PostHog's own two addresses work, in the US and the EU. If your company runs PostHog on its own server, or uses another tool, [upload a file](connect-files.md#what-to-export) at **Another product tool**.
 
+## Google BigQuery
+
+Only if your company keeps its customers in a data warehouse and wants Groundroot to read them there. Everything works without one. It is a job for whoever looks after the warehouse.
+
+**Brings:** companies, contacts and deals from the tables you name, each night. They are used like those of a CRM. If a CRM is connected too, its numbers come first.
+**Leaves out:** every table that isn't on your list. Groundroot refuses it itself, before a request leaves. It never writes there.
+
+1. In Google Cloud, pick the project that should pay for the questions, and turn on the **BigQuery API**.
+2. Under **Service accounts**, make a new one named Groundroot, with one role on the project: **BigQuery Job User**. Use one of its own, not the one for Google Analytics.
+3. Make a key for it, as [above](#1-make-the-service-account-and-its-key), and choose the file in Groundroot, under **Connect** beside Google BigQuery.
+4. In BigQuery, share each table with the address that Groundroot shows, as **BigQuery Data Viewer**. Do it for single tables, never for the whole project.
+5. In Groundroot, name the tables, such as `harborlane-data.sales.deals`, and press **Show their columns**.
+6. Check which column is which, and press **Allow and load**.
+
+Each table needs one row for each company, contact or deal, with an ID that stays the same from night to night. Times without a zone are read in your workspace's time zone, and amounts without a currency are in your workspace's. A row that can't be used is left out and named.
+
+**What it costs:** Google may charge you for each question, once a night for each table. One that would go through more than 10 GB is stopped before it costs anything. A table may have up to 200,000 rows. If yours is larger, make a smaller one for Groundroot.
+
+You can add a table or change the columns at any time. To swap a table that was already read, disconnect, delete the data, and connect again. Records of two tables can't be told apart later.
+
+Other warehouses, such as Snowflake, don't work yet. Save the records as files there, and upload them at **Another CRM**.
+
 ## Upload a file
 
 A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
@@ -318,6 +340,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Slack notes:** your Slack app, Incoming Webhooks.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
+- **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
 
 ## Replace a key
 

@@ -40,6 +40,10 @@ const helpers: ConnectionHelpers = {
   startSync, startDelete,
   postNote: async () => outside.noteSent,
   postChannelNotice: async (_settings, channel) => { calls.push({ did: `notice ${channel}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; },
+  openWarehouse: () => ({
+    check: async () => {}, rows: async () => { throw new Error("a page never reads rows"); },
+    columns: async (table) => { calls.push({ did: `columns ${table}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; return ["id", "name", "stage", "created_at", "my_amount"].map((name) => ({ name, type: "STRING" })); },
+  }),
   suggestNames: async (_context, choiceId, own) => ({ names: [choiceId, own], note: null }),
 };
 const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s", twoStep: true }) });
@@ -73,7 +77,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -640,5 +644,50 @@ describe("what counts as a signup", () => {
     expect((await again()).body.error?.code).toBe("posthog_address");
     expect((await again("https://eu.posthog.com/project/99")).status).toBe(409);
     expect((await again("https://eu.posthog.com/project/12")).body).toMatchObject({ next: "syncing" });
+  });
+});
+
+describe("the tables of a warehouse", () => {
+  const [DEALS, OTHER] = ["harborlane-data.sales.deals", "harborlane-data.sales.old_deals"];
+  const MATCH = { externalId: "id", name: "name", stage: "stage", createdAt: "created_at" };
+  const save = (tables: object[], role: Role = "owner") => send("POST", "/api/connections/s1/tables", { tables }, role);
+  const look = (table: string, role: Role = "owner", object = "deals") => send("GET", `/api/connections/s1/table-columns?object=${object}&table=${encodeURIComponent(table)}`, undefined, role);
+  const begin = () => existing("bigquery", "direct", { waiting: { key: FILE, startedAt: new Date().toISOString() } }, { status: "disconnected" });
+
+  test("only an owner sees, looks up or allows a table", async () => {
+    await begin();
+    for (const role of ["editor", "reader"] as const) expect([(await send("GET", "/api/connections/s1/tables", undefined, role)).status, (await look(DEALS, role)).status, (await save([{ object: "deals", table: DEALS, match: MATCH }], role)).status]).toEqual([403, 403, 403]);
+    expect(calls).toEqual([]);
+    expect((await look(` \`${DEALS}\``)).body).toEqual({ table: DEALS, columns: ["id", "name", "stage", "created_at", "my_amount"], match: MATCH });
+    expect((await save([{ object: "deals", table: DEALS, match: { ...MATCH, amount: "my_amount" } }])).body).toMatchObject({ next: "syncing" });
+    expect((await send("GET", "/api/connections/s1/tables")).body).toMatchObject({ email: GOOGLE_EMAIL, tables: [{ object: "deals", table: DEALS, match: { amount: "my_amount" } }] });
+    expect((await shown("bigquery"))!.choice).toBe("1 table");
+    expect(await actions()).toEqual(["connection.choose"]);
+  });
+
+  test("what isn't one table, or a column that isn't there, is refused by name", async () => {
+    await begin();
+    for (const wrong of ["deals", "harborlane-data.sales.*", "harborlane-data.sales.INFORMATION_SCHEMA", "harborlane-data.sales.a` JOIN `x"]) expect(await codeOf(look(wrong)), wrong).toBe("bad_input");
+    for (const tables of [[], [{ object: "days", table: DEALS, match: MATCH }], [{ object: "deals", table: DEALS, match: { ...MATCH, name: "a` FROM `b" } }], [1, 2].map(() => ({ object: "deals", table: DEALS, match: MATCH }))]) expect(await codeOf(save(tables))).toBe("bad_input");
+    const { body } = await save([{ object: "deals", table: DEALS, match: { externalId: "id", name: "gone", createdAt: "created_at" } }]);
+    expect(Object.keys(body.error.fields).sort()).toEqual(["deals-name", "deals-stage"]);
+    expect((await only()).settings.tables).toBeUndefined();
+    await db.update(sources).set({ kind: "hubspot" });
+    expect([await codeOf(look(DEALS)), await codeOf(save([{ object: "deals", table: DEALS, match: MATCH }]))]).toEqual(["not_found", "not_found"]);
+  });
+
+  test("a table that was read can't be swapped, and other columns or one more table can be added", async () => {
+    await begin();
+    await save([{ object: "deals", table: OTHER, match: MATCH }]);
+    expect((await save([{ object: "deals", table: DEALS, match: MATCH }])).status).toBe(200); // nothing was read yet
+    await db.insert(syncCursors).values({ id: "c", sourceId: "s1", object: "deals" });
+    expect(await codeOf(save([{ object: "deals", table: OTHER, match: MATCH }]))).toBe("warehouse_other_table");
+    expect(await codeOf(save([{ object: "companies", table: OTHER, match: { externalId: "id", name: "name" } }]))).toBe("warehouse_other_table");
+    expect((await save([{ object: "deals", table: DEALS, match: { ...MATCH, amount: "my_amount" } }, { object: "companies", table: OTHER, match: { externalId: "id", name: "name" } }])).body).toMatchObject({ next: "syncing" });
+  });
+
+  test("a warehouse takes no file", async () => {
+    await begin();
+    expect(await codeOf(connect("bigquery", "csv"))).toBe("bad_input");
   });
 });

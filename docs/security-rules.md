@@ -181,6 +181,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Slack: `slack.com` | Reading the channels an owner picked, and one fixed notice in each | Fixed in the code. Never a direct message |
 | PostHog: `us.posthog.com`, `eu.posthog.com` | Connecting, and reading signups every few hours | Fixed in the code. An owner picks the project and which of the two. Only one question that starts with SELECT, put together by our code |
+| Google: `bigquery.googleapis.com` | Connecting, and reading up to three tables each night | Fixed in the code. An owner names the tables. Only named columns of one whole table, with a limit on the cost |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
 | A watched page | Once when an owner or editor adds it, then once a day, or when one of them presses "Check now" | **The person**, by the same rules. At most 20 pages. Its `robots.txt` is read first each time. A page that says no, there or by refusing us, is left alone until a person asks again. A redirect may not leave the website |

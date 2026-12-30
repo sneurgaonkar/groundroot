@@ -15,7 +15,7 @@ export type Tool = {
   /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
-  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" } | null;
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" | "tables" } | null;
   uploads: readonly Upload[];
   /**
    * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
@@ -178,6 +178,13 @@ export const TOOLS: Record<ToolKind, Tool> = {
       column("use", "First real use on", "The day they first got real use out of the product.", ["first use", "first used", "activated at", "activated on"]),
       column("lastSeenAt", "Last used on", "The last day they used the product.", ["last seen", "last seen at", "last active", "last used"]),
     ] }],
+  },
+  bigquery: {
+    kind: "bigquery", title: "Google BigQuery", description: "A few tables of your own data warehouse. You don't need one to use Groundroot.",
+    brings: "Companies, contacts and deals, read each night from the tables that you allow.",
+    // The columns of a table are matched like those of a file, but no file can be uploaded here.
+    routes: ["direct"], objects: ["companies", "contacts", "deals"], uploads: CRM_UPLOADS,
+    choice: { title: "Which tables?", help: "Only the tables you name here can be read. Everything else in your warehouse is refused.", asksBrandWords: false, what: "tables" },
   },
 };
 

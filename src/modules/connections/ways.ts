@@ -196,6 +196,27 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
+  // https://docs.cloud.google.com/bigquery/docs/access-control
+  bigquery: {
+    label: "Text of the key file", heading: "Make a service account that can read a few tables", submit: "Connect", isFile: true,
+    how: "This is a job for whoever looks after your warehouse. You make a service account of its own, and let it read only the tables that Groundroot should have.",
+    steps: [
+      "Open service accounts with the first link below, and pick the project that should pay for the questions.",
+      "Turn on the BigQuery API there, if it isn't on yet.",
+      "Press Create service account and name it Groundroot. Give it one role on the project: BigQuery Job User. It may then ask questions, and still sees no data.",
+      "Click the email address of the new account and open Keys. Press Add key, then Create new key. Keep JSON, and press Create. Google downloads a file.",
+      "Choose that file here. Next, you name the tables.",
+    ],
+    links: [ACCOUNTS, api("BigQuery API", "bigquery")],
+    letIn: {
+      steps: ["In BigQuery, open the table, press Share, then Manage permissions and Add principal. Paste the address above.", "Give it the role BigQuery Data Viewer. Do that for each table, and never for the whole project or dataset."],
+      links: [{ title: "Open BigQuery", url: `${CLOUD}/bigquery` }, { title: "Read Google's guide", url: "https://docs.cloud.google.com/bigquery/docs/control-access-to-resources-iam" }],
+    },
+    trouble: [
+      { title: "We use Snowflake, Databricks or another warehouse", text: "Only Google BigQuery works so far. From another one, save companies, contacts and deals as files, and upload them at Another CRM.", links: [] },
+      { title: "Our data looks different", text: "Make a table with one row for each company, contact or deal, and columns for what Groundroot asks. Keep each record's ID the same from night to night, because it tells Groundroot which one a row is about.", links: [] },
+    ],
+  },
   // https://posthog.com/docs/api and https://posthog.com/docs/api/personal-api-keys
   posthog: {
     label: "Personal API key", heading: "Make a key that can only ask, then paste it", submit: "Connect", isFile: false, letIn: null,

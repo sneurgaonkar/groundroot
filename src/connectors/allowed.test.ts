@@ -13,6 +13,7 @@ const LINKS = "https://api.hubapi.com/crm/associations/2026-09";
 const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA = "https://analyticsdata.googleapis.com/v1beta";
 const ADS = "https://googleads.googleapis.com/v26";
+const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
@@ -45,6 +46,10 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     ...["https://us.posthog.com", "https://eu.posthog.com"].flatMap((host) => [`GET ${host}/api/projects/1/query/`, `DELETE ${host}/api/projects/1/query/1/`, `POST ${host}/api/projects/1/query/1/log`, `GET ${host}/api/projects/1/persons/`, `GET ${host}/api/projects/1/insights/`, `POST ${host}/api/projects/1/insights/`, `PATCH ${host}/api/projects/1/persons/1/`, `POST ${host}/api/projects/@current/query/`, `GET ${host}/api/users/@me/`]),
     "POST https://app.posthog.com/api/projects/1/query/", "POST https://us.i.posthog.com/capture/", "POST https://posthog.harborlane.example/api/projects/1/query/",
   ],
+  bigquery: [
+    `POST ${BQ}/jobs`, `POST ${BQ}/datasets`, `GET ${BQ}/datasets`, `GET ${BQ}/datasets/d/tables`, `GET ${BQ}/datasets/d/tables/t/data`, `GET ${BQ}/datasets/d/tables/t/getIamPolicy`, ...["PATCH", "PUT", "DELETE"].map((method) => `${method} ${BQ}/datasets/d/tables/t`), `POST ${BQ}/datasets/d/tables`,
+    `POST ${BQ}/datasets/d/tables/t/insertAll`, `DELETE ${BQ}/datasets/d`, `POST ${BQ}/jobs/j/cancel`, `GET ${BQ}/jobs`, "GET https://bigquery.googleapis.com/bigquery/v2/projects", `POST https://bigquery.googleapis.com/upload/bigquery/v2/projects/made-up-project/jobs`, `GET ${BQ}/datasets/d/tables/t%2Fdata`,
+  ],
   slack_channels: [
     ...["chat.update", "chat.delete", "conversations.join", "conversations.invite", "conversations.create", "conversations.open", "files.upload", "reactions.add", "users.profile.set"].map((method) => `POST https://slack.com/api/${method}`),
     ...["conversations.list", "users.list", "search.messages", "conversations.replies", "conversations.members", "files.list"].map((method) => `GET https://slack.com/api/${method}`),
@@ -53,7 +58,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
@@ -112,4 +117,16 @@ test("PostHog gets one question that reads, and nothing beside it", async () => 
   for (const body of [undefined, {}, { query: "SELECT 1" }, { query: { kind: "PersonsNode", query: "SELECT 1" } }, { query: { kind, query: "DROP TABLE events" } }, { query: { kind, query: "SELECT 1; DROP TABLE events" } }, { query: { kind, query: "SELECT 1", values: {} } }, { ...SELECT, refresh: "async" }]) expect(await ask(body), JSON.stringify(body)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await ask(SELECT)).toBeNull();
+});
+
+test("BigQuery gets named columns of one whole table, with a limit on the cost, and no other SQL", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body?: object) => send("bigquery", `${BQ}/queries`, { method: "POST", key: "made-up", ...(body && { body }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const right = { query: "SELECT `id`, `name` FROM `made-up-project.sales.deals`", useLegacySql: false, maximumBytesBilled: "10737418240" };
+  const queries = ["SELECT * FROM `made-up-project.sales.deals`", "SELECT `id` FROM `made-up-project.sales.*`", "SELECT `id` FROM `made-up-project.sales.deals` JOIN `made-up-project.hr.pay`", "SELECT `id` FROM `made-up-project.sales.deals`; DROP TABLE `a`", "SELECT `id`, (SELECT 1) FROM `made-up-project.sales.deals`",
+    "DELETE FROM `made-up-project.sales.deals` WHERE true", "EXPORT DATA OPTIONS() AS SELECT `id` FROM `made-up-project.sales.deals`", "SELECT `id` FROM `made-up-project.sales.INFORMATION_SCHEMA.TABLES`", "SELECT `id` FROM `made-up-project.sales.deals`\n"];
+  for (const change of [...queries.map((query) => ({ query })), { useLegacySql: true }, { useLegacySql: undefined }, { maximumBytesBilled: undefined }, { maximumBytesBilled: "99999999999999" }, { destinationTable: {} }, { createSession: true }, { labels: {} }]) expect(await ask({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
+  expect(await ask()).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask(right)).toBeNull();
 });

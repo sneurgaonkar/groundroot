@@ -3,8 +3,9 @@
 // a source can change route and keep its history.
 import { z } from "zod";
 import type { sources } from "../db/schema.ts";
+import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product"] as const;
+export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
@@ -188,6 +189,8 @@ export const connectionSettings = z.object({
   choice: z.object({ id: z.string(), label: z.string() }).optional(),
   /** The picked Slack channels, by ID. A channel is read only from `at`, once its notice is "posted". "unsure": Slack gave no clear answer, so an owner has to look. */
   channels: z.record(z.string(), z.object({ label: z.string(), notice: z.enum(["none", "unsure", "posted"]), at: z.iso.datetime().nullable() })).optional(),
+  /** For a data warehouse: the tables that an owner allows, by what each holds, and which column goes where. Nothing else there may be read. */
+  tables: z.object({ companies: approvedTable, contacts: approvedTable, deals: approvedTable }).partial().optional(),
   brandWords: z.array(z.string()).optional(),
   /** For uploads: which column goes where, by kind of record. */
   matches: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),

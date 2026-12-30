@@ -23,7 +23,7 @@ type RowFamily = (typeof BY_ROW)[number];
 const isByRow = (family: Family): family is RowFamily => (BY_ROW as readonly Family[]).includes(family);
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "other_crm"], deals: ["hubspot", "other_crm"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"],
+  leads: ["hubspot", "other_crm", "bigquery"], deals: ["hubspot", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"],
 };
 export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {

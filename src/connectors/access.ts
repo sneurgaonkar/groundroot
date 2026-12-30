@@ -70,6 +70,15 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     wider: "Whoever has the token can read every channel that the app was invited to, and post there. It can't read direct messages. To end the access for good, also delete the app in Slack.",
     sees: "It has the messages already. It sees that Groundroot asks for them, and gets the notices.",
   },
+  bigquery: {
+    company: "Google",
+    reads: [
+      "The columns you match, in the tables on your list, each night. Contacts' emails are encrypted here, as with any CRM",
+      "The names of the columns of a table you are about to allow",
+      "Never read: any other table. Groundroot refuses it itself, before a request leaves. Nothing is ever written there",
+    ],
+    wider: "Whoever has the key can read every table that you give the service account a role on, so give it one only on the tables you want here. It can change nothing. Google may charge you for each question, and one that would go through more than 10 GB is refused. To end the access for good, also delete the key in Google Cloud.",
+  },
   posthog: {
     company: "PostHog",
     reads: [

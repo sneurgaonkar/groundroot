@@ -20,7 +20,8 @@ import { takeUpload } from "./upload.ts";
 function uploadFor(kind: ToolKind, object: ObjectName): Upload {
   const upload = TOOLS[kind].uploads.find((one) => one.object === object);
   // A calendar file has no columns to match, and a way in of its own.
-  if (!upload || upload.columns.length === 0) throw new AppError("upload_wrong_kind");
+  // A warehouse has columns to match, and takes no file.
+  if (!upload || upload.columns.length === 0 || !TOOLS[kind].routes.includes("csv")) throw new AppError("upload_wrong_kind");
   return upload;
 }
 

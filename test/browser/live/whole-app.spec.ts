@@ -357,8 +357,33 @@ test("a planted key is refused by its line, and a clean skill is approved and co
   expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe("# Call notes\nList the next steps.");
 });
 
+test("a file of signups becomes a report, without a tester, and the steps have the owner's own names", async () => {
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
+  const file = ["User ID,Email,Created at,Step 1,First use,Last seen", ...Array.from({ length: 6 }, (_, i) => `${i},ann${i}@wrenfield.example,${day(20)},${i < 4 ? day(19) : ""},${i < 2 ? day(18) : ""},${i < 1 ? day(9) : ""}`), `9,tess@quillmere.example,${day(20)},${day(19)},${day(18)},`].join("\n");
+  await owner.goto(`${HUB}/m/connections`);
+  await owner.getByRole("button", { name: "Upload a file: Another product tool" }).click();
+  await owner.getByLabel("File to upload").setInputFiles({ name: "signups.csv", mimeType: "text/csv", buffer: Buffer.from(file) });
+  await owner.getByRole("button", { name: "Continue" }).click();
+  await owner.getByRole("button", { name: "Import signups" }).click();
+  await expect(owner.getByText("Everything came in")).toBeVisible({ timeout: 45_000 });
+  await owner.getByRole("button", { name: "Done" }).click();
+  await owner.getByRole("button", { name: /^(Set the steps|Change the steps, or who counts)/ }).click();
+  await owner.getByLabel("Name of step 1").fill("Added staff");
+  await owner.getByLabel("Testers to leave out").fill("tess@quillmere.example");
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+  await owner.goto(`${HUB}/m/reports/signups`);
+  await expect(async () => {
+    await owner.reload();
+    await expect(owner.getByRole("group", { name: "Who is left out" }).getByRole("row", { name: /Testers on your list/ })).toContainText("1", { timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(owner.getByRole("group", { name: "How far they got" }).getByRole("row", { name: /Added staff/ })).toContainText("4");
+  await owner.goto(`${HUB}/m/reports`);
+  await expect(owner.locator(".standouts .standout")).toHaveCount(4);
+});
+
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
