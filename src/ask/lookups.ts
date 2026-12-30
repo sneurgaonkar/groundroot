@@ -6,6 +6,8 @@ import { readFacts } from "../brain/index.ts";
 import { addDays, daysBetween, formatDay, formatTime, localDay, weekStart } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
+import { openPages } from "../core/modules.ts";
+import { findPages, kindsInWords, type Page } from "../core/page-list.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, changes, companies, deals, FACT_TYPES, meetings } from "../db/schema.ts";
 import { formatValue, METRICS, readMetric, readPipeline, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
@@ -17,8 +19,8 @@ import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
 import { pickQuotes, searchWords, TOPICS, type Topic } from "./words.ts";
 
 /** The parts of the app Ask reads through. Tests pass stand-ins. */
-export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readPipeline: typeof readPipeline; formatValue: typeof formatValue; readFacts: typeof readFacts };
-export const realDoors: Doors = { readMetric, readWeeks, readPipeline, formatValue, readFacts };
+export type Doors = { readMetric: typeof readMetric; readWeeks: typeof readWeeks; readPipeline: typeof readPipeline; formatValue: typeof formatValue; readFacts: typeof readFacts; openPages: (db: Db, role: Role) => Promise<Page[]> };
+export const realDoors: Doors = { readMetric, readWeeks, readPipeline, formatValue, readFacts, openPages: (db, role) => openPages(db, role) };
 export type LookupContext = {
   env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors;
   /** The time that a number is compared with goes by its own name or dates, never "the week before". */
@@ -65,7 +67,9 @@ export type Lookup =
   | { kind: "company"; text: string }
   | { kind: "campaign"; text: string | null }
   /** What people logged. The AI can't pick this one: it gets the changes that belong to a number. */
-  | { kind: "changes"; when: When };
+  | { kind: "changes"; when: When }
+  /** Where in Groundroot something is. The AI can't pick this one either: code sees that a question asks for a page. */
+  | { kind: "page"; text: string };
 
 const isDay = (day: string | null): day is string => { try { return day !== null && addDays(day, 0) === day; } catch { return false; } };
 
@@ -145,6 +149,7 @@ export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
     case "company": return lookCompany(ctx, lookup.text);
     case "campaign": return lookCampaign(ctx, lookup.text);
     case "changes": return lookChanges(ctx, lookup.when);
+    case "page": return lookPage(ctx, lookup.text);
   }
 }
 
@@ -435,6 +440,19 @@ async function lookCompany(ctx: LookupContext, text: string): Promise<Found> {
     quotes: [], changes: [], grades: [], notes: dealRows.length === 0 ? [`${company.name} has no deals in your CRM.`] : [],
   };
 }
+
+/** By the same list and the same matching as the search box in the menu, but a question has words of its own, so half of them will do. */
+async function lookPage({ db, role, doors }: LookupContext, text: string): Promise<Found> {
+  const found = findPages(await doors.openPages(db, role), text, { most: 3, part: 0.5 });
+  if (found.length === 0) return nothing("I can't find a page for that.", "Look through the menu, or search there with another word.");
+  return {
+    facts: found.map((page) => ({ label: `${page.title}, under ${page.section}`, shown: page.description, text: true, source: { kind: "page", label: `The page ${page.title}`, detail: page.reads.length > 0 ? `Shows ${kindsInWords(page.reads)}.` : null, link: page.to } })),
+    quotes: [], changes: [], notes: [], grades: [],
+  };
+}
+/** "Which page shows our ad spend?" and "Where can I change my password?" ask for a place, not for what is on it. */
+const FOR_A_PAGE = /\b(?:which|what) (?:page|screen|report|part of groundroot) (?:shows?|has|have|holds?|lists?|tells?|can i|do i|should i|would i|is for)\b|\bwhere (?:can|do|could|should|would) (?:i|we) (?:see|find|look|check|change|edit|add|connect|invite|switch|turn|read|open|upload|export|delete|get to)\b/i;
+export const asksForPage = (question: string): boolean => FOR_A_PAGE.test(question);
 
 async function lookCampaign(ctx: LookupContext, text: string | null): Promise<Found> {
   const { db, doors } = ctx;

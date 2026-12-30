@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
-import { kindsInWords } from "../choices.ts";
+import { kindsInWords } from "../../core/page-list.ts";
 import { when } from "../format.ts";
 import { later } from "../later.tsx";
 import { Empty, LateNote, Load, PageHead, Skeleton } from "../parts.tsx";

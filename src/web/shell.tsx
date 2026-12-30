@@ -1,13 +1,15 @@
 // The frame around every signed-in page: menu, sample label, alerts, messages.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
+import { fixedFor, GROUPS } from "../core/page-list.ts";
 import { call } from "./api.ts";
 import { roleName } from "./choices.ts";
+import { FindPage } from "./find-page.tsx";
 import { Button, ErrorNote, Mark, markArrived } from "./parts.tsx";
 import { Said, useSignedIn, type Session } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
-export function Shell({ children }: { children: ReactNode }) {
+export default function Shell({ children }: { children: ReactNode }) {
   const { person, workspace, modules, sampleLoaded, sampleMixed, isOwner, say } = useSignedIn();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -40,23 +42,22 @@ export function Shell({ children }: { children: ReactNode }) {
         <div id="menu" className={open ? "menu open" : "menu"}>
           <div className="trunk">
             <p className="workspace">{workspace.name}</p>
-            <nav aria-label="Pages"><ul>{links("main")}</ul></nav>
-            {shown.some((module) => module.menu.group === "work") && (
-              <nav aria-label="Do the work">
-                <p className="nav-title">Do the work</p>
-                <ul>{links("work")}</ul>
+            <FindPage onGone={() => setOpen(false)}>
+              <nav aria-label={GROUPS.main}><ul>{links("main")}</ul></nav>
+              {shown.some((module) => module.menu.group === "work") && (
+                <nav aria-label={GROUPS.work}>
+                  <p className="nav-title">{GROUPS.work}</p>
+                  <ul>{links("work")}</ul>
+                </nav>
+              )}
+              <nav aria-label={GROUPS.setup}>
+                <p className="nav-title">{GROUPS.setup}</p>
+                <ul>
+                  {links("setup")}
+                  {fixedFor(person.role).filter((page) => page.menu !== false).map((page) => <li key={page.to}><NavLink to={page.to}>{page.title}</NavLink></li>)}
+                </ul>
               </nav>
-            )}
-            <nav aria-label="Set up">
-              <p className="nav-title">Set up</p>
-              <ul>
-                {links("setup")}
-                {isOwner && <li><NavLink to="/people">People</NavLink></li>}
-                <li><NavLink to="/settings">Settings</NavLink></li>
-                {isOwner && <li><NavLink to="/activity">Activity log</NavLink></li>}
-                {isOwner && <li><NavLink to="/health">Health</NavLink></li>}
-              </ul>
-            </nav>
+            </FindPage>
           </div>
           <Me name={person.name} role={roleName(person.role)} />
         </div>

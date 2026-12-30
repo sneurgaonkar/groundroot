@@ -1,4 +1,4 @@
-// What an assistant can do here: seven questions, and nothing that changes
+// What an assistant can do here: eight questions, and nothing that changes
 // anything. They go through the lookups that Ask uses, with the role of the
 // person who owns the key, so nothing comes out that this person can't see in
 // Groundroot. No AI writes any of it, and no text ever becomes a query. Only the search by
@@ -101,6 +101,12 @@ export const TOOLS: readonly Tool[] = [
       const found = toWhen({ from: null, to: null, ...when });
       return typeof found === "string" ? wrong(found) : show(ctx, { kind: "changes", when: found! });
     },
+  }),
+  tool({
+    name: "find_page", title: "Find a page in Groundroot",
+    description: "Names the pages in Groundroot most likely to show something, with a link to each. Only pages that this person can open. Use it when the person wants to look for themselves, or when nothing else here has the answer.",
+    input: z.strictObject({ text: z.string().trim().min(1).max(120).describe("What the page should be about.") }),
+    run: async (ctx, { text }) => show(ctx, { kind: "page", text }),
   }),
   tool({
     name: "read_weekly_review", title: "Read the weekly review",

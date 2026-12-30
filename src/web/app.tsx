@@ -9,7 +9,6 @@ import { later } from "./later.tsx";
 import { SignIn } from "./pages/sign-in.tsx";
 import { ErrorNote, PageHead, Skeleton } from "./parts.tsx";
 import { Said, SessionProvider, useSession } from "./session.tsx";
-import { Shell } from "./shell.tsx";
 
 const pages = {
   "/setup": later(() => import("./pages/setup.tsx")),
@@ -25,10 +24,15 @@ const pages = {
 };
 const privateLink = later(() => import("./pages/private-link.tsx"));
 const sharedPage = later(() => import("./pages/shared.tsx"));
+/** The frame is only for people who are signed in, so the sign-in page loads without it. */
+const shell = later(() => import("./shell.tsx"));
 const modulePage = later(() => import("./pages/module.tsx"));
+
+const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step"];
 
 /** Fetches the opened page's code while we ask who is signed in, not after. */
 export function startPage(path: string): void {
+  if (path === "/" || path.startsWith("/m/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
   if (path === "/invite" || path === "/reset") privateLink.start();
   else if (path === "/shared") sharedPage.start();
   else if (path === "/" || path.startsWith("/m/")) modulePage.start();
@@ -87,11 +91,13 @@ class PageGuard extends Component<{ children: ReactNode }, { broken: boolean }> 
 }
 const Wait = ({ children }: { children: ReactNode }) => <Suspense fallback={<Skeleton />}>{children}</Suspense>;
 
+const opening = <Entry><Skeleton rows={3} name="Groundroot" /></Entry>;
+
 export function App() {
   return (
     <PageGuard>
       <SessionProvider
-        loading={<Entry><Skeleton rows={3} name="Groundroot" /></Entry>}
+        loading={opening}
         failed={(failure, retry) => <Entry><PageHead title="Groundroot didn't open" /><ErrorNote failure={failure} retry={retry} /></Entry>}
       >
         <BrowserRouter>
@@ -111,7 +117,7 @@ export function App() {
             <Route element={<OnlyReady />}>
               <Route path="/shared" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedPage.Page /></Wait></main>} />
               <Route element={<OnlySignedIn />}>
-                <Route element={<Shell><Wait><Outlet /></Wait></Shell>}>
+                <Route element={<Suspense fallback={opening}><shell.Page><Wait><Outlet /></Wait></shell.Page></Suspense>}>
                   <Route path="/" element={<modulePage.Page />} />
                   <Route path="/m/:name" element={<modulePage.Page />} />
                   <Route path="/m/:name/:page" element={<modulePage.Page />} />

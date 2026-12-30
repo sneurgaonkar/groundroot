@@ -6,7 +6,7 @@ import { MOST_TEXT } from "../../core/api/write.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { plural, when } from "../../web/format.ts";
 import { Button, Confirm, ErrorNote, LateNote, Load, Tag } from "../../web/parts.tsx";
-import { useSignedIn } from "../../web/session.tsx";
+import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { Text } from "../brain/Text.tsx";
 import { Claims } from "./claims.tsx";
@@ -242,8 +242,7 @@ function Copy({ text, open }: { text: string; open: number }) {
 }
 
 function Material({ material: { facts, quotes }, onInsert }: { material: Draft["material"]; onInsert: (words: string) => void }) {
-  const { modules } = useSignedIn();
-  const opens = (link: string | null) => link !== null && modules.some((module) => module.enabled && link.startsWith(`/m/${module.name}?`));
+  const opens = useOpenLink();
   if (facts.length + quotes.length === 0) return <p className="muted">There are no approved facts for this yet. <Link to="/m/brain">Add some in the Brain</Link>, and they appear here.</p>;
   return (
     <ul className="write-items">

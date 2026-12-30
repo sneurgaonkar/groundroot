@@ -1,6 +1,6 @@
 # Write a module
 
-A module is one page of Groundroot: a folder with five files. The app finds the folder by itself, puts it in the menu and gives it an address. You never edit anything outside your folder.
+A module is one page of Groundroot: a folder with five files. The app finds the folder by itself, puts it in the menu, gives it an address, and tells the search box and Ask about it. You never edit anything outside your folder.
 
 You need the app running on your computer first. [CONTRIBUTING.md](../CONTRIBUTING.md) shows how, without any account or key.
 
@@ -32,7 +32,7 @@ Open `module.json` in your new folder. Change `name` so that it is exactly the f
 | Setting | What it does |
 | --- | --- |
 | `name` | The same as the folder. It becomes the address, `/m/team-news` |
-| `title`, `description` | The title is in the menu. Both are on the page and in Settings |
+| `title`, `description` | The title is in the menu. Both are on the page and in Settings. Search and Ask find the page by them, so say what it shows in the words people would use |
 | `release` | 1 shows on every new install. 2, 3 and 4 show once their data is there, or when an owner turns them on |
 | `roles` | Who may open it: `owner`, `editor`, `reader` |
 | `needs` | The data it can't work without: `companies`, `leads`, `deals`, `daily_metrics`, `calls`, `meetings`, `campaigns` or `facts`. Until that is there, the page says so and your code isn't called. Use `[]` if it needs nothing |

@@ -182,7 +182,7 @@ export const importPreview = z.object({
 /** A piece of an answer. Everything but "text" was filled in by code and points at its source. */
 export const answerPart = z.object({ kind: z.enum(["text", "number", "quote", "fact", "change"]), text: z.string(), source: z.string().nullable() });
 export const answerSource = z.object({
-  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change"]),
+  id: z.string(), kind: z.enum(["number", "quote", "fact", "company", "campaign", "change", "page"]),
   label: z.string(), detail: z.string().nullable(),
   /** An address inside the app that opens the rows. Null when no page shows them yet. */
   link: z.string().startsWith("/").nullable(),
@@ -198,6 +198,8 @@ export const answerView = z.object({
   sources: z.array(answerSource),
   /** For not_found and refused: what to do instead. */
   next: z.string().nullable(),
+  /** Where to look when the answer isn't here. Only a page that whoever asked can open. */
+  page: z.object({ title: z.string(), description: z.string(), link: z.string().startsWith("/") }).optional(),
   askedAt: instant, sample: z.boolean(),
 });
 /** A caller that accepts this can get what was looked up before the AI has written its answer: one line {"early"}, then one line {"done"} or {"error"}. */

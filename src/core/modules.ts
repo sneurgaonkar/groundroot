@@ -12,6 +12,7 @@ import { API, type modulePage, type moduleView } from "./contract.ts";
 import { AppError, defineErrors } from "./errors.ts";
 import { route, type Role, type Route, type SignedIn } from "./http.ts";
 import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest, type SubPage } from "./module.ts";
+import { pagesFor, type Page } from "./page-list.ts";
 
 type View = z.output<typeof moduleView>;
 
@@ -47,6 +48,9 @@ export async function listModules(db: Db, role: Role, list: readonly LoadedModul
     })
     .filter((view) => role === "owner" || (view.enabled && view.roles.includes(role)));
 }
+
+/** The pages that a role can open right now. */
+export const openPages = async (db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<Page[]> => pagesFor(role, await listModules(db, role, list));
 
 async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set<DataKind>> {
   const kinds = [...new Set(list.flatMap(({ manifest }) => kindsOf(manifest)))];

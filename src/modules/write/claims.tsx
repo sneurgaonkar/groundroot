@@ -5,7 +5,7 @@ import { type ApiFailure, call, checkFields } from "../../web/api.ts";
 import { Field, Form, SelectField, TextAreaField } from "../../web/form.tsx";
 import { plural } from "../../web/format.ts";
 import { Button, Dialog, ErrorNote } from "../../web/parts.tsx";
-import { useSignedIn } from "../../web/session.tsx";
+import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { keyFrom, TYPES } from "../brain/words.ts";
 import type { Placed } from "./copy.ts";
 import type { ClaimShown } from "./shared.tsx";
@@ -16,11 +16,10 @@ type Props = {
   onShow: (start: number, end: number) => void; onDelete: (start: number, end: number) => void; onFact: () => void;
 };
 export function Claims({ placed, blanks, checking, failure, retry, onShow, onDelete, onFact }: Props) {
-  const { modules } = useSignedIn();
   const [adding, setAdding] = useState<ClaimShown | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const open = placed.filter(({ claim }) => claim.why !== null), backed = placed.filter(({ claim }) => claim.why === null);
-  const opens = (link: string | null) => link !== null && modules.some((module) => module.enabled && link.startsWith(`/m/${module.name}?`));
+  const opens = useOpenLink();
   return (
     <section className="write-claims">
       <h3 ref={heading} tabIndex={-1}>{open.length === 0 ? "No claims without a source" : open.length === 1 ? "1 claim needs a source" : `${open.length} claims need a source`}</h3>

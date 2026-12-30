@@ -41,10 +41,3 @@ export function currencyChoices(current: string): Option[] {
   const names = new Intl.DisplayNames("en-US", { type: "currency" });
   return [...new Set(["USD", "CAD", "EUR", "GBP", "AUD", current])].map((code) => ({ value: code, label: `${names.of(code)} (${code})` }));
 }
-
-const KINDS: Record<string, string> = {
-  companies: "companies", leads: "leads", deals: "deals", daily_metrics: "daily web, search and ad numbers",
-  calls: "calls", meetings: "meetings", campaigns: "campaigns", facts: "approved facts",
-};
-/** ["deals", "leads"] becomes "deals and leads". */
-export const kindsInWords = (kinds: string[]): string => new Intl.ListFormat("en-US", { type: "conjunction" }).format(kinds.map((kind) => KINDS[kind] ?? kind));
