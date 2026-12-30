@@ -5,6 +5,7 @@ import { importPreview } from "../core/contract.ts";
 import { documents, facts } from "../db/schema.ts";
 import { readFile, writeDocument, writeFact, type FactText } from "./files.ts";
 import { all, approved, audit, call, db, seedPeople } from "./test-helpers.ts";
+import { loadDefinitions } from "../metrics/definitions.ts";
 import { exportFiles, type Preview } from "./transfer.ts";
 import { cleanText } from "./values.ts";
 import { LIMITS, readZip, ZipWriter } from "./zip.ts";
@@ -61,7 +62,7 @@ describe("one file", () => {
     ["a type that doesn't fit", PLAN.replace("type: definition", "type: price"), "first part of the key"], ["a bad key", PLAN.replace("definition.qualified_lead", "../../etc"), "short name"],
     ["a retired fact", PLAN.replace("approved", "retired"), "retired"], ["an odd status", PLAN.replace("approved", "final"), "draft or approved"],
     ["a day that doesn't exist", PLAN.replace("2027-04-11", "2027-02-30"), "review date"], ["a value that breaks the numbers", PLAN.replace("sales_qualified", "anyone"), "can count only"],
-    ["no text", PLAN.split("---\nA")[0] + "---\n", "1 to 2,000"], ["__proto__", PLAN.replace("crm_field", "__proto__"), "can't read the line"], ["constructor", PLAN.replace("crm_field", "constructor"), "Groundroot can count by"],
+    ["no text", PLAN.split("---\nA")[0] + "---\n", "1 to 2,000"], ["__proto__", PLAN.replace("crm_field", "__proto__"), "can't read the line"], ["constructor", PLAN.replace("crm_field", "constructor"), "can count only"],
   ])("%s is refused in plain words", (_, text, says) => {
     const read = readFile(text);
     expect(read).toMatchObject({ kind: "refused", why: expect.stringContaining(says) });
@@ -210,4 +211,22 @@ test("documents keep every version, the second of two editors is told, and reade
   expect((await call("document", { as: "reader", id: "guide", query: "?version=1" })).body).toMatchObject({ version: 2, versions: [{ version: 2 }] });
   expect((await call("document", { id: "none" })).code).toBe("not_found");
   expect((await call("saveDocument", { body: { ...body, slug: "../x" } })).code).toBe("bad_input");
+});
+
+test("whatever the Brain accepts for a definition, Numbers follows without falling back", async () => {
+  await seedPeople();
+  const values = {
+    "definition.lead": { leave_out: "nothing" }, "definition.qualified_lead": { crm_field: "lifecycle_stage", equals: "sales_qualified" }, "definition.won": { crm_field: "deal_stage", equals: "closed won" },
+    "definition.lost": { crm_field: "deal_stage", equals: "Closed lost" }, "definition.brand_search_terms": { contains: [" quillmere ", "quilmere"] },
+  };
+  for (const [key, value] of Object.entries(values)) expect((await call("saveFact", { body: { key, type: "definition", statement: "Ours.", value, ownerId: null, reviewBy: null, basedOn: null, seen: null, approve: true } })).code).toBe("ok");
+  const before = await loadDefinitions({ db });
+  expect(before.settings).toEqual({ countImports: true, brandTerms: ["quillmere", "quilmere"] });
+  expect(Object.values(before.all).flatMap((one) => one.notes)).toEqual([]);
+  // An edit through the Brain is a new version of the number. A review isn't.
+  const [won] = await all<{ id: string }>("select id from facts where key = 'definition.won'");
+  await call("saveFact", { body: { key: "definition.won", type: "definition", statement: "Paid.", value: values["definition.won"], ownerId: null, reviewBy: null, basedOn: won!.id, seen: won!.id, approve: true } });
+  const after = await loadDefinitions({ db });
+  expect(after.all.won_revenue.definition).toMatchObject({ version: before.all.won_revenue.definition.version + 1, text: "Paid." });
+  expect(await all("select approved_at is not null as kept, status from facts where key = 'definition.won' order by status")).toEqual([{ kept: 1, status: "approved" }, { kept: 1, status: "retired" }]);
 });

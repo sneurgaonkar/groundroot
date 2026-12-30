@@ -3,6 +3,7 @@
 // screens use the same rules, so this file must not touch the database.
 import { z } from "zod";
 import { factValue } from "../core/contract.ts";
+import { RULES } from "../metrics/rules.ts";
 
 export type FactValue = z.output<typeof factValue>;
 
@@ -10,37 +11,38 @@ export type FactValue = z.output<typeof factValue>;
 export const cleanText = (text: string): string =>
   text.replace(/\p{Surrogate}/gu, "\ufffd").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
 
-const onlyStage = (says: string, words: string) =>
-  z.string().regex(new RegExp(`^${says}$`, "i"), `Groundroot can count only ${words}.`);
-
-const searchWords = z.array(z.string().trim().min(2, "Use words of at least two letters.").max(100, "Use 100 characters or fewer for each word."))
-  .min(1, "Enter at least one word.").max(20, "Enter 20 words or fewer.");
 const goal = z.number("Enter a number.").int("Enter a whole number.").positive("Enter a number above zero.").max(1e13, "That number is too large.");
 
-/** Definitions that code relies on. Any other key can hold plain details. */
-const STRICT: Record<string, z.ZodType<FactValue>> = {
-  "definition.lead": z.strictObject({ crm_field: z.literal("createdate").optional(), leave_out: z.enum(["imports", "nothing"], "Choose whether imported contacts count.") }) as z.ZodType<FactValue>,
-  "definition.qualified_lead": z.strictObject({ crm_field: z.literal("lifecycle_stage"), equals: z.literal("sales_qualified", "Groundroot can count only the stage \"sales qualified\".") }),
-  "definition.won": z.strictObject({ crm_field: z.literal("deal_stage"), equals: onlyStage("closed won", "deals that your CRM marks as Closed won") }),
-  "definition.lost": z.strictObject({ crm_field: z.literal("deal_stage"), equals: onlyStage("closed lost", "deals that your CRM marks as Closed lost") }),
-  "definition.brand_search_terms": z.strictObject({ contains: searchWords }),
+/** What to say when a definition isn't one that src/metrics can follow. Any other key can hold plain details. */
+const STRICT: { [K in keyof typeof RULES]: (value: FactValue) => string } = {
+  "definition.lead": () => "Choose whether imported contacts count.",
+  "definition.qualified_lead": () => "Groundroot can count only the stage \"sales qualified\".",
+  "definition.won": () => "Groundroot can count only deals that your CRM marks as Closed won.",
+  "definition.lost": () => "Groundroot can count only deals that your CRM marks as Closed lost.",
+  "definition.brand_search_terms": ({ contains: words }) =>
+    !Array.isArray(words) || words.length === 0 ? "Enter at least one word." : words.length > 20 ? "Enter 20 words or fewer." : "Use 100 characters or fewer for each word.",
 };
 /** A target is a count, or money in whole cents. */
 const TARGET: z.ZodType<FactValue> = z.union([z.strictObject({ per_month: goal }), z.strictObject({ cents_per_month: goal })]);
 
-export const ruleFor = (key: string): z.ZodType<FactValue> | null => (Object.hasOwn(STRICT, key) ? STRICT[key]! : key.startsWith("target.") ? TARGET : null);
-
 export type Checked = { value: FactValue | null } | { problem: string };
 /** Checks a value for its key. A definition that code counts by can't go without one. */
 export function checkValue(key: string, value: unknown): Checked {
-  const rule = ruleFor(key);
+  const strict = Object.hasOwn(RULES, key) ? (key as keyof typeof RULES) : null;
+  const rule = strict || key.startsWith("target.");
   if (value === null || value === undefined) return rule ? { problem: "This fact needs its details, because numbers are counted by them." } : { value: null };
   const plain = factValue.safeParse(value);
   if (!plain.success) return { problem: firstWords(plain.error) };
   if (Object.values(plain.data).flat().some((item) => typeof item === "number" && !Number.isFinite(item))) return { problem: "Enter a number." };
   const cleaned = Object.fromEntries(Object.entries(plain.data).map(([name, item]) => [name, Array.isArray(item) ? item.map(cleanItem) : cleanItem(item)]));
   if (!rule) return { value: Object.keys(cleaned).length > 0 ? cleaned : null };
-  const checked = rule.safeParse(cleaned);
+  if (strict) {
+    if (!RULES[strict].safeParse(cleaned).success) return { problem: STRICT[strict](cleaned) };
+    // One letter would match nearly every search.
+    if (Array.isArray(cleaned.contains) && cleaned.contains.some((word) => String(word).length < 2)) return { problem: "Use words of at least two letters." };
+    return { value: cleaned };
+  }
+  const checked = TARGET.safeParse(cleaned);
   return checked.success ? { value: checked.data } : { problem: firstWords(checked.error) };
 }
 // JSON has no -0, so it would come back from the database as 0.

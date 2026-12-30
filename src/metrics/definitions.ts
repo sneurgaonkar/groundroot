@@ -2,8 +2,9 @@
 // about it. A fact can replace the wording and a few settings. Settings we
 // can't use never pass silently: the number says that it fell back.
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { facts } from "../db/schema.ts";
+import { RULES } from "./rules.ts";
 import { METRICS, type Definition, type MetricId, type MetricsContext, type Unit } from "./types.ts";
 
 /** Which kind of data a number is made from. One source fills each kind, so nothing counts twice. */
@@ -51,11 +52,11 @@ const DEFAULTS: Settings = { countImports: false, brandTerms: null };
 
 /** The settings we can follow. Anything else in a fact's value, even one unknown word, is refused as a whole. */
 const VALUES: Record<string, z.ZodType<Partial<Settings>>> = {
-  "definition.lead": z.strictObject({ crm_field: z.literal("createdate").optional(), leave_out: z.enum(["imports", "nothing"]) }).transform((value) => ({ countImports: value.leave_out === "nothing" })),
-  [QUALIFIED]: z.strictObject({ crm_field: z.literal("lifecycle_stage"), equals: z.literal("sales_qualified") }).transform(() => ({})),
-  "definition.won": z.strictObject({ crm_field: z.literal("deal_stage"), equals: z.string().regex(/^closed won$/i) }).transform(() => ({})),
-  "definition.lost": z.strictObject({ crm_field: z.literal("deal_stage"), equals: z.string().regex(/^closed lost$/i) }).transform(() => ({})),
-  [BRAND]: z.strictObject({ contains: z.array(z.string().trim().min(1).max(100)).min(1).max(20) }).transform((value) => ({ brandTerms: value.contains })),
+  "definition.lead": RULES["definition.lead"].transform((value) => ({ countImports: value.leave_out === "nothing" })),
+  [QUALIFIED]: RULES[QUALIFIED].transform(() => ({})),
+  "definition.won": RULES["definition.won"].transform(() => ({})),
+  "definition.lost": RULES["definition.lost"].transform(() => ({})),
+  [BRAND]: RULES[BRAND].transform((value) => ({ brandTerms: value.contains })),
 };
 
 type FactRow = { key: string; statement: string; valueJson: unknown; status: string; supersedesId: string | null };
