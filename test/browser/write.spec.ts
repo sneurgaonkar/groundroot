@@ -350,7 +350,7 @@ test("a saved answer becomes a draft: from Ask, by way of a recipe, for those wh
   server.now({ module: writePage() });
   await page.getByRole("link", { name: "Turn into a draft" }).click();
   await expect(page).toHaveURL("/m/write?answer=o1");
-  await expect(page.getByText("Your saved answer goes in as material.")).toBeVisible();
+  await expect(page.getByText("Your answer from Ask goes in as material")).toBeVisible();
   await page.getByRole("link", { name: "LinkedIn post", exact: true }).click();
   await button(page, "Write a draft").click();
   await expect(page).toHaveURL(OPEN);

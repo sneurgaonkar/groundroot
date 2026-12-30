@@ -72,7 +72,7 @@ export function Start({ view: { name, origin, recipe }, answer }: { view: Recipe
   return (
     <div className="write-start" ref={problem}>
       <p className="lead">{recipe.about}</p>
-      {answer && <p className="fixed">Your saved answer goes in as material.</p>}
+      {answer && <p className="fixed">Your answer from Ask goes in as material: its approved facts, and the quotes marked safe to use.</p>}
       <form className="stack" noValidate onSubmit={(event) => { event.preventDefault(); void start(withAi ? "ai" : "hand"); }}>
         {(recipe.ask.length > 0 || usesCampaign) && <p className="muted">Leave out what you don't know. A few words are enough.</p>}
         {recipe.ask.map((question, i) => {

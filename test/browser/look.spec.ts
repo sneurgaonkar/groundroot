@@ -3,7 +3,7 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { ANSWER, PLAIN } from "./answers.ts";
+import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
@@ -49,6 +49,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["ask without AI", "/m/ask", { session: withAsk(), module: askPage({ ai: "off" }) }],
   ["ask without data", "/m/ask", { session: withAsk(), module: askPage({ examples: [], ready: [] }) }],
   ["an answer", "/m/ask", { session: withAsk() }, async (page) => { await page.getByRole("button", { name: "How did new leads change last week" }).click(); await page.getByRole("button", { name: "Copy" }).waitFor(); }],
+  ["a chat", "/m/ask?chat=chat-1", { session: withAsk(), chats: CHATS, chat: { id: "chat-1", title: "How many leads last week?", turns: [turn(ANSWER), turn(PLAIN, { id: "turn-2", reading: "How many new leads did we get in January?" })] } }, async (page) => { await page.getByRole("article").first().waitFor(); for (const item of await page.locator(".looked summary").all()) await item.click(); }],
   ["saved answers", "/m/ask", { session: withAsk(), answers: { answers: [{ id: "o1", answer: ANSWER }, { id: "o2", answer: PLAIN }] } }, async (page) => { for (const item of await page.locator("summary").all()) await item.click(); }],
   ["module without data", "/m/weekly-review", { session: { ...OWNER, sampleLoaded: false } }],
   ["error", "/people", { people: REFUSED }],

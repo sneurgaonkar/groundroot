@@ -27,4 +27,7 @@ export const PLAIN: Answer = {
   table: { title: "New leads, week by week", rows: [{ label: "Feb 22 to Feb 28, 2027", value: "31" }] }, sources: [ANSWER.sources[0]!],
 };
 export const stop = (kind: "refused" | "not_found", what: string, next: string): Answer => ({ ...ANSWER, kind, question: "How many leads will we get next month?", lines: [[{ kind: "text", text: what, source: null }]], notes: [], sources: [], next });
-export const given = (answer: Answer): Returns<"ask"> => ({ answer, sealed: "signed.answer" });
+type Turn = Returns<"chat">["turns"][number];
+export const turn = (answer: Answer, more: Partial<Turn> = {}): Turn => ({ id: "turn-1", answer, sealed: "signed.answer", reading: null, looked: [{ what: "Numbers: New leads", link: "/m/numbers?metric=leads&from=2027-02-22&to=2027-02-28" }], ...more });
+export const given = (answer: Answer, more: Partial<Turn> = {}): Returns<"ask"> => ({ ...turn(answer, more), chat: { id: "chat-1", title: answer.question } });
+export const CHATS: Returns<"chats"> = { chats: [{ id: "chat-1", title: "How many leads last week?", lastAt: "2027-03-01T15:00:00.000Z" }, { id: "chat-2", title: "Prices for the board meeting", lastAt: "2027-02-20T15:00:00.000Z" }], before: null, keepDays: 90 };

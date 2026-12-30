@@ -462,6 +462,16 @@ textarea[aria-invalid] { border: 2px solid var(--bad); }
 .sources ol { display: grid; gap: 0.375rem; list-style: decimal; padding-inline-start: 1.25rem; }
 .sources li::marker { color: var(--soft); }
 .sources li > * { display: block; }
+.chat-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; max-width: 42rem; }
+.chat-bar p { min-width: 0; overflow-wrap: anywhere; }
+.looked, .draft-links { font-size: var(--small); }
+.looked a, .draft-links a { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }
+.chats > li { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-block: 0.5rem; }
+.chats > li:first-child { border-top: 0; }
+.chat-name { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.chat-name .muted { display: block; font-size: var(--small); }
+.chat-name [aria-current] { font-weight: 550; }
+.chat-does { display: flex; gap: 0.25rem; }
 summary { cursor: pointer; min-height: 1.75rem; }
 .kept > li { border-top: 1px solid var(--line); padding-block: 0.625rem; }
 .kept > li:first-child { border-top: 0; padding-top: 0; }
