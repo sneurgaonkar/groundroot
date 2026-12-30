@@ -21,11 +21,19 @@ describe("Google Analytics", () => {
   const settings = { choice: { id: "properties/123", label: "Website" } };
   const row = (date: string, channel: string, sessions: string, keyEvents: string) => ({ dimensionValues: [{ value: date }, { value: channel }], metricValues: [{ value: sessions }, { value: keyEvents }] });
 
+  /** Answers by what is asked for: the split's name, "top" for the list of pages, or "people". */
+  const answers = (by: Record<string, object[]>) => ({ body }: Sent) => {
+    const names = (body?.dimensions ?? []).map((one: { name: string }) => one.name);
+    const rows = by[names.length === 2 ? names[1] : names[0] === "landingPage" ? "top" : "people"] ?? [];
+    return json({ rowCount: rows.length, metadata: { timeZone: "America/New_York" }, rows });
+  };
+  const days = { position: null, from: "2026-06-10", to: "2026-06-14" };
+
   test("adds Google's channels up into ours and leaves the last days open", async () => {
-    onGoogle(() => json({ rowCount: 5, metadata: { timeZone: "America/New_York" }, rows: [
+    onGoogle(answers({ sessionDefaultChannelGroup: [
       row("20260612", "Paid Search", "10", "1"), row("20260612", "Paid Shopping", "5", "2"), row("20260613", "Direct", "7", "0"), row("20260614", "Unassigned", "3", "0"), row("20260613", "Direct", "many", "0"),
     ] }));
-    const page = await (await open("google_analytics", settings)).read("days.page", { position: null, from: "2026-06-10", to: "2026-06-14" });
+    const page = await (await open("google_analytics", settings)).read("days.page", days);
     expect(find(page.records, "2026-06-12", "sessions", { channel: "Google Ads" })).toMatchObject({ value: 15, isFinal: true, source: "google_analytics" });
     expect(find(page.records, "2026-06-12", "key_events", { channel: "Google Ads" })).toMatchObject({ value: 3 });
     expect(find(page.records, "2026-06-13", "key_events", { channel: "Direct" })).toMatchObject({ value: 0, isFinal: false });
@@ -34,6 +42,34 @@ describe("Google Analytics", () => {
     expect(find(page.records, "2026-06-13", "sessions", { channel: "Direct" })).toBeUndefined();
     expect(page).toMatchObject({ skipped: [{ ref: "2026-06-13" }], next: null });
     for (const record of page.records) expect(DAY_METRICS).toContain(record.metric);
+  });
+
+  test("pages and devices add up to the day, with one row for the rest", async () => {
+    const top = ["/", "/pricing", "(not set)", "(other)", "", "/thanks/maya@quillmere.example", `/${"a".repeat(300)}`].map((value) => ({ dimensionValues: [{ value }], metricValues: [{ value: "9" }] }));
+    const sent = reports(onGoogle(answers({
+      sessionDefaultChannelGroup: [row("20260612", "Direct", "60", "3"), row("20260612", "Organic Search", "40", "1")],
+      deviceCategory: [row("20260612", "desktop", "70", "2"), row("20260612", "mobile", "20", "1"), row("20260612", "smart tv", "4", "0")],
+      top, landingPage: [row("20260612", "/", "50", "2"), row("20260612", "/pricing", "30", "0")],
+      people: [{ dimensionValues: [{ value: "20260612" }], metricValues: [{ value: "410" }, { value: "1300" }] }],
+    })));
+    const { records } = await (await open("google_analytics", settings)).read("days.page", days);
+    const of = (metric: string) => records.filter((one) => one.metric === metric).map((one) => [Object.values(one.dimensions)[0], one.value]);
+    // 10 of the 100 visits came on something else, or were kept back by Google.
+    expect(of("device_sessions")).toEqual([["Computer", 70], ["Phone", 20], ["All others", 10]]);
+    expect(of("page_sessions")).toEqual([["/", 50], ["/pricing", 30], ["All others", 20]]);
+    expect(of("page_key_events")).toEqual([["/", 2], ["All others", 2]]);
+    // Different people can't be added up, so Google's own counts of 7 and 28 days are kept as they are.
+    expect([of("visitors_7_days"), of("visitors_28_days")]).toEqual([[[undefined, 410]], [[undefined, 1300]]]);
+    expect(sent.length).toBe(5);
+    expect(sent[2]!.body.dateRanges).toEqual([{ startDate: "2026-05-18", endDate: "2026-06-14" }]);
+    expect(sent[3]!.body.dimensionFilter.filter).toEqual({ fieldName: "landingPage", inListFilter: { values: ["/", "/pricing"], caseSensitive: true } });
+    expect(sent[4]!.body).toMatchObject({ dimensions: [{ name: "date" }], metrics: [{ name: "active7DayUsers" }, { name: "active28DayUsers" }] });
+  });
+
+  test("parts that Google estimates above the day leave no negative rest", async () => {
+    onGoogle(answers({ sessionDefaultChannelGroup: [row("20260612", "Direct", "100", "0")], deviceCategory: [row("20260612", "desktop", "101", "0")] }));
+    const { records } = await (await open("google_analytics", settings)).read("days.page", days);
+    expect(records.filter((one) => one.metric === "device_sessions").map((one) => one.value)).toEqual([101]);
   });
 
   test("asks for 13 months in five questions, and carries on from any of them", async () => {
