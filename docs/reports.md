@@ -22,7 +22,7 @@ Needs Google Ads or [a file with your ad spend](connect-files.md#what-to-export)
 
 **The platform's own number stands beside it**, and it differs. A platform counts a form each time it is sent, counts it on the day of the click, which can be weeks earlier, and also counts people who saw an ad and came back another way. The two are never added up. Two platforms can also both claim the same person.
 
-**Campaigns** are put together by name. Spaces, dashes and capitals make no difference, so "Clinics: Spring" in Google Ads and "clinics-spring" in a link are one row. If it is planned under Campaigns, it has the name you gave it there.
+**Campaigns** are put together by name. Spaces, dashes and capitals make no difference, so "Clinics: Spring" in Google Ads and "clinics-spring" in a link are one row. If it is planned under Campaigns, it has the name you gave it there. Each planned one also has [its own report](campaigns.md#the-report-from-ad-to-deal), from the ad to the deal.
 
 **Keywords, search terms and landing pages** come only from Google Ads with a key. Google keeps rare searches to itself, so those are under "All others". The leads there are Google's, because your CRM doesn't know keywords.
 

@@ -4,11 +4,13 @@ import { localDay } from "../core/dates.ts";
 import { route, type Route } from "../core/http.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
+import { readCampaignReport } from "../metrics/index.ts";
 import { addCampaign, addLink, addStep, adoptCampaign, deleteCampaign, editCampaign, logChange, moveCampaign, removeChange, removeLink, removeStep, tickStep } from "./manage.ts";
 
 const today = async (db: Db): Promise<string> => localDay(new Date(), (await getWorkspace(db)).timeZone);
 
 export const campaignsRoutes: Route[] = [
+  route({ ...API.campaignReport, handler: async (ctx) => readCampaignReport({ db: ctx.db, workspace: await getWorkspace(ctx.db), now: new Date() }, ctx.params.id!, ctx.actor!.role !== "reader") }),
   route({ ...API.addCampaign, handler: async (ctx) => addCampaign(ctx.db, personOf(ctx), ctx.body, await getWorkspace(ctx.db)) }),
   route({ ...API.editCampaign, handler: async (ctx) => { await editCampaign(ctx.db, personOf(ctx), ctx.params.id!, ctx.body); } }),
   route({ ...API.moveCampaign, handler: async (ctx) => { await moveCampaign(ctx.db, personOf(ctx), ctx.params.id!, ctx.body.to, ctx.body.on, await today(ctx.db)); } }),

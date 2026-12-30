@@ -47,7 +47,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | The brain: facts, with who may hear them and the line to say, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
 | Ad campaigns from Google Ads or your ad spend file: the name, status and budget of each, for the day of each sync or upload | Main database | Until you delete the connection's data |
-| Campaigns: plans, budgets, tagged links and launch lists that you type in | Main database | Until you delete them |
+| Campaigns: plans, budgets, other names, forms, tagged links and launch lists that you type in. A campaign's report is counted each time you open it, and not saved | Main database | Until you delete them |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
 | Companies you hid from the list of active ones | Main database | 30 days |

@@ -98,7 +98,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
-| Campaigns | Yes, and change them | Yes, and change them | Read |
+| Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |

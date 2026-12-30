@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CAMPAIGN_CHANNELS, CHANGE_KINDS } from "../../core/api/campaigns.ts";
 import { tagOf } from "../../campaigns/links.ts";
 import { ApiFailure, call, checkFields } from "../../web/api.ts";
-import { Field, Form, SelectField } from "../../web/form.tsx";
+import { CheckField, Field, Form, SelectField, TextAreaField } from "../../web/form.tsx";
 import { words } from "../../web/format.ts";
 import { Dialog } from "../../web/parts.tsx";
 import { usePage } from "./shared.tsx";
@@ -24,7 +24,12 @@ export function PlanForm({ campaign, onClose, onAdded }: { campaign?: Campaign; 
         onSubmit={async (read) => {
           const budget = readMoney(read("budget"), currency);
           if (Number.isNaN(budget)) throw checkFields({ budget: "Enter an amount, such as 5000." });
+          const typed = read("plannedLeads").replaceAll(/[\s,]/g, ""), plannedLeads = typed === "" ? null : /^\d{1,9}$/.test(typed) ? Number(typed) : NaN;
+          if (Number.isNaN(plannedLeads)) throw checkFields({ plannedLeads: "Enter a whole number, such as 40." });
           const plan = {
+            plannedLeads, matchRules: read("matchRules").split("\n").map((one) => one.trim()).filter(Boolean),
+            // A form that is gone from the CRM stays picked until the CRM brings it back, so nothing is dropped unseen.
+            formIds: [...body.forms.filter(({ id }) => read(`form_${id}`) === "yes").map(({ id }) => id), ...(campaign?.formIds ?? []).filter((id) => !body.forms.some((one) => one.id === id))],
             name: read("name"), goal: read("goal"), audience: read("audience"), channel: read("channel") as Channel,
             startsOn: read("startsOn") || null, endsOn: read("endsOn") || null, budget, linkTag: locked ? campaign!.linkTag! : read("linkTag"), ownerId: read("ownerId") || null,
           };
@@ -55,13 +60,24 @@ export function PlanForm({ campaign, onClose, onAdded }: { campaign?: Campaign; 
         </div>
         <div className="two">
           <Field name="budget" label={`Budget in ${currency}`} inputMode="decimal" defaultValue={writeMoney(campaign?.budget ?? null, currency)} autoComplete="off" />
-          <SelectField name="ownerId" label="Owner" value={campaign?.ownerId ?? ""} options={[{ value: "", label: "Nobody yet" }, ...body.people.map(({ id, name: person }) => ({ value: id, label: person }))]} />
+          <Field name="plannedLeads" label="Leads you plan" inputMode="numeric" defaultValue={campaign?.plannedLeads ?? ""} autoComplete="off" hint="With the budget, it gives the cost per lead to aim for." />
         </div>
+        <SelectField name="ownerId" label="Owner" value={campaign?.ownerId ?? ""} options={[{ value: "", label: "Nobody yet" }, ...body.people.map(({ id, name: person }) => ({ value: id, label: person }))]} />
         {locked ? (
           <p className="fixed"><strong>Link tag: {campaign!.linkTag}</strong><span>It can't change while the campaign has saved links, or people who use them would no longer be counted here.</span></p>
         ) : (
           <Field name="linkTag" label="Link tag" defaultValue={campaign?.linkTag ?? ""} placeholder={tagOf(name)} autoComplete="off" autoCapitalize="none" spellCheck={false} hint="Counts leads and spend for this campaign. If your ad tool already has it, use the same name there and here. Leave empty to make one from the name." />
         )}
+        <details className="more">
+          <summary>Its names and forms in your tools</summary>
+          <TextAreaField name="matchRules" label="What else your tools call it" rows={3} defaultValue={(campaign?.matchRules ?? []).join("\n")} hint="If an ad tool or your CRM calls this campaign something else, put each one on its own line. Spaces, dashes and capitals make no difference." />
+          {body.forms.length > 0 && (
+            <fieldset className="field">
+              <legend>Forms on its pages</legend>
+              {body.forms.map((form) => <CheckField key={form.id} name={`form_${form.id}`} label={form.name} checked={campaign?.formIds.includes(form.id) ?? false} />)}
+            </fieldset>
+          )}
+        </details>
       </Form>
     </Dialog>
   );

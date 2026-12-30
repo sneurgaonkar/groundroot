@@ -62,6 +62,20 @@ function readTag(plan: Plan): string {
 function checkDays({ startsOn, endsOn }: Pick<Plan, "startsOn" | "endsOn">): void {
   if (startsOn && endsOn && endsOn < startsOn) throw wrong("endsOn", "The last day is before the first one.");
 }
+/** One name for two campaigns would share out their numbers by chance, so the second one is refused. */
+async function checkNames(db: Db, id: string, { matchRules = [] }: Plan): Promise<string[]> {
+  const names = [...new Map(matchRules.map((name) => [tagOf(name), name])).values()];
+  if (names.length === 0) return names;
+  if (names.some((name) => !tagOf(name))) throw wrong("matchRules", "Each name needs a letter or a digit.");
+  const others = await db.select({ id: campaigns.id, name: campaigns.name, linkTag: campaigns.linkTag, matchRules: campaigns.matchRules }).from(campaigns);
+  for (const other of others) {
+    if (other.id === id || other.id.startsWith(SAMPLE_PREFIX) !== id.startsWith(SAMPLE_PREFIX)) continue;
+    const taken = new Set([other.name, other.linkTag ?? "", ...(other.matchRules ?? [])].map(tagOf));
+    const twice = names.find((name) => taken.has(tagOf(name)));
+    if (twice) throw wrong("matchRules", `"${twice}" already belongs to the campaign "${other.name}".`);
+  }
+  return names;
+}
 /** The sample's campaigns and real ones may share a tag: their numbers never mix. */
 const tagIsFree = (tag: string, id: string) =>
   sql`not exists (select 1 from ${campaigns} where ${campaigns.linkTag} = ${tag} and ${campaigns.id} <> ${id} and (${campaigns.id} glob ${`${SAMPLE_PREFIX}*`}) = ${id.startsWith(SAMPLE_PREFIX) ? 1 : 0})`;
@@ -102,9 +116,9 @@ const sameVersion = (row: Row) => sql`exists (select 1 from ${campaigns} where $
 export async function addCampaign(db: Db, by: Person, plan: Plan, { currency }: Workspace): Promise<{ id: string }> {
   checkDays(plan);
   const id = newId();
-  const linkTag = readTag(plan);
+  const linkTag = readTag(plan), matchRules = await checkNames(db, id, plan);
   await changeIf(db, checks(db, by, plan, linkTag, id), [
-    db.insert(campaigns).values({ id, ...plan, linkTag, currency, status: "planned", checklistJson: steps(FIRST_STEPS), linksJson: [] }),
+    db.insert(campaigns).values({ id, ...plan, matchRules, linkTag, currency, status: "planned", checklistJson: steps(FIRST_STEPS), linksJson: [] }),
     note(db, by, "campaign.add", id),
   ]);
   return { id };
@@ -114,8 +128,10 @@ export async function editCampaign(db: Db, by: Person, id: string, { seen, ...pl
   checkDays(plan);
   const row = await find(db, id);
   const linkTag = readTag(plan);
-  const set = { ...plan, linkTag };
-  if ((Object.keys(set) as (keyof typeof set)[]).every((key) => row[key] === set[key])) return;
+  const set = { ...plan, linkTag, ...(plan.matchRules && { matchRules: await checkNames(db, id, plan) }) };
+  // Lists are compared by what is in them. null and an empty one are the same.
+  const same = (a: unknown, b: unknown) => b === undefined || a === b || (Array.isArray(b) && JSON.stringify(a ?? []) === JSON.stringify(b));
+  if ((Object.keys(set) as (keyof typeof set)[]).every((key) => same(row[key], set[key]))) return;
   if (linkTag !== row.linkTag && (row.linksJson ?? []).length > 0) throw wrong("linkTag", `The saved links carry "${row.linkTag}". Remove them first, or people who use them would no longer be counted here.`);
   await changeIf(db, { ...checks(db, by, plan, linkTag, id), campaign_changed: sql`${sameVersion(row)} and ${row.updatedAt.getTime()} = ${seen}` }, [
     db.update(campaigns).set({ ...set, updatedAt: nextVersion(row) }).where(eq(campaigns.id, id)),
