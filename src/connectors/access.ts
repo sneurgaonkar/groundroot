@@ -3,16 +3,14 @@
 import { PLATFORM_NAME } from "./platform/index.ts";
 import type { AccessNote, RouteName, ToolKind } from "./types.ts";
 
-const READS: Record<ToolKind, string[]> = {
+const READS: Partial<Record<ToolKind, string[]>> = {
   hubspot: [
     "Companies: name, website domain, number of employees and industry",
     "Contacts: name, email, company, created date, qualified date, source and campaign",
-    "Deals: name, company, owner's ID, stage, amount, dates, source, and earlier values of stage, amount, close date and owner",
+    "Deals: name, company, stage, amount, dates, source, and earlier values of stage, amount and close date",
   ],
   google_analytics: ["Visits and key actions per day and channel. Totals only, nothing about single visitors", "The names of your properties, so that you can pick one"],
   search_console: ["Clicks and views in Google search per day. Totals only, not the searches themselves", "The list of your websites, so that you can pick one"],
-  ad_spend: ["The file you upload: spend and clicks per day, platform and campaign"],
-  other_crm: ["The files you upload: companies, contacts and deals"],
   slack: ["The names of your channels, so that you can pick one", "It reads no messages. It posts its own notes to the one channel you pick"],
 };
 
@@ -27,7 +25,7 @@ const TOOL_COMPANY: Partial<Record<ToolKind, string>> = { hubspot: "HubSpot", go
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
   const company = TOOL_COMPANY[kind];
-  const reads = READS[kind];
+  const reads = route === "csv" ? ["The columns you match in the files you upload. The other columns are deleted after the import"] : READS[kind] ?? [];
   if (route === "csv" || !company) return { reads, wider: null, passesThrough: [cloudflare] };
   const tool = { name: company, sees: "The data is already there. It sees that Groundroot asks for it." };
   if (route === "direct") {

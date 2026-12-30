@@ -17,6 +17,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Keys of connected tools, and what you picked for them, such as a website or channel. Encrypted | Main database | Until you disconnect the tool |
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
+| Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
@@ -37,7 +38,8 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | --- | --- |
 | HubSpot, Google or Slack | It has the data already. It sees that Groundroot asks for it. Slack also gets the notes that Groundroot posts |
 | Corsair, the connection platform that handles sign-ins | Your sign-ins to HubSpot, Google and Slack, and everything Groundroot reads from them on its way through. It may keep a copy of it. Its own [privacy policy](https://corsair.dev/privacy-policy) applies |
-| A HubSpot key or a file instead | Corsair is not involved |
+| A HubSpot key instead | Only Cloudflare and HubSpot. Corsair is not involved |
+| A CSV file you upload | Only Cloudflare. It goes straight to your own account |
 
 Corsair's sign-in pages ask for more than Groundroot uses, such as editing contacts in HubSpot or reading messages in Slack. Groundroot refuses all of that. It only reads, except for its own notes in the one Slack channel you pick.
 

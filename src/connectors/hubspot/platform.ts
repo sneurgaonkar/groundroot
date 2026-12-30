@@ -9,7 +9,7 @@ export function platformApi(line: PlatformLine): HubspotApi {
     list: async (object, query) => callTool(await line.open(), `${object}.getMany`, query),
     search: async (object) => callTool(await line.open(), COUNTS[object][0], COUNTS[object][1]),
     // The platform has no way to ask for stage names. HubSpot's own stages get
-    // their usual names, and a stage the owner made shows as "Stage 123456".
+    // their usual names, and a stage the owner made keeps its number.
     stages: async () => null,
   };
 }

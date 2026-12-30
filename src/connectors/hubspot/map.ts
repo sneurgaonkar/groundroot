@@ -17,13 +17,13 @@ export const CONTACT_FIELDS = [
   "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2", "hs_object_source",
 ];
 export const DEAL_FIELDS = [
-  "dealname", "dealstage", "amount", "deal_currency_code", "createdate", "closedate", "hubspot_owner_id", "hs_is_closed", "hs_is_closed_won",
+  "dealname", "dealstage", "amount", "deal_currency_code", "createdate", "closedate", "hs_is_closed", "hs_is_closed_won",
   "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2",
 ];
-const HISTORY = { dealstage: "stage", amount: "amount", closedate: "close_date", hubspot_owner_id: "owner" } as const;
+const HISTORY = { dealstage: "stage", amount: "amount", closedate: "close_date" } as const;
 export const DEAL_HISTORY = Object.keys(HISTORY) as (keyof typeof HISTORY)[];
 
-/** HubSpot's own stages. Their IDs read badly, and an account can rename them. */
+/** HubSpot's own stages, as its exported files name them. An account can rename them. */
 const STAGES: Record<string, string> = {
   appointmentscheduled: "Appointment scheduled", qualifiedtobuy: "Qualified to buy", presentationscheduled: "Presentation scheduled",
   decisionmakerboughtin: "Decision maker bought-in", contractsent: "Contract sent", closedwon: "Closed won", closedlost: "Closed lost",
@@ -88,8 +88,8 @@ export function toDeal(item: unknown, context: DealContext): object | null {
     // HubSpot saves a moment. The day people see there is the local one.
     return at && !Number.isNaN(Date.parse(at)) ? localDay(new Date(at), context.timeZone) : at;
   };
-  const stageName = (stage: string | null) => stage && (context.stages?.get(stage) ?? STAGES[stage] ?? (/^\d+$/.test(stage) ? `Stage ${stage}` : stage));
-  const show = { dealstage: stageName, amount: (text: string | null) => money(text)?.toString() ?? null, closedate: day, hubspot_owner_id: (text: string | null) => text };
+  const stageName = (stage: string | null) => stage && (context.stages?.get(stage) ?? STAGES[stage] ?? stage);
+  const show = { dealstage: stageName, amount: (text: string | null) => money(text)?.toString() ?? null, closedate: day };
 
   const stage = shortText(p.dealstage);
   const isWon = p.hs_is_closed_won == null ? stage === "closedwon" : isTrue(p.hs_is_closed_won);
@@ -101,12 +101,23 @@ export function toDeal(item: unknown, context: DealContext): object | null {
     externalId: id, name: shortText(p.dealname) ?? "Unnamed deal",
     // "deal_to_company" is the main company. Others are extra links.
     companyExternalId: (companies.find((company) => company.type === "deal_to_company") ?? companies[0])?.id ?? null,
-    ownerRef: shortText(p.hubspot_owner_id), stage: stageName(stage), amount: money(shortText(p.amount)), currency,
+    // HubSpot gives only the owner's ID here, while a file has the name. An ID in
+    // its place would look like a new owner on every change of route.
+    ownerRef: null, stage: stageName(stage), amount: money(shortText(p.amount)), currency,
     createdAt: instantText(p.createdate ?? createdAt), closedAt: isClosed ? instantText(p.closedate) : null, closeDate: day(shortText(p.closedate)),
     source: sourceOf(p).source, isOpen: !isClosed, isWon,
     history: history ? history.sort((a, b) => (a.happenedAt < b.happenedAt ? -1 : a.happenedAt > b.happenedAt ? 1 : 0)) : null,
   };
 }
+
+const plain = (stage: string) => stage.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+/**
+ * Whether two stage values from different routes can be the same stage. Only
+ * for the first sync after a change of route: "Closed Won" and "closedwon" are
+ * one stage, and a bare number is a stage whose name that route couldn't read.
+ */
+export const sameStage = (before: string, after: string): boolean =>
+  plain(before) === plain(after) || /^\d+$/.test(before) !== /^\d+$/.test(after);
 
 const isTrue = (flag: unknown) => flag === true || flag === "true";
 type Properties = z.output<typeof raw>["properties"];
@@ -125,9 +136,9 @@ function sourceOf(p: Properties): { source: string | null; campaign: string | nu
   if (!name) return { source: null, campaign: null };
   if (isImport(p)) return { source: channelOf("Import"), campaign: null };
   const known = SOURCES[name];
-  // Only LinkedIn has a channel of its own. For other networks the first detail doesn't matter.
-  const network = name === "PAID_SOCIAL" && /linkedin/i.test(shortText(p.hs_analytics_source_data_1) ?? "") ? " LinkedIn" : "";
-  return { source: channelOf((known?.label ?? name) + network), campaign: known?.campaign ? shortText(p[`hs_analytics_source_data_${known.campaign}`]) : null };
+  // A paid social contact is "Other ads", even from LinkedIn. HubSpot's exported
+  // file has no network in the source, and leads mustn't change channel with the route.
+  return { source: channelOf(known?.label ?? name), campaign: known?.campaign ? shortText(p[`hs_analytics_source_data_${known.campaign}`]) : null };
 }
 
 /** "COMPUTER_SOFTWARE" is how HubSpot saves "Computer software". */

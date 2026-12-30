@@ -27,3 +27,10 @@ test.each([
   ["LinkedIn Ads", "linkedin_ads"], ["LinkedIn", "linkedin_ads"], ["Google Ads", "google_ads"], ["Google AdWords", "google_ads"], ["Facebook", "meta_ads"], ["Bing", "microsoft_ads"], ["X", "x_ads"],
   ["Podcast network", "podcast_network_ads"], ["Podcast Ads", "podcast_ads"], ["--", null],
 ])("the ad platform %s is saved as %s", (name, source) => expect(adSourceOf(name)).toBe(source));
+
+test("a very long text from outside is read quickly", () => {
+  const started = Date.now();
+  expect(channelOf("paid ".repeat(200_000))).toBe("Other ads");
+  expect(adSourceOf("- ".repeat(500_000))).toBeNull();
+  expect(Date.now() - started).toBeLessThan(1_000);
+});

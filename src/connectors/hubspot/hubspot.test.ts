@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { openConnector } from "../index.ts";
+import { openConnector, sameStage } from "../index.ts";
 import { BAD_REF, connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
 import { addWorkspace, answerWith, context, json, onPlatform, source, TENANT, timeOut } from "../test-helpers.ts";
 import type { ContactRecord, DealRecord } from "../types.ts";
@@ -88,7 +88,7 @@ describe("a HubSpot deal", () => {
   test("keeps every value, on both routes", async () => {
     await addWorkspace();
     const expected: DealRecord = {
-      externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: "55", stage: "Closed won", amount: 150_000, currency: "USD", createdAt: CREATED,
+      externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, stage: "Closed won", amount: 150_000, currency: "USD", createdAt: CREATED,
       // Late evening on June 1 in New York is already June 2 in London.
       closedAt: "2026-06-02T02:15:00.000Z", closeDate: "2026-06-01", source: "Google Ads", isOpen: false, isWon: true,
       history: [
@@ -106,6 +106,8 @@ describe("a HubSpot deal", () => {
     await addWorkspace();
     expect(await deal({ dealstage: "closedwon", hs_is_closed: "false", hs_is_closed_won: "false", closedate: CREATED })).toMatchObject({ isOpen: true, isWon: false, closedAt: null });
     expect(await deal({ dealstage: "88123", hs_is_closed: "true", hs_is_closed_won: "true" })).toMatchObject({ stage: "Pilot running", isOpen: false, isWon: true });
+    await platform([{ id: "8", properties: { ...PROPERTIES.deals, dealstage: "88123" } }]);
+    expect((await (await openPlatform()).read("deals.page", { position: null })).records[0]).toMatchObject({ stage: "88123" });
     expect(await deal({ dealstage: "closedlost", hs_is_closed: undefined, hs_is_closed_won: undefined })).toMatchObject({ isOpen: false, isWon: false });
   });
 
@@ -115,6 +117,11 @@ describe("a HubSpot deal", () => {
     expect(await deal({ amount: "19.99", deal_currency_code: null })).toMatchObject({ amount: 1999, currency: "EUR" });
     expect(await deal({ amount: null })).toMatchObject({ amount: null });
   });
+});
+
+test("a stage read on two routes is told apart from a real change", () => {
+  expect([["closedwon", "Closed Won"], ["Decision maker bought-in", "Decision Maker Bought-In"], ["88123", "Pilot running"], ["Pilot running", "88123"]].map(([before, after]) => sameStage(before!, after!))).toEqual([true, true, true, true]);
+  expect([["Contract sent", "Closed won"], ["88123", "88124"]].map(([before, after]) => sameStage(before!, after!))).toEqual([false, false]);
 });
 
 describe("a HubSpot contact", () => {
@@ -127,7 +134,7 @@ describe("a HubSpot contact", () => {
   });
 
   test.each([
-    ["PAID_SOCIAL", "LinkedIn", "Spring launch", "LinkedIn", "Spring launch"], ["PAID_SOCIAL", "Facebook", "Spring launch", "Other ads", "Spring launch"],
+    ["PAID_SOCIAL", "LinkedIn", "Spring launch", "Other ads", "Spring launch"], ["PAID_SOCIAL", "Facebook", "Spring launch", "Other ads", "Spring launch"],
     ["PAID_SEARCH", "Brand terms", "scheduling", "Google Ads", "Brand terms"], ["SOCIAL_MEDIA", "LinkedIn", null, "Organic social", null], ["ORGANIC_SEARCH", "Unknown keywords", null, "Organic search", null],
     ["EMAIL_MARKETING", "June news", "Issue 6", "Email", "June news"], ["REFERRALS", "partner.example", null, "Referral", null], ["AI_REFERRALS", "assistant.example", null, "Referral", null],
     ["OTHER_CAMPAIGNS", "Fair", null, "Other", "Fair"], ["DIRECT_TRAFFIC", null, null, "Direct", null], ["OFFLINE", "CRM_UI", null, "Other", null], ["OFFLINE", "IMPORT", "list 4", "Import", null],

@@ -5,6 +5,7 @@ import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { sources } from "../db/schema.ts";
 import { accessFor } from "./access.ts";
+import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
 import { analyticsReads } from "./google/analytics.ts";
 import { searchReads } from "./google/search.ts";
@@ -17,6 +18,7 @@ import { postMessage, slackReads } from "./slack/index.ts";
 import type { Connector, ConnectionSettings, SourceRow } from "./types.ts";
 
 export { accessFor } from "./access.ts";
+export { sameStage } from "./hubspot/map.ts";
 export { disconnectPlatform, platformView, savePlatformKey } from "./platform/index.ts";
 export { openSettings, routeOf, sealSettings } from "./settings.ts";
 export { TOOLS } from "./tools.ts";
@@ -43,6 +45,7 @@ export const openConnector: OpenConnector = async (context, source) => {
     const { open, ...line } = platformLine(context, kind, settings);
     return { ...line, read: platformReads(context, kind, settings, { open, ...line }), describeAccess: () => accessFor(kind, route) };
   }
+  if (route === "csv") return { ...(await openCsv(context, source)), describeAccess: () => accessFor(kind, route) };
   throw new AppError("not_found");
 };
 

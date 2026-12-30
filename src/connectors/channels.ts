@@ -2,7 +2,8 @@
 // must agree, or changing the route would split a channel's history in two.
 import { CHANNELS, type Channel } from "./tools.ts";
 
-const words = (text: string) => text.toLowerCase().replaceAll(/[\s_-]+/g, " ").trim();
+/** Cut short, because the text comes from outside and the rules below would be slow on a very long one. */
+const words = (text: string) => text.slice(0, 200).toLowerCase().replaceAll(/[\s_-]+/g, " ").trim();
 const KNOWN = new Map(CHANNELS.map((channel) => [words(channel), channel]));
 
 /** The first rule that fits wins. "Paid" is only an ad when nothing says it was free. */
