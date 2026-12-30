@@ -217,8 +217,9 @@ test("reading: a page works again days later, and nothing but the five actions i
   expect(first.next).toMatch(/^[0-9a-f]{32}:1$/);
   expect(second.next).toBeNull();
   expect(await connector.read("days.page", { position: first.next, ...EVER })).toEqual(second);
+  // A nightly sync asks for the last days only. A file is still read in full, or its older rows would be lost.
   const { records } = await readAll(connector, "days", { from: "2027-03-02", to: "2027-03-02" });
-  expect(records).toHaveLength(200);
+  expect(records).toHaveLength(600);
   expect(await connector.read("contacts.page", { position: null })).toEqual({ records: [], skipped: [], next: null });
   expect(await connector.read("count", { object: "days" })).toBeNull();
   expect(await connector.read("choices", {})).toEqual([]);

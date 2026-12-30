@@ -21,7 +21,7 @@ export const openCsv: OpenConnector = async ({ env }, source) => {
     }
   };
 
-  async function readPage(object: string, position: string | null, range?: { from: string; to: string }): Promise<Page<unknown>> {
+  async function readPage(object: string, position: string | null): Promise<Page<unknown>> {
     const at = position === null ? null : POSITION.exec(position);
     if (!file || (position !== null && !at)) throw new AppError("upload_gone");
     const fileId = at?.[1] ?? file.id;
@@ -30,8 +30,8 @@ export const openCsv: OpenConnector = async ({ env }, source) => {
     // One file holds one kind of record, so there is nothing to read of the others.
     if (ready.object !== object) return NOTHING;
     const { records, skipped } = await stored(load(env, source.id, fileId, `page-${page}`));
-    const inRange = range ? (records as { day: string }[]).filter(({ day }) => day >= range.from && day <= range.to) : records;
-    return { records: inRange, skipped, next: page + 1 < ready.pages ? `${fileId}:${page + 1}` : null };
+    // All of its days, whatever range a sync asks for: the owner chose this file, and it may correct an old month.
+    return { records, skipped, next: page + 1 < ready.pages ? `${fileId}:${page + 1}` : null };
   }
 
   return {
@@ -45,7 +45,7 @@ export const openCsv: OpenConnector = async ({ env }, source) => {
       if (action === "choices") return [] as Reads[A]["gives"];
       if (action === "count") return null as Reads[A]["gives"]; // a file can't say how many records the tool has
       const { position } = params as Reads["companies.page"]["params"];
-      return await readPage(action.replace(".page", ""), position, action === "days.page" ? (params as Reads["days.page"]["params"]) : undefined) as Reads[A]["gives"];
+      return await readPage(action.replace(".page", ""), position) as Reads[A]["gives"];
     },
     describeAccess: () => ({ reads: ["The columns you match in the files you upload. The other columns are deleted after the import."], wider: null, passesThrough: [] }),
     disconnect: () => clear(env, source.id),
