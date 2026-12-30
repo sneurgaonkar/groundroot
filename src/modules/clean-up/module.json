@@ -1,0 +1,11 @@
+{
+  "name": "clean-up",
+  "title": "Clean-up",
+  "description": "Tidy the records in your CRM, and let small things happen by themselves.",
+  "release": 4,
+  "roles": ["owner", "editor"],
+  "needs": ["deals"],
+  "enabledByDefault": true,
+  "order": 900,
+  "menu": { "group": "work" }
+}

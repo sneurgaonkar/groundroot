@@ -2,7 +2,9 @@
 // this every 15 minutes. Each call works out the latest time each job was due,
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
+import { runAutomations } from "../automations/run.ts";
 import { checkBrain } from "../brain/checks.ts";
+import { resumeWork } from "../cleanup/work.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -84,8 +86,9 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
   const context: Context = { db, env, now, workspace: current };
 
   const switches = new Map((await db.select().from(moduleSettings)).map((row) => [row.id, row.enabled]));
+  const isOn = ({ name, enabledByDefault }: LoadedModule["manifest"]) => switches.get(name) ?? enabledByDefault;
   const moduleJobs = installed.modules
-    .filter(({ manifest }) => switches.get(manifest.name) ?? manifest.enabledByDefault)
+    .filter(({ manifest }) => isOn(manifest))
     .flatMap(({ manifest, job }) => (job.schedule && job.run ? [{ name: `module:${manifest.name}`, schedule: job.schedule, run: (c: Context) => runModule(c, manifest.name, job) }] : []));
 
   for (const job of [...installed.core, ...moduleJobs]) {
@@ -101,8 +104,11 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
     ["old_connections", () => retireOldConnections({ env, db })],
     ["old_exports", () => tidyExports(env, db, now)],
     ["dead_syncs", () => handleDeadRuns(env, db, now)],
+    ["resume_cleanup", () => resumeWork(env, db, now)],
     ["check_alerts", () => checkAlerts(env, db, now)],
     ["send_alerts", () => sendAlerts(env, db, now)],
+    // After the alerts, because a tool that stopped syncing can set one off.
+    ["automations", async () => { if (installed.modules.some(({ manifest }) => manifest.name === "clean-up" && isOn(manifest))) await runAutomations(context); }],
   ];
   for (const [name, run] of always) {
     try {

@@ -2,7 +2,7 @@
 // itself is in run.ts and remove.ts, and runs as a Workflow.
 import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, notLike, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
-import { routeOf } from "../connectors/index.ts";
+import { NO_WRITES, routeOf } from "../connectors/index.ts";
 import { syncs, TOOLS } from "../connectors/tools.ts";
 import type { ObjectName, ToolKind } from "../connectors/types.ts";
 import type { syncView } from "../core/contract.ts";
@@ -62,7 +62,7 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
   const runId = newId();
   if (!(await takeLock(db, deleteLock(sourceId), runId, now, LOCK_MINUTES))) return;
   await db.batch([
-    db.update(sources).set({ status: "disconnected", secretEncrypted: null }).where(eq(sources.id, sourceId)),
+    db.update(sources).set({ status: "disconnected", secretEncrypted: null, ...NO_WRITES }).where(eq(sources.id, sourceId)),
     // A running sync loses its lock, so it stops at its next step and can't save the page it holds.
     db.update(jobs).set({ lockToken: null, lockedUntil: null }).where(eq(jobs.name, syncLock(sourceId))),
   ]);

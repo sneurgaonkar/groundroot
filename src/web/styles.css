@@ -447,3 +447,12 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .kept summary { font-weight: 550; overflow-wrap: anywhere; }
 .kept summary .muted { display: block; font-weight: 400; margin-inline-start: 1.0625rem; }
 .kept .answer { padding: 0.75rem 0 0.5rem 1.25rem; }
+
+/* --- Clean-up --- */
+.row-main:has(> .pick) { display: flex; gap: 0.75rem; align-items: start; }
+.pick { flex: none; }
+.section form:has(.review) { max-width: none; }
+.review .rows .field { flex: 0 1 11rem; }
+.batch + .batch { border-top: 1px solid var(--line); padding-top: 1rem; }
+.automation { gap: 0.375rem; }
+.automation .actions { gap: 0 0.5rem; }

@@ -1,18 +1,19 @@
-// The long work Cloudflare runs in the background, step by step: backups, exports
-// and deleting everything. They share one Workflow, so an install needs no new
+// The long work Cloudflare runs in the background, step by step: backups, exports,
+// deleting everything, and changes that a person approved in Clean-up. They share one Workflow, so an install needs no new
 // setting in Cloudflare for them. A run without `work` is a backup.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { runCleanup } from "../cleanup/work.ts";
 import { AppError } from "../core/errors.ts";
 import { runExport } from "../your-data/export.ts";
 import { runErase } from "../your-data/erase.ts";
 import { runBackup, type RunStep } from "./backup.ts";
 import { codeOf } from "./errors.ts";
 
-export type Work = { work?: "export" | "erase" };
+export type Work = { work?: "export" | "erase" | "cleanup" };
 
 /** A thin wrapper: Cloudflare runs the steps one by one and repeats one that fails. */
 export class BackupWorkflow extends WorkflowEntrypoint<Env, Work> {
-  override async run({ instanceId, payload }: Readonly<WorkflowEvent<Work>>, workflow: WorkflowStep): Promise<{ bytes: number }> {
+  override async run({ instanceId, payload }: Readonly<WorkflowEvent<Work>>, workflow: WorkflowStep): Promise<{ bytes: number } | { done: number }> {
     const step: RunStep = async (name, work) => {
       try {
         return await (workflow.do(name, { retries: { limit: 4, delay: "10 seconds", backoff: "exponential" }, timeout: "15 minutes" }, async () => {
@@ -29,7 +30,9 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, Work> {
         throw new AppError(code ?? "internal");
       }
     };
-    if (payload?.work === "erase") return runErase(this.env, instanceId, step, (name, seconds) => workflow.sleep(name, seconds * 1000));
+    const sleep = (name: string, seconds: number) => workflow.sleep(name, seconds * 1000);
+    if (payload?.work === "erase") return runErase(this.env, instanceId, step, sleep);
+    if (payload?.work === "cleanup") return runCleanup(this.env, instanceId, step, sleep);
     return payload?.work === "export" ? runExport(this.env, instanceId, step) : runBackup(this.env, instanceId, step);
   }
 }

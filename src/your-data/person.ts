@@ -142,6 +142,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   if (apply) await searched();
   if (apply) await cleanSearch(env, { names, emails, clean, goneIds });
   counts.leads = await cutLeads(DB, records, zone, run);
+  // A clean-up proposal holds no name, only the IDs of the two contacts that look the same.
+  await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
   return counts;
 }

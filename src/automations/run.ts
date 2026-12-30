@@ -1,0 +1,105 @@
+// Runs the automations that are on, every 15 minutes. What set one off is saved
+// before it acts, so the same event never acts twice. The price is that one
+// which stops partway isn't tried again: the page says so.
+import { and, eq, gte, lt, ne, or, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { openDecision } from "../brain/decisions.ts";
+import { postNote } from "../connectors/index.ts";
+import { TryAgain } from "../connectors/types.ts";
+import { REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
+import { instantOf, localDay } from "../core/dates.ts";
+import { AppError } from "../core/errors.ts";
+import { newId } from "../core/ids.ts";
+import type { JobContext } from "../core/module.ts";
+import type { Db } from "../db/index.ts";
+import { automationRuns, automations, changes } from "../db/schema.ts";
+import { codeOf, recordError } from "../ops/errors.ts";
+import { eventsOf, OWN } from "./events.ts";
+import { changeTitle, noteFor, questionFor, type Happened } from "./words.ts";
+
+const HOUR = 60 * 60_000;
+/** An older event is no longer news, for example after Groundroot was off for a while. */
+const NEWS_HOURS = 24;
+export const MOST_A_DAY = 10;
+/** Longer than any call of the scheduler can take. */
+const STOPPED_MINUTES = 20;
+export const KEEP_RUNS_DAYS = 90;
+/** What a number usually is takes a moment to work out, and changes once a night. */
+const isTurn = (when: AutomationInput["when"], now: Date) => when !== "standout" || now.getUTCMinutes() < 15;
+
+type Row = typeof automations.$inferSelect;
+const stored = z.object({ when: z.enum(TRIGGERS), then: z.enum(REACTIONS), amount: z.number().nullable(), names: z.boolean() });
+/** null for a kind that this version doesn't know, such as after a rollback. */
+export const readAutomation = ({ triggerKind, triggerJson, actionKind, actionJson }: Pick<Row, "triggerKind" | "triggerJson" | "actionKind" | "actionJson">): AutomationInput | null =>
+  stored.safeParse({ when: triggerKind, then: actionKind, ...(triggerJson as object), ...(actionJson as object) }).data ?? null;
+
+type Post = typeof postNote;
+export async function runAutomations(context: JobContext, post: Post = postNote): Promise<void> {
+  const { db, now } = context;
+  await db.batch([
+    db.update(automationRuns).set({ status: "failed", errorCode: "automation_stopped" }).where(and(eq(automationRuns.status, "running"), lt(automationRuns.createdAt, new Date(now.getTime() - STOPPED_MINUTES * 60_000)))),
+    db.delete(automationRuns).where(lt(automationRuns.createdAt, new Date(now.getTime() - KEEP_RUNS_DAYS * 24 * HOUR))),
+  ]);
+  for (const row of await db.select().from(automations).where(eq(automations.enabled, true)).orderBy(automations.createdAt, automations.id)) {
+    const automation = readAutomation(row);
+    if (!automation || !isTurn(automation.when, now)) continue;
+    try {
+      await runOne(context, row, automation, post);
+    } catch (error) {
+      await recordError(db, codeOf(error), "job:automations", row.id); // The others still get their turn.
+    }
+  }
+}
+
+async function runOne(context: JobContext, row: Row, automation: AutomationInput, post: Post): Promise<void> {
+  const { db, now, workspace } = context;
+  // Turning one on doesn't bring back what happened before that.
+  const since = new Date(Math.max(row.updatedAt.getTime(), now.getTime() - NEWS_HOURS * HOUR));
+  const events = await eventsOf(context, automation, { since, sample: false });
+  if (events.length === 0) return;
+  const today = instantOf(localDay(now, workspace.timeZone), "00:00", workspace.timeZone);
+  const [seen, [acted]] = await Promise.all([
+    db.select({ key: automationRuns.eventKey }).from(automationRuns).where(and(eq(automationRuns.automationId, row.id), sql`${automationRuns.eventKey} in (select value from json_each(${JSON.stringify(events.map(({ key }) => key))}))`)),
+    db.select({ n: sql<number>`count(*)` }).from(automationRuns).where(and(eq(automationRuns.automationId, row.id), gte(automationRuns.createdAt, today), or(isNull(automationRuns.errorCode), ne(automationRuns.errorCode, "automation_daily_limit")))),
+  ]);
+  const known = new Set(seen.map(({ key }) => key));
+  let left = MOST_A_DAY - acted!.n;
+  for (const event of events.filter(({ key }) => !known.has(key)).sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    const allowed = left-- > 0;
+    const id = await claim(db, row, event, now, allowed);
+    if (id === null || !allowed) continue;
+    const code = await act(context, automation, event, post);
+    await db.update(automationRuns).set({ status: code === null ? "ok" : "failed", errorCode: code }).where(eq(automationRuns.id, id));
+  }
+}
+
+/** Saves the event, unless another run has it or the automation was turned off or removed a moment ago. */
+async function claim(db: Db, row: Row, event: Happened, now: Date, allowed: boolean): Promise<string | null> {
+  const id = newId();
+  const { meta } = await db.run(sql`insert into automation_runs (id, created_at, updated_at, automation_id, event_key, happened_at, status, error_code)
+    select ${id}, ${now.getTime()}, ${now.getTime()}, a.id, ${event.key}, ${event.at.getTime()}, ${allowed ? "running" : "failed"}, ${allowed ? null : "automation_daily_limit"} from automations a where a.id = ${row.id} and a.enabled = 1
+    on conflict do nothing`);
+  return meta.changes === 1 ? id : null;
+}
+
+/** Returns why it didn't work, or null. */
+async function act({ db, env, workspace }: JobContext, { then, names }: AutomationInput, event: Happened, post: Post): Promise<string | null> {
+  try {
+    if (then === "slack_note") return (await post({ env, db }, noteFor(event, names))) ? null : "automation_no_slack";
+    if (then === "open_decision") {
+      await openDecision(db, {
+        kind: OWN, about: `${OWN}:${event.key}`, question: questionFor(event),
+        optionA: { label: "Yes, we'll look into it" }, optionB: { label: "No, it's fine" }, evidence: [{ label: "Where it comes from", text: "An automation on the Clean-up page asked this." }],
+      });
+      return null;
+    }
+    // One line for one event, also when two automations write it down.
+    await db.insert(changes).values({ id: `automation:${event.key}`, happenedOn: localDay(event.at, workspace.timeZone), kind: "other", title: changeTitle(event), origin: OWN }).onConflictDoNothing();
+    return null;
+  } catch (error) {
+    // Without an answer in time, the note may be there or not. It isn't sent twice.
+    if (error instanceof TryAgain) return error.code === "tool_timeout" ? "automation_stopped" : "automation_slack_busy";
+    if (!(error instanceof AppError)) await recordError(db, codeOf(error), "job:automations");
+    return codeOf(error);
+  }
+}

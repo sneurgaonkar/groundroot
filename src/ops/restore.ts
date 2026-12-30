@@ -41,6 +41,8 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
     const counts = await insertAll(env, tables, file, run);
     await run([
       ...counts.workspace,
+      // The install that the backup came from may still be running. Two of them must never change the same tool.
+      env.DB.prepare("UPDATE sources SET writes_on = 0, write_secret_encrypted = NULL"),
       asStatement(env, auditInsert(db, { actorId: null, action: "backup.restore", targetKind: "backup", result: "ok", ipHash })),
       // A key that was ended after the backup was made would work again. Everyone makes a new one.
       env.DB.prepare("DELETE FROM personal_keys"),

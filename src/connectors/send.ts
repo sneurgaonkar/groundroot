@@ -22,7 +22,15 @@ export type Request = {
 
 /** `service` says whose key this is. It can only go to that service's own addresses. */
 export async function send(service: Service, address: string, request: Request): Promise<Answer> {
-  const url = checkAllowed(service, request.method, address);
+  return sendChecked(checkAllowed(service, request.method, address), request);
+}
+
+/**
+ * For an address that was checked already. Only `send` and src/cleanup/hubspot.ts
+ * may call it. That one has a list of its own, so that the list here can stay
+ * one that only reads. A test looks for any other caller.
+ */
+export async function sendChecked(url: string, request: Request): Promise<Answer> {
   const headers: Record<string, string> = { accept: "application/json" };
   if (request.key !== undefined) headers.authorization = `Bearer ${request.key}`;
   if (request.body) headers["content-type"] = "application/json";

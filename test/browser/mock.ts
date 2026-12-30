@@ -30,7 +30,7 @@ export type Answers = { [K in Key]?: Answer<K> | ((asked: Asked) => Answer<K>) }
 const at = (day: string, time = "14:05") => `${day}T${time}:00.000Z`;
 export const NOW = new Date(at("2027-03-01", "15:00"));
 
-const homeModule = { name: "home", title: "Home", description: "What stands out, what waits for you and what changed.", menu: { group: "main" as "main" | "work" | "setup", note: null as string | null }, release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
+export const homeModule = { name: "home", title: "Home", description: "What stands out, what waits for you and what changed.", menu: { group: "main" as "main" | "work" | "setup", note: null as string | null }, release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
 export const reviewModule = { ...homeModule, name: "weekly-review", title: "Weekly review", description: "What moved, and why it probably moved.", release: 2, enabled: false, dataReady: false, needs: ["deals", "leads"] };
 
 export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers", description: "Leads, pipeline, visits and spend, each with the rows behind it." };

@@ -16,6 +16,9 @@ export const kindOf = (source: Pick<SourceRow, "kind">): ToolKind => source.kind
 const context = (sourceId: string) => `source:${sourceId}`;
 type Secrets = Pick<Env, "ENCRYPTION_SECRET">;
 
+/** Takes away the second key, the one that Clean-up may change records with. Whatever changes about a connection, this goes with it, and the owner turns it on again. */
+export const NO_WRITES = { writesOn: false, writeSecretEncrypted: null } as const;
+
 /** Everything this version doesn't know is left out. `outdated` says whether there was any. */
 export async function readSettings(env: Secrets, source: Pick<SourceRow, "id" | "secretEncrypted">): Promise<{ settings: ConnectionSettings; outdated: boolean }> {
   if (!source.secretEncrypted) return { settings: {}, outdated: false };

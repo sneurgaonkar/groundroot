@@ -31,6 +31,8 @@ In HubSpot:
 
 In Groundroot, press **Connect** beside HubSpot, paste the key and press **Connect**.
 
+This key can only read. If you want Groundroot to change close dates for you, [Clean-up](clean-up.md#let-groundroot-change-close-dates) needs a second one.
+
 To move to a different HubSpot account, disconnect first and choose **Delete it**. Otherwise records of both accounts end up side by side.
 
 ## Google Analytics and Search Console

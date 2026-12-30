@@ -1,12 +1,12 @@
 // Removes a source and every row and file that came from it, a few hundred rows
 // at a time. What belongs to a source is read from the database itself, so a
 // new table can't be forgotten. Stopping and starting again is safe.
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { AppError } from "../core/errors.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
-import { alerts, auditEvents, jobs, sources } from "../db/schema.ts";
+import { alerts, auditEvents, jobs, proposals, sources } from "../db/schema.ts";
 import { REPLACED } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { keepLock } from "../ops/locks.ts";
@@ -33,6 +33,9 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
       if (!source) return true; // this step was saved before, and is being repeated
       await stillMine();
       await db.batch([
+        db.delete(proposals).where(eq(proposals.connectionId, sourceId)),
+        // What an automation asked about a deal has its name, and the deal's ID in "automation:<trigger>:<ID>:...". All its deals are gone by now.
+        db.run(sql`delete from decisions where kind = 'automation' and evidence_json ->> '$.about' like 'automation:deal_%' and not exists (select 1 from deals where deals.id = ('["' || replace(evidence_json ->> '$.about', ':', '","') || '"]') ->> '$[2]')`),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
         db.update(alerts).set({ closedAt: now(), sentTo: REPLACED }).where(and(eq(alerts.subject, sourceId), isNull(alerts.closedAt))),

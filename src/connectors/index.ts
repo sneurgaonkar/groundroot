@@ -11,14 +11,16 @@ import { googleConnector } from "./google/index.ts";
 import { accountEmail, tidyGoogleKey } from "./google/key.ts";
 import { directApi, directLine } from "./hubspot/direct.ts";
 import { hubspotReads } from "./hubspot/read.ts";
-import { kindOf, openSettings, routeOf } from "./settings.ts";
+import { accountOf } from "./hubspot/links.ts";
+import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
 import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
 
 export { accessFor } from "./access.ts";
 export { sameStage } from "./hubspot/map.ts";
 export { retireOldConnections } from "./retired.ts";
-export { openSettings, routeOf, sealSettings } from "./settings.ts";
+export { recordLink } from "./hubspot/links.ts";
+export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 export { TOOLS } from "./tools.ts";
 export type { Connector, SourceRow, ToolKind } from "./types.ts";
 
@@ -52,6 +54,21 @@ export const tidyKey = (kind: ToolKind, pasted: string): string =>
 export const sharesKeyWith = (kind: ToolKind): ToolKind | null => (GOOGLE.includes(kind) ? GOOGLE.find((other) => other !== kind)! : null);
 /** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */
 export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) ? accountEmail(waiting?.key ?? key) : null);
+
+/** Notes where people find this account's records in the tool, so that a page can link to them. It asks the tool only once. */
+export async function rememberAccount({ env, db }: ConnectorContext, source: SourceRow): Promise<void> {
+  if (source.kind !== "hubspot" || source.route !== "direct" || source.status !== "connected" || !source.secretEncrypted) return;
+  const settings = await openSettings(env, source);
+  if (settings.webAddress) return;
+  const api = directApi(settings);
+  for (const object of ["deals", "contacts", "companies"] as const) {
+    const webAddress = accountOf(await api.list(object, { limit: 1, properties: [] }));
+    if (!webAddress) continue;
+    // Unless someone changed the connection meanwhile.
+    await db.update(sources).set({ secretEncrypted: await sealSettings(env, source.id, { ...settings, webAddress }) }).where(and(eq(sources.id, source.id), eq(sources.secretEncrypted, source.secretEncrypted)));
+    return;
+  }
+}
 
 /** Posts one of our own messages to the owner's channel. Returns false if Slack isn't connected. */
 export async function postNote(context: ConnectorContext, text: string): Promise<boolean> {
