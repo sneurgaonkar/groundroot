@@ -2,12 +2,13 @@ import { expect, test, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { API } from "../contract.ts";
 import { ROLES } from "../../db/schema.ts";
+import { BEFORE_TWO_STEP } from "../http.ts";
 import { authRoutes } from "./index.ts";
 import { audit, Browser, db, interrupt, join, OWNER_EMAIL, PASSWORD, setUp, tokenIn } from "./test-client.ts";
 import { eq } from "drizzle-orm";
 import { user } from "../../db/schema.ts";
 
-const NAMES = ["session", "setup", "signIn", "signOut", "signOutEverywhere", "changePassword", "lookUpLink", "acceptLink", "people", "invite", "cancelInvite", "resetLink", "changeRole", "removePerson", "settings"] as const;
+const NAMES = ["session", "setup", "signIn", "signOut", "signOutEverywhere", "changePassword", "lookUpLink", "acceptLink", "signInCode", "startTwoStep", "confirmTwoStep", "newBackupCodes", "turnOffTwoStep", "resetTwoStep", "people", "invite", "cancelInvite", "resetLink", "changeRole", "removePerson", "settings"] as const;
 
 test("this area answers exactly the addresses it owns, each with the contract's rule", () => {
   const listed = authRoutes.map(({ method, path, access }) => ({ method, path, access }));
@@ -34,6 +35,18 @@ test("every address lets in the roles it names and nobody else", async () => {
     }
   }
   expect(checked).toBe(authRoutes.length * 4);
+
+  // The same addresses for an owner who hasn't set up two-step sign-in: only the public ones and the short list answer.
+  await owner.signIn();
+  const { id, email } = await join(owner, "reader", "new-owner@quillmere.example");
+  await owner.call("changeRole", { role: "owner" }, { id });
+  for (const name of NAMES) {
+    const caller = new Browser();
+    expect((await caller.signIn(email)).status).toBe(200);
+    const { code } = await caller.call(name, {}, { id: "nobody" });
+    if (API[name].access === "public" || BEFORE_TWO_STEP.has(`${API[name].method} ${API[name].path}`)) expect(code, name).not.toMatch(/^(signed_out|no_access|no_rule|internal|two_step_needed)$/);
+    else expect(code, name).toBe("two_step_needed");
+  }
 }, 60_000);
 
 test("a stranger learns only whether setup is needed and the version", async () => {
@@ -84,7 +97,7 @@ test("the audit log has every action, and no log holds an email, a name or a pas
   const rows = await audit();
   expect(rows.map(({ action, result }) => `${action} ${result}`).sort()).toEqual([
     "invite.accept ok", "invite.cancel ok", "invite.create ok", "invite.create ok", "password.change ok", "password.change refused", "password.reset ok", "person.remove ok",
-    "reset_link.create ok", "role.change ok", "settings.change ok", "setup ok", "sign_in ok", "sign_in refused", "sign_in refused", "sign_out ok", "sign_out_everywhere ok",
+    "reset_link.create ok", "role.change ok", "settings.change ok", "setup ok", "sign_in ok", "sign_in refused", "sign_in refused", "sign_out ok", "sign_out_everywhere ok", "two_step.on ok",
   ]);
   expect(rows.filter((row) => row.result === "refused" && row.action === "sign_in").map((row) => row.actorId).sort()).toEqual([id, null].sort());
   expect(rows.find((row) => row.action === "person.remove")).toMatchObject({ actorId: me, targetId: id });

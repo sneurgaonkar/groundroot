@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { EVENTS, expect, file, NEW_INSTALL, OWNER, PEOPLE, READER, Refusal, SIGNED_OUT, test, TOKEN, VISITOR, reviewModule } from "./mock.ts";
 
 const DONE = { ok: true } as const;
+const IN = { ok: true, codeNeeded: false } as const;
 const wrongPassword = new Refusal(401, "wrong_sign_in", "That email and password don't match.", "Check both and try again.");
 
 test("signing in brings you back to the page you wanted", async ({ page, api }) => {
@@ -16,7 +17,7 @@ test("signing in brings you back to the page you wanted", async ({ page, api }) 
   await expect(page.getByRole("alert")).toBeFocused();
   await expect(page.getByLabel("Email")).toHaveValue("Maya@HarborLane.example");
 
-  server.now({ signIn: () => { server.now({ session: OWNER }); return DONE; } });
+  server.now({ signIn: () => { server.now({ session: OWNER }); return IN; } });
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/people?from=mail");
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeFocused();
@@ -81,7 +82,7 @@ test("restoring a backup sends the file and the code, then shows the counts", as
 });
 
 test("a reset link sets a new password, and its token leaves the address bar", async ({ page, api }) => {
-  const server = await api({ session: VISITOR, acceptLink: DONE, lookUpLink: { purpose: "reset", email: "dev@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" } });
+  const server = await api({ session: VISITOR, acceptLink: IN, lookUpLink: { purpose: "reset", email: "dev@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" } });
   await page.goto(`/reset#${TOKEN}`);
   await expect(page.getByText("This is for the account dev@harborlane.example.")).toBeVisible();
   await expect(page).toHaveURL("/reset");
@@ -221,7 +222,7 @@ test("a new password needs the current one", async ({ page, api }) => {
   const server = await api({ session: READER, changePassword: DONE });
   await page.goto("/settings");
   // A reader gets only what is theirs.
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your password", "Signed-in devices"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your password", "Two-step sign-in", "Signed-in devices"]);
   await page.getByLabel("New password", { exact: true }).fill("tangerine bicycle parade");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByLabel("Current password", { exact: true })).toBeFocused();

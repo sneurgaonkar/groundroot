@@ -2,6 +2,7 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
 import { ApiFailure } from "./api.ts";
+import { safeBack } from "./back.ts";
 import { Entry } from "./entry.tsx";
 import { later } from "./later.tsx";
 import { SignIn } from "./pages/sign-in.tsx";
@@ -13,6 +14,7 @@ const pages = {
   "/setup": later(() => import("./pages/setup.tsx")),
   "/restore": later(() => import("./pages/restore.tsx")),
   "/welcome": later(() => import("./pages/welcome.tsx")),
+  "/two-step": later(() => import("./pages/two-step.tsx")),
   "/people": later(() => import("./pages/people.tsx")),
   "/settings": later(() => import("./pages/settings.tsx")),
   "/activity": later(() => import("./pages/activity.tsx")),
@@ -32,13 +34,6 @@ const draw = (path: keyof typeof pages) => {
   return <Route path={path} element={<Page />} />;
 };
 
-/** Only an address inside this app, so a crafted link can't send people elsewhere. */
-export function safeBack(back: string | null): string {
-  if (!back || !URL.canParse(back, location.origin)) return "/";
-  const url = new URL(back, location.origin);
-  return url.origin === location.origin && !back.startsWith("/sign-in") ? url.pathname + url.search + url.hash : "/";
-}
-
 function OnlyNew() {
   const { pathname } = useLocation();
   const { setupNeeded, person } = useSession().session;
@@ -55,7 +50,11 @@ function OnlySignedOut() {
 function OnlySignedIn() {
   const { pathname, search, hash } = useLocation();
   const here = pathname + search + hash;
-  return useSession().session.person ? <Outlet /> : <Navigate to={here === "/" ? "/sign-in" : `/sign-in?back=${encodeURIComponent(here)}`} replace />;
+  const { person } = useSession().session;
+  if (!person) return <Navigate to={here === "/" ? "/sign-in" : `/sign-in?back=${encodeURIComponent(here)}`} replace />;
+  // The server refuses an owner everything else until then. This only leads the way.
+  if (person.role === "owner" && !person.twoStep && pathname !== "/two-step") return <Navigate to={here === "/" ? "/two-step" : `/two-step?back=${encodeURIComponent(here)}`} replace />;
+  return <Outlet />;
 }
 
 function NotFound() {
@@ -101,7 +100,7 @@ export function App() {
                 <Route element={<OnlySignedOut />}><Route path="/sign-in" element={<SignIn />} /></Route>
                 <Route path="/invite" element={<privateLink.Page key="invite" />} />
                 <Route path="/reset" element={<privateLink.Page key="reset" />} />
-                <Route element={<OnlySignedIn />}>{draw("/welcome")}</Route>
+                <Route element={<OnlySignedIn />}>{draw("/welcome")}{draw("/two-step")}</Route>
               </Route>
             </Route>
             <Route element={<OnlyReady />}>

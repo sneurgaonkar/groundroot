@@ -23,6 +23,9 @@ test("a new role counts on the next request", async () => {
   const { browser, id } = await join(owner, "reader");
   expect((await browser.call("people")).code).toBe("no_access");
   expect((await owner.call("changeRole", { role: "owner" }, { id })).status).toBe(200);
+  // An owner's pages open once two-step sign-in is on.
+  expect((await browser.call("people")).code).toBe("two_step_needed");
+  await browser.turnOnTwoStep();
   expect((await browser.call("people")).status).toBe(200);
   await owner.call("changeRole", { role: "editor" }, { id });
   expect((await browser.call("people")).code).toBe("no_access");

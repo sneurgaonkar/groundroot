@@ -44,7 +44,7 @@ const helpers: ConnectionHelpers = {
   startSync, startDelete,
   postNote: async () => outside.noteSent,
 };
-const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s" }) });
+const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s", twoStep: true }) });
 async function send(method: string, path: string, body?: object, role: Role = "owner") {
   const ctx = createExecutionContext();
   const response = await app(role).fetch(new Request(ORIGIN + path, { method, headers: { origin: ORIGIN, "content-type": "application/json" }, ...(body && { body: JSON.stringify(body) }) }), env, ctx);

@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
-import { buildApp, EVERYONE, OWNER, route, type Actor, type Role, type Route } from "./http.ts";
+import { BEFORE_TWO_STEP, buildApp, EVERYONE, OWNER, route, type Actor, type Role, type Route } from "./http.ts";
 
 const ORIGIN = "https://hub.example";
 const routes: Route[] = [
@@ -13,11 +13,11 @@ const routes: Route[] = [
   route({ method: "GET", path: "/boom", access: "public", handler: async () => { throw new Error("maya@quillmere.example"); } }),
   { method: "GET", path: "/forgot", handler: async () => ({ secret: true }) },
 ];
-const as = (role: Role | null): Actor | null => role && { id: "u1", name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1" };
+const as = (role: Role | null, twoStep = true): Actor | null => role && { id: "u1", name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1", twoStep };
 
-async function call(path: string, role: Role | null, init?: RequestInit) {
+async function call(path: string, role: Role | null, init?: RequestInit, twoStep = true) {
   const ctx = createExecutionContext();
-  const app = buildApp(routes, { getActor: async () => as(role) });
+  const app = buildApp(routes, { getActor: async () => as(role, twoStep) });
   const response = await app.fetch(new Request(ORIGIN + path, init), env, ctx);
   await waitOnExecutionContext(ctx);
   return { status: response.status, headers: response.headers, body: (await response.json()) as any };
@@ -30,6 +30,15 @@ test("a role gets in only where the route names it", async () => {
   expect((await call("/owner", null)).body.error.code).toBe("signed_out");
   expect((await call("/all", "reader")).status).toBe(200);
   expect((await call("/open", null)).status).toBe(200);
+});
+
+test("an owner without two-step sign-in gets in nowhere, unless the short list names the route", async () => {
+  // Also where every role may go: the rule is about the account, not about the page.
+  for (const path of ["/owner", "/all"]) expect((await call(path, "owner", undefined, false)).body.error.code).toBe("two_step_needed");
+  expect((await call("/forgot", "owner", undefined, false)).body.error.code).toBe("no_rule");
+  expect((await call("/open", "owner", undefined, false)).status).toBe(200);
+  expect((await call("/all", "editor", undefined, false)).status).toBe(200);
+  expect([...BEFORE_TWO_STEP].sort()).toEqual(["POST /api/password", "POST /api/sign-out", "POST /api/sign-out-everywhere", "POST /api/two-step/confirm", "POST /api/two-step/start"]);
 });
 
 test("a route with no rule refuses everyone", async () => {

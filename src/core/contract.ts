@@ -15,7 +15,7 @@ export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.
 
 export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
 export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: z.array(z.string()) });
-export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable() });
+export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable(), twoStep: z.boolean() });
 export const inviteView = z.object({ id, purpose: z.enum(["invite", "reset"]), email: z.string(), role, expiresAt: instant });
 export const linkView = z.object({ url: z.string(), expiresAt: instant });
 export const auditView = z.object({ id, happenedAt: instant, actorName: z.string().nullable(), action: z.string(), targetKind: z.string().nullable(), targetId: z.string().nullable(), result: z.enum(["ok", "refused", "failed"]) });
@@ -154,28 +154,48 @@ export const answerView = z.object({
 export const askedView = z.object({ answer: answerView, sealed: z.string() });
 export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
 
+// --- Two-step sign-in ---
+const typedPassword = z.string().min(1, "Enter your password.").max(128);
+/** Six digits from the app, or a backup code. People type both with spaces, dashes and capitals. */
+const stepCode = z.string().trim().min(1, "Enter a code.").max(40, "That is too long for a code.");
+/** `codeNeeded` means that the password was right and nobody is signed in yet. */
+const signedIn = z.object({ ok: z.literal(true), codeNeeded: z.boolean() });
+/** Shown once. */
+const backupCodes = z.object({ backupCodes: z.array(z.string()) });
+
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
   session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
     setupNeeded: z.boolean(), version: z.string(),
-    person: z.object({ id, name: z.string(), email: z.string(), role }).nullable(),
-    // Only for someone signed in. Before that, both are empty.
+    person: z.object({ id, name: z.string(), email: z.string(), role, twoStep: z.boolean() }).nullable(),
+    // Only for someone signed in. An owner without two-step sign-in gets no modules until it is on.
     workspace: workspaceView.nullable(), modules: z.array(moduleView), sampleLoaded: z.boolean(),
   }) },
   setup: { method: "POST", path: "/api/setup", access: "public", body: z.object({ setupCode: z.string().min(1, "Enter the setup code.").max(200), name, email, password, workspaceName: name, timeZone, fiscalYearStartMonth: z.number().int().min(1).max(12) }), returns: z.object({ ok: z.literal(true) }) },
-  signIn: { method: "POST", path: "/api/sign-in", access: "public", body: z.object({ email, password: z.string().min(1, "Enter your password.").max(128) }), returns: z.object({ ok: z.literal(true) }) },
+  signIn: { method: "POST", path: "/api/sign-in", access: "public", body: z.object({ email, password: typedPassword }), returns: signedIn },
+  /** The second step. `backupCodesLeft` is null when the code came from the app. */
+  signInCode: { method: "POST", path: "/api/sign-in/code", access: "public", body: z.object({ code: stepCode }), returns: z.object({ ok: z.literal(true), backupCodesLeft: z.number().nullable() }) },
+  /** Gives the key for the app. Nothing is on until it is confirmed. Someone who has it on already, and moves to a new phone, sends a code too. */
+  startTwoStep: { method: "POST", path: "/api/two-step/start", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode.optional() }), returns: z.object({ key: z.string(), link: z.string(), sealed: z.string() }) },
+  /** `sealed` is what the start gave back. */
+  confirmTwoStep: { method: "POST", path: "/api/two-step/confirm", access: ["owner", "editor", "reader"], body: z.object({ sealed: z.string().min(1).max(2000), code: stepCode }), returns: backupCodes },
+  newBackupCodes: { method: "POST", path: "/api/two-step/codes", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode }), returns: backupCodes },
+  /** An owner can't turn it off, only move it to a new phone. */
+  turnOffTwoStep: { method: "POST", path: "/api/two-step/off", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode }), returns: z.object({ ok: z.literal(true) }) },
   signOut: { method: "POST", path: "/api/sign-out", access: ["owner", "editor", "reader"], returns: z.object({ ok: z.literal(true) }) },
   signOutEverywhere: { method: "POST", path: "/api/sign-out-everywhere", access: ["owner", "editor", "reader"], returns: z.object({ ok: z.literal(true) }) },
   changePassword: { method: "POST", path: "/api/password", access: ["owner", "editor", "reader"], body: z.object({ current: z.string().min(1).max(128), next: password }), returns: z.object({ ok: z.literal(true) }) },
   // Links look like /invite#<token>. The part after # is never sent to a server or saved in its logs.
   lookUpLink: { method: "POST", path: "/api/links/look-up", access: "public", body: z.object({ token }), returns: z.object({ purpose: z.enum(["invite", "reset"]), email: z.string(), role, workspaceName: z.string() }) },
-  acceptLink: { method: "POST", path: "/api/links/accept", access: "public", body: z.object({ token, name: name.optional(), password }), returns: z.object({ ok: z.literal(true) }) },
+  acceptLink: { method: "POST", path: "/api/links/accept", access: "public", body: z.object({ token, name: name.optional(), password }), returns: signedIn },
   people: { method: "GET", path: "/api/people", access: ["owner"], returns: z.object({ people: z.array(personView), invites: z.array(inviteView) }) },
   invite: { method: "POST", path: "/api/invites", access: ["owner"], body: z.object({ email, role }), returns: linkView },
   cancelInvite: { method: "DELETE", path: "/api/invites/:id", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   resetLink: { method: "POST", path: "/api/people/:id/reset-link", access: ["owner"], returns: linkView },
   changeRole: { method: "PATCH", path: "/api/people/:id", access: ["owner"], body: z.object({ role }), returns: z.object({ ok: z.literal(true) }) },
   removePerson: { method: "DELETE", path: "/api/people/:id", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
+  /** For someone who lost their phone and their backup codes. */
+  resetTwoStep: { method: "DELETE", path: "/api/people/:id/two-step", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean() }).partial(), returns: workspaceView },
   module: { method: "GET", path: "/api/modules/:name", access: ["owner", "editor", "reader"], returns: modulePage },
   switchModule: { method: "PATCH", path: "/api/modules/:name", access: ["owner"], body: z.object({ enabled: z.boolean() }), returns: moduleView },

@@ -30,7 +30,7 @@ const nothing: Parameters<typeof buildBrainRoutes>[0] = { ask: () => { throw new
 export async function call(key: Key, input: { as?: Role | null; id?: string; body?: unknown; raw?: BodyInit; query?: string } = {}, parts = nothing) {
   const { as = "owner", id = "none", body, raw, query = "" } = input;
   const { method, path } = API[key] as Api[Key];
-  const app = buildApp(buildBrainRoutes(parts), { getActor: async () => as && { id: as, name: NAMES[as], email: `${as}@harborlane.example`, role: as, sessionId: "s1" } });
+  const app = buildApp(buildBrainRoutes(parts), { getActor: async () => as && { id: as, name: NAMES[as], email: `${as}@harborlane.example`, role: as, sessionId: "s1", twoStep: true } });
   const ctx = createExecutionContext();
   const response = await app.fetch(new Request(ORIGIN + path.replace(/:\w+/, encodeURIComponent(id)) + query, {
     method, headers: { origin: ORIGIN, "content-type": raw ? "application/octet-stream" : "application/json" }, ...(method !== "GET" && { body: raw ?? JSON.stringify(body ?? {}) }),

@@ -6,18 +6,18 @@ import { auditInsert } from "../audit.ts";
 import { API } from "../contract.ts";
 import { emailFingerprint } from "../crypto.ts";
 import { AppError, defineErrors } from "../errors.ts";
-import { route, type Route } from "../http.ts";
+import { needsTwoStep, route, type Route } from "../http.ts";
 import { newId } from "../ids.ts";
 import { takeTry } from "../limits.ts";
 import { listModules } from "../modules.ts";
 import { getWorkspace, showWorkspace } from "../settings.ts";
 import { VERSION } from "../version.ts";
 import { changeIf } from "./guard.ts";
-import { findCredential, forgetCookie, passwordTools, returnTry, startSession } from "./session.ts";
+import { endCodeSteps, findCredential, forgetCookie, passwordTools, requirePassword, returnTry, startSession } from "./session.ts";
 import { isSetUp, requireSetupCode } from "./setup-code.ts";
+import { forgetCodeTries } from "./two-step.ts";
 
 defineErrors({
-  password_wrong: { status: 400, what: "Your current password isn't right, so nothing was changed.", next: "Type the password you signed in with, or ask an owner for a password reset link." },
   password_moved: { status: 409, what: "Your password was changed somewhere else a moment ago.", next: "Sign in again with the new password." },
 });
 
@@ -31,13 +31,16 @@ export const signInRoutes: Route[] = [
     ...API.session,
     handler: async ({ db, actor }) => {
       if (!actor) return { setupNeeded: !(await isSetUp(db)), version: VERSION, person: null, workspace: null, modules: [], sampleLoaded: false };
+      const { id, name, email, role, twoStep } = actor;
+      const person = { id, name, email, role, twoStep };
+      // This route is public, so the rule about owners in http.ts doesn't reach it. Only what the setup page needs.
+      if (needsTwoStep(actor)) return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(await getWorkspace(db)), modules: [], sampleLoaded: false };
       const [settings, modules, sample] = await Promise.all([
         getWorkspace(db),
         listModules(db, actor.role),
         db.select({ id: sources.id }).from(sources).where(eq(sources.id, SAMPLE_SOURCE)),
       ]);
-      const { id, name, email, role } = actor;
-      return { setupNeeded: false, version: VERSION, person: { id, name, email, role }, workspace: showWorkspace(settings), modules, sampleLoaded: sample.length > 0 };
+      return { setupNeeded: false, version: VERSION, person, workspace: showWorkspace(settings), modules, sampleLoaded: sample.length > 0 };
     },
   }),
 
@@ -79,18 +82,16 @@ export const signInRoutes: Route[] = [
       await takeTry(db, accountKey, FAILED_PER_ACCOUNT);
 
       // Looked up for the audit log whether or not the account exists, so both take the same steps.
-      const actorId = (await findCredential(db, body.email))?.userId ?? null;
+      const actorId = (await findCredential(db, { email: body.email }))?.userId ?? null;
       try {
-        await startSession(ctx, body.email, body.password, [
-          returnTry(db, addressKey),
-          returnTry(db, accountKey),
-          auditInsert(db, { actorId, action: "sign_in", result: "ok", ipHash }),
-        ]);
+        const { codeNeeded } = await startSession(ctx, body.email, body.password,
+          [returnTry(db, addressKey), returnTry(db, accountKey)],
+          [auditInsert(db, { actorId, action: "sign_in", result: "ok", ipHash })]);
+        return { ok: true, codeNeeded };
       } catch (error) {
         if (error instanceof AppError && error.code === "sign_in_wrong") await auditInsert(db, { actorId, action: "sign_in", result: "refused", ipHash });
         throw error;
       }
-      return { ok: true };
     },
   }),
 
@@ -113,6 +114,7 @@ export const signInRoutes: Route[] = [
       const { db, actor, ipHash } = ctx;
       await db.batch([
         db.delete(session).where(eq(session.userId, actor.id)),
+        endCodeSteps(db, actor.id),
         auditInsert(db, { actorId: actor.id, action: "sign_out_everywhere", result: "ok", ipHash }),
       ]);
       forgetCookie(ctx);
@@ -124,17 +126,14 @@ export const signInRoutes: Route[] = [
     ...API.changePassword,
     handler: async (ctx) => {
       const { db, actor, body, ipHash } = ctx;
-      await takeTry(db, `password:${actor.id}`, FAILED_PER_ACCOUNT);
+      const old = await requirePassword(ctx, body.current, "password.change", "current");
       const tools = await passwordTools(ctx);
-      const old = (await findCredential(db, actor.email))?.password;
-      if (!old || !(await tools.verify({ hash: old, password: body.current }))) {
-        await auditInsert(db, { actorId: actor.id, action: "password.change", result: "refused", ipHash });
-        throw new AppError("password_wrong", { current: "That isn't your current password." });
-      }
       const mine = and(eq(account.userId, actor.id), eq(account.providerId, "credential"));
       await changeIf(db, { password_moved: sql`exists ${db.select({ id: account.id }).from(account).where(and(mine, eq(account.password, old)))}` }, [
         db.update(account).set({ password: await tools.hash(body.next) }).where(mine),
         db.delete(session).where(and(eq(session.userId, actor.id), ne(session.id, actor.sessionId))),
+        endCodeSteps(db, actor.id),
+        forgetCodeTries(db, actor.id),
         db.delete(invites).where(and(eq(invites.userId, actor.id), isNull(invites.usedAt))),
         auditInsert(db, { actorId: actor.id, action: "password.change", targetKind: "person", targetId: actor.id, result: "ok", ipHash }),
       ]);

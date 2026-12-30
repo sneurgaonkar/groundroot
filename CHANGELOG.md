@@ -7,6 +7,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 The groundwork. It isn't ready for real customer data yet.
 
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
+- Two-step sign-in with an authenticator app and backup codes. Everyone can turn it on in Settings. Owners need it, and set it up right after their first sign-in.
 - Quillmere Shifts, a made-up company, to look around in.
 - A Connections page for HubSpot, Google Analytics, Google Search Console, Slack and files. It says what each tool shares and who sees it, and it can disconnect a tool and delete its data.
 - Pages for people and invites, settings, the activity log and health. They work on a phone, by keyboard and in dark mode.

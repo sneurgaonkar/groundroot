@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { codeFor, stepAt } from "../../../src/core/auth/totp.ts";
 
 test.describe.configure({ mode: "serial", timeout: 60_000 });
 
@@ -18,6 +19,9 @@ const READER = { name: "Rafi Lindqvist", email: "rafi@harborlane.example", passw
 let owner: Page;
 let reader: Page;
 let backup: string;
+/** What the owner's phone and paper hold. */
+let key: string;
+let backupCodes: string[];
 const problems: string[] = [];
 
 /** Collects what a person wouldn't see but we must know about. */
@@ -56,7 +60,18 @@ test("a wrong setup code is refused, and the right one makes the first owner", a
   await expect(owner.getByRole("alert")).toBeVisible();
   await owner.getByLabel("Setup code").fill(SETUP_CODE);
   await owner.getByRole("button", { name: "Create the workspace" }).click();
-  // Signed in right away, without typing the password again.
+  // Signed in right away, but an owner's pages wait for the second step.
+  await expect(owner.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible();
+  expect(await owner.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403]);
+  await owner.getByRole("textbox", { name: "Your password" }).fill(OWNER.password);
+  await owner.getByRole("button", { name: "Continue" }).click();
+  key = (await owner.locator(".key code").innerText()).replaceAll(" ", "");
+  await owner.getByRole("textbox", { name: "Code" }).fill(await codeFor(key, stepAt(Date.now())));
+  await owner.getByRole("button", { name: "Turn it on" }).click();
+  await expect(owner.getByRole("heading", { name: "Save your backup codes" })).toBeVisible();
+  backupCodes = await owner.getByRole("list", { name: "Backup codes" }).getByRole("listitem").allInnerTexts();
+  expect(backupCodes).toHaveLength(10);
+  await owner.getByRole("button", { name: "I've saved them" }).click();
   await expect(owner.getByRole("heading", { name: "Harbor Lane Software is ready" })).toBeVisible();
 });
 
@@ -118,7 +133,7 @@ test("a backup is made and downloaded, and it can't be read", async () => {
 
 test("the activity log tells the story, and Health is well", async () => {
   await owner.getByRole("link", { name: "Activity log" }).click();
-  for (const line of ["Set up the workspace", "Loaded the sample company", "Made an invite link", "Joined with an invite", "Tried to sign in", "Started a backup", "Finished a backup"]) {
+  for (const line of ["Set up the workspace", "Turned on two-step sign-in", "Loaded the sample company", "Made an invite link", "Joined with an invite", "Tried to sign in", "Started a backup", "Finished a backup"]) {
     await expect(owner.getByText(line).first()).toBeVisible();
   }
   const saved = owner.waitForEvent("download");
@@ -138,7 +153,7 @@ test("the real pages pass the accessibility check", async () => {
   }
 });
 
-test("the backup opens in a second, empty install, with the old passwords", async ({ browser }) => {
+test("the backup opens in a second, empty install, with the old passwords and codes", async ({ browser }) => {
   const page = watch(await (await browser.newContext()).newPage());
   await page.goto(`${NEW_HUB}/restore`);
   await page.getByLabel("Setup code").fill(SETUP_CODE);
@@ -148,6 +163,14 @@ test("the backup opens in a second, empty install, with the old passwords", asyn
   await expect(page.getByRole("row", { name: "Deals 160" })).toBeVisible();
   await page.getByRole("button", { name: "Go to sign in" }).click();
   await signIn(page, OWNER);
+  await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
+  // The password alone opens nothing.
+  await page.goto(NEW_HUB);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await signIn(page, OWNER);
+  await page.getByRole("button", { name: "Use a backup code" }).click();
+  await page.getByLabel("Backup code").fill(backupCodes[0]!);
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await expect(page.getByText("160", { exact: true })).toBeVisible();
   await page.context().close();

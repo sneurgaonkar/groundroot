@@ -13,7 +13,8 @@ import { newId, newToken } from "../ids.ts";
 import { takeTry } from "../limits.ts";
 import { getWorkspace } from "../settings.ts";
 import { changeIf, isOpen, isOwner, personExists } from "./guard.ts";
-import { originOf, passwordTools, startSession } from "./session.ts";
+import { endCodeSteps, originOf, passwordTools, startSession } from "./session.ts";
+import { forgetCodeTries } from "./two-step.ts";
 
 defineErrors({
   link_dead: { status: 404, what: "This link doesn't work anymore. It was already used, replaced or canceled, or it ran out.", next: "Ask an owner of your Groundroot for a new link." },
@@ -77,12 +78,15 @@ export const linkRoutes: Route[] = [
         await changeIf(db, { link_dead: stillOpen }, [
           db.update(account).set({ password }).where(and(eq(account.userId, userId), eq(account.providerId, "credential"))),
           db.delete(session).where(eq(session.userId, userId)),
+          endCodeSteps(db, userId),
+          forgetCodeTries(db, userId),
           markUsed,
           auditInsert(db, { actorId: userId, action: "password.reset", targetKind: "person", targetId: userId, result: "ok", ipHash }),
         ]);
       }
-      await startSession(ctx, link.email, body.password);
-      return { ok: true };
+      // A new password isn't a second step: whoever has two-step sign-in on still needs a code.
+      const { codeNeeded } = await startSession(ctx, link.email, body.password);
+      return { ok: true, codeNeeded };
     },
   }),
 

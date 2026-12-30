@@ -13,7 +13,7 @@ import { takeLock } from "./locks.ts";
 export const ORIGIN = "https://hub.example";
 export const db = openDb(env);
 export const ROLES_AND_NOBODY = ["owner", "editor", "reader", null] as const;
-export const as = (role: Role | null): Actor | null => role && { id: `person-${role}`, name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1" };
+export const as = (role: Role | null): Actor | null => role && { id: `person-${role}`, name: "Maya", email: "maya@quillmere.example", role, sessionId: "s1", twoStep: true };
 
 export async function request(method: string, path: string, role: Role | null, init: RequestInit = {}, using: Env = env, routes: Route[] = opsRoutes): Promise<Response> {
   const ctx = createExecutionContext();

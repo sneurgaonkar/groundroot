@@ -9,6 +9,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | What | Where | How long |
 | --- | --- | --- |
 | Accounts: name, email, role. Passwords only as a one-way hash | Main database (D1) | Until an owner removes the person |
+| Two-step sign-in, for people who use it: the key they share with their authenticator app, and their backup codes. Both encrypted | Main database | Until they turn it off, an owner resets it, or the person is removed |
 | Sign-ins that are still active. The browser and internet address are not saved | Main database | 7 days at most, or 24 hours without use |
 | Workspace settings | Main database | Until you delete the install |
 | Activity log: who did what and when, as codes and IDs. No names or typed text. Nobody can edit it | Main database | Until you delete the install |
@@ -25,7 +26,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Weekly backups, encrypted | Your file storage (R2) | The newest eight are kept |
 | App logs: time, page, result, duration and IDs | Cloudflare's logs in your account | A few days, set by Cloudflare |
 
-To stop password guessing, tries are counted by a one-way fingerprint, not by a name or address. The activity log uses a fingerprint too.
+To stop guessing of passwords and codes, tries are counted by a one-way fingerprint, not by a name or address. The activity log uses a fingerprint too.
 
 Backups and saved keys are encrypted with your `ENCRYPTION_SECRET`. The rest of the database is protected by Cloudflare's own encryption, and anyone with access to your Cloudflare account can read it.
 

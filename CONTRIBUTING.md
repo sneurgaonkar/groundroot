@@ -26,7 +26,7 @@ It takes about 15 minutes. You don't need a Cloudflare account, a connection acc
 1. Fork the repo and clone it. Switch to `dev`.
 2. Install the [Node](https://nodejs.org) version named in `.nvmrc`, then run `npm ci`.
 3. Run `npm run setup`. It makes a local database, writes throwaway secrets and loads the sample company.
-4. Run `npm run dev` and open the address it prints. Sign in with the test accounts shown in the terminal, one per role.
+4. Run `npm run dev` and open the address it prints. Sign in with the test accounts shown in the terminal, one per role. The owner sets up two-step sign-in the first time, like every owner. There is no way to skip it, not even here.
 5. Run `npm test` before you push. The first time, get its browser with `npx playwright install chromium`.
 
 | Command | What it does |

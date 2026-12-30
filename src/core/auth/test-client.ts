@@ -3,51 +3,90 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { openDb } from "../../db/index.ts";
-import { auditEvents, user } from "../../db/schema.ts";
+import { auditEvents, twoFactor, user } from "../../db/schema.ts";
 import { API } from "../contract.ts";
 import { buildApp, type Role } from "../http.ts";
 import { authRoutes, getActor } from "./index.ts";
+import { codeFor, stepAt } from "./totp.ts";
+import { seal } from "./two-step.ts";
 
 export const db = openDb(env);
 export const PASSWORD = "made-up-password-1";
 export const OWNER_EMAIL = "maya@quillmere.example";
 export const SETUP = { setupCode: env.SETUP_CODE, name: "Maya Example", email: OWNER_EMAIL, password: PASSWORD, workspaceName: "Quillmere Shifts", timeZone: "America/Chicago", fiscalYearStartMonth: 2 };
 
-type AuthRoute = "session" | "setup" | "signIn" | "signOut" | "signOutEverywhere" | "changePassword" | "lookUpLink" | "acceptLink" | "people" | "invite" | "cancelInvite" | "resetLink" | "changeRole" | "removePerson" | "settings";
+type AuthRoute = "session" | "setup" | "signIn" | "signOut" | "signOutEverywhere" | "changePassword" | "lookUpLink" | "acceptLink" | "signInCode" | "startTwoStep" | "confirmTwoStep" | "newBackupCodes" | "turnOffTwoStep" | "resetTwoStep" | "people" | "invite" | "cancelInvite" | "resetLink" | "changeRole" | "removePerson" | "settings";
 type Options = { id?: string; headers?: Record<string, string> };
 
 const app = buildApp(authRoutes, { getActor });
 
 export class Browser {
+  /** The session. */
   cookie = "";
+  /** A sign-in that waits for its second step. */
+  codeCookie = "";
   lastCookie = "";
+  /** Everything the last answer set. */
+  set: string[] = [];
   constructor(readonly origin = "https://hub.example", readonly address = "192.0.2.1", readonly appEnv: Env = env) {}
 
   async call(name: AuthRoute, body?: unknown, { id = "", headers = {} }: Options = {}) {
     const { method, path } = API[name];
     const request = new Request(this.origin + path.replace(":id", id), {
       method,
-      headers: { origin: this.origin, "content-type": "application/json", "cf-connecting-ip": this.address, "user-agent": "Test Browser", ...(this.cookie && { cookie: this.cookie }), ...headers },
+      headers: { origin: this.origin, "content-type": "application/json", "cf-connecting-ip": this.address, "user-agent": "Test Browser", ...((this.cookie || this.codeCookie) && { cookie: [this.cookie, this.codeCookie].filter(Boolean).join("; ") }), ...headers },
       body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
     });
     const ctx = createExecutionContext();
     const response = await app.fetch(request, this.appEnv, ctx);
     await waitOnExecutionContext(ctx);
-    const set = response.headers.getSetCookie().at(-1);
-    if (set) {
-      this.lastCookie = set;
-      this.cookie = /max-age=0/i.test(set) ? "" : set.split(";")[0]!;
+    this.set = response.headers.getSetCookie();
+    for (const set of this.set) {
+      const value = /max-age=0/i.test(set) ? "" : set.split(";")[0]!;
+      if (/^(__Host-)?groundroot-code=/.test(set)) this.codeCookie = value;
+      else [this.lastCookie, this.cookie] = [set, value];
     }
     const answer = (await response.json()) as any;
     return { status: response.status, body: answer, code: (answer.error?.code ?? "ok") as string };
   }
-  signIn = (email = OWNER_EMAIL, password = PASSWORD) => this.call("signIn", { email, password });
+  /** Only the first step. */
+  password = (email = OWNER_EMAIL, password = PASSWORD) => this.call("signIn", { email, password });
+  /** Both steps, for whoever has two. */
+  async signIn(email = OWNER_EMAIL, password = PASSWORD) {
+    const first = await this.password(email, password);
+    return first.body.codeNeeded ? this.call("signInCode", { code: await freshBackupCode(email) }) : first;
+  }
+  /** Sets up two-step sign-in as a person would. Answers with the app's key and the backup codes. */
+  async turnOnTwoStep(password = PASSWORD) {
+    const { body: { key, sealed } } = await this.call("startTwoStep", { password });
+    const answer = await this.call("confirmTwoStep", { sealed, code: await codeFor(key, stepAt(Date.now())) });
+    if (answer.status !== 200) throw new Error(`two-step: ${answer.code}`);
+    return { key: key as string, backupCodes: answer.body.backupCodes as string[] };
+  }
   /** Who the app thinks this is. */
   who = async () => (await this.call("session")).body.person as { id: string; role: Role } | null;
 }
 
-/** A fresh workspace, with its owner signed in. */
+/**
+ * A fresh backup code for this person, in place of the old ones, encrypted as the app does it. A
+ * code works once, and a test signs the same person in many times a minute.
+ */
+export async function freshBackupCode(email: string): Promise<string> {
+  const letters = [...crypto.getRandomValues(new Uint8Array(10))].map((byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte % 32]).join("");
+  const code = `${letters.slice(0, 5)}-${letters.slice(5)}`;
+  const backupCodes = await seal({ db, env, request: new Request("https://hub.example") }, JSON.stringify([code]));
+  await db.update(twoFactor).set({ backupCodes }).where(eq(twoFactor.userId, db.select({ id: user.id }).from(user).where(eq(user.email, email.toLowerCase()))));
+  return code;
+}
+
+/** A fresh workspace, with its owner signed in and past two-step sign-in. */
 export async function setUp(): Promise<Browser> {
+  const owner = await newOwner();
+  await owner.turnOnTwoStep();
+  return owner;
+}
+/** The same, as it is right after the setup page. */
+export async function newOwner(): Promise<Browser> {
   const owner = new Browser();
   const answer = await owner.call("setup", SETUP);
   if (answer.status !== 200) throw new Error(`setup: ${answer.code}`);
@@ -56,12 +95,13 @@ export async function setUp(): Promise<Browser> {
 
 export const tokenIn = (url: string) => url.split("#")[1]!;
 
-/** Invites someone and accepts, as they would. */
+/** Invites someone and accepts, as they would. An owner also sets up two-step sign-in. */
 export async function join(owner: Browser, role: Role, email = `${role}2@quillmere.example`) {
   const invite = await owner.call("invite", { email, role });
   const browser = new Browser();
   const answer = await browser.call("acceptLink", { token: tokenIn(invite.body.url), name: `Jo ${role}`, password: PASSWORD });
   if (answer.status !== 200) throw new Error(`accept: ${answer.code}`);
+  if (role === "owner") await browser.turnOnTwoStep();
   const [row] = await db.select().from(user).where(eq(user.email, email));
   return { browser, email, id: row!.id };
 }
