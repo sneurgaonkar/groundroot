@@ -47,6 +47,8 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 
 ### Checking the AI
 
+The nightly look for [what may have to change in the Brain](brain.md#keep-current) has one too, `evals/current.eval.ts`: a planted week with ten changes, four contradictions and three rumors. It hasn't been recorded with the real AI yet. Its answers are made by hand, so it tests our code and not the AI.
+
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
 `npm run evals` asks 91 questions about the sample company, lets [Voices](voices.md) read sample calls, lets the Brain suggest facts from a made-up website, and lets Connections suggest the names of its owner. It also writes a draft with [each recipe](write.md#checking-the-ai). Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.

@@ -18,7 +18,7 @@ import { MENU_GROUPS } from "./module.ts";
 export const role = z.enum(["owner", "editor", "reader"]);
 /** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
 export const TWO_STEP_ROLES: readonly z.infer<typeof role>[] = ["owner", "editor"];
-const instant = z.iso.datetime(); // UTC, such as 2027-03-01T11:00:00.000Z
+export const instant = z.iso.datetime(); // UTC, such as 2027-03-01T11:00:00.000Z
 const id = z.string().min(1).max(64);
 const name = z.string().trim().min(1, "Enter a name.").max(100, "Use 100 characters or fewer.");
 const email = z.email("Enter a full email address, such as maya@quillmere.example.").max(254).transform((v) => v.toLowerCase());
@@ -148,7 +148,7 @@ export const rowsView = z.object({
 const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
 
 // --- Brain ---
-export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone", "feature", "buyer_question", "message_rule"] as const;
 export const factType = z.enum(FACT_TYPE_NAMES);
 /** The type, a dot and a short name, such as "price.standard". */
 export const factKey = z.string().max(100).regex(new RegExp(`^(${FACT_TYPE_NAMES.join("|")})\\.[a-z0-9]+(_[a-z0-9]+)*$`), "Use the type, a dot and a short name in small letters, such as price.standard.");
@@ -157,8 +157,12 @@ const plainValue = z.union([z.string().max(2000), z.number(), z.boolean()]);
 export const factValue = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,59}$/, "Use small letters, digits and _."), z.union([plainValue, z.array(plainValue).max(100)])).refine((value) => Object.keys(value).length <= 20, "Use 20 details or fewer.");
 const statement = z.string().trim().min(1, "Write the fact in a sentence.").max(2000, "Use 2,000 characters or fewer.");
 const factId = z.string().min(1).max(64);
+/** "internal" stays with the team: no draft, shared link or assistant gets it. */
+export const audience = z.enum(["public", "internal"], "Choose who may hear it.");
+const sayLine = z.string().trim().max(600, "Use 600 characters or fewer.").nullable();
 export const factView = z.object({
   id: factId, key: z.string(), type: factType, statement: z.string(), value: factValue.nullable(), status: z.enum(["draft", "approved", "retired"]),
+  audience, sayLine: z.string().nullable(), confirmedAt: instant.nullable(),
   owner: z.object({ id, name: z.string() }).nullable(), reviewBy: z.iso.date().nullable(),
   approvedAt: instant.nullable(), approvedByName: z.string().nullable(), createdAt: instant, questioned: z.boolean(),
   /** The newest draft or approved version of this key. Sent back with an edit, so that nobody overwrites what they haven't seen. */
@@ -171,7 +175,11 @@ const slug = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use small le
 const docTitle = z.string().trim().min(1, "Give it a title.").max(200, "Use 200 characters or fewer.");
 const markdown = z.string().max(200_000, "Use 200,000 characters or fewer.");
 export const documentRow = z.object({ slug: z.string(), title: z.string(), version: z.number(), savedAt: instant, savedByName: z.string().nullable() });
-export const factFile = z.object({ key: factKey, type: factType, statement, value: factValue.nullable(), ownerId: id.nullable(), reviewBy: z.iso.date("Choose a date.").nullable() });
+export const factFile = z.object({ key: factKey, type: factType, statement, value: factValue.nullable(), ownerId: id.nullable(), reviewBy: z.iso.date("Choose a date.").nullable(),
+  /** Left out, both stay as they are in the version before, so that an old page or file can't open up an internal fact. */
+  audience: audience.optional(), sayLine: sayLine.optional() });
+/** `basedOn` is the version being edited, and `seen` the newest one the person was shown. */
+export const saveFactBody = factFile.extend({ basedOn: factId.nullable(), seen: factId.nullable(), approve: z.boolean() });
 export const documentFile = z.object({ slug, title: docTitle, markdown });
 /** One file of an import. "same" needs nothing, and "refused" says why. `seen` goes back with the import. */
 const looked = { path: z.string(), state: z.enum(["new", "changed", "same", "refused"]), note: z.string().nullable() };
@@ -322,10 +330,15 @@ export const API = {
   // --- Brain ---
   // The page itself is a module. Readers get approved facts there, and only an owner or editor changes anything.
   /** Adds a fact, or a new version of one. `basedOn` is the version being edited. With `approve`, the person approves it in the same step. */
-  saveFact: { method: "POST", path: "/api/brain/facts", access: ["owner", "editor"], body: factFile.extend({ basedOn: factId.nullable(), seen: factId.nullable(), approve: z.boolean() }), returns: z.object({ id: factId }) },
+  saveFact: { method: "POST", path: "/api/brain/facts", access: ["owner", "editor"], body: saveFactBody, returns: z.object({ id: factId }) },
   /** `replaces` is the approved version the person saw next to the draft. */
   approveFact: { method: "POST", path: "/api/brain/facts/:id/approve", access: ["owner", "editor"], body: z.object({ replaces: factId.nullable() }), returns: ok },
   retireFact: { method: "POST", path: "/api/brain/facts/:id/retire", access: ["owner", "editor"], returns: ok },
+  /** "Still right": the words stay, and the day someone last said so moves to today. */
+  confirmFact: { method: "POST", path: "/api/brain/facts/:id/confirm", access: ["owner", "editor"], returns: ok },
+  /** What a person makes of a suggestion from the nightly look. `fact` is what gets saved, as they saw or changed it. It is null when the suggestion is to take a fact out of use. */
+  acceptChange: { method: "POST", path: "/api/brain/changes/:id/accept", access: ["owner", "editor"], body: z.object({ fact: saveFactBody.nullable() }), returns: ok },
+  rejectChange: { method: "POST", path: "/api/brain/changes/:id/reject", access: ["owner", "editor"], returns: ok },
   factHistory: { method: "GET", path: "/api/brain/facts/:id/history", access: ["owner", "editor"], returns: z.object({ versions: z.array(factView) }) },
   answerDecision: { method: "POST", path: "/api/brain/decisions/:id", access: ["owner", "editor"], body: z.object({ answer: z.enum(["a", "b", "neither"]), reason: z.string().trim().max(500, "Use 500 characters or fewer.").nullable() }).refine((body) => body.answer !== "neither" || !!body.reason, { path: ["reason"], error: "Say why, so that others understand it later." }), returns: ok },
   document: { method: "GET", path: "/api/brain/documents/:slug", access: ["owner", "editor", "reader"], query: z.object({ version: z.string().regex(/^\d{1,6}$/).optional() }), returns: z.object({ slug: z.string(), title: z.string(), markdown: z.string(), version: z.number(), versions: z.array(documentRow) }) },

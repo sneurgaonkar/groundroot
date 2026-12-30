@@ -5,7 +5,7 @@ import { z } from "zod";
 import { METRICS } from "../metrics/types.ts";
 
 // The same lists as src/db/schema.ts and src/ask/words.ts, checked by the test. Screens use this file, so it can't read those.
-export const FACT_KINDS = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
+export const FACT_KINDS = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone", "feature", "buyer_question", "message_rule"] as const;
 export const QUOTE_TOPICS = ["reason to buy", "objection", "price", "competitor", "timing", "missing feature", "praise"] as const;
 
 /** Where it stands on the page, in this order. */

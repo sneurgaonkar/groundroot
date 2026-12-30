@@ -48,6 +48,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         db.delete(proposals).where(eq(proposals.connectionId, sourceId)),
         // What an automation asked about a deal has its name, and the deal's ID in "automation:<trigger>:<ID>:...". All its deals are gone by now.
         db.run(sql`delete from decisions where kind = 'automation' and evidence_json ->> '$.about' like 'automation:deal_%' and not exists (select 1 from deals where deals.id = ('["' || replace(evidence_json ->> '$.about', ':', '","') || '"]') ->> '$[2]')`),
+        // Suggestions for the Brain that stand on a stage, pipeline or form of this tool. Those that stand on its calls went with them.
+        db.run(sql`delete from proposed_changes where exists (select 1 from json_each(evidence_json) e where e.type = 'object' and case when e.type = 'object' then e.value ->> 'row' end not in (select id from stages union all select id from pipelines union all select id from forms))`),
         // The note on a draft that an automation started names the deal. The draft stays, because someone may have worked on it.
         db.run(sql`update outputs set body_json = json_set(body_json, '$.notes', json('["An automation started this for a deal that was deleted since."]')) where module = 'write' and body_json ->> '$.notes[0]' like 'An automation started this:%The deal is "%'`),
         db.delete(sources).where(eq(sources.id, sourceId)),

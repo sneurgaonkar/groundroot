@@ -10,6 +10,11 @@ A fact is one sentence, with details that code can read, such as an amount. It h
 - **an owner**, who keeps it right, and **a date to check it again**, six months after approval unless you choose another
 - **where it comes from**: a person, a web page with the exact words, a document, a call or a file
 
+It can also have:
+
+- **a line to say**: the words for a buyer. Drafts and answers then use only this line. The sentence itself becomes a note for your team.
+- **"Internal"**: for your team only. An internal fact never reaches a draft, an answer in Ask, your AI assistant or a shared link. Ask only says that there is an internal note. What a lead is and what your targets are can't be internal, because Numbers shows them to everyone.
+
 | It is | It means |
 | --- | --- |
 | A draft | Someone or something proposed it. Nothing uses it |
@@ -37,6 +42,33 @@ These have their own small forms. Anything that Numbers couldn't follow is refus
 | Brand search words | Up to 20 words |
 | A target | A whole number or an amount in dollars, for each month |
 
+## The Playbook
+
+Four pages in the menu, under Brain. They are made from approved facts each time you open them, and nothing is stored twice. Change a fact and every page that uses it changes.
+
+| Page | What is on it | Made from |
+| --- | --- | --- |
+| Message guide | Who you are, your story in order, words to use and to avoid, proof you may use, and what is undecided | `company`, `positioning`, `message_rule`, `tone`, `proof` |
+| Product tour | Each part of the product in its own tab: what the customer sees, how to show it, and a state for every feature | `feature` |
+| Buyer questions | Real questions by topic, each with the line to say, your team's notes and what is still open | `buyer_question` |
+| Competitor cards | What they're good at, where they stop, your edge, what isn't an edge, and questions to ask | `competitor` |
+
+Whatever is for your team alone stands apart, with the label "Internal: for your team only". Only the line to say has a copy button.
+
+### The state of a feature
+
+| State | It means |
+| --- | --- |
+| Live | Customers use it today |
+| Coming | It is being built |
+| Planned | You want it, and nobody has started |
+| Not sure | Ask before you say anything about it |
+| Not offered | You don't have it, and there is no plan for it |
+
+- Only the person named under "Who keeps it right" can approve Live. That goes for the form, a draft and an imported file. An owner of the workspace names that person, or the person hands it on.
+- If two facts about one feature give different states, every page shows the more cautious one, the one further down this list, and the Brain asks you which is right. Two facts are about the same feature when their detail "name" is the same.
+- A draft may use a feature only while its state is Live. Ask gives the state with the feature.
+
 ## Questions
 
 Every morning at 5:30, in your workspace's time zone, Groundroot checks the brain by fixed rules. No AI is involved. It asks you when:
@@ -47,6 +79,34 @@ Every morning at 5:30, in your workspace's time zone, Groundroot checks the brai
 - **your data says something else**: your CRM closes deals as won or lost in a stage that your definition doesn't name.
 
 While a question is open, the fact stays in use and is marked "Being questioned". Choose a side and it's done at once, or close the question and say why. The same question isn't asked again. Changing the fact closes its questions too.
+
+The next part adds questions of its own, from what was said and written.
+
+## Keep current
+
+A page under Brain for owners and editors. Each morning at 5:45, after the calls were read, the AI looks through what is new: calls, the changes you logged, new stages, pipelines and forms in your CRM, and new text on your own web pages under [Signals](signals.md). It suggests what may have to change in the Brain. **Nothing changes until a person approves it.**
+
+- **Approve** makes it the approved fact, by the same rules as everywhere. **Edit** opens the form first, where you can also save a draft. **Reject** keeps the idea on file, so that it isn't suggested again.
+- Each suggestion stands beside the fact as it is now, with the exact words behind it. If those words are deleted, the suggestion goes too.
+- Two things that can't both be right become a question with both sides. It is never settled for you.
+- A suggestion waits until you decide. There is one list, not a new one each day. On a day with nothing new, nothing is said.
+- It names what it couldn't read, such as calls when the AI's limit was used up. It tries those again the next night.
+
+Who said something decides what may come of it:
+
+| Who | What they can bring |
+| --- | --- |
+| The person named under "Who keeps it right" for a feature or a product fact | Everything, also that a feature is live. Groundroot knows them by their name on the call, which must be the name of their account |
+| Your sales team, and others on your side | Buyer questions, competitors, ideal customers and the people who buy. About other facts they can raise a doubt, which becomes a question |
+| Customers | Buyer questions, competitors, ideal customers and the people who buy |
+| Changes you logged and your CRM | Company, positioning, price and competitors |
+| Your website | The same, and product and proof |
+
+Hearsay, such as "I heard that", is left out whoever says it. Definitions and targets are never up for a suggestion.
+
+The page also lists features whose expected day has passed, and facts that nobody has confirmed in 90 days. **Still right** keeps a fact as it is, and moves its next review by six months.
+
+The first time, it looks back a week. After that, each night goes back one day before the last one began, at most 14 days in all. It reads up to 40 calls a night, none older than 30 days. Team chat isn't read yet.
 
 One rule isn't here yet: "three or more companies said the same thing in 30 days". It needs the analysis of calls that comes with release 2.
 
@@ -82,6 +142,10 @@ A qualified lead is a contact that sales has accepted, dated on the
 day the stage was first set.
 ```
 
+A fact that isn't for everyone also has `audience: internal`. `say_line` is the line to say, and `last_confirmed` the day someone last confirmed it. They are left out when there is nothing to say, so older files still work. A file that doesn't mention the audience never opens up a fact that is internal here. The day in `last_confirmed` is only for whoever reads the file: approving is what confirms a fact.
+
+**The export holds internal facts too.** Take out the files with `audience: internal` before you give the folder to anyone outside.
+
 A document has `title` and `slug` between the dashes. Text that could be read as something else, such as `yes` or `007`, stands in double quotes.
 
 The export holds approved facts, drafts and the newest version of each document. It leaves out retired facts, older versions, sources and questions. The weekly backup has all of them.
@@ -102,7 +166,8 @@ An owner's own version of the recipe is used in place of ours, but the rules abo
 
 | You need | Use |
 | --- | --- |
-| Approved facts | `readFacts(db, { types, keys, search })` |
+| Approved facts, as they may be told outside | `readFacts(db, { types, keys, search })` |
+| All of them, whole, for a page that only your team sees | The same with `internal: true`. A test lists every file that reads facts, so add yours there |
 | To propose a fact | `proposeFact(db, {...})`. Proposing it again changes nothing |
 | To ask a person | `openDecision(db, {...})`. One question for each `about`, however often it is called |
 

@@ -2,7 +2,7 @@
 // the last 30 days of quotes and may only point: this quote doesn't fit that
 // fact. Code counts the companies, and three of them make it a question for a
 // person. Nothing here changes a fact.
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { askModel, type AskModel } from "../ai/index.ts";
 import { openDecision, type DecisionOption } from "../brain/decisions.ts";
@@ -53,8 +53,8 @@ export async function checkFactsAgainstCalls({ env, db, workspace: { timeZone },
       SELECT q.id, q.company_id, co.name AS company, q.text, c.started_at, row_number() OVER (PARTITION BY q.company_id ORDER BY c.started_at DESC, q.id) AS place ${FROM} ${half} AND c.started_at >= ?1 AND c.started_at <= ?4)
     WHERE place <= ?2 ORDER BY place, started_at DESC, id LIMIT ?3`).bind(since, PER_COMPANY, MOST_QUOTES, now.getTime()).all<Quote>();
   const said = results.filter((quote) => !unsafe(quote.text));
-  // A fact and what speaks against it are both real, or both of the sample company.
-  const approved = await db.select({ id: facts.id, key: facts.key, statement: facts.statement }).from(facts).where(and(eq(facts.status, "approved"), heardFrom(facts.id))).orderBy(facts.key).limit(MOST_FACTS);
+  // What the Playbook adds is how we talk, not what is true for a customer. A fact and what speaks against it are both real, or both of the sample company.
+  const approved = await db.select({ id: facts.id, key: facts.key, statement: facts.statement }).from(facts).where(and(eq(facts.status, "approved"), eq(facts.audience, "public"), notInArray(facts.type, ["feature", "buyer_question", "message_rule"]), heardFrom(facts.id))).orderBy(facts.key).limit(MOST_FACTS);
   if (approved.length === 0 || companiesIn(said.map((quote) => quote.company_id)) < COMPANIES) return 0;
 
   const { against } = await ask({ env, db, now, timeoutMs }, {

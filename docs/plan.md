@@ -330,7 +330,7 @@ Rules:
 | `documents` | slug, title, markdown, version, edited_by |
 | `decisions` | kind, question, option_a_json, option_b_json, evidence_json, status, chosen, reason, decided_by |
 
-Fact types: `company`, `product`, `ideal_customer`, `persona`, `positioning`, `price`, `competitor`, `proof`, `definition`, `target`, `tone`. Status goes one way: `draft`, `approved`, `retired`. An edit makes a new version.
+Fact types: `company`, `product`, `ideal_customer`, `persona`, `positioning`, `price`, `competitor`, `proof`, `definition`, `target`, `tone`, `feature`, `buyer_question`, `message_rule`. Status goes one way: `draft`, `approved`, `retired`. An edit makes a new version.
 
 **Nothing changes an approved fact except a person.** AI may propose. It MUST NOT approve.
 

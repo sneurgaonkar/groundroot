@@ -14,6 +14,8 @@ export const output = z.object({
   /** A reader can't act on any of this, so for them it is empty. */
   waiting: z.object({
     draftFacts: z.number(),
+    /** What may have to change in the Brain, and nobody has decided about yet. */
+    suggestions: z.number(),
     /** The newest weekly review that nobody has approved yet. */
     review: z.object({ id: z.string(), from: z.iso.date(), to: z.iso.date() }).nullable(),
     /** Tomorrow's meetings with a company we know. */

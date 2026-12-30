@@ -133,7 +133,7 @@ export async function maskFor(db: Db, workspace: Workspace, review: Loaded): Pro
     ...review.findings.flatMap(({ body: finding, reasons }) => [finding.title, finding.text, finding.next, ...reasons.map((reason) => reason.text), ...finding.splits.flatMap((split) => split.parts.map((part) => part.label))]),
     ...[...said.values()].map((quote) => quote.text),
   ];
-  const rivals = await db.select({ value: facts.valueJson }).from(facts).where(sql`${facts.type} = 'competitor' and ${facts.status} = 'approved'`).limit(500);
+  const rivals = await db.select({ value: facts.valueJson }).from(facts).where(sql`${facts.type} = 'competitor' and ${facts.status} = 'approved' and ${facts.audience} = 'public'`).limit(500);
   return makeMask(db, texts, [workspace.name, ...rivals.flatMap(({ value }) => (value && typeof value === "object" && "name" in value && typeof value.name === "string" ? [value.name] : []))]);
 }
 

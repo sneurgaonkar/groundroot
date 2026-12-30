@@ -8,7 +8,8 @@ import { look, realDoors } from "../ask/lookups.ts";
 import { dates } from "../ask/periods.ts";
 import { listAnswers } from "../ask/saved.ts";
 import { unsafe } from "../ask/words.ts";
-import { readFacts, type Fact } from "../brain/index.ts";
+import { readFacts, type Fact, type ReadFact } from "../brain/index.ts";
+import { mayBeWritten, outside } from "../brain/playbook.ts";
 import { addDays, formatDay, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
@@ -96,7 +97,7 @@ export async function readExtras(ctx: MaterialContext, recipe: Recipe, picked: {
   return { extras: safe, notes: [...new Set(notes)], quoted };
 }
 
-export type Material = { facts: (Fact & { questioned: boolean })[]; quotes: ClearedQuote[] };
+export type Material = { facts: ReadFact[]; quotes: ClearedQuote[] };
 /** The facts and quotes a recipe reads. The ones closest to what the person typed come first. */
 export async function readMaterial(db: Db, reads: Pick<Recipe, "facts" | "quotes">, about: string, quoted: readonly string[] = []): Promise<Material> {
   const [found, cleared, asked] = await Promise.all([
@@ -108,7 +109,7 @@ export async function readMaterial(db: Db, reads: Pick<Recipe, "facts" | "quotes
   const near = (text: string) => { const low = text.toLowerCase(); return words.filter((word) => low.includes(word)).length; };
   const byNear = <T,>(items: readonly T[], text: (item: T) => string) => items.map((item) => ({ item, score: near(text(item)) })).sort((a, b) => b.score - a.score).map(({ item }) => item);
   const all = [...asked, ...byNear(cleared, (quote) => quote.text)];
-  return { facts: byNear(found, (fact) => `${fact.key} ${fact.statement}`).slice(0, MOST_FACTS), quotes: all.filter((quote, i) => all.findIndex((other) => other.text === quote.text) === i).slice(0, MOST_QUOTES) };
+  return { facts: byNear(found.filter(mayBeWritten), (fact) => `${fact.key} ${fact.statement}`).slice(0, MOST_FACTS), quotes: all.filter((quote, i) => all.findIndex((other) => other.text === quote.text) === i).slice(0, MOST_QUOTES) };
 }
 
 const nameOf = (value: unknown): string | undefined => { const name = (value as { name?: unknown } | null)?.name; return typeof name === "string" && name.trim() !== "" ? name.trim() : undefined; };
@@ -124,13 +125,15 @@ const evidence = (fact: Pick<Fact, "id" | "type" | "key" | "statement" | "valueJ
 
 /** Every sentence that states something, with what backs it today: a fact that was retired since backs nothing. */
 export async function checkText(db: Db, workspace: Workspace, text: string, { extras, typed }: { extras: readonly Extra[]; typed: string }): Promise<(Omit<Claim, "from"> & { sources: { label: string; link: string | null }[] })[]> {
-  const [approved, waiting, used, retold, knownNames] = await Promise.all([
-    readFacts(db, {}), db.select().from(facts).where(eq(facts.status, "draft")).limit(1000), readCleared(db, { inText: text }), readCleared(db, {}), namesIn(db, text),
+  const [known, waiting, used, retold, knownNames] = await Promise.all([
+    readFacts(db, {}), db.select().from(facts).where(and(eq(facts.status, "draft"), eq(facts.audience, "public"))).limit(1000), readCleared(db, { inText: text }), readCleared(db, {}), namesIn(db, text),
   ]);
+  // A feature that isn't live backs no sentence, whatever its fact says.
+  const approved = known.filter(mayBeWritten);
   const sources: ClaimSources = {
     us: workspace.name,
     facts: [...approved.map(evidence), ...extras.map((extra, i) => ({ id: `extra-${i}`, text: extra.text, also: extra.label }))],
-    waiting: waiting.map(evidence), quotes: [...used, ...retold.filter((quote) => !used.some((one) => one.id === quote.id))], typed, knownNames,
+    waiting: waiting.flatMap((fact) => outside(fact) ?? []).map(evidence), quotes: [...used, ...retold.filter((quote) => !used.some((one) => one.id === quote.id))], typed, knownNames,
   };
   const named = new Map<string, { label: string; link: string | null }>([
     ...approved.map((fact) => [fact.id, { label: factLabel(fact.key), link: factLink(fact.key) }] as const),

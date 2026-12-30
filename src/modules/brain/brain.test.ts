@@ -2,18 +2,19 @@ import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import { loadSample } from "../../../sample/load.ts";
 import type { Returns } from "../../core/contract.ts";
-import { approved, db, seedPeople } from "../../brain/test-helpers.ts";
+import { approved, call, db, FACT, seedPeople } from "../../brain/test-helpers.ts";
 import { openDecision, proposeFact } from "../../brain/index.ts";
 import { cleanText } from "../../brain/values.ts";
 import { documents, factSources } from "../../db/schema.ts";
 import { inline, parseMarkdown, safeLink } from "./markdown.ts";
 import { job } from "./job.ts";
-import { output } from "./output.ts";
+import { main, output, type Playbook } from "./output.ts";
 import { detailsOf, fromRows, keyFrom, toRows } from "./words.ts";
 
 const NOW = new Date("2027-03-01T15:00:00Z");
 const read = async (role: "owner" | "editor" | "reader", readersSeeTranscripts = false) =>
-  output.parse(await job.read({ db, now: NOW, role, workspace: { timeZone: "America/New_York", readersSeeTranscripts } as NonNullable<Returns<"session">["workspace"]> } as Parameters<typeof job.read>[0]));
+  main.parse(await job.read({ db, now: NOW, role, workspace: { timeZone: "America/New_York", readersSeeTranscripts } as NonNullable<Returns<"session">["workspace"]> } as Parameters<typeof job.read>[0]));
+const open = async (page: Playbook["page"]) => output.parse(await job.read({ db, now: NOW, role: "reader", workspace: { timeZone: "America/New_York" }, page } as Parameters<typeof job.read>[0])) as Playbook;
 
 describe("what the page gets", () => {
   test("an empty brain gives an empty page", async () => expect(await read("owner")).toMatchObject({ today: "2027-03-01", facts: [], drafts: [], questions: [], documents: [], more: false }));
@@ -37,7 +38,37 @@ describe("what the page gets", () => {
   test("the sample brain passes the page's own checks", async () => {
     await loadSample(env, { timeZone: "America/New_York" }, NOW);
     const body = await read("owner");
-    expect([body.facts.length, body.drafts.length, body.documents.length]).toEqual([27, 3, 6]);
+    expect([body.facts.length, body.drafts.length, body.documents.length]).toEqual([49, 3, 6]);
+  });
+});
+
+describe("the Playbook", () => {
+  test("a changed fact changes each page that uses it, and a draft shows on none", async () => {
+    await seedPeople();
+    await approved("proof.setup", "A clinic is live nine days after it signs.");
+    await approved("competitor.brindlecrew", "Three-year contracts.");
+    await proposeFact(db, { key: "message_rule.x", type: "message_rule", statement: "Draft words.", value: { kind: "use" }, sources: [] });
+    expect((await open("message-guide")).facts.map((fact) => fact.statement)).toEqual(["A clinic is live nine days after it signs."]);
+    const saved = await call("saveFact", { body: { ...FACT, key: "proof.setup", type: "proof", statement: "A clinic is live seven days after it signs.", value: null, basedOn: "id-proof.setup", seen: "id-proof.setup", approve: true } });
+    expect(saved.code).toBe("ok");
+    expect((await open("message-guide")).facts.map((fact) => fact.statement)).toEqual(["A clinic is live seven days after it signs."]);
+    expect((await open("competitors")).facts.map((fact) => fact.key)).toEqual(["competitor.brindlecrew"]);
+    expect((await open("product-tour")).facts).toEqual([]);
+  });
+
+  test("when two facts disagree about a feature, both say the more cautious state", async () => {
+    await seedPeople();
+    await approved("feature.block", "Blocks a shift.", { type: "feature", valueJson: { state: "live", name: "License block" } });
+    await approved("feature.block_pilot", "Pilot only.", { type: "feature", audience: "internal", valueJson: { state: "coming", name: "license Block" } });
+    await approved("feature.trades", "Trades by text.", { type: "feature", valueJson: { state: "live" } });
+    await approved("feature.odd", "From a later version.", { type: "feature", valueJson: { state: "retired" } });
+    expect((await open("product-tour")).facts.map(({ key, state, disagrees }) => [key, state, disagrees])).toEqual([["feature.block", "coming", true], ["feature.block_pilot", "coming", true], ["feature.odd", "not_sure", false], ["feature.trades", "live", false]]);
+  });
+
+  test("the sample company fills all four pages", async () => {
+    await loadSample(env, { timeZone: "America/New_York" }, NOW);
+    const count = async (page: Playbook["page"]) => (await open(page)).facts.length;
+    expect([await count("message-guide"), await count("product-tour"), await count("buyer-questions"), await count("competitors")]).toEqual([14, 9, 6, 3]);
   });
 });
 

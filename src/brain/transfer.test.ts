@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { loadSample } from "../../sample/load.ts";
 import { importPreview } from "../core/contract.ts";
@@ -28,7 +29,7 @@ value:
 A qualified lead is a contact that sales has accepted, dated on the
 day the stage was first set.
 `;
-const PLAN_FACT: FactText = { key: "definition.qualified_lead", type: "definition", status: "approved", owner: "Maya", reviewBy: "2027-04-11", value: { crm_field: "lifecycle_stage", equals: "sales_qualified" }, statement: "A qualified lead is a contact that sales has accepted, dated on the\nday the stage was first set." };
+const PLAN_FACT: FactText = { key: "definition.qualified_lead", type: "definition", status: "approved", owner: "Maya", reviewBy: "2027-04-11", value: { crm_field: "lifecycle_stage", equals: "sales_qualified" }, statement: "A qualified lead is a contact that sales has accepted, dated on the\nday the stage was first set.", audience: null, sayLine: null, confirmedOn: null };
 const NASTY = ["---", "yes", "null", "~", "true", "007", "1e5", "-1", ".5", "2027-01-01", "a: b", "a #b", "#x", "- item", "\"", "'", "''", "\\n", "\\", "!!js/function x", "&a *a", "{}", "[]", "| x", "> x", "%TAG", "@x", "`rm`", "${1+1}", "<script>alert(1)</script>", "naïve café", "日本語", "👩‍⚕️", "a\u2028b", "a\u00a0b", "tab\there", "line one\nline two\n---\nkey: tone.fake", "Closed won", " spaced ", "x ", "key:", "O'Brien \"Bob\"", "\ud800", "a\u0000b", "\ufeffx", "", "end:"];
 
 describe("one file", () => {
@@ -47,7 +48,7 @@ describe("one file", () => {
     for (let i = 0; i < 2000; i++) {
       const value = dice(5) === 0 ? null : Object.fromEntries(Array.from({ length: 1 + dice(4) }, (_, n) => [["name", "a", "x_1", "states"][n], dice(3) === 0 ? Array.from({ length: dice(4) }, scalar) : scalar()]));
       const statement = cleanText(pick()) || "x";
-      const fact: FactText = { key: "tone.any", type: "tone", status: dice(2) ? "draft" : "approved", owner: dice(3) ? pick() : null, reviewBy: dice(2) ? "2028-02-29" : null, value: value as FactText["value"], statement };
+      const fact: FactText = { key: "tone.any", type: "tone", status: dice(2) ? "draft" : "approved", owner: dice(3) ? pick() : null, reviewBy: dice(2) ? "2028-02-29" : null, value: value as FactText["value"], statement, audience: dice(2) ? "internal" : null, sayLine: dice(2) ? cleanText(pick()) || null : null, confirmedOn: dice(2) ? "2027-02-28" : null };
       expect(readFile(writeFact(fact)), JSON.stringify(fact)).toEqual({ kind: "fact", fact });
       const document = { slug: "a-b", title: cleanText(pick()).replaceAll(/[\n\t]/g, " ") || "x", markdown: cleanText(pick()) };
       expect(readFile(writeDocument(document)), JSON.stringify(document)).toEqual({ kind: "document", document });
@@ -61,7 +62,7 @@ describe("one file", () => {
     ["an unknown detail", PLAN.replace("owner:", "approved_by:"), "approved_by"], ["the same detail twice", PLAN.replace("type:", "owner: Bo\ntype:"), "twice"],
     ["deeper levels", PLAN.replace("  equals: sales_qualified", "  equals:\n    deep: 1"), "can't read the line"], ["a value on one line", PLAN.replace("value:\n", "value: 5\n"), "own line"],
     ["a type that doesn't fit", PLAN.replace("type: definition", "type: price"), "first part of the key"], ["a bad key", PLAN.replace("definition.qualified_lead", "../../etc"), "short name"],
-    ["a retired fact", PLAN.replace("approved", "retired"), "retired"], ["an odd status", PLAN.replace("approved", "final"), "draft or approved"],
+    ["a retired fact", PLAN.replace("approved", "retired"), "retired"], ["an odd audience", PLAN.replace("owner:", "audience: friends\nowner:"), "public or internal"], ["a number kept inside", PLAN.replace("owner:", "audience: internal\nowner:"), "can't be internal"], ["an odd day of confirming", PLAN.replace("owner:", "last_confirmed: soon\nowner:"), "last confirmed"], ["an odd status", PLAN.replace("approved", "final"), "draft or approved"],
     ["a day that doesn't exist", PLAN.replace("2027-04-11", "2027-02-30"), "review date"], ["a value that breaks the numbers", PLAN.replace("sales_qualified", "anyone"), "can count only"],
     ["no text", PLAN.split("---\nA")[0] + "---\n", "1 to 2,000"], ["__proto__", PLAN.replace("crm_field", "__proto__"), "can't read the line"], ["constructor", PLAN.replace("crm_field", "constructor"), "can count only"],
   ])("%s is refused in plain words", (_, text, says) => {
@@ -114,9 +115,10 @@ describe("import and export", () => {
 
   test("the whole sample brain comes back the same in an empty one", async () => {
     await loadSample(env, { timeZone: "America/New_York" }, new Date("2026-12-29T15:00:00Z"));
-    await db.update(facts).set({ ownerId: "editor" });
+    // Features that say Live can be approved only by the person they name.
+    await db.update(facts).set({ ownerId: sql`iif(type = 'feature', 'owner', 'editor')` });
     const before = await brain();
-    expect(Object.keys(before)).toHaveLength(1 + 30 + 6);
+    expect(Object.keys(before)).toHaveLength(1 + 52 + 6);
     expect(before["facts/definition.won.md"]).toContain("owner: Dev Kowalczyk");
     const { body: file } = await call("exportBrain");
     // Importing a brain into itself has nothing to do.
@@ -124,10 +126,10 @@ describe("import and export", () => {
     expect(new Set([...same.facts, ...same.documents].map((item) => item.state))).toEqual(new Set(["same"]));
     await wipe();
     const seen = await preview(file);
-    expect(seen.facts.map((item) => item.state)).toEqual(Array.from({ length: 30 }, () => "new"));
+    expect(seen.facts.map((item) => item.state)).toEqual(Array.from({ length: 52 }, () => "new"));
     expect(await all("select count(*) n from facts")).toEqual([{ n: 0 }]);
     const done = await call("importBrain", { body: choose(seen, true) });
-    expect(done.body).toEqual({ facts: 30, approved: 27, documents: 6 });
+    expect(done.body).toEqual({ facts: 52, approved: 49, documents: 6 });
     expect(await brain()).toEqual(before);
   });
 

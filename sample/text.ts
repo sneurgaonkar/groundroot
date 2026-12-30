@@ -93,8 +93,8 @@ export const REFUSED_TRANSCRIPT = "Rep: Is it okay if this call is recorded?\nCu
 // --- Brain ---
 
 type FactType = (typeof FACT_TYPES)[number];
-export type FactText = { key: string; type: FactType; statement: string; value?: Json; draft?: true };
-const fact = (key: string, statement: string, value?: Json): FactText => ({ key, type: key.split(".")[0] as FactType, statement, value });
+export type FactText = { key: string; type: FactType; statement: string; value?: Json; draft?: true; internal?: true; say?: string; /** A feature that is coming is expected this many days from today. */ dueIn?: number };
+const fact = (key: string, statement: string, value?: Json, more: Pick<FactText, "internal" | "say" | "dueIn"> = {}): FactText => ({ key, type: key.split(".")[0] as FactType, statement, value, ...more });
 
 export const FACTS: FactText[] = [
   fact("company.summary", "Quillmere Shifts sells staff scheduling software to clinics in the United States."),
@@ -113,9 +113,15 @@ export const FACTS: FactText[] = [
   fact("price.standard", "The Standard plan is $9 per person per month, billed yearly.", { cents_per_person_per_month: 900 }),
   fact("price.group", "The Group plan is $12 per person per month and adds more than one site.", { cents_per_person_per_month: 1200 }),
   fact("price.page_is_clear", "Our price page is clear: a buyer can work out the full cost without a call."),
-  fact("competitor.brindlecrew", "Brindlecrew has a large calendar view and asks for a three-year contract.", { name: COMPETITORS[0] }),
-  fact("competitor.ovelshift", "Ovelshift is built for hospitals and takes about three months to set up.", { name: COMPETITORS[1] }),
-  fact("competitor.pellorota", "Pellorota is cheaper, and it doesn't check licenses.", { name: COMPETITORS[2] }),
+  fact("competitor.brindlecrew", "Brindlecrew has a large calendar view and asks for a three-year contract.", {
+    name: COMPETITORS[0], good_at: ["A large calendar view that managers like in a demo.", "Many managers know it from an earlier job."], stops: ["One plan, and only on a three-year contract."],
+    our_edge: ["We sign for one year at a time."], not_an_edge: ["Their calendar view is as good as ours."], ask_them: ["How sure are you of your staff numbers three years from now?"],
+  }),
+  fact("competitor.ovelshift", "Ovelshift is built for hospitals and takes about three months to set up.", {
+    name: COMPETITORS[1], good_at: ["Hospitals with many departments."], stops: ["It takes about three months to set up."], our_edge: ["A typical clinic is live nine days after it signs."],
+    not_an_edge: ["They check licenses too."], ask_them: ["Who on your side would run a three-month project?"],
+  }),
+  fact("competitor.pellorota", "Pellorota is cheaper, and it doesn't check licenses.", { name: COMPETITORS[2], good_at: ["The price."], stops: ["It doesn't check licenses."], our_edge: ["An open shift alert only goes to people with the right license."], ask_them: ["What happens when someone without the right license takes a shift?"] }),
   fact("proof.setup_time", "A typical clinic is live nine days after it signs.", { days: 9 }),
   fact("definition.lead", "A lead is a contact created in the CRM. Contacts that came from an import are left out.", { crm_field: "createdate", leave_out: "imports" }),
   fact("definition.qualified_lead", "A qualified lead is a contact that sales has accepted, dated on the day the stage was first set.", { crm_field: "lifecycle_stage", equals: "sales_qualified" }),
@@ -128,6 +134,30 @@ export const FACTS: FactText[] = [
   { ...fact("positioning.weekends", "Quillmere Shifts gives office managers their weekends back."), draft: true },
   // Nobody approved this one. Its only source is one customer who asked us to wait.
   { ...fact("proof.overtime", "Clinics that use Quillmere Shifts cut overtime by 31%.", { percent: 31 }), draft: true },
+  // The Playbook. New facts go last, so that the ids of the others stay.
+  fact("feature.week_view", "Every site, room and open shift on one screen, one week at a time.", { state: "live", part: "Schedule", demo: "Open a week with two gaps, and let them find the gaps before you say anything." }),
+  fact("feature.open_shift_alerts", "A gap in the schedule goes out as a text to everyone who is free and has the right license.", { state: "live", part: "Schedule", demo: "Send one alert to your own phone while they watch." }),
+  fact("feature.repeating_patterns", "A schedule that repeats every few weeks can be set up once.", { state: "planned", part: "Schedule" }),
+  fact("feature.shift_trades", "Staff trade shifts by text message, and a manager approves each trade.", { state: "live", part: "Messages", demo: "Trade a shift between two phones, then approve it." }),
+  fact("feature.spanish", "Staff can choose to read their schedule and their texts in Spanish.", { state: "coming", part: "Messages" }, { dueIn: 45 }),
+  fact("feature.payroll", "The hours of each person go to the payroll system without a file.", { state: "coming", part: "Hours and pay", demo: "Don't show the test version. Ask which payroll system they use, and write it down." }, { dueIn: 80 }),
+  // Two facts about one feature: what a customer may hear, and what only the team should know.
+  fact("feature.license_block", "A shift can't be given to someone whose license has run out.", { state: "coming", part: "Hours and pay", name: "License block" }),
+  fact("feature.license_block_pilot", "The license block runs at two pilot clinics only, and it has missed a renewal twice.", { state: "coming", part: "Hours and pay", name: "License block" }, { internal: true }),
+  fact("feature.patient_booking", "Patients can't book visits with it.", { state: "not_offered", part: "Schedule" }),
+  fact("buyer_question.no_app", "Texts are all that staff need. The app exists for managers.", { question: "Does my team have to install an app?", topic: "Getting started" }, { say: "No. Your staff get their shifts and trade them by text message." }),
+  fact("buyer_question.no_it", "The office manager does the setup. Offer the first call for free if they hesitate.", { question: "We don't have anyone in IT. Can we still set it up?", topic: "Getting started" }, { say: "Yes. An office manager can set it up without IT, and a typical clinic is live nine days after it signs." }),
+  fact("buyer_question.part_time", "Every person on the schedule counts, also the ones who work one day a week. Many buyers dislike this.", { question: "Do we pay the full price for people who work one day a week?", topic: "Price", open: "Nobody has decided whether to offer a lower price for part-time staff." }, { say: "Yes, the price is per person per month, whatever their hours are." }),
+  fact("buyer_question.contract", "Say this early when Brindlecrew is in the race.", { question: "How long do we have to sign for?", topic: "Price" }, { say: "One year at a time." }),
+  fact("buyer_question.patient_data", "We store staff schedules only.", { question: "Do you store anything about our patients?", topic: "Security" }, { say: "No. Quillmere Shifts stores staff schedules only and holds no patient data." }),
+  fact("buyer_question.old_schedules", "We have imported old schedules by hand for a few clinics.", { question: "Can you move our old schedules over?", topic: "Getting started", open: "Whether this is included, and for how many months of schedules." }),
+  fact("message_rule.story_gap", "A gap in the schedule closes a room, and nobody sees it coming.", { kind: "story", order: 1 }),
+  fact("message_rule.story_own_staff", "Your own people would often take the shift if they knew about it in time.", { kind: "story", order: 2 }),
+  fact("message_rule.story_fill", "Quillmere Shifts asks everyone who is free and has the right license, and the gap fills before you call an agency.", { kind: "story", order: 3 }),
+  fact("message_rule.gap", "Say \"gap\" or \"open shift\" for a shift that nobody has.", { kind: "use" }),
+  fact("message_rule.resources", "Never call staff \"resources\" or \"headcount\".", { kind: "avoid", instead: "your staff, or your people" }),
+  fact("message_rule.hospitals", "Whether we also want to sell to small hospitals.", { kind: "undecided" }),
+  fact("proof.no_customer_names", "Two clinics said no to being named. Ask Customer success before you name anyone.", undefined, { internal: true }),
 ];
 
 /** Each document is built from the approved facts of these types, so a fact's quote is always word for word. */

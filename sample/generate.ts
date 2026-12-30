@@ -489,7 +489,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const approvedOn = time(4, 10 * 60);
   const documentRows: SampleRows["documents"] = DOCUMENTS.map((doc, i) => ({
     id: id("document", i + 1, 2), slug: doc.slug, title: doc.title, version: 1, editedBy: null,
-    markdown: [`# ${doc.title}`, ...FACTS.filter((fact) => !fact.draft && doc.types.includes(fact.type)).map((fact) => fact.statement)].join("\n\n"),
+    markdown: [`# ${doc.title}`, ...FACTS.filter((fact) => !fact.draft && !fact.internal && doc.types.includes(fact.type)).map((fact) => fact.statement)].join("\n\n"),
   }));
   documentRows.push({ id: id("document", 6, 2), slug: COMPETITOR_PAGE.slug, title: COMPETITOR_PAGE.title, markdown: COMPETITOR_PAGE.markdown, version: 1, editedBy: null });
   const overtime = quoteRows.find((quote) => quote.text.includes("31 percent"))!;
@@ -498,10 +498,11 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   FACTS.forEach((fact, i) => {
     const factId = id("fact", i + 1, 2);
     const owner = staff[8 + (i % 4)]!.id;
-    factRows.push({ id: factId, key: fact.key, type: fact.type, statement: fact.statement, valueJson: fact.value ?? null, status: fact.draft ? "draft" : "approved", ownerId: owner, approvedBy: fact.draft ? null : staff[8]!.id, approvedAt: fact.draft ? null : approvedOn, reviewBy: fact.draft ? null : addDays(today, 60 + i * 5) });
-    const doc = DOCUMENTS.findIndex((one) => one.types.includes(fact.type));
+    factRows.push({ id: factId, key: fact.key, type: fact.type, statement: fact.statement, valueJson: fact.dueIn ? { ...(fact.value as object), expected: addDays(today, fact.dueIn) } : fact.value ?? null, audience: fact.internal ? "internal" : "public", sayLine: fact.say ?? null, status: fact.draft ? "draft" : "approved", ownerId: owner, approvedBy: fact.draft ? null : staff[8]!.id, approvedAt: fact.draft ? null : approvedOn, reviewBy: fact.draft ? null : addDays(today, 60 + i * 5) });
+    const doc = DOCUMENTS.findIndex((one) => !fact.internal && one.types.includes(fact.type));
     factSourceRows.push({ id: id("factsource", i + 1, 2), factId, ...(fact.key === "proof.overtime"
       ? { kind: "call", ref: overtime.utteranceId!, quote: overtime.text, seenAt: time(monday(12) + 3, 9 * 60) }
+      : doc < 0 ? { kind: "person", ref: owner, quote: null, seenAt: approvedOn }
       : fact.draft ? { kind: "person", ref: owner, quote: null, seenAt: time(monday(19), 9 * 60) }
       : { kind: "document", ref: documentRows[doc]!.id!, quote: fact.statement, seenAt: approvedOn }) });
   });

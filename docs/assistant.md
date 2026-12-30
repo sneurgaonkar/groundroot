@@ -32,7 +32,7 @@ We checked each maker's own help on December 30, 2026. We didn't try each progra
 | --- | --- |
 | Which numbers are there? | Each number, what it means, and what it can be split by |
 | One number | For any time, next to the time before or the usual level, and by channel or campaign |
-| Approved facts | Never drafts |
+| Approved facts | Never drafts, and never what is internal. A feature comes with its state, such as Coming |
 | What customers said | The same quotes as in Ask. Readers get only the ones marked safe to use, unless an owner opens calls to them |
 | One company | Its newest deals, last call and next meeting |
 | Logged changes | Up to 20 at a time |

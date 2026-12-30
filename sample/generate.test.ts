@@ -63,8 +63,8 @@ test("the company has the size the plan gives it", () => {
   expect(leads).toBeLessThan(930);
   expect(rows.deals).toHaveLength(160);
   expect(new Set(rows.utterances.map((line) => line.callId)).size).toBe(120);
-  expect([rows.campaigns.length, rows.meetings.length, rows.facts.length, COMPETITORS.length]).toEqual([6, 20, 30, 3]);
-  expect(new Set(rows.facts.map((fact) => fact.type)).size).toBe(11);
+  expect([rows.campaigns.length, rows.meetings.length, rows.facts.length, COMPETITORS.length]).toEqual([6, 20, 52, 3]);
+  expect(new Set(rows.facts.map((fact) => fact.type)).size).toBe(14);
   expect((rows.facts.find((fact) => fact.key === "company.reach")!.valueJson as { states: string[] }).states).toHaveLength(14);
   for (const key of ["lead", "qualified_lead", "won", "lost", "brand_search_terms"]) {
     expect(rows.facts.filter((fact) => fact.key === `definition.${key}` && fact.status === "approved" && fact.valueJson)).toHaveLength(1);
@@ -166,7 +166,10 @@ test("each fact has a source, and its quote is in the document or call", () => {
     if (source!.kind === "document") expect(documents.get(source!.ref)!.markdown).toContain(source!.quote);
     if (source!.kind === "call") expect(lines.get(source!.ref)!.text).toContain(source!.quote);
     expect(fact.status === "approved").toBe(fact.approvedAt !== null);
-    if (fact.status === "approved") expect(source!.kind).toBe("document");
+    // Only the Playbook's own facts, and internal ones, come from a person and not from a document people read.
+    const own = ["feature", "buyer_question", "message_rule"].includes(fact.type) || fact.audience === "internal";
+    if (fact.status === "approved") expect(source!.kind).toBe(own ? "person" : "document");
+    if (fact.audience === "internal") expect(rows.documents.some((doc) => doc.markdown.includes(fact.statement))).toBe(false);
     // A review date that has passed would open a decision nobody planted.
     if (fact.reviewBy) expect(fact.reviewBy > TODAY).toBe(true);
   }

@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readFacts } from "../brain/index.ts";
+import { outside, STATE_NAMES } from "../brain/playbook.ts";
 import { addDays, daysBetween, formatDay, formatTime, localDay, weekStart } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
@@ -388,19 +389,27 @@ const SMALL = new Set("a an and are at by do does did for from how i in is it it
 const stems = (text: string): Set<string> => new Set(simple(text).split(" ").filter((word) => word.length > 1 && !SMALL.has(word)).map((word) => word.replace(/(?:ies|es|s)$/, "").replace(/(?:ing|ed)$/, "")));
 
 async function lookFact(ctx: LookupContext, { text, type }: Extract<Lookup, { kind: "fact" }>): Promise<Found> {
-  const facts = await ctx.doors.readFacts(ctx.db, type ? { types: [type] } : {});
+  const all = await ctx.doors.readFacts(ctx.db, { ...(type && { types: [type] }), internal: true });
+  // Answers can be saved, used in a draft or read by an assistant, so what is for the team is never in one. It is only said that there is something.
+  const facts = all.flatMap((fact) => outside(fact) ?? []);
   const wanted = stems(text ?? "");
-  const scored = facts.map((fact) => { const has = stems(`${fact.key.replace(/[._]/g, " ")} ${fact.type} ${fact.statement}`); return { fact, score: [...wanted].filter((word) => has.has(word)).length }; });
+  const score = (fact: (typeof all)[number]) => { const has = stems(`${fact.key.replace(/[._]/g, " ")} ${fact.type} ${fact.statement}`); return [...wanted].filter((word) => has.has(word)).length; };
+  const scored = facts.map((fact) => ({ fact, score: score(fact) }));
   let picked = scored.filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.fact.key.localeCompare(b.fact.key));
   // Of several weak matches, keep only those as good as the best.
   picked = picked.filter((item) => item.score >= Math.max(1, picked[0]!.score - (type ? 1 : 0)));
   if (picked.length === 0 && type && (wanted.size === 0 || facts.length <= 6)) picked = scored;
+  const kept = all.filter((fact) => !outside(fact) && score(fact) >= Math.max(1, picked[0]?.score ?? 1));
+  if (picked.length === 0 && kept.length > 0) return nothing("Only an internal note is about that, and answers leave those out.", "Look for it in the Playbook, inside Brain.");
   if (picked.length === 0) return nothing("No approved fact says that.", "An editor can add it to the Brain, and approve it.");
   const shown = picked.slice(0, 5).map(({ fact }) => fact);
   return {
-    facts: shown.map((fact) => ({ label: `Approved fact, ${fact.key.replace(/[._]/g, " ")}`, shown: fact.statement, text: true, source: { kind: "fact", label: `Approved fact: ${fact.key.replace(/[._]/g, " ")}`, detail: fact.approvedAt ? `Approved ${formatDay(localDay(fact.approvedAt, ctx.workspace.timeZone))}` : null, link: `/m/brain?${new URLSearchParams({ fact: fact.key })}` } })),
+    facts: shown.map((fact) => ({ label: `Approved fact, ${fact.key.replace(/[._]/g, " ")}`, shown: fact.state ? `${STATE_NAMES[fact.state]}: ${fact.statement}` : fact.statement, text: true, source: { kind: "fact", label: `Approved fact: ${fact.key.replace(/[._]/g, " ")}`, detail: fact.approvedAt ? `Approved ${formatDay(localDay(fact.approvedAt, ctx.workspace.timeZone))}` : null, link: `/m/brain?${new URLSearchParams({ fact: fact.key })}` } })),
     quotes: [], changes: [], grades: [],
-    notes: shown.filter((fact) => fact.questioned).map((fact) => `Being questioned: someone has yet to decide about "${fact.key.replace(/[._]/g, " ")}".`),
+    notes: [
+      ...shown.filter((fact) => fact.questioned).map((fact) => `Being questioned: someone has yet to decide about "${fact.key.replace(/[._]/g, " ")}".`),
+      ...(kept.length > 0 ? ["There is an internal note about this too. It's in the Playbook, inside Brain, and answers leave it out."] : []),
+    ],
   };
 }
 

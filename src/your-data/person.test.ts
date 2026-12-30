@@ -153,6 +153,17 @@ test("a watched page that names them loses its saved text, its changes lose the 
   expect((await db.select().from(schema.outputs))[0]!.bodyJson).toMatchObject({ added: ["[removed] joins the team"] });
 });
 
+test("what the nightly look made of their words goes, also when somebody has decided, and what others said stays", async () => {
+  await addTraces();
+  const change = (id: string, line: string, status: "open" | "rejected") => ({ id, kind: "new" as const, changeJson: { key: `product.${id}`, type: "product", statement: "It is slow.", value: null }, evidenceJson: [{ line }], fingerprint: id, status });
+  await db.insert(schema.proposedChanges).values([change("theirs", "u1-theirs", "open"), change("theirs2", "u2-theirs", "rejected"), change("others", "u4-others", "open")]);
+  const asked = (id: string, line: string) => ({ id, kind: "current", question: "Which one is right?", optionAJson: { label: "It stays" }, optionBJson: { label: "It changed" }, evidenceJson: { about: `price.x:current:${id}`, facts: ["price.x"], items: [{ label: "A customer", line }] }, status: "open" as const });
+  await db.insert(schema.decisions).values([asked("d-theirs", "u1-theirs"), asked("d-others", "u4-others")]);
+  expect((await forget()).status).toBe(200);
+  expect((await db.select().from(schema.proposedChanges)).map(({ id }) => id)).toEqual(["others"]);
+  expect((await db.select().from(schema.decisions)).map(({ id }) => id)).toEqual(["d-others"]);
+});
+
 test("a name in any text column of any table goes, also in tables that don't exist yet", async () => {
   await freshInstall();
   await fillEveryTable(1);

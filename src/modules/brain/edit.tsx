@@ -1,15 +1,25 @@
 // The form for one fact. Facts that numbers are counted by get their own small
 // form, and every other detail is a name and a value.
 import { useState } from "react";
+import type { z } from "zod";
 import { checkValue, type FactValue } from "../../brain/values.ts";
+import type { saveFactBody } from "../../core/contract.ts";
 import { ApiFailure, call, checkFields } from "../../web/api.ts";
 import { CheckField, Field, Form, type Option, SelectField, TextAreaField } from "../../web/form.tsx";
 import { words } from "../../web/format.ts";
 import { Button, Dialog, LateNote } from "../../web/parts.tsx";
+import { alwaysPublic, CARD_LISTS, isPlaybookType } from "../../brain/playbook.ts";
+import { PlaybookFields, readPlaybook } from "./playbook-form.tsx";
 import { useBrain } from "./shared.tsx";
-import { DEFINITIONS, type Fact, type FactType, fromRows, keyFrom, nameOf, type Row, toRows, TYPE_ORDER, TYPES } from "./words.ts";
+import { DEFINITIONS, LABELS, type Fact, type FactType, fromRows, keyFrom, nameOf, type Row, toRows, TYPE_ORDER, TYPES } from "./words.ts";
 
 const OTHER = "other";
+/** What the sentence is for, where "the fact" doesn't say enough. */
+const STATEMENT: Partial<Record<FactType, { label: string; hint: string }>> = {
+  feature: { label: "What the customer sees", hint: "In a sentence, without saying when it comes." },
+  buyer_question: { label: "Notes for your team", hint: "What is true, and what to look out for. Buyers get only the line below." },
+  message_rule: { label: "The rule, in a sentence", hint: "Such as a part of your story, a word you use, or what you haven't decided." },
+};
 type Read = (name: string) => string;
 const lines = (text: string) => text.split(/[\n,]/).map((line) => line.trim()).filter(Boolean);
 
@@ -33,12 +43,13 @@ function ValueForm({ of, value, rows, setRows }: { of: string; value: FactValue 
       </>
     );
   }
+  if (isPlaybookType(of.split(".")[0]!)) return <PlaybookFields of={of} value={value} />;
   const change = (at: number, more: Partial<Row>) => setRows(rows.map((row, i) => (i === at ? { ...row, ...more } : row)));
   return (
     <fieldset className="group">
       <legend>Details <span className="muted">(optional)</span></legend>
       {rows.map((row, i) => {
-        const name = row.name === "cents" ? "Amount" : words(row.name.replace(/^cents_/, ""));
+        const name = row.name === "cents" ? "Amount" : LABELS[row.name] ?? words(row.name.replace(/^cents_/, ""));
         const text = { value: row.text, name: `text-${i}`, onChange: (event: { target: { value: string } }) => change(i, { text: event.target.value }) };
         const remove = <Button kind="quiet" label={`Remove ${row.was === "new" ? row.name || "this detail" : name}`} onClick={() => setRows(rows.filter((_, at) => at !== i))}>Remove</Button>;
         // Rows have no ids of their own. Their place is enough, because each field holds what the row holds.
@@ -61,7 +72,13 @@ function ValueForm({ of, value, rows, setRows }: { of: string; value: FactValue 
   );
 }
 
-function readValue(of: string, rows: Row[], read: Read): FactValue | null {
+/** What a new form of this kind starts with. A competitor's card gets its lists, and an empty one is left out when it's saved. */
+const firstRows = (type: FactType, value: FactValue | null): Row[] => [
+  ...toRows(value), ...(type === "price" && value === null ? [{ name: "cents", text: "", was: "cents" as const }] : []),
+  ...(type === "competitor" ? CARD_LISTS.filter((name) => value?.[name] === undefined).map((name) => ({ name, text: "", was: "list" as const })) : []),
+];
+
+function readValue(of: string, from: FactValue | null, rows: Row[], read: Read): FactValue | null {
   let value: FactValue | null;
   if (of === "definition.lead") value = { crm_field: "createdate", leave_out: read("value") };
   else if (of === "definition.qualified_lead") value = { crm_field: "lifecycle_stage", equals: "sales_qualified" };
@@ -72,7 +89,8 @@ function readValue(of: string, rows: Row[], read: Read): FactValue | null {
     const amount = /^\d+(\.\d+)?$/.test(typed) ? Number(typed) : null;
     if (amount === null) throw checkFields({ value: "Enter a number, such as 45 or 1,200." });
     value = read("unit") === "dollars" ? { cents_per_month: Math.round(amount * 100) } : { per_month: amount };
-  } else {
+  } else if (isPlaybookType(of.split(".")[0]!)) return readPlaybook(of, from, read);
+  else {
     const made = fromRows(rows);
     if ("problem" in made) throw checkFields({ [`${made.field}-${made.row}`]: made.problem });
     return made.value;
@@ -82,21 +100,27 @@ function readValue(of: string, rows: Row[], read: Read): FactValue | null {
   return checked.value;
 }
 
-/** Shows the fact that was opened, or an empty form. `suggest` fills in a name that a link asked for. */
-export function EditFact({ from, suggest, onClose }: { from: Fact | null; suggest?: string; onClose: () => void }) {
+type Save = z.output<typeof saveFactBody>;
+/** A suggestion that someone wants to change first. `send` saves the fact and closes the suggestion in one go. */
+export type Suggested = { next: { type: FactType; key: string; statement: string; value: FactValue | null }; send: (fact: Save) => Promise<unknown> };
+
+/** Shows the fact that was opened, or an empty form. `suggest` fills in a name that a link asked for, and `suggested` the text and details. */
+export function EditFact({ from, suggest, suggested, onClose }: { from: Fact | null; suggest?: string; suggested?: Suggested; onClose: () => void }) {
   const { body, done, reread } = useBrain();
+  const next = suggested?.next;
   const asked = suggest?.split(".")[0] as FactType | undefined;
-  const [type, setType] = useState<FactType>(from?.type ?? (asked && asked in TYPES ? asked : "company"));
+  const start = next ?? from, fixed = next?.key ?? from?.key;
+  const [type, setType] = useState<FactType>(start?.type ?? (asked && asked in TYPES ? asked : "company"));
   const [definition, setDefinition] = useState(suggest && suggest in DEFINITIONS ? suggest : "definition.lead");
-  const [rows, setRows] = useState<Row[]>(from ? toRows(from.value) : type === "price" ? [{ name: "cents", text: "", was: "cents" }] : []);
+  const [rows, setRows] = useState<Row[]>(start ? (start.type === "competitor" ? firstRows(start.type, start.value) : toRows(start.value)) : firstRows(type, null));
   // The version this form builds on. It moves on only after the person has been shown a newer one.
   const [base, setBase] = useState<{ basedOn: string | null; seen: string | null }>({ basedOn: from?.id ?? null, seen: from?.newest ?? null });
   const [newer, setNewer] = useState<Fact | "retired" | null>(null);
 
   const known = type === "definition" && definition !== OTHER;
-  const keyOf = (name: string) => (from ? from.key : known ? definition : keyFrom(type, name));
+  const keyOf = (name: string) => (fixed ?? (known ? definition : keyFrom(type, name)));
   // The forms that numbers rely on depend only on the type, so the name isn't needed yet.
-  const form = from ? from.key : known ? definition : `${type}.x`;
+  const form = fixed ?? (known ? definition : `${type}.x`);
   const people: Option[] = [{ value: "", label: from ? "Nobody yet" : "Me, once I approve it" }, ...body.people.map((person) => ({ value: person.id, label: person.name }))];
 
   const save = async (read: Read) => {
@@ -104,7 +128,8 @@ export function EditFact({ from, suggest, onClose }: { from: Fact | null; sugges
     if (key.endsWith(".")) throw checkFields({ name: "Give it a short name with letters or digits, such as Standard plan." });
     const approve = read("approve") === "yes";
     try {
-      await call("saveFact", { body: { key, type, statement: read("statement"), value: readValue(from ? from.key : key, rows, read), ownerId: read("ownerId") || null, reviewBy: read("reviewBy") || null, ...base, approve } });
+      const fact: Save = { key, type, statement: read("statement"), value: readValue(key, start?.value ?? null, rows, read), ownerId: read("ownerId") || null, reviewBy: read("reviewBy") || null, sayLine: read("sayLine") || null, ...(!alwaysPublic(type) && { audience: read("internal") === "yes" ? "internal" as const : "public" as const }), ...base, approve };
+      await (suggested ? suggested.send(fact) : call("saveFact", { body: fact }));
     } catch (error) {
       if (error instanceof ApiFailure && error.code === "fact_changed") {
         const now = await reread();
@@ -121,22 +146,24 @@ export function EditFact({ from, suggest, onClose }: { from: Fact | null; sugges
   };
 
   return (
-    <Dialog title={from ? `Edit ${nameOf(from.key)}` : "Add a fact"} onClose={onClose}>
+    <Dialog title={fixed ? `Edit ${nameOf(fixed)}` : "Add a fact"} onClose={onClose}>
       <Form submit="Save" busyLabel="Saving…" onSubmit={save} onCancel={onClose}>
         {newer && (
           <LateNote title={newer === "retired" ? "This fact isn't in use any more" : "The newest version says"}>
             {newer === "retired" ? "Someone retired it. Saving puts your text in as a new one." : `“${newer.statement}”`}
           </LateNote>
         )}
-        {!from && (
+        {!fixed && (
           <SelectField name="type" label="What it is about" value={type} options={TYPE_ORDER.map((one) => ({ value: one, label: `${TYPES[one].title}: ${TYPES[one].hint.toLowerCase()}` }))}
-            onChange={(next) => { setType(next as FactType); setRows(next === "price" ? [{ name: "cents", text: "", was: "cents" }] : []); }} />
+            onChange={(next) => { setType(next as FactType); setRows(firstRows(next as FactType, null)); }} />
         )}
-        {!from && type === "definition" && <SelectField name="definition" label="What it defines" value={definition} options={[...Object.entries(DEFINITIONS).map(([value, label]) => ({ value, label })), { value: OTHER, label: "Something else" }]} onChange={setDefinition} />}
-        {!from && !known && <Field name="name" label="Short name" autoComplete="off" maxLength={60} defaultValue={suggest && !(suggest in DEFINITIONS) ? nameOf(suggest) : ""} hint={type === "target" ? "Such as Leads or Won revenue." : "Such as Standard plan. You'll find the fact by it."} />}
-        <TextAreaField name="statement" label="The fact, in a sentence" defaultValue={from?.statement} maxLength={2000} />
-        <div key={form} className="stack"><ValueForm of={form} value={from?.value ?? null} rows={rows} setRows={setRows} /></div>
-        <SelectField name="ownerId" label="Who keeps it right" value={from?.owner?.id ?? ""} options={people} />
+        {!fixed && type === "definition" && <SelectField name="definition" label="What it defines" value={definition} options={[...Object.entries(DEFINITIONS).map(([value, label]) => ({ value, label })), { value: OTHER, label: "Something else" }]} onChange={setDefinition} />}
+        {!fixed && !known && <Field name="name" label="Short name" autoComplete="off" maxLength={60} defaultValue={suggest && !(suggest in DEFINITIONS) ? nameOf(suggest) : ""} hint={type === "target" ? "Such as Leads or Won revenue." : "Such as Standard plan. You'll find the fact by it."} />}
+        <TextAreaField name="statement" label={STATEMENT[type]?.label ?? "The fact, in a sentence"} hint={STATEMENT[type]?.hint} defaultValue={start?.statement} maxLength={2000} />
+        {type !== "message_rule" && !alwaysPublic(type) && <TextAreaField name="sayLine" label={type === "buyer_question" ? "The line to say" : "The line to say (optional)"} rows={2} defaultValue={from?.sayLine ?? ""} maxLength={600} hint="Words for a buyer. Drafts and answers then use only this line, and the rest stays with your team." />}
+        <div key={form} className="stack"><ValueForm of={form} value={start?.value ?? null} rows={rows} setRows={setRows} /></div>
+        {!alwaysPublic(type) && <CheckField name="internal" label="Internal: for your team only" checked={from?.audience === "internal"} hint="It shows in the Brain and the Playbook, and never in a draft, an answer or an assistant." />}
+        <SelectField name="ownerId" label="Who keeps it right" hint={type === "feature" ? "Only this person can say that the feature is Live." : undefined} value={from?.owner?.id ?? ""} options={people} />
         <Field name="reviewBy" type="date" label="Check it again by" defaultValue={from?.status === "draft" || (from?.reviewBy ?? "") > body.today ? from?.reviewBy ?? "" : ""} hint="Leave it empty for six months from the day it's approved." />
         <CheckField name="approve" label="I approve this" checked={false} hint="Without this it's saved as a draft, and the approved version stays in use." />
       </Form>

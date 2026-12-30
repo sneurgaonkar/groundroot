@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { decisionView } from "../core/contract.ts";
 import { factKey } from "../core/contract.ts";
 import type { Db } from "../db/index.ts";
-import { decisions, quotes, SAMPLE_PREFIX, type Json } from "../db/schema.ts";
+import { calls, decisions, quotes, SAMPLE_PREFIX, utterances, type Json } from "../db/schema.ts";
 
 /**
  * What choosing a side does. It can only put off a review or retire a fact the
@@ -13,9 +13,9 @@ import { decisions, quotes, SAMPLE_PREFIX, type Json } from "../db/schema.ts";
 export const effect = z.object({ do: z.enum(["renew", "retire"]), factId: z.string().max(64), key: z.string().max(100) });
 export const option = z.object({ label: z.string(), detail: z.string().nullable().optional(), effects: z.array(effect).max(5).optional() });
 export type DecisionOption = z.input<typeof option>;
-/** A customer's words are never copied in here: `quote` says where they are, and they go when the quote goes. */
-const evidenceRows = z.array(z.object({ label: z.string(), text: z.string().optional(), quote: z.string().optional() }));
-type EvidenceRow = { label: string; text: string; quote?: string };
+/** A customer's words are never copied in here: `quote` says where they are, and they go when the quote goes. `line` does the same for a line of a call. */
+const evidenceRows = z.array(z.object({ label: z.string(), text: z.string().optional(), quote: z.string().optional(), line: z.string().optional() }));
+type EvidenceRow = { label: string; text: string; quote?: string; line?: string };
 const stored = z.object({ about: z.string(), facts: z.array(z.string()), items: z.unknown() });
 
 /** `about` starts with the facts it concerns, joined by "+", and then ":" and anything else that makes it one question. */
@@ -51,7 +51,7 @@ export function readEvidence(value: unknown): { about: string | null; facts: str
   const known = stored.safeParse(value);
   const items = known.success ? known.data.items : value;
   const rows = evidenceRows.safeParse(items);
-  const plain = rows.success ? rows.data.map(({ label, text = "", quote }) => ({ label, text, ...(quote && { quote }) })) : items && typeof items === "object" ? Object.entries(items).map(([label, text]) => ({ label: Array.isArray(items) ? `Item ${Number(label) + 1}` : label.replaceAll("_", " "), text: words(text) })) : items === null || items === undefined ? [] : [{ label: "Seen", text: words(items) }];
+  const plain = rows.success ? rows.data.map(({ label, text = "", quote, line }) => ({ label, text, ...(quote && { quote }), ...(line && { line }) })) : items && typeof items === "object" ? Object.entries(items).map(([label, text]) => ({ label: Array.isArray(items) ? `Item ${Number(label) + 1}` : label.replaceAll("_", " "), text: words(text) })) : items === null || items === undefined ? [] : [{ label: "Seen", text: words(items) }];
   return { about: known.success ? known.data.about : null, facts: known.success ? known.data.facts : [], rows: plain.slice(0, 20) };
 }
 
@@ -66,9 +66,11 @@ export async function readDecisions(db: Db, limit = 50): Promise<z.output<typeof
   const read = new Map(rows.map((row) => [row.id, readEvidence(row.evidenceJson)]));
   const wanted = [...read.values()].flatMap((one) => one.rows.flatMap(({ quote }) => quote ?? []));
   const said = new Map((wanted.length > 0 ? await db.select({ id: quotes.id, text: quotes.text }).from(quotes).where(sql`${quotes.id} in (select value from json_each(${JSON.stringify(wanted)}))`) : []).map(({ id, text }) => [id, text]));
+  const lines = [...read.values()].flatMap((one) => one.rows.flatMap(({ line }) => line ?? []));
+  if (lines.length > 0) for (const { id, text } of await db.select({ id: utterances.id, text: utterances.text }).from(utterances).innerJoin(calls, eq(calls.id, utterances.callId)).where(sql`${calls.consentConfirmed} = 1 and ${utterances.id} in (select value from json_each(${JSON.stringify(lines)}))`)) said.set(id, text);
   return rows.map((row) => {
     const { facts, rows: found } = read.get(row.id)!;
-    const evidence = found.flatMap(({ label, text, quote }) => (!quote ? [{ label, text }] : said.has(quote) ? [{ label, text: `"${said.get(quote)}"` }] : []));
+    const evidence = found.flatMap(({ label, text, quote, line }) => { const at = quote ?? line; return !at ? [{ label, text }] : said.has(at) ? [{ label, text: `"${said.get(at)}"` }] : []; });
     return { id: row.id, kind: row.kind, question: row.question, askedAt: row.createdAt.toISOString(), facts, a: viewSide(row.optionAJson), b: viewSide(row.optionBJson), evidence };
   });
 }

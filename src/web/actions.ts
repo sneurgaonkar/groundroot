@@ -63,6 +63,8 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "fact.approve": ["Approved a fact", "approve a fact"],
   "fact.retire": ["Retired a fact or set a draft aside", "retire a fact"],
   "fact.review": ["Confirmed that a fact is still right", "confirm a fact"],
+  "change.accept": ["Accepted a suggested change to the brain", "accept a suggested change"],
+  "change.reject": ["Turned down a suggested change to the brain", "turn down a suggested change"],
   "decision.choose": ["Answered a question about the brain", "answer a question"],
   "decision.dismiss": ["Dismissed a question about the brain", "dismiss a question"],
   "document.save": ["Saved a document", "save a document"],

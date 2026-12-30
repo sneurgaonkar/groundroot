@@ -2,7 +2,8 @@
 import type { FactValue } from "../../brain/values.ts";
 import { checkValue } from "../../brain/values.ts";
 import type { Body } from "./output.ts";
-import { dollars, number, words } from "../../web/format.ts";
+import { STATE_NAMES } from "../../brain/playbook.ts";
+import { day, dollars, number, words } from "../../web/format.ts";
 
 export type Fact = Body["facts"][number];
 export type FactType = Fact["type"];
@@ -13,6 +14,8 @@ export const TYPES: Record<FactType, { title: string; hint: string }> = {
   positioning: { title: "Positioning", hint: "Why choose you" }, price: { title: "Prices", hint: "What it costs" },
   competitor: { title: "Competitors", hint: "Who else is considered" }, proof: { title: "Proof", hint: "Results you can stand behind" },
   definition: { title: "How we count", hint: "What a lead or a won deal is" }, target: { title: "Targets", hint: "What you aim for each month" }, tone: { title: "How we write", hint: "Words to use and avoid" },
+  feature: { title: "Features", hint: "What each part does, and whether it's live" }, buyer_question: { title: "Buyer questions", hint: "What buyers ask, and the line to say" },
+  message_rule: { title: "Message rules", hint: "Your story, and words to use or avoid" },
 };
 export const TYPE_ORDER = Object.keys(TYPES) as FactType[];
 export const DEFINITIONS: Record<string, string> = {
@@ -21,15 +24,23 @@ export const DEFINITIONS: Record<string, string> = {
 export const nameOf = (key: string): string => DEFINITIONS[key] ?? words(key.slice(key.indexOf(".") + 1));
 export const keyFrom = (type: string, name: string): string => `${type}.${name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60)}`;
 
+/** Details whose plain name doesn't say enough. */
+export const LABELS: Record<string, string> = {
+  equals: "Stage in the CRM", contains: "Words", part: "Part of the product", demo: "How to show it", expected: "Expected by", open: "Still open", order: "Place in the story", instead: "Say this instead",
+  good_at: "What they're good at", stops: "Where they stop", our_edge: "Our edge", not_an_edge: "What isn't an edge", ask_them: "Questions to ask",
+};
+export const RULES: Record<string, string> = { story: "Part of our story", use: "Words to use", avoid: "Words to avoid", undecided: "Still undecided" };
 /** "cents_per_month: 900" reads "Per month: $9.00". Details that only code needs stay out. */
 export function detailsOf(key: string, value: FactValue | null): { label: string; text: string }[] {
   if (value === null) return [];
   if (key === "definition.lead") return [{ label: "Imported contacts", text: value.leave_out === "imports" ? "Left out" : "Counted" }];
   return Object.entries(value).filter(([name]) => name !== "crm_field").map(([name, item]) => {
     const cents = /^cents(_|$)/.test(name) && typeof item === "number";
+    if (key.startsWith("feature.") && typeof item === "string" && (name === "state" || name === "expected")) return { label: LABELS[name] ?? words(name), text: name === "state" ? STATE_NAMES[item as keyof typeof STATE_NAMES] ?? words(item) : day(item) };
+    if (key.startsWith("message_rule.") && name === "kind") return { label: "Kind", text: RULES[String(item)] ?? String(item) };
     const show = (one: string | number | boolean) => (typeof one === "number" ? number(one) : typeof one === "boolean" ? (one ? "Yes" : "No") : one);
     return {
-      label: cents ? words(name.replace(/^cents_?/, "") || "amount") : name === "equals" ? "Stage in the CRM" : name === "contains" ? "Words" : words(name),
+      label: cents ? words(name.replace(/^cents_?/, "") || "amount") : LABELS[name] ?? words(name),
       text: cents ? dollars(item / 100) : Array.isArray(item) ? item.map(show).join(", ") : name === "equals" ? words(String(item)) : show(item),
     };
   });
