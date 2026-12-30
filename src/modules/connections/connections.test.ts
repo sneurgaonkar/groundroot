@@ -45,7 +45,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^(developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support)\.google\.com)$/);
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support)\.google\.com)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
