@@ -1,11 +1,16 @@
-import { count, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import { defineJob } from "../../core/module.ts";
-import { calls, campaigns, changes, companies, deals, decisions, leads, meetings, moduleRuns, sources } from "../../db/schema.ts";
+import { presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
+import { alerts, calls, campaigns, changes, companies, deals, decisions, facts, leads, meetings, moduleRuns, sources, user } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
+
+/** The few that say how it's going, from first contact to money. */
+const SHOWN: MetricId[] = ["leads", "qualified_leads", "open_pipeline", "won_revenue"];
 
 export const job = defineJob<Body>({
   schedule: null,
-  async read({ db }) {
+  async read({ db, now, workspace, role }) {
+    const board = readBoard({ db, now, workspace }, SHOWN, presetPeriod({ now, workspace }, "last_week"));
     // One batch, so every part of the page describes the same moment.
     const [sourceRows, decisionRows, [openTotal], changeRows, runRows, ...counts] = await db.batch([
       db.select({ id: sources.id, label: sources.label, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt }).from(sources).orderBy(sources.label).limit(50),
@@ -20,8 +25,20 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(meetings),
       db.select({ rows: count() }).from(campaigns),
     ]);
+    const [[drafts], [defined], [people], [problems], attention, [crm]] = await db.batch([
+      db.select({ rows: count() }).from(facts).where(eq(facts.status, "draft")),
+      db.select({ rows: count() }).from(facts).where(and(eq(facts.status, "approved"), like(facts.key, "definition.%"))),
+      db.select({ rows: count() }).from(user),
+      db.select({ rows: count() }).from(alerts).where(isNull(alerts.closedAt)),
+      db.select({ id: sources.id, label: sources.label }).from(sources).where(eq(sources.status, "needs_attention")).orderBy(sources.label).limit(20),
+      db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "other_crm"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
+    ]);
+    const { period, cards } = await board;
     const kinds = ["companies", "leads", "deals", "calls", "meetings", "campaigns"] as const;
     return {
+      numbers: { period, cards: cards.some((card) => card.value !== null) ? cards : [] },
+      waiting: { draftFacts: drafts!.rows, connections: attention, problems: role === "owner" ? problems!.rows : null },
+      firstSteps: role === "owner" ? { crm: crm!.rows > 0, definitions: defined!.rows > 0, people: people!.rows > 1 } : null,
       sources: sourceRows.map((row) => ({ ...row, lastOkAt: row.lastOkAt?.toISOString() ?? null })),
       openDecisions: { total: openTotal?.rows ?? 0, newest: decisionRows.map((row) => ({ ...row, askedAt: row.askedAt.toISOString() })) },
       changes: changeRows,

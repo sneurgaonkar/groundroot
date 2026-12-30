@@ -66,6 +66,34 @@ export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
 const ok = z.object({ ok: z.literal(true) });
 
 // --- Numbers ---
+// Money is in whole minor units (cents), and a rate is a share from 0 to 1.
+export const metricId = z.enum(["leads", "qualified_leads", "deals_created", "deals_created_value", "open_pipeline", "pushed_deals", "pushed_value", "won_revenue", "win_rate", "sessions", "key_events", "brand_clicks", "non_brand_clicks", "ad_spend", "cost_per_qualified_lead"]);
+export const periodView = z.object({ from: z.iso.date(), to: z.iso.date() });
+export const definitionView = z.object({
+  id: metricId, title: z.string(), unit: z.enum(["count", "money", "rate"]), version: z.number(), text: z.string(), factKey: z.string().nullable(),
+  splitBy: z.enum(["channel", "campaign", "query"]).nullable(), better: z.enum(["up", "down"]).nullable(),
+});
+export const numberCard = z.object({
+  definition: definitionView, period: periodView, currency: z.string().nullable(), value: z.number().nullable(),
+  parts: z.array(z.object({ label: z.string(), value: z.number() })), asOf: instant.nullable(), late: z.boolean(), complete: z.boolean(), notes: z.array(z.string()),
+  /** Against the middle of the eight whole weeks before. `say` is the whole sentence. */
+  comparison: z.object({ state: z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "unknown"]), usual: z.number().nullable(), say: z.string() }),
+  trend: z.array(z.object({ weekStart: z.iso.date(), value: z.number().nullable(), complete: z.boolean(), definitionVersion: z.number() })),
+});
+export const bridgeView = z.object({
+  period: periodView, currency: z.string(), openAtStart: z.number(), new: z.number(), raised: z.number(), lowered: z.number(), won: z.number(), lost: z.number(), openAtEnd: z.number(),
+  pushedDeals: z.number(), pushedValue: z.number(), notes: z.array(z.string()),
+});
+export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), bridge: bridgeView.nullable() });
+export const presetName = z.enum(["this_week", "last_week", "last_4_weeks", "quarter_to_date"]);
+export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pushed"]);
+export const rowsView = z.object({
+  /** The number's definition, or null for a part of the bridge. */
+  definition: definitionView.nullable(), period: periodView, currency: z.string(),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
+  total: z.number(), next: z.string().nullable(),
+});
+const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });
 
 // --- Brain ---
 export const FACT_TYPE_NAMES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "definition", "target", "tone"] as const;
@@ -156,6 +184,10 @@ export const API = {
   rejectedRows: { method: "GET", path: "/api/connections/:id/rejected", access: ["owner"], returns: z.object({ rows: z.array(rejectedRow), more: z.number() }) },
   sendTestNote: { method: "POST", path: "/api/connections/:id/test-note", access: ["owner"], returns: ok },
   // --- Numbers ---
+  /** Either a named period, or both `from` and `to`. */
+  numbers: { method: "GET", path: "/api/numbers", access: ["owner", "editor", "reader"], query: z.object({ period: presetName.optional(), from: z.iso.date("Pick a first day.").optional(), to: z.iso.date("Pick a last day.").optional() }), returns: numbersBoard },
+  numberRows: { method: "GET", path: "/api/numbers/:metric/rows", access: ["owner", "editor", "reader"], query: rowsQuery.extend({ part: z.string().max(500).optional() }), returns: rowsView },
+  bridgeRows: { method: "GET", path: "/api/bridge/:part/rows", access: ["owner", "editor", "reader"], query: rowsQuery, returns: rowsView },
 
   // --- Brain ---
   // The page itself is a module. Readers get approved facts there, and only an owner or editor changes anything.

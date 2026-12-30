@@ -3,9 +3,10 @@ import { env } from "cloudflare:workers";
 import { and, isNull } from "drizzle-orm";
 import { expect, test, vi } from "vitest";
 import { alertView, auditView, healthView } from "../core/contract.ts";
+import { TryAgain } from "../connectors/types.ts";
 import { VERSION } from "../core/version.ts";
 import { aiRuns, alerts, appErrors, auditEvents, jobs, sources, syncRuns, user } from "../db/schema.ts";
-import { checkAlerts, closeAlert, DATABASE_LIMIT_BYTES, openAlert } from "./alerts.ts";
+import { checkAlerts, closeAlert, DATABASE_LIMIT_BYTES, openAlert, sendAlerts } from "./alerts.ts";
 import { csvCell } from "./audit.ts";
 import { recordError } from "./errors.ts";
 import { addWorkspace, call, db, request, ROLES_AND_NOBODY } from "./test-helpers.ts";
@@ -39,7 +40,7 @@ test("an alert is open once per kind and subject, and can open again after it cl
 
 test("the banner names what an alert is about in plain words", async () => {
   await db.insert(user).values({ id: "u1", name: "Leo Park", email: "leo@quillmere.example", role: "owner" });
-  await db.insert(sources).values({ id: "s1", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
+  await db.insert(sources).values({ id: "s1", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [] });
   await openAlert(db, "new_owner", "u1", ago(4));
   await openAlert(db, "new_owner", "gone", ago(3));
   await openAlert(db, "sync_failed", "s1", ago(2));
@@ -67,7 +68,7 @@ test("ten refused sign-ins within 15 minutes open an alert, for a day", async ()
 
 test("a source is late after 26 hours without a good sync, unless it doesn't sync by itself", async () => {
   await addWorkspace();
-  const source = (id: string, values: Partial<typeof sources.$inferInsert>) => ({ id, kind: "crm", route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: ago(27 * HOUR), ...values });
+  const source = (id: string, values: Partial<typeof sources.$inferInsert>) => ({ id, kind: "hubspot", route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: ago(27 * HOUR), ...values });
   await db.insert(sources).values([
     source("late", {}), source("never", { lastOkAt: null }), source("in-time", { lastOkAt: ago(26 * HOUR) }), source("new", { lastOkAt: null, createdAt: ago(5) }),
     source("sample", { route: "sample" }), source("csv", { route: "csv" }), source("off", { status: "disconnected" }),
@@ -81,7 +82,7 @@ test("a source is late after 26 hours without a good sync, unless it doesn't syn
 
 test("a failed sync opens an alert until a later one works", async () => {
   await addWorkspace();
-  await db.insert(sources).values({ id: "s", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: NOW });
+  await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: NOW });
   const run = (id: string, minutes: number, status: "ok" | "failed" | "running" | "partial") => ({ id, sourceId: "s", started: ago(minutes), status });
   await db.insert(syncRuns).values([run("1", 40, "ok"), run("2", 30, "failed"), run("3", 1, "running")]);
   await checkAlerts(db, NOW);
@@ -137,7 +138,7 @@ test("health shows the owner jobs, sources, errors, size and this month's AI spe
   const fine = (await call("GET", "/api/health", "owner")).body;
   expect(healthView.parse(fine)).toMatchObject({ ok: true, version: VERSION, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 0 });
   expect(fine.databaseBytes).toBeGreaterThan(100_000);
-  await db.insert(sources).values({ id: "s", kind: "crm", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: ago(1_000_000) });
+  await db.insert(sources).values({ id: "s", kind: "hubspot", route: "direct", label: "HubSpot", status: "connected", allowedActions: [], lastOkAt: ago(1_000_000) });
   await db.insert(jobs).values({ id: "j", name: "tidy_up", lastErrorCode: "internal", failuresInARow: 3 });
   const ai = { module: "ask", model: "m", tokensIn: 1, tokensOut: 1, status: "ok" as const };
   await db.insert(aiRuns).values([{ id: "a", ...ai, costEstimate: 0.25 }, { id: "b", ...ai, costEstimate: 0.5 }, { id: "c", ...ai, costEstimate: 9, createdAt: new Date(Date.now() - 32 * 24 * HOUR * 60_000) }]);
@@ -207,4 +208,100 @@ test("downloads and backup starts are limited per person", async () => {
       expect([path, n, response.status]).toEqual([path, n, n > max ? 429 : 200]);
     }
   }
+});
+
+const tool = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: "direct" as const, label: "Odalys's CRM", status: "connected" as const, allowedActions: [], createdAt: ago(100 * HOUR), lastOkAt: NOW, ...values });
+
+test("Slack and the platform's own row are never late or failed, and aren't on the Health page", async () => {
+  await addWorkspace();
+  await db.insert(sources).values([tool("chat", { kind: "slack", lastOkAt: null }), tool("key", { kind: "platform", lastOkAt: null }), tool("crm")]);
+  await db.insert(syncRuns).values({ id: "r", sourceId: "chat", started: ago(5), status: "failed" });
+  await db.insert(jobs).values([{ id: "1", name: "sync:crm" }, { id: "2", name: "delete:crm" }, { id: "3", name: "tidy_up" }]);
+  await checkAlerts(db, NOW);
+  expect(await open()).toEqual([]);
+  const { body } = await call("GET", "/api/health", "owner");
+  expect(body.sources.map((source: any) => source.id)).toEqual(["crm"]);
+  expect(body.jobs.map((job: any) => job.name)).toEqual(["tidy_up"]);
+});
+
+test("a source has one alert at a time, the one that says the most", async () => {
+  await addWorkspace();
+  await db.insert(sources).values(tool("s", { lastOkAt: ago(27 * HOUR) }));
+  await db.insert(syncRuns).values({ id: "r", sourceId: "s", started: ago(5), status: "failed" });
+  await checkAlerts(db, NOW);
+  expect(await open()).toEqual(["sync_failed:s"]);
+  await db.update(sources).set({ status: "needs_attention" });
+  await checkAlerts(db, NOW);
+  expect(await open()).toEqual(["sync_stopped:s"]);
+  const said = (await call("GET", "/api/alerts", "owner")).body.alerts[0];
+  expect(said.what).toBe("Groundroot can't read Odalys's CRM any more, so it stopped syncing it.");
+  expect(said.next).toContain("Open Connections");
+});
+
+test("Slack hears about each problem once and once when it is over, in our words only", async () => {
+  await addWorkspace();
+  const sent: string[] = [];
+  const post = async (_context: unknown, text: string) => { sent.push(text); return true; };
+  const send = () => sendAlerts(env, db, NOW, post);
+  await db.insert(user).values({ id: "u1", name: "Leo Park", email: "leo@quillmere.example", role: "owner" });
+  await db.insert(sources).values(tool("s", { lastOkAt: ago(27 * HOUR) }));
+  await openAlert(db, "new_owner", "u1", ago(3));
+  await openAlert(db, "sync_failed", "s", ago(2));
+  await openAlert(db, "job_failed", "tidy_up", ago(1));
+  await send();
+  await send();
+  expect(sent).toEqual([
+    "Someone is now an owner. If you didn't expect this, open People and change their role. This note goes away after a week.",
+    "The last sync of HubSpot failed. Open Connections, check that it is still connected, and try the sync again.",
+    expect.stringMatching(/^The scheduled job "Nightly tidy-up" failed three times in a row\. /),
+  ]);
+  sent.length = 0;
+  // Failed became late: another alert takes over, so this isn't the end of the problem. A new owner's note just goes away.
+  await closeAlert(db, "new_owner", "u1", NOW);
+  await closeAlert(db, "job_failed", "tidy_up", NOW);
+  await checkAlerts(db, NOW);
+  await db.delete(alerts).where(isNull(alerts.sentTo));
+  await send();
+  await send();
+  expect(sent).toEqual(['No longer a problem: The scheduled job "Nightly tidy-up" failed three times in a row.']);
+});
+
+test("a note that can't be sent is tried again, and doesn't hold up the others", async () => {
+  const texts: string[] = [];
+  let down = true;
+  const post = async (_context: unknown, text: string) => { if (down && text.includes("backup")) throw new Error("leo@quillmere.example"); texts.push(text); return true; };
+  await openAlert(db, "backup_failed", "", ago(2));
+  await openAlert(db, "database_size", "", ago(1));
+  await sendAlerts(env, db, NOW, post);
+  await sendAlerts(env, db, NOW, post);
+  expect(texts).toHaveLength(1);
+  expect(await db.select().from(appErrors)).toMatchObject([{ code: "internal", route: "job:send_alerts", times: 2 }]);
+  down = false;
+  await sendAlerts(env, db, NOW, post);
+  await sendAlerts(env, db, NOW, post);
+  expect(texts).toHaveLength(2);
+});
+
+test("without a channel nothing is marked as sent, and a problem that ended before anyone heard of it stays quiet", async () => {
+  await openAlert(db, "backup_failed", "", ago(2));
+  await openAlert(db, "database_size", "", ago(1));
+  let asked = 0;
+  await sendAlerts(env, db, NOW, async () => { asked++; return false; });
+  expect(asked).toBe(1);
+  await closeAlert(db, "backup_failed", "", NOW);
+  const sent: string[] = [];
+  await sendAlerts(env, db, NOW, async (_context, text) => { sent.push(text); return true; });
+  expect(sent).toEqual([expect.stringMatching(/^The database is more than 70% full\./)]);
+});
+
+test("a note that may have arrived is sent once more, never for ever", async () => {
+  let tries = 0;
+  const post = async () => { tries++; throw new TryAgain("tool_timeout"); };
+  await openAlert(db, "backup_failed", "", ago(2));
+  for (let n = 0; n < 4; n++) await sendAlerts(env, db, NOW, post);
+  expect(tries).toBe(2);
+  await closeAlert(db, "backup_failed", "", NOW);
+  for (let n = 0; n < 4; n++) await sendAlerts(env, db, NOW, post);
+  expect(tries).toBe(3);
+  expect(await db.select().from(appErrors)).toMatchObject([{ code: "tool_timeout", times: 3 }]);
 });

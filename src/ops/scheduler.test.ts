@@ -2,9 +2,10 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { addDays, instantOf } from "../core/dates.ts";
+import { addDays, instantOf, localParts } from "../core/dates.ts";
 import type { LoadedModule, ModuleJob } from "../core/module.ts";
-import { alerts, appErrors, attempts, auditEvents, invites, jobs, moduleRuns, moduleSettings, session, user } from "../db/schema.ts";
+import { alerts, appErrors, attempts, auditEvents, invites, jobs, moduleRuns, moduleSettings, session, sources, user } from "../db/schema.ts";
+import { PLATFORM_ROUTE } from "../connectors/settings.ts";
 import { modules } from "../modules/index.gen.ts";
 import { handleQueue } from "./queue.ts";
 import { coreJobs, isAllowed, lastDue, runDueJobs, type Job } from "./scheduler.ts";
@@ -244,4 +245,63 @@ test("a message nobody knows is retried, so that it ends in the failed queue, an
   expect(lines).toHaveLength(2);
   expect(lines[0]).toContain("queue_unknown_message");
   expect(lines.join()).not.toContain("quillmere");
+});
+
+describe("the nightly sync", { timeout: 60_000 }, () => {
+  const source = (id: string, values: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind: "hubspot", route: PLATFORM_ROUTE as typeof PLATFORM_ROUTE, label: id, status: "connected" as const, allowedActions: [], ...values });
+  /** Goes through a stretch of time in quarter hours and notes when each source was started, in local time. */
+  async function starts(from: Date, hours: number, zone: string): Promise<string[]> {
+    const found: string[] = [];
+    let now = from;
+    const using = { ...env, BACKUP: { create: async () => ({}) }, SYNC: { create: async ({ params }: { params: { sourceId: string } }) => {
+      const { day, clock } = localParts(now, zone);
+      found.push(`${params.sourceId} ${day} ${clock}`);
+      // Each run ends at once, so the next night finds the lock free.
+      await db.update(jobs).set({ lockToken: null, lockedUntil: null }).where(eq(jobs.name, `sync:${params.sourceId}`));
+      return {};
+    } } } as unknown as Env;
+    for (; now < new Date(from.getTime() + hours * 3_600_000); now = new Date(now.getTime() + 15 * 60_000)) await runDueJobs(using, now, { core: coreJobs, modules: [] });
+    return found;
+  }
+
+  test("runs at 3:00 AM, and at 4:00 AM on Monday, once for each tool that syncs by itself", async () => {
+    await addWorkspace();
+    await db.insert(sources).values([
+      source("a"), source("b", { kind: "google_analytics" }), source("direct", { route: "direct" }), source("file", { route: "csv" }), source("off", { status: "disconnected" }), source("stopped", { status: "needs_attention" }),
+      source("chat", { kind: "slack" }), source("platform", { kind: "platform" }), source("smp_source", { kind: "sample", route: "sample" }),
+    ]);
+    const found = await starts(at("2027-01-16", "12:00"), 60, EASTERN); // Saturday noon to Tuesday. Saturday's own was missed.
+    expect(found).toEqual(["2027-01-16 12:00", "2027-01-17 03:00", "2027-01-18 04:00"].flatMap((time) => ["a", "b", "direct"].map((id) => `${id} ${time}`)));
+  });
+
+  // Clocks change on March 14 and November 7, 2027, both Sundays.
+  for (const zone of [EASTERN, "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix"]) {
+    test(`runs once a night over both weekends when clocks change, in ${zone}`, async () => {
+      await addWorkspace({ timeZone: zone });
+      await db.insert(sources).values(source("a"));
+      for (const [saturday, sunday, monday] of [["2027-03-13", "2027-03-14", "2027-03-15"], ["2027-11-06", "2027-11-07", "2027-11-08"]] as const) {
+        expect(await starts(at(saturday, "00:00", zone), 71, zone)).toEqual([
+          `a ${saturday} 00:00`, // Friday's, which was missed
+          `a ${saturday} 03:00`, `a ${sunday} 03:00`, `a ${monday} 04:00`,
+        ]);
+      }
+    });
+  }
+
+  test("a night missed on Sunday is caught up on Monday, before Monday's own", async () => {
+    await addWorkspace();
+    await db.insert(sources).values(source("a"));
+    await starts(at("2027-01-16", "03:00"), 1, EASTERN);
+    expect(await starts(at("2027-01-18", "01:00"), 4, EASTERN)).toEqual(["a 2027-01-18 01:00", "a 2027-01-18 04:00"]);
+  });
+
+  test("one tool that can't start doesn't stop the others, and the job says it failed", async () => {
+    await addWorkspace();
+    await db.insert(sources).values([source("a"), source("b")]);
+    const started: string[] = [];
+    const using = { ...env, SYNC: { create: async ({ params }: { params: { sourceId: string } }) => { if (started.push(params.sourceId) === 1) throw new Error("down"); } } } as unknown as Env;
+    await runDueJobs(using, at("2027-01-13", "03:00"), { core: coreJobs.filter((job) => job.name === "sync_sources"), modules: [] });
+    expect(started).toHaveLength(2);
+    expect(await row("sync_sources")).toMatchObject({ lastErrorCode: "sync_not_started" });
+  });
 });

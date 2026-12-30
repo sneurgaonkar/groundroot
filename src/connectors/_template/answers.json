@@ -1,0 +1,4 @@
+{
+  "first": { "items": [{ "id": "c1", "title": "Harbor Lane", "website": "harborlane.example", "staff": 120 }, { "id": "c2", "title": "", "website": null }], "nextPage": "2" },
+  "second": { "items": [{ "id": "c3", "title": "Birch & Co", "website": null, "staff": null }], "nextPage": null }
+}

@@ -3,6 +3,7 @@
 import { test as base, expect, type Page, type Request } from "@playwright/test";
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
+import { BOARD, LEAD_ROWS, LOST_ROWS } from "./board.ts";
 import type { Body as HomeBody } from "../../src/modules/home/output.ts";
 
 export { expect };
@@ -27,6 +28,8 @@ export const NOW = new Date(at("2027-03-01", "15:00"));
 const homeModule = { name: "home", title: "Home", description: "What changed, what needs an answer and what's running.", release: 1, roles: ["owner", "editor", "reader"] as ("owner" | "editor" | "reader")[], enabled: true, dataReady: true, needs: [] };
 export const reviewModule = { ...homeModule, name: "weekly-review", title: "Weekly review", description: "What moved, and why it probably moved.", release: 2, enabled: false, dataReady: false, needs: ["deals", "leads"] };
 
+export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers", description: "Leads, pipeline, visits and spend, each with the rows behind it." };
+
 const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false };
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
@@ -34,10 +37,15 @@ export const OWNER: Returns<"session"> = {
   workspace, modules: [homeModule, reviewModule], sampleLoaded: true,
 };
 export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader" }, modules: [homeModule] };
+/** Everyone who can open the Numbers page, too. */
+export const withNumbers = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, numbersModule] });
 export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false };
 export const NEW_INSTALL: Returns<"session"> = { ...VISITOR, setupNeeded: true };
 
 export const HOME: HomeBody = {
+  numbers: { period: BOARD.period, cards: BOARD.cards.filter((card) => ["leads", "qualified_leads", "open_pipeline", "won_revenue"].includes(card.definition.id)) },
+  waiting: { draftFacts: 2, connections: [{ id: "s3", label: "Search Console" }], problems: 1 },
+  firstSteps: { crm: false, definitions: false, people: true },
   sources: [
     { id: "smp_s1", label: "Quillmere Shifts (sample)", route: "sample", status: "connected", lastOkAt: at("2027-03-01", "08:10") },
     { id: "s2", label: "Trade show list", route: "csv", status: "connected", lastOkAt: at("2027-02-24") },
@@ -57,8 +65,10 @@ export const HOME: HomeBody = {
   ],
   stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
 };
-export const EMPTY_HOME: HomeBody = { sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] };
+export const EMPTY_HOME: HomeBody = { numbers: { period: BOARD.period, cards: [] }, waiting: { draftFacts: 0, connections: [], problems: 0 }, firstSteps: { crm: false, definitions: false, people: false }, sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] };
 export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
+
+export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body, ...more });
 
 export const PEOPLE: Returns<"people"> = {
   people: [
@@ -102,8 +112,11 @@ export const TOKEN = "made-up-token-made-up-token-made-up-token";
 
 const DEFAULTS: Answers = {
   session: OWNER,
-  module: ({ params }) => (params.name === "home" ? homePage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
+  module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   alerts: { alerts: [] },
+  numbers: BOARD,
+  numberRows: LEAD_ROWS,
+  bridgeRows: LOST_ROWS,
   people: PEOPLE,
   audit: ({ query }) => (query.before ? { events: [event("e9", "2027-02-20", "setup")], before: null } : EVENTS),
   health: HEALTH,

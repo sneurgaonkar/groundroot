@@ -32,3 +32,5 @@ export function words(code: string): string {
 }
 
 export const plural = (count: number, one: string, many = `${one}s`): string => `${number(count)} ${count === 1 ? one : many}`;
+/** A stretch of whole days, both ends included. */
+export const days = ({ from, to }: { from: string; to: string }): string => (from === to ? day(from) : `${day(from)} to ${day(to)}`);
