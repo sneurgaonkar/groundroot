@@ -15,6 +15,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Ask: type a question about your numbers, customers or campaigns. Each answer shows where it comes from, and says so when it can't know. Ready-made questions work without AI. AI use stops at $20 a month unless you change the limit.
 - Home shows what waits for you, last week's few numbers that matter, and the first steps.
 - Brain: what your company says is true, as short facts and longer documents. Nothing counts until a person approves it, and every version is kept. It asks you when a review is due, when two facts disagree and when your data says something else. You can take it all with you as Markdown files, bring it back, and get suggestions from your own website.
+- Alerts on Home, and in Slack if you connect it, when a sync, a backup or an update fails, when someone tries to break in, and when the AI or the database nears its limit.
 - An activity log that nobody can edit, a health check, and an encrypted weekly backup that opens in a new install.
 - Updates arrive as a pull request in your own copy. A new version that isn't healthy is taken back by itself.
 - Nothing to do when you upgrade, because this is the first version.

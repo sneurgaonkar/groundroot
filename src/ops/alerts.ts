@@ -1,6 +1,7 @@
 // Problems the owner should know about, shown as a banner on Home. An alert is
 // open once per kind and subject, however often the problem is seen.
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { limitUsd, spentUsd } from "../ai/limit.ts";
 import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
 import { syncs } from "../connectors/tools.ts";
 import { TryAgain } from "../connectors/types.ts";
@@ -25,6 +26,8 @@ const KINDS = {
   backup_failed: { what: () => "The last backup didn't finish.", next: "Open Backups in Settings and start one. If it fails again, open Health and note the error code." },
   repeated_errors: { what: () => "The same error has happened ten or more times, and again in the last day.", next: "Open Health in Settings to see which one. Update Groundroot if there is a new version, or report the error code." },
   database_size: { what: () => "The database is more than 70% full.", next: "Remove tools or calls you no longer need. At 100%, nothing new can be saved." },
+  ai_limit: { what: () => "The AI has used more than 80% of this month's spending limit.", next: "At 100% it stops until the first of next month, and the rest keeps working. To raise the limit, change AI_MONTHLY_LIMIT_USD in Cloudflare." },
+  upgrade_failed: { what: () => "The last update didn't go through.", next: "In Cloudflare, open this Worker, then its builds, and read the last lines of the newest one. They say what to fix. Then retry the build." },
   new_owner: { what: (s) => `${s} is now an owner.`, next: "If you didn't expect this, open People and change their role. This note goes away after a week." },
   two_step_reset: { what: (s) => `${s}'s two-step sign-in was reset by an owner.`, next: "If you didn't expect this, open the Activity log to see who did it. This note goes away after a week." },
   failed_sign_ins: { what: () => "There were ten or more failed sign-ins within 15 minutes in the last day.", next: "Ask your team if it was one of them. If not, open the Activity log, and have people change weak passwords." },
@@ -34,6 +37,8 @@ const KINDS = {
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
 } as const satisfies Record<string, { what: (subject: string) => string; next: string }>;
 export type AlertKind = keyof typeof KINDS;
+/** After a rollback, the database can hold an alert that this version has no words for. */
+const FROM_A_NEWER_VERSION = { what: (_: string) => "A newer version of Groundroot found a problem that this version can't describe.", next: "Open Health in Settings, and update Groundroot again when you can." };
 
 const CORE_JOBS: Record<string, string> = { tidy_up: "Nightly tidy-up", start_backup: "Weekly backup", sync_sources: "Nightly sync", sync_sources_monday: "Monday sync" };
 
@@ -50,14 +55,14 @@ export const isLate = (source: Pick<typeof sources.$inferSelect, "kind" | "route
   now.getTime() - (source.lastOkAt ?? source.createdAt).getTime() > LATE_AFTER_HOURS * HOUR;
 
 /** Alerts that are true or false at any moment. The check below opens and closes them. */
-const CHECKED: AlertKind[] = ["backup_failed", "repeated_errors", "database_size", "failed_sign_ins", "sync_failed", "sync_late", "sync_stopped"];
+const CHECKED: AlertKind[] = ["backup_failed", "repeated_errors", "database_size", "ai_limit", "failed_sign_ins", "sync_failed", "sync_late", "sync_stopped"];
 
 /** News about a person, not a problem that ends. It goes away by itself after a week. */
 const NEWS: AlertKind[] = ["new_owner", "two_step_reset"];
 
-export async function checkAlerts(db: Db, now: Date): Promise<void> {
+export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   const dayAgo = new Date(now.getTime() - DAY);
-  const [connected, failedRuns, [errors], [backup], [setUp], [burst], size] = await Promise.all([
+  const [connected, failedRuns, [errors], [backup], [setUp], [burst], size, spent] = await Promise.all([
     db.select().from(sources).where(connectedTools),
     db.select({ sourceId: syncRuns.sourceId }).from(syncRuns)
       .where(and(eq(syncRuns.status, "failed"), sql`${syncRuns.started} = (select max(later.started) from sync_runs later where later.source_id = ${syncRuns.sourceId} and later.status <> 'running')`)),
@@ -69,6 +74,7 @@ export async function checkAlerts(db: Db, now: Date): Promise<void> {
       where happened_at >= ${dayAgo.getTime()} and action = 'sign_in' and result = 'refused'
     ) where happened_at - ninth_before <= ${15 * 60_000} limit 1`),
     databaseBytes(db),
+    spentUsd(db, now),
   ]);
   if (!setUp) return;
 
@@ -84,6 +90,8 @@ export async function checkAlerts(db: Db, now: Date): Promise<void> {
   if (errors) wanted.push({ kind: "repeated_errors", subject: "" });
   if (burst) wanted.push({ kind: "failed_sign_ins", subject: "" });
   if (size >= 0.7 * DATABASE_LIMIT_BYTES) wanted.push({ kind: "database_size", subject: "" });
+  const limit = limitUsd(env);
+  if (limit > 0 && spent >= 0.8 * limit) wanted.push({ kind: "ai_limit", subject: "" });
 
   const open = await db.select().from(alerts).where(and(isNull(alerts.closedAt), inArray(alerts.kind, [...CHECKED, ...NEWS])));
   const over = open.filter((alert) => NEWS.includes(alert.kind as AlertKind)
@@ -136,7 +144,7 @@ export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postN
 const jobNames = () => new Map<string, string>([...Object.entries(CORE_JOBS), ...modules.map(({ manifest }) => [`module:${manifest.name}`, manifest.title] as const)]);
 
 function wordsFor(alert: { kind: string; subject: string }, names: Map<string, string>): { subject: string; what: string; next: string } {
-  const words = KINDS[alert.kind as AlertKind];
+  const words = Object.hasOwn(KINDS, alert.kind) ? KINDS[alert.kind as AlertKind] : FROM_A_NEWER_VERSION;
   const subject = names.get(alert.subject) ?? (NEWS.includes(alert.kind as AlertKind) ? "Someone" : alert.subject);
   return { subject, what: words.what(subject), next: words.next };
 }

@@ -17,6 +17,10 @@ const TEMPORARY_CONFIG = "wrangler.deploy.jsonc";
 const SECRETS = ["SETUP_CODE", "ENCRYPTION_SECRET"];
 export const UPDATE_BRANCH = "groundroot-update/";
 
+/** The alert that the owner sees on Home, and in Slack if that is connected. Both are safe to repeat. */
+export const UPGRADE_FAILED = "INSERT INTO alerts (id, kind, subject, opened_at) VALUES (lower(hex(randomblob(16))), 'upgrade_failed', '', CAST(unixepoch('subsec') * 1000 AS INTEGER)) ON CONFLICT DO NOTHING";
+export const UPGRADE_WORKED = "UPDATE alerts SET closed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE kind = 'upgrade_failed' AND closed_at IS NULL";
+
 /** What happened, then what to do next. Shown as it is, without a stack trace. */
 export class DeployError extends Error {}
 
@@ -173,12 +177,19 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     return new DeployError(`${why}\nWe put the previous version back, but we couldn't confirm that it's healthy. ${health.reason ?? ""} ${kept}\nOpen the app to see for yourself, and see docs/runbook.md.`);
   }
 
+  /** An owner may never look at the build, so the app says it too. This never hides how the deploy itself went. */
+  async function tellOwner(sql) {
+    const result = await wrangler(["d1", "execute", "DB", "--remote", "--yes", "--command", sql], quiet);
+    if (result.code !== 0) say(`We couldn't update the alert about failed updates in the app. The deploy isn't affected.\n${explain(result.output)}`);
+  }
+
+  let previous;
   try {
     say(`Building Groundroot ${version}.`);
     const built = await run("npm", ["run", "build"]);
     if (built.code !== 0) throw new DeployError(`The build failed, so nothing changed.\n${built.output.trim().split("\n").slice(-12).join("\n")}`);
 
-    const previous = await liveVersion();
+    previous = await liveVersion();
     await resolveDatabases();
 
     // Written down before anything changes. docs/restore.md says how to use it.
@@ -219,6 +230,7 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (health.behindAccess) {
       if (withSmoke) throw new DeployError(`Groundroot ${version} is deployed to ${url}, but Cloudflare Access guards that address, so the live test couldn't run. The new version is live and unchecked.`);
       say(`Groundroot ${version} is deployed to ${url}, but Cloudflare Access guards that address, so its health was NOT checked. Open it and look for yourself.`);
+      await tellOwner(UPGRADE_WORKED);
       return { url, version, checked: false };
     }
     if (!health.ok) throw await goBack(previous, url, `Groundroot ${version} was put live but failed its health check. ${health.reason}`);
@@ -226,8 +238,21 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
       const problems = await smoke({ url, version, fetch });
       if (problems.length > 0) throw await goBack(previous, url, `Groundroot ${version} was put live but failed the live test.\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
     }
+    await tellOwner(UPGRADE_WORKED);
     say(`Groundroot ${version} is live and healthy: ${url}`);
     return { url, version, checked: true };
+  } catch (error) {
+    try {
+      // A failed build stops before anyone asked what runs now. On a first install the answer was null.
+      if (previous === undefined) previous = await liveVersion();
+      if (previous?.isGroundroot) {
+        await resolveDatabases();
+        await tellOwner(UPGRADE_FAILED);
+      }
+    } catch (second) {
+      say(`We couldn't put an alert about this in the app either. ${second instanceof DeployError ? second.message : ""}`);
+    }
+    throw error;
   } finally {
     rmSync(join(root, TEMPORARY_CONFIG), { force: true });
     rmSync(scratch, { recursive: true, force: true });

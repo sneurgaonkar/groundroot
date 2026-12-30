@@ -96,7 +96,7 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
   // On every call: a night is too long to wait to hear about a break-in attempt. Each one works without the others.
   const always: [string, () => Promise<void>][] = [
     ["dead_syncs", () => handleDeadRuns(env, db, now)],
-    ["check_alerts", () => checkAlerts(db, now)],
+    ["check_alerts", () => checkAlerts(env, db, now)],
     ["send_alerts", () => sendAlerts(env, db, now)],
   ];
   for (const [name, run] of always) {

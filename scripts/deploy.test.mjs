@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DeployError, checkHealth, deploy, explain, liveAddress } from "./deploy.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { DeployError, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED } from "./deploy.mjs";
 
 const URL_LIVE = "https://groundroot.team.workers.dev";
 const PLACEHOLDER = "00000000-0000-0000-0000-00000000000";
@@ -89,11 +90,40 @@ test("an upgrade goes: build, restore point, databases, deploy, health check", a
 test("a failed build or database change puts nothing live", async (t) => {
   const build = world(t, { fail: { "npm run build": { code: 1, output: "type error" } } });
   await assert.rejects(build.start(), /build failed, so nothing changed/);
-  assert.equal(build.state.commands.length, 1);
+  assert.ok(!build.ran("migrations apply") && !build.ran("wrangler deploy "));
+  assert.ok(build.ran("'upgrade_failed'"), "the owner hears about it");
 
   const change = world(t, { fail: { "wrangler d1 migrations apply SEARCH": { code: 1, output: "near \"CREAT\": syntax error" } } });
   await assert.rejects(change.start(), (error) => error instanceof DeployError && /not put live\. The previous version keeps running/.test(error.message) && /syntax error/.test(error.message));
   assert.ok(!change.ran("wrangler deploy "));
+});
+
+test("a failed upgrade opens one alert in the app, and the next good one closes it", async (t) => {
+  const sick = world(t, { healthy: { old: "0.0.1", new: null } });
+  await assert.rejects(sick.start(), /previous version is back/);
+  assert.ok(sick.ran(UPGRADE_FAILED) && !sick.ran(UPGRADE_WORKED));
+  const fine = world(t);
+  await fine.start();
+  assert.ok(fine.ran(UPGRADE_WORKED) && !fine.ran(UPGRADE_FAILED));
+  const first = world(t, { installed: false, healthy: { new: null } });
+  await assert.rejects(first.start(), /first install/);
+  assert.ok(!first.ran(UPGRADE_FAILED), "nobody can see an alert yet");
+
+  // The alert itself can fail. Then the message about the deploy still comes through, and a good deploy stays good.
+  const fail = { "wrangler d1 execute": { code: 1, output: "boom" } };
+  await assert.rejects(world(t, { healthy: { old: "0.0.1", new: null }, fail }).start(), /failed its health check/);
+  assert.equal((await world(t, { fail }).start()).checked, true);
+
+  const db = new DatabaseSync(":memory:");
+  const folder = new URL("../migrations/", import.meta.url);
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(file, folder), "utf8"));
+  const open = () => db.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'upgrade_failed' AND closed_at IS NULL AND abs(opened_at - ?) < 60000").get(Date.now()).n;
+  db.exec(UPGRADE_FAILED); db.exec(UPGRADE_FAILED);
+  assert.equal(open(), 1);
+  db.exec(UPGRADE_WORKED); db.exec(UPGRADE_WORKED);
+  assert.equal(open(), 0);
+  db.exec(UPGRADE_FAILED);
+  assert.equal(open(), 1);
 });
 
 test("no restore point means no database change, except on a new install", async (t) => {
