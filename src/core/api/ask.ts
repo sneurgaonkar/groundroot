@@ -32,7 +32,6 @@ export const answerView = z.object({
   askedAt: instant, sample: z.boolean(),
 });
 /** A caller that accepts this can get what was looked up before the AI has written its answer: one line {"early"}, then one line {"done"} or {"error"}. */
-export const IN_PARTS = "application/x-ndjson";
 export const readyQuestion = z.enum(["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"]);
 
 /** One question in a chat, with its answer. */

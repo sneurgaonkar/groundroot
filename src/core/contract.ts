@@ -8,34 +8,22 @@ import { automationsApi } from "./api/automations.ts";
 import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
 import { cleanupApi } from "./api/cleanup.ts";
+import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
-import { MENU_GROUPS } from "./module.ts";
 
-export { answerPart, answerSource, answerView, askedView, chatRow, IN_PARTS, readyQuestion, turnView } from "./api/ask.ts";
+export { answerPart, answerSource, answerView, askedView, chatRow, readyQuestion, turnView } from "./api/ask.ts";
+export { errorBody, IN_PARTS, instant, moduleView, pageView, role, TWO_STEP_ROLES, workspaceView } from "./api/entry.ts";
 
-export const role = z.enum(["owner", "editor", "reader"]);
-/** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
-export const TWO_STEP_ROLES: readonly z.infer<typeof role>[] = ["owner", "editor"];
-export const instant = z.iso.datetime(); // UTC, such as 2027-03-01T11:00:00.000Z
-const id = z.string().min(1).max(64);
-const name = z.string().trim().min(1, "Enter a name.").max(100, "Use 100 characters or fewer.");
-const email = z.email("Enter a full email address, such as maya@quillmere.example.").max(254).transform((v) => v.toLowerCase());
 const password = z.string().min(12, "Use at least 12 characters.").max(128, "Use 128 characters or fewer.");
 const token = z.string().min(20).max(100);
 const timeZone = z.string().max(64).refine((v) => { try { new Intl.DateTimeFormat("en-US", { timeZone: v }); return true; } catch { return false; } }, "Choose a time zone from the list.");
 
-export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.string(), next: z.string(), ref: z.string(), fields: z.record(z.string(), z.string()).optional() }) });
 
-export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
-const dataKinds = z.array(z.string());
-export const pageView = z.object({ name: z.string(), title: z.string(), section: z.string(), description: z.string(), needs: dataKinds, reads: dataKinds, dataReady: z.boolean() });
-/** `pages` has only those that the person may open. */
-export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: dataKinds, reads: dataKinds, pages: z.array(pageView) });
 export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable(), twoStep: z.boolean() });
 export const inviteView = z.object({ id, purpose: z.enum(["invite", "reset"]), email: z.string(), role, expiresAt: instant });
 export const linkView = z.object({ url: z.string(), expiresAt: instant });
@@ -212,28 +200,13 @@ export const yourDataView = z.object({
 });
 
 // --- Two-step sign-in ---
-const typedPassword = z.string().min(1, "Enter your password.").max(128);
-/** Six digits from the app, or a backup code. People type both with spaces, dashes and capitals. */
-const stepCode = z.string().trim().min(1, "Enter a code.").max(40, "That is too long for a code.");
-/** `codeNeeded` means that the password was right and nobody is signed in yet. */
-const signedIn = z.object({ ok: z.literal(true), codeNeeded: z.boolean() });
 /** Shown once. */
 const backupCodes = z.object({ backupCodes: z.array(z.string()) });
 
 /** access: "public", or the roles allowed. The route itself must state the same rule, and a test compares them. */
 export const API = {
-  session: { method: "GET", path: "/api/session", access: "public", returns: z.object({
-    setupNeeded: z.boolean(), version: z.string(),
-    person: z.object({ id, name: z.string(), email: z.string(), role, twoStep: z.boolean() }).nullable(),
-    // Only for someone signed in. An owner without two-step sign-in gets no modules until it is on.
-    workspace: workspaceView.nullable(), modules: z.array(moduleView), sampleLoaded: z.boolean(),
-    /** The sample is loaded and a real tool brings numbers too. */
-    sampleMixed: z.boolean(),
-  }) },
+  ...entryApi,
   setup: { method: "POST", path: "/api/setup", access: "public", body: z.object({ setupCode: z.string().min(1, "Enter the setup code.").max(200), name, email, password, workspaceName: name, timeZone, fiscalYearStartMonth: z.number().int().min(1).max(12) }), returns: z.object({ ok: z.literal(true) }) },
-  signIn: { method: "POST", path: "/api/sign-in", access: "public", body: z.object({ email, password: typedPassword }), returns: signedIn },
-  /** The second step. `backupCodesLeft` is null when the code came from the app. */
-  signInCode: { method: "POST", path: "/api/sign-in/code", access: "public", body: z.object({ code: stepCode }), returns: z.object({ ok: z.literal(true), backupCodesLeft: z.number().nullable() }) },
   /** Gives the key for the app. Nothing is on until it is confirmed. Someone who has it on already, and moves to a new phone, sends a code too. */
   startTwoStep: { method: "POST", path: "/api/two-step/start", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode.optional() }), returns: z.object({ key: z.string(), link: z.string(), sealed: z.string() }) },
   /** `sealed` is what the start gave back. */

@@ -1,8 +1,8 @@
 // Which address shows which page, and who gets sent where.
 import { Component, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
-import { ApiFailure } from "./api.ts";
-import { TWO_STEP_ROLES } from "../core/contract.ts";
+import { ApiFailure, loadRest } from "./api.ts";
+import { TWO_STEP_ROLES } from "../core/api/entry.ts";
 import { safeBack } from "./back.ts";
 import { Entry } from "./entry.tsx";
 import { later } from "./later.tsx";
@@ -32,6 +32,7 @@ const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step"];
 
 /** Fetches the opened page's code while we ask who is signed in, not after. */
 export function startPage(path: string): void {
+  if (path !== "/sign-in") void loadRest().catch(() => undefined); // it is tried again when it is needed
   if (path === "/" || path.startsWith("/m/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
   if (path === "/invite" || path === "/reset") privateLink.start();
   else if (path === "/shared") sharedPage.start();

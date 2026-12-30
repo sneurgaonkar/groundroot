@@ -52,7 +52,7 @@ const checkPlan = <P extends PlanForm>(plan: P, check: z.RefinementCtx) => {
 };
 export const planSchema = z.object(planFields).transform(checkPlan);
 /** For a follow-up. It comes first, so that the lookups are chosen for the whole question. */
-export const followUpSchema = z.object({ question: z.string().trim().min(3).max(300), ...planFields }).transform(checkPlan);
+export const nextQuestionSchema = z.object({ question: z.string().trim().min(3).max(300), ...planFields }).transform(checkPlan);
 export type Plan = z.output<typeof planSchema>;
 
 const MODULE = "ask";
@@ -105,7 +105,7 @@ async function answerFromData(ctx: AskContext, typed: string, lacks: (missing: M
     ? await ask(asking, { ...step, instruction: PLAN_INSTRUCTION, schema: planSchema.superRefine(({ lookups }, check) => rightDays(typed, lookups, check)), material: { ...material, question: typed } })
     : await ask(asking, {
       ...step, instruction: PLAN_INSTRUCTION + FOLLOW_UP, material: { ...material, earlier: earlierForAi(earlier), question: typed },
-      schema: followUpSchema.superRefine(async ({ question, lookups }, check) => {
+      schema: nextQuestionSchema.superRefine(async ({ question, lookups }, check) => {
         const wrong = await wrongReading(db, namesIn, question, typed, earlier);
         if (wrong) check.addIssue({ code: "custom", path: ["question"], message: wrong });
         rightDays(question, lookups, check);

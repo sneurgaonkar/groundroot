@@ -348,7 +348,7 @@ test("Settings: each link at the top leads to a part that is there, in the same 
   await api();
   await page.goto("/settings");
   const links = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
-  await expect(links).toHaveCount(10);
+  await expect(links).toHaveCount(11);
   await expect(page.locator("main h2")).toHaveText(await links.allTextContents());
   await links.filter({ hasText: "Backups" }).press("Enter");
   await expect(page).toHaveURL(/#backups$/);
