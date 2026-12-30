@@ -1,6 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
-import { accessFor, openSettings, routeOf, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
-import { isDeleting, lastSyncErrors, latestSyncs, platformView } from "../../connectors/stand-ins.ts";
+import { accessFor, openSettings, platformView, routeOf, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
+import { isDeleting, lastSyncErrors, latestSyncs } from "../../connectors/stand-ins.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";
@@ -13,7 +13,7 @@ const STILL_OPEN = { what: "Groundroot reads nothing here any more, but the acce
 export const job = defineJob<Body>({
   schedule: null,
   async read(ctx) {
-    const { db, now } = ctx;
+    const { db } = ctx;
     const kinds = Object.keys(TOOLS) as ToolKind[];
     const [platform, rows] = await Promise.all([platformView(ctx), db.select().from(sources).where(inArray(sources.kind, kinds)).limit(50)]);
     const own = rows.filter((row) => row.route !== "sample");

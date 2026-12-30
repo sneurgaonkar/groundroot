@@ -56,7 +56,7 @@ These come from files. See below.
 
 ## Upload a file
 
-<!-- The steps, the columns and what each file must look like go here. -->
+Press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
 
 ## Slack
 

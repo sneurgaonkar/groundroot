@@ -110,6 +110,9 @@ function Explain({ tool, platform, onClose, go }: { tool: ToolShown; platform: B
   );
 }
 
+/** How long the platform keeps a sign-in link open. */
+const LINK_MINUTES = 10;
+
 function SignIn({ tool, id, url, back, go }: { tool: ToolShown; id: string; url?: string; back?: boolean; go: (next: Next) => Promise<void> }) {
   const { busy, failure, run } = useAction();
   const fresh = useAction();
@@ -134,7 +137,14 @@ function SignIn({ tool, id, url, back, go }: { tool: ToolShown; id: string; url?
     return () => { window.removeEventListener("focus", look); document.removeEventListener("visibilitychange", look); };
   }, [opened, finish]);
 
-  const expired = failure?.code === "sign_in_expired";
+  const [old, setOld] = useState(false);
+  useEffect(() => {
+    if (!url) return;
+    const timer = setTimeout(() => setOld(true), LINK_MINUTES * 60_000);
+    return () => clearTimeout(timer);
+  }, [url]);
+
+  const expired = failure?.code === "sign_in_expired" || old;
   // "Not finished yet" is no surprise to someone who only looked back here.
   const shown = failure && !(silent && failure.code === "sign_in_waiting") ? failure : null;
   const known = url && !expired;
@@ -144,9 +154,10 @@ function SignIn({ tool, id, url, back, go }: { tool: ToolShown; id: string; url?
         <>
           <p>Sign in with the account that can see your company's data, and allow what it asks. This page waits for you.</p>
           <p><a className={opened ? "button plain" : "button main"} href={url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>Open the {tool.title} sign-in page<span className="hidden"> (opens a new tab)</span></a></p>
-          <p className="muted">The link works for about 10 minutes.</p>
+          <p className="muted">The link works for about {LINK_MINUTES} minutes.</p>
         </>
-      ) : !back && !expired && <p>If you finished signing in, continue. If you closed that page, get a new link.</p>}
+      ) : old && !failure ? <p role="status">That link has expired, because it works for about {LINK_MINUTES} minutes. Get a new one. If you have signed in already, just continue.</p>
+        : !back && !expired && <p>If you finished signing in, continue. If you closed that page, get a new link.</p>}
       {shown && <ErrorNote failure={shown} />}
       {fresh.failure && <ErrorNote failure={fresh.failure} />}
       <div className="actions">

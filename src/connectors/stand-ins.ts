@@ -1,28 +1,12 @@
-// Stand-ins for parts that other areas write. The names and shapes are agreed.
+// Stand-ins for what src/sync/index.ts will export. The names and shapes are agreed.
 // The lead points the imports at the real ones when the areas are joined.
 import { and, desc, eq, exists, gt, inArray, or, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
-import type { platformView as platformShape, syncView } from "../core/contract.ts";
-import { AppError } from "../core/errors.ts";
+import type { syncView } from "../core/contract.ts";
 import type { Db } from "../db/index.ts";
 import { jobs, sources, syncCursors, syncRuns } from "../db/schema.ts";
-import type { ConnectorContext } from "./index.ts";
-import { PLATFORM_KIND } from "./settings.ts";
 import { TOOLS } from "./tools.ts";
 import type { ToolKind } from "./types.ts";
-
-// --- src/connectors/index.ts, by "tools" ---
-
-/** Checks the key, then saves it together with `alongside`. */
-export async function savePlatformKey(_context: ConnectorContext, _key: string, _alongside: BatchItem<"sqlite">[] = []): Promise<void> {
-  throw new AppError("not_found");
-}
-
-export async function platformView({ db }: ConnectorContext): Promise<z.output<typeof platformShape>> {
-  const rows = await db.select({ id: sources.id }).from(sources).where(eq(sources.kind, PLATFORM_KIND)).limit(1);
-  return { name: "Corsair", saved: rows.length > 0, why: "It holds the sign-ins, so you don't have to register an app with each tool.", steps: ["Open a free account.", "Copy your key."], link: "https://corsair.dev" };
-}
 
 // --- src/sync/index.ts, by "sync" ---
 

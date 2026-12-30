@@ -120,6 +120,22 @@ test("an expired sign-in offers a new link, and a refused permission says what t
   await expect(dialog(page).getByRole("alert")).toContainText("Sign in again as someone who can see deals.");
 });
 
+test("a link that was left open too long is replaced, without pressing anything first", async ({ page, api }) => {
+  await page.clock.install();
+  const server = await api({ session, module: connectionsPage(), connect: SIGN_IN });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: HubSpot" }).click();
+  await button(page, "Continue").click();
+  await expect(dialog(page).getByText("The link works for about 10 minutes.")).toBeVisible();
+  await page.clock.fastForward("10:01");
+  await expect(dialog(page).getByText("That link has expired")).toBeVisible();
+  await expect(dialog(page).getByRole("link")).toHaveCount(0);
+  await expect(button(page, "I've signed in, continue")).toBeVisible();
+  server.now({ connect: { ...SIGN_IN, url: "https://sign-in.example/new" } });
+  await button(page, "Get a new link").click();
+  await expect(dialog(page).getByRole("link", { name: /sign-in page/ })).toHaveAttribute("href", "https://sign-in.example/new");
+});
+
 test("the tab you land on after signing in goes on with the choice", async ({ page, api }) => {
   await api({ session, module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", lastOkAt: null }) }), finishSignIn: { next: "choose", id: "src-search_console" }, connectionChoices: SITES });
   await page.goto(`${PATH}?signed-in=src-search_console`);

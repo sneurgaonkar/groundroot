@@ -40,6 +40,7 @@ const CRM_UPLOADS: readonly Upload[] = [
     need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
     column("qualifiedAt", "Qualified on", "The day sales accepted the contact.", ["became a sales qualified lead date", "date entered \"sales qualified lead (lifecycle stage pipeline)\"", "qualified date", "qualified on"]),
     column("source", "Source", "Where the contact came from, such as LinkedIn.", ["original source", "original traffic source", "lead source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social contact, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
     column("campaign", "Campaign", "", ["campaign", "first touch converting campaign"]),
     column("createdByImport", "Added by an import", "Yes or no. Imported contacts don't count as new leads.", ["imported", "record source"]),
   ] },
@@ -54,12 +55,13 @@ const CRM_UPLOADS: readonly Upload[] = [
     need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
     column("closeDate", "Close date", "The expected or actual close date.", ["close date"]),
     column("source", "Source", "", ["original source type", "original traffic source", "lead source", "deal source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social deal, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
     column("isWon", "Won", "Yes or no. Left out, it is read from the stage, such as Closed won.", ["is closed won", "is won", "won"]),
     column("isClosed", "Closed", "Yes or no. Left out, it is read from the stage.", ["is deal closed?", "is closed", "closed"]),
   ] },
 ];
 
-const DAY = need("day", "Day", "", ["date", "day", "week day"]);
+const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)"]);
 
 export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
@@ -92,7 +94,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "Spend and clicks by platform and campaign.",
     routes: ["csv"], objects: ["days"], choice: null,
     uploads: [{ object: "days", title: "Daily ad spend", columns: [
-      DAY, need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network", "account name"]),
+      DAY, need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]),
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
       column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
     ] }],
