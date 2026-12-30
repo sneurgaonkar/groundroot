@@ -9,7 +9,8 @@ import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, changes, companies, deals, FACT_TYPES, meetings } from "../db/schema.ts";
 import { formatValue, METRICS, readBridge, readMetric, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
-import { average, change, middle, share, total } from "./compare.ts";
+import { compare as compareWithUsual, USUAL_WEEKS, type Move } from "../metrics/usual.ts";
+import { average, change, share, total } from "./compare.ts";
 import { nothing, type Found, type FoundFact, type Source } from "./packet.ts";
 import { before, dates, namedPeriod, NAMED_PERIODS, span, type NamedPeriod, type Span } from "./periods.ts";
 import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
@@ -196,13 +197,16 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
   }
 
   if (compare === "usual") {
-    const usual = await usualLevel(ctx, metric, period);
-    if (usual === null) notes.push("There isn't a usual level for that time. It needs a whole week with 8 weeks before it.");
+    const move = await usualLevel(ctx, metric, period, now.value, unit);
+    const usual = move?.usual ?? null;
+    if (!move || usual === null) notes.push("There isn't a usual level for that time. It needs a whole week with 8 weeks before it.");
     else {
       const moved = change(now.value, usual, unit);
       facts.push({ label: `Usual ${name.toLowerCase()}: the middle of the 8 weeks before`, shown: show(usual, unit, currency), about: [name], source: { ...source(span(addDays(period.from, -56), addDays(period.from, -1), null)) } });
       facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period), direction: moved.direction, source: source(period) });
       if (moved.share !== null) facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}, in percent`, shown: show(moved.share, "rate", null), about: about(period), direction: moved.direction, source: source(period) });
+      const verdict = { above: "above the usual level", below: "below the usual level", usual: "close to the usual level", too_early: null }[move.state];
+      if (verdict) facts.push({ label: `Is ${name.toLowerCase()} out of the ordinary, ${title(period)}`, shown: verdict, about: about(period), text: true, source: source(period) });
       const first = facts.find((fact) => fact.label === `${name}, ${title(period)}`);
       if (first && !first.direction) first.direction = moved.direction;
     }
@@ -211,13 +215,15 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
   return { facts, quotes: [], changes: logged, notes, grades: present([wanted !== null && "shown" as const, logged.length > 0 && "same_time" as const]) };
 }
 
-async function usualLevel(ctx: LookupContext, metric: MetricId, period: Span): Promise<number | null> {
+/** By the same noise rules as the Numbers page, so that both call the same week normal. */
+async function usualLevel(ctx: LookupContext, metric: MetricId, period: Span, value: number, unit: Unit): Promise<Move | null> {
   const thisWeek = weekStart(localDay(ctx.now, ctx.workspace.timeZone), ctx.workspace.weekStartsOn);
   const isWeek = weekStart(period.from, ctx.workspace.weekStartsOn) === period.from && daysBetween(period.from, period.to) === 6;
   const ago = daysBetween(period.from, thisWeek) / 7;
   if (!isWeek || ago < 1 || ago > 52) return null;
-  const weeks = (await ctx.doors.readWeeks(metricsOf(ctx), metric, ago + 8)).filter((week) => week.weekStart < period.from && week.weekStart >= addDays(period.from, -56));
-  return weeks.filter((week) => week.value !== null).length === 8 ? middle(weeks.map((week) => week.value!)) : null;
+  const from = addDays(period.from, -7 * USUAL_WEEKS);
+  const weeks = (await ctx.doors.readWeeks(metricsOf(ctx), metric, ago + USUAL_WEEKS)).filter((week) => week.weekStart >= from && week.weekStart < period.from);
+  return compareWithUsual(unit, value, weeks.map((week) => week.value));
 }
 
 async function changesBetween({ db }: LookupContext, from: string, to: string): Promise<Found["changes"]> {

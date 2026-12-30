@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { average, change, middle, share } from "./compare.ts";
+import { average, change, share } from "./compare.ts";
 import { before, namedPeriod, span, type NamedPeriod } from "./periods.ts";
 import { hasMoreParts, notMeasured } from "./refuse.ts";
 import { STORIES } from "../../sample/answer-key.ts";
@@ -46,7 +46,7 @@ test("differences", () => {
   expect(change(5, 0, "count")).toEqual({ direction: "up", size: 5, share: null });
   expect(change(0.3, 0.24, "rate").share).toBeNull();
   expect(change(7, 7, "money")).toEqual({ direction: "same", size: 0, share: 0 });
-  expect([average([1, null, 4], "count"), average([null], "count"), middle([9, 1, 5]), middle([4, 1, 2, 9])]).toEqual([3, null, 5, 3]);
+  expect([average([1, null, 4], "count"), average([null], "count")]).toEqual([3, null]);
   expect([share(1, 4), share(1, 0), share(5, 4)]).toEqual([0.25, null, null]);
 });
 

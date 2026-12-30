@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, test } from "vitest";
-import { standIns } from "../../evals/stand-in.ts";
+import { readFactsPlainly } from "../../evals/facts.ts";
 import { STORIES, totalsBetween } from "../../sample/answer-key.ts";
 import { generateSample } from "../../sample/generate.ts";
 import { loadSample, removeSample } from "../../sample/index.ts";
@@ -12,7 +12,7 @@ import { openDb } from "../db/index.ts";
 import { modules } from "../modules/index.gen.ts";
 import { aiRuns, auditEvents, outputs, user, utterances, workspace } from "../db/schema.ts";
 import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
-import { realDoors, type Lookup, type LookupForm } from "./lookups.ts";
+import { realDoors, type Doors, type Lookup, type LookupForm } from "./lookups.ts";
 import { READY } from "./ready.ts";
 import { askRoutes } from "./routes.ts";
 import { deleteAnswer, listAnswers, saveAnswer, seal } from "./saved.ts";
@@ -22,7 +22,7 @@ const ZONE = "America/New_York";
 const NOW = new Date("2027-03-10T15:00:00Z"); // a Wednesday
 const rows = generateSample("2027-03-10", ZONE);
 const totals = totalsBetween(rows, ZONE);
-const doors = standIns(rows, ZONE);
+const doors: Doors = { ...realDoors, readFacts: readFactsPlainly };
 const db = openDb(env);
 const show = doors.formatValue;
 const LAST = ["2027-03-01", "2027-03-07"] as const;
@@ -382,8 +382,4 @@ test("the page lists only questions whose data is here", async () => {
   expect((await read()).ready).toHaveLength(8);
   await removeSample(env);
   expect(await read()).toMatchObject({ ready: [], examples: [] });
-});
-
-test("the stand-ins cover every real door", () => {
-  expect(Object.keys(realDoors).sort()).toEqual(Object.keys(doors).sort());
 });
