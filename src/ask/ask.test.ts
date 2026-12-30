@@ -60,7 +60,7 @@ const looked = (lookup: Lookup, more: Partial<AskContext> = {}) => answerReady(s
 
 test("an answer: the AI picks and writes, code counts and fills in, and every number opens its rows", async () => {
   const { ctx, sent } = setUp(plan({ metric: "leads", period: "last_week", compare: "before" }), (packet: any) => ({
-    sentences: [`You got {{${idOf(packet, "New leads, last week")}}} new leads last week, up from {{${idOf(packet, "the week before (")}}} the week before.`],
+    answered: "all", missing: null, sentences: [`You got {{${idOf(packet, "New leads, last week")}}} new leads last week, up from {{${idOf(packet, "the week before (")}}} the week before.`],
   }));
   const answer = await answerQuestion(ctx(), "how many leads last wk vs before?");
   const [now, then] = [totals(...LAST), totals(...PRIOR)].map((week) => String(week.metrics.leads));
@@ -78,8 +78,8 @@ test("an answer: the AI picks and writes, code counts and fills in, and every nu
 });
 
 test("a wrong sentence gets one more try, then code answers from the same rows", async () => {
-  const wrong = { sentences: ["You got 999 new leads because of LinkedIn."] };
-  const second = setUp(plan({ metric: "leads", period: "last_week" }), wrong, (packet: any) => ({ sentences: [`You got {{${idOf(packet, "New leads")}}} new leads.`] }));
+  const wrong = { answered: "all", missing: null, sentences: ["You got 999 new leads because of LinkedIn."] };
+  const second = setUp(plan({ metric: "leads", period: "last_week" }), wrong, (packet: any) => ({ answered: "all", missing: null, sentences: [`You got {{${idOf(packet, "New leads")}}} new leads.`] }));
   expect((await answerQuestion(second.ctx(), "leads?")).kind).toBe("answer");
   expect(second.sent[2]!.messages.at(-1)!.content).toMatch(/placeholder/);
 
@@ -91,9 +91,22 @@ test("a wrong sentence gets one more try, then code answers from the same rows",
   expect(JSON.stringify(plain)).not.toMatch(/999|because/);
 });
 
+test("a right number that answers another question isn't shown", async () => {
+  const none = { answered: "none", missing: "ad_platform", sentences: [] };
+  const { ctx } = setUp(plan({ metric: "ad_spend", period: "last_month" }), none);
+  expect(await answerQuestion(ctx(), "what did the billboard cost?")).toMatchObject({ kind: "not_found", lines: [[{ text: "I can't find that here." }]], next: expect.stringContaining("bought those ads"), sources: [], table: null });
+  // Someone who asks why still sees what changed.
+  const cause = setUp({ ...plan({ metric: "leads", period: "last_week", compare: "before" }), refuse: "cause" }, none);
+  expect((await answerQuestion(cause.ctx(), "why?")).kind).toBe("plain");
+  // No sentences without saying so is a mistake, and goes back.
+  const empty = setUp(plan({ metric: "leads", period: "last_week" }), { ...none, answered: "all" }, none);
+  await answerQuestion(empty.ctx(), "leads?");
+  expect(empty.sent[2]!.messages.at(-1)!.content).toContain("at least one sentence");
+});
+
 test("names from the database can't be slipped in, whatever their capitals", async () => {
   const [person] = rows.people;
-  const { ctx } = setUp(plan({ metric: "leads", period: "last_week" }), ...Array(2).fill((packet: any) => ({ sentences: [`Ask ${person!.name!.toLowerCase()} about the {{${idOf(packet, "New leads")}}} leads.`] })));
+  const { ctx } = setUp(plan({ metric: "leads", period: "last_week" }), ...Array(2).fill((packet: any) => ({ answered: "all", missing: null, sentences: [`Ask ${person!.name!.toLowerCase()} about the {{${idOf(packet, "New leads")}}} leads.`] })));
   expect((await answerQuestion(ctx(), "leads?")).kind).toBe("plain");
 });
 
@@ -144,12 +157,14 @@ describe("refusals", () => {
 });
 
 test("the form may leave out what doesn't apply, and the AI is told so", async () => {
-  const { ctx, sent } = setUp({ refuse: null, missing: null, lookups: [{ kind: "metric", metric: "leads", period: "last_week" }] }, "x", "x");
+  const { ctx, sent } = setUp({ refuse: null, missing: null, lookups: [{ kind: "metric", metric: "leads", period: "last_week", from: null, to: null, compare: null, part: null }] }, "x", "x");
   expect(text(await answerQuestion(ctx(), "leads?"))[0]).toContain(`: ${totals(...LAST).metrics.leads}`);
   const { items } = (sent[0] as any).response_format.json_schema.schema.properties.lookups;
-  expect(items.required).toEqual(["kind"]);
+  expect(items.required).toEqual(["kind", "metric", "period", "from", "to", "compare", "part"]);
+  // The models write in this order and can't go back, so what must be written comes first.
+  expect(Object.keys(items.properties).slice(0, 7)).toEqual(items.required);
   expect(Object.keys(items.properties)).toHaveLength(12);
-  expect(sent[0]!.messages[0]!.content).toContain("leave out the others");
+  expect(sent[0]!.messages[0]!.content).toContain("Leave out any other field");
 });
 
 test("a week of a month is a whole company week, worked out by code", async () => {
@@ -167,7 +182,7 @@ test("a week of a month is a whole company week, worked out by code", async () =
 
 test("a time that isn't the number's, or a sentence that only repeats, goes back to the AI", async () => {
   const drop = { metric: "leads", period: "last_week_of_month", from: "2027-01-01", compare: "before" } as const;
-  const sentence = (words: string) => (packet: any) => ({ sentences: [`New leads fell from {{${idOf(packet, "the week before (")}}} to {{${idOf(packet, "New leads, the last week of January")}}}${words}`] });
+  const sentence = (words: string) => (packet: any) => ({ answered: "all", missing: null, sentences: [`New leads fell from {{${idOf(packet, "the week before (")}}} to {{${idOf(packet, "New leads, the last week of January")}}}${words}`] });
   const late = setUp(plan(drop), sentence(" last week."), sentence(" that week."));
   expect((await answerQuestion(late.ctx(), "What happened to leads?")).kind).toBe("answer");
   expect(late.sent[2]!.messages.at(-1)!.content).toContain("time that doesn't fit");

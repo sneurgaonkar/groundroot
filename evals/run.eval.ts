@@ -15,7 +15,7 @@ import { modules } from "../src/modules/index.gen.ts";
 import { workspace } from "../src/db/schema.ts";
 import { grade, type Ran } from "./grade.ts";
 import { HAND_MADE, HAND_MADE_WEBSITE } from "./hand-made.ts";
-import { answerKey, NOW, QUESTIONS, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
+import { answerKey, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
 
 type Files = { mode: "recorded" | "live"; recording: Recording | null };
 type Saved = { hash: string; result?: unknown; error?: string; ms: number };
@@ -40,7 +40,7 @@ function byHand(id: string, body: { messages: { content: string }[] }): unknown 
   const blank: LookupForm = { kind: "metric", metric: null, period: null, from: null, to: null, compare: null, part: null, weeks: null, words: null, topic: null, text: null, fact_type: null };
   const content = !("packet" in material)
     ? { refuse: made.refuse ?? null, missing: made.missing ?? null, lookups: (made.lookups ?? []).map((form) => ({ ...blank, ...form })) }
-    : { sentences: made.sentences!.map((sentence) => sentence.replace(/\[([^\]]+)\]/g, (_, name: string) => {
+    : { answered: "all", missing: null, sentences: made.sentences!.map((sentence) => sentence.replace(/\[([^\]]+)\]/g, (_, name: string) => {
       const { facts, quotes } = material.packet as { facts: Record<string, { label: string }>; quotes: Record<string, { company: string }> };
       if (name === "company") return Object.values(quotes)[0]!.company;
       const found = name === "quote" ? Object.keys(quotes)[0] : Object.entries(facts).find(([, fact]) => fact.label.startsWith(name))?.[0];
@@ -113,7 +113,7 @@ test("the questions", { timeout: 3_600_000 }, async () => {
     }
   };
 
-  const questions = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN].map((question) => run(question, async (ai) => {
+  const questions = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => run(question, async (ai) => {
     let lookups: Ran["lookups"] = [];
     const ask: AskModel = async (ctx, request) => {
       const result = await askModel(ctx, request);
@@ -140,7 +140,7 @@ test("the questions", { timeout: 3_600_000 }, async () => {
   const wrong = results.filter((result) => result.wrong && result.wrong.length > 0);
   const total = results.reduce((sum, { used }) => ({ tokens: sum.tokens + used.tokensIn + used.tokensOut, cost: sum.cost + used.cost }), { tokens: 0, cost: 0 });
   const known = new Set(recording?.wrong);
-  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["unseen", UNSEEN], ["website", [WEBSITE]]];
+  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["second set", UNSEEN], ["fresh", FRESH], ["website", [WEBSITE]]];
   const score = groups.map(([name, members]) => { const own = results.filter(({ question }) => members.some((member) => member.id === question.id)); return `${name} ${own.filter((result) => result.wrong?.length === 0).length} of ${own.length}`; });
   /** How long a person would have waited, for the questions that reached the AI. */
   const times = results.filter((result) => result.question.id !== WEBSITE.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);

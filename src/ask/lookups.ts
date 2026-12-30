@@ -26,16 +26,22 @@ const TREND_WEEKS = [4, 8, 12, 26] as const;
 
 // --- The form the AI fills in: flat, with only the fields that apply ---
 
-/** Left out means null. A model that has to write every field sometimes never finishes. */
+/**
+ * Left out means null. The models write fields in this order and can't go back.
+ * So the first ones, which many questions need, must always be written, or a
+ * comparison is lost without a word. The rest may be left out: a model that has
+ * to write every field sometimes never finishes.
+ */
+const always = <S extends z.ZodType>(field: S) => field.nullable();
 const maybe = <S extends z.ZodType>(field: S) => field.nullable().default(null);
 const short = maybe(z.string().trim().max(120));
 export const lookupForm = z.object({
   kind: z.enum(["metric", "trend", "bridge", "words", "fact", "company", "campaign"]),
-  metric: maybe(z.enum(METRICS)),
-  period: maybe(z.enum([...NAMED_PERIODS, "dates", "week_of", ...WEEKS_OF_MONTH.map((which) => `${which}_week_of_month` as const)])),
-  from: maybe(z.string().max(10)), to: maybe(z.string().max(10)),
-  compare: maybe(z.enum(["before", "usual"])),
-  part: short,
+  metric: always(z.enum(METRICS)),
+  period: always(z.enum([...NAMED_PERIODS, "dates", "week_of", ...WEEKS_OF_MONTH.map((which) => `${which}_week_of_month` as const)])),
+  from: always(z.string().max(10)), to: always(z.string().max(10)),
+  compare: always(z.enum(["before", "usual"])),
+  part: always(z.string().trim().max(120)),
   weeks: maybe(z.number()),
   words: maybe(z.array(z.string().trim().min(1).max(60)).max(5)),
   topic: maybe(z.enum(TOPICS)),

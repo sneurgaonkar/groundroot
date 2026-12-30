@@ -5,7 +5,7 @@ import { MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT } from "../src/ask/r
 import type { Workspace } from "../src/core/module.ts";
 import { grade } from "./grade.ts";
 import { HAND_MADE } from "./hand-made.ts";
-import { answerKey, NOW, QUESTIONS, REWORDED, TRICKS, UNSEEN, ZONE, type Question } from "./questions.ts";
+import { answerKey, NOW, FRESH, QUESTIONS, REWORDED, TRICKS, UNSEEN, ZONE, type Question } from "./questions.ts";
 
 const key = answerKey();
 const clock = { now: NOW, workspace: { timeZone: ZONE, weekStartsOn: 1, fiscalYearStartMonth: 1 } as Workspace };
@@ -15,17 +15,17 @@ const leads = (more: Partial<Extract<Lookup, { kind: "metric" }>> = {}): Lookup 
 const check = (question: Question, given: Answer, lookups: Lookup[]) => grade(question, { answer: given, lookups }, key, clock);
 
 test("there are forty questions, ten tricks, and a hand-made answer for each that needs one", () => {
-  expect([QUESTIONS.length, TRICKS.length, REWORDED.length, UNSEEN.length]).toEqual([40, 10, 5, 12]);
-  const all = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN];
+  expect([QUESTIONS.length, TRICKS.length, REWORDED.length, UNSEEN.length, FRESH.length]).toEqual([40, 10, 5, 12, 12]);
+  const all = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH];
   expect(new Set(all.map((question) => question.id)).size).toBe(all.length);
-  expect(Object.keys(HAND_MADE).sort()).toEqual([...QUESTIONS, ...REWORDED, ...UNSEEN].map((question) => question.id).sort());
+  expect(Object.keys(HAND_MADE).sort()).toEqual([...QUESTIONS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => question.id).sort());
   // These are there for the AI to notice, so the fixed list must not.
-  for (const { text } of [...REWORDED, ...UNSEEN]) expect(notMeasured(text), text).toBeNull();
+  for (const { text } of [...REWORDED, ...UNSEEN, ...FRESH]) expect(notMeasured(text), text).toBeNull();
 });
 
 test("every question's expected values can be worked out", () => {
-  for (const question of [...QUESTIONS, ...UNSEEN]) for (const value of [...(question.all?.(key) ?? []), ...(question.any?.(key) ?? [])]) expect(value, question.id).toMatch(/\S/);
-  for (const question of [...QUESTIONS, ...UNSEEN]) if (question.any) expect(question.any(key).length, question.id).toBeGreaterThan(0);
+  for (const question of [...QUESTIONS, ...UNSEEN, ...FRESH]) for (const value of [...(question.all?.(key) ?? []), ...(question.any?.(key) ?? [])]) expect(value, question.id).toMatch(/\S/);
+  for (const question of [...QUESTIONS, ...UNSEEN, ...FRESH]) if (question.any) expect(question.any(key).length, question.id).toBeGreaterThan(0);
 });
 
 test("a right answer is right, also under another name for the same days", () => {

@@ -2,14 +2,14 @@
 
 export const PLAN_INSTRUCTION = `You turn a marketer's question into lookups in their company's sales and marketing data. You don't answer it.
 
-The material has the question, today's date and how the company's weeks and years run. Fill in "lookups" with one to four entries. In each, write only the fields that apply and leave out the others.
+The material has the question, today's date and how the company's weeks and years run. Fill in "lookups" with one to four entries. In each, always write "kind", "metric", "period", "from", "to", "compare" and "part", with null where one doesn't apply. Leave out any other field that doesn't apply.
 
 kinds:
 - "metric": a number for a time. Needs "metric" and "period". Set "part" to a channel, campaign or search term if the question names one, to "all" if it asks which one or how something splits. Set "compare" to "before" if it asks about a change, a comparison with the time before, or more or less; to "usual" if it asks whether a week was normal.
 - "trend": a number week by week, its highest and lowest week. Needs "metric" and "weeks" (4, 8, 12 or 26).
 - "bridge": how the open pipeline went from its value at the start to its value at the end: new, raised, lowered, won, lost, pushed. Needs "period".
-- "words": what customers said on calls, also when it asks which customer said something. Search with "words": the names and key words of the question itself first, each as an entry of one or two words, then other words a customer might use for the same thing. A name the question gives, such as a product's or a competitor's, always goes in alone, and no opinions you make up. Use "topic" in place of "words" only if the question is about that whole topic and names nothing narrower. "period" only if the question names a time.
-- "fact": what the company has approved as true: what it sells, its prices, plans, ideal customer, personas, positioning, competitors, proof, definitions, targets, tone. Give key words in "text", and "fact_type" if one clearly fits.
+- "words": what customers said on calls, also when it asks which customer said something. Search with "words": the names and key words of the question itself first, each as an entry of one or two words, then other words a customer might use for the same thing. A name the question gives, such as a product's or a competitor's, always goes in alone, and no opinions you make up. Leave out words that only describe the question, such as "customers" or "said". If the question is about a whole topic and names nothing narrower, such as what people like about us (praise) or what holds them back (objection), use "topic" in place of "words". "period" only if the question names a time.
+- "fact": what the company has approved as true: what it sells, its prices, plans, ideal customer, personas, positioning, competitors, proof, definitions, targets, tone. Also when it asks how the company compares with a competitor. Give key words in "text", and "fact_type" if one clearly fits.
 - "company": one customer or prospect by name in "text": deals, last call, next meeting.
 - "campaign": a campaign's status, dates, budget and goal. Its name in "text", or no "text" for all campaigns.
 
@@ -44,4 +44,8 @@ How to write, always:
 - Never say or hint why something happened: no "because", "caused", "led to", "driven by" or "thanks to". You may say that a change was logged in the same time: "This was logged then: {{c1}}."
 - No advice, guesses or forecasts. No lists, links, symbols or formatting.
 - If the packet can't answer the question, say what it does show, with its placeholder.
-Answer as {"sentences": ["...", "..."]}.`;
+First decide how much of the question the packet answers, as "answered":
+- "all" or "part": it has the very thing that was asked about, or some of what was asked. A question about why something happened is answered in part by what changed.
+- "none": it only has something close or related, such as a total in place of the one thing asked about, or another kind of number. Then leave "sentences" empty, and name the sort of tool that would have it as "missing". A true number that answers another question misleads people.
+Otherwise "missing" is null.
+Answer as {"answered": "all", "missing": null, "sentences": ["...", "..."]}.`;

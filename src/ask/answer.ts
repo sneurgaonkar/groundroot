@@ -72,7 +72,9 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
   if (Date.now() - started > NO_WRITING_AFTER_MS && !ctx.timeoutMs) return answer;
   try {
     const lines = await write(ctx, ask, question, gathered);
-    return withLines(answer, "answer", lines, gathered);
+    // Someone who asks why gets what changed, which never is the whole answer.
+    if (!Array.isArray(lines) && plan.refuse !== "cause") return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] };
+    return !Array.isArray(lines) ? answer : withLines(answer, "answer", lines, gathered);
   } catch (error) {
     // The numbers are right either way, so show them without the AI's words.
     if (error instanceof AppError && ["ai_off", "ai_limit", "ai_unavailable", "ai_unreadable"].includes(error.code)) return answer;
@@ -126,8 +128,11 @@ function withLines(answer: Answer, kind: "answer" | "plain", sentences: readonly
   return { ...answer, kind, lines, sources: [...known].filter(([id]) => used.has(id)).map(([id, source]) => ({ id, ...source })) };
 }
 
-async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[]> {
-  const schema = z.object({ sentences: z.array(z.string().max(600)).min(1).max(6) }).superRefine(async ({ sentences }, check) => {
+/** Sentences, or what is missing if the AI finds that these rows are about something else than the question. */
+async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[] | { missing: Missing | null }> {
+  const schema = z.object({ answered: z.enum(["all", "part", "none"]), missing: z.enum(MISSING).nullable(), sentences: z.array(z.string().max(600)).max(6) }).superRefine(async ({ answered, sentences }, check) => {
+    if (answered === "none") return;
+    if (sentences.length === 0) check.addIssue({ code: "custom", path: ["sentences"], message: "Write at least one sentence." });
     const knownNames = await namesIn(ctx.db, sentences.join("\n"));
     const said = new Set<string>();
     sentences.forEach((sentence, i) => {
@@ -149,7 +154,8 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
     // The person sees these under the answer, so there is no need to repeat them.
     shown_below: notes,
   };
-  return (await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema })).sentences;
+  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema });
+  return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }
 
 /** The owner's edited copy wins. The rules that keep answers honest aren't part of it. */
