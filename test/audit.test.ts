@@ -42,7 +42,7 @@ const LOGGED: Record<string, string[]> = {
   connect: ["connection.connect"], choose: ["connection.choose"],
   saveActivityKinds: ["connection.activity"], syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
-  saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
+  saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
   saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],
   saveAnswer: ["answer.save"], deleteAnswer: ["answer.delete"],
   exportAudit: ["audit.export"], startExport: ["export.start"], downloadExport: ["export.download"], forgetPerson: ["person.forget"], deleteEverything: ["workspace.delete"],
