@@ -15,6 +15,21 @@ Type a question about your numbers, customers or campaigns. The answer shows whe
 | Where to look | "Which page shows our ad spend?" It uses no AI |
 | One company or campaign | "What's going on with (company name)?" |
 
+## Go on asking
+
+Each question starts a chat, and the next one can lean on it: "and the month before?", "just LinkedIn", "what do customers say about it?". Above the answer you see how a short question was read. Every answer is looked up again, also for a question you asked before.
+
+- **Your chats** are listed on the page. Open one to go on, rename it or delete it. A chat holds 50 questions, and the AI remembers the last four.
+- **Only you** can open your chats. An owner can't, and an export leaves them out.
+- A chat is deleted 90 days after its last question. An owner can change that under **Settings, Chats with Ask**.
+- **What I looked at**, under an answer, lists the pages behind it, also when nothing was found.
+- **Write an email about that** starts a draft under [Write](write.md). So do the links after "Draft from this". Only approved facts and quotes marked safe to use come along.
+- If your role changes, old answers show only what your new role may see.
+
+A fact marked for your team only can show in an answer, with a note. It never goes into a draft.
+
+## Read an answer
+
 Press a number in an answer to open the rows behind it. "Save" keeps an answer for you alone. "Copy" takes its sources along. Owners and editors can also turn a saved answer into a draft: open it and press "Turn into a draft". Then pick a recipe under [Write](write.md).
 
 ## What it won't do
@@ -27,6 +42,8 @@ It doesn't predict, and it doesn't say why something happened. It can show what 
 | --- | --- |
 | "Typed questions are off" | The AI is switched off. The questions marked "No AI" still work |
 | "This month's AI limit is used up" | Wait for next month, or raise the limit as shown below |
+| "You've asked 100 questions today" | That is the most for one person. The questions marked "No AI" still work |
+| "I read this as" | How a follow-up was understood. If it's wrong, ask again in full |
 | A list in place of sentences | The AI's words didn't pass our checks, or took too long. The numbers are the same |
 | "Not final" or "Late" | Some days are still coming in, so the number can change |
 
@@ -44,10 +61,15 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 3. The results become a packet with IDs. The AI writes sentences with those IDs in place of values.
 4. `src/ai/verify.ts` checks each sentence. A problem goes back to the AI once. After that, code lists the rows itself.
 5. Code puts the values and quotes in.
+6. `src/ask/chats.ts` keeps the turn. For a follow-up, `src/ask/follow-up.ts` gives step 1 the last four turns from the database, without their values. Step 3 gets only the whole question that step 1 made of it. `src/ask/seen.ts` decides what someone may still see of an old answer.
+
+A new source is a new fixed lookup. The comment above `look` in `src/ask/lookups.ts` says where each piece goes.
 
 ### Checking the AI
 
 The nightly look for [what may have to change in the Brain](brain.md#keep-current) has one too, `evals/current.eval.ts`: a planted week with ten changes, four contradictions and three rumors. It hasn't been recorded with the real AI yet. Its answers are made by hand, so it tests our code and not the AI.
+
+Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. **It has not been run with the real AI yet.** Until it is, it uses answers written by a person. That shows that our code holds, not that the AI reads follow-ups well. In the five planted ones the stand-in obeys the orders, and code has to stop it. All 60 pass that way.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
@@ -78,4 +100,4 @@ To measure the real AI:
 2. Send `request` from each file to the model named in `model`. Save what comes back as `evals/live/answers/<id>.json`, in this shape: `{"result": <the model's whole answer>, "ms": 3700}`. If the call failed, save `{"error": "<a code>", "ms": 3700}`.
 3. Run it again. Answers lead to new requests: first the form, then the text, then second tries. Go on until none is waiting.
 
-When nothing is waiting, it saves `evals/recorded.json`, and `npm run evals` uses that from then on. To keep one run waiting for answer files, set `EVALS_WAIT` to a number of seconds. Record again after changing an instruction: the report says when saved answers are out of date.
+When nothing is waiting, it saves `evals/recorded.json`, or `evals/recorded-chat.json` for the chats, and `npm run evals` uses that from then on. To keep one run waiting for answer files, set `EVALS_WAIT` to a number of seconds. Record again after changing an instruction: the report says when saved answers are out of date.

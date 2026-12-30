@@ -8,7 +8,7 @@ Get a first draft from what your company has approved. You edit it, copy it, and
 2. Answer up to three short questions. A few words are enough, and you can leave out what you don't know.
 3. Press **Write a draft**. It can take a minute or two.
 
-You can also start from an answer that you saved under [Ask](ask.md): open it there and press "Turn into a draft".
+You can also start from an answer under [Ask](ask.md): type "write an email about that", press one of the links after "Draft from this", or open a saved answer and press "Turn into a draft". From an answer in a chat, only its approved facts and the quotes marked safe to use come along. Facts that are for your team only stay behind.
 
 ## What goes in
 

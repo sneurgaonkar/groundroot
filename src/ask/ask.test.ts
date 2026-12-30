@@ -11,7 +11,7 @@ import type { LoadedModule, Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
 import { openPages } from "../core/modules.ts";
 import { modules } from "../modules/index.gen.ts";
-import { aiRuns, auditEvents, outputs, user, utterances, workspace } from "../db/schema.ts";
+import { aiRuns, auditEvents, campaigns, changes, outputs, user, utterances, workspace } from "../db/schema.ts";
 import { answerQuestion, answerReady, type Answer, type AskContext } from "./answer.ts";
 import { realDoors, type Doors, type Lookup, type LookupForm } from "./lookups.ts";
 import { READY } from "./ready.ts";
