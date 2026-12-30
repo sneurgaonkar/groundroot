@@ -22,7 +22,7 @@ export const cleanDocument = <T extends { slug: string; title: string; markdown:
 /** The newest version of each document. */
 export async function listDocuments(db: Db, limit = 200): Promise<DocumentRow[]> {
   const rows = await db.select(columns).from(documents).leftJoin(user, eq(user.id, documents.editedBy))
-    .where(sql`${documents.version} = (select max(n.version) from documents n where n.slug = ${documents.slug})`).orderBy(documents.title, documents.slug).limit(limit);
+    .where(sql`${documents.version} = (select max(n.version) from documents n where n.slug = documents.slug)`).orderBy(documents.title, documents.slug).limit(limit);
   return rows.map(show);
 }
 

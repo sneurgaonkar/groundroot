@@ -22,8 +22,8 @@ const MAX_STATEMENT = 2000;
 /** The values of a list, passed as one bound text however long the list is. */
 export const listed = (items: readonly string[]): SQL => sql`(select value from json_each(${JSON.stringify(items)}))`;
 
-/** True while an open question is about the fact. */
-export const isQuestioned = sql<boolean>`exists(select 1 from ${decisions} d, json_each(d.evidence_json, '$.facts') f where d.status = 'open' and f.value = ${facts.key})`.mapWith(Boolean);
+/** True while an open question is about the fact. Drizzle leaves out a table's name where only one is read, so inside a subquery it is written out. */
+export const isQuestioned = sql<boolean>`exists(select 1 from ${decisions} d, json_each(d.evidence_json, '$.facts') f where d.status = 'open' and f.value = facts.key)`.mapWith(Boolean);
 
 /** Approved facts, newest version only. `questioned` is true while an open decision is about it. */
 export async function readFacts(db: Db, filter: { types?: readonly FactType[]; keys?: readonly string[]; search?: string }): Promise<(Fact & { questioned: boolean })[]> {
@@ -56,7 +56,7 @@ export const sameFact = (a: CleanFact, b: Pick<Fact, "type" | "statement" | "val
   a.type === b.type && a.statement === cleanText(b.statement) && sameValue(a.value, b.valueJson);
 
 /** The newest draft or approved version of a key. An edit names the one the person saw. */
-export const newestId = (key: string | SQL | typeof facts.key): SQL<string | null> =>
+export const newestId = (key: string | SQL): SQL<string | null> =>
   sql`(select n.id from facts n where n.key = ${key} and n.status <> 'retired' order by n.created_at desc, n.rowid desc limit 1)`;
 export const approvedId = (key: string): SQL<string | null> => sql`(select a.id from facts a where a.key = ${key} and a.status = 'approved')`;
 
@@ -94,7 +94,7 @@ const names = async (db: Db): Promise<Map<string, string>> => new Map((await db.
 
 /** Facts as the page shows them, with who, where from and when. */
 export async function viewFacts(db: Db, where: SQL | undefined, order: SQL, limit: number): Promise<FactView[]> {
-  const rows = await db.select({ fact: facts, questioned: isQuestioned, newest: newestId(facts.key) }).from(facts).where(where).orderBy(order, desc(facts.createdAt), sql`${facts}.rowid desc`).limit(limit);
+  const rows = await db.select({ fact: facts, questioned: isQuestioned, newest: newestId(sql`facts.key`) }).from(facts).where(where).orderBy(order, desc(facts.createdAt), sql`${facts}.rowid desc`).limit(limit);
   const [people, sources] = await Promise.all([
     names(db),
     db.select({ source: factSources, title: documents.title }).from(factSources)

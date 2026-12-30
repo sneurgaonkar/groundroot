@@ -107,7 +107,7 @@ export async function previewImport(db: Db, file: Uint8Array<ArrayBuffer>): Prom
   if (keys.length > 1000 || slugs.length > 200) throw new AppError("import_too_large");
   const [live, papers, people] = await db.batch([
     db.select().from(facts).where(and(ne(facts.status, "retired"), sql`${facts.key} in ${listed(keys)}`)).orderBy(sql`${facts.createdAt} desc`, sql`${facts}.rowid desc`).limit(5000),
-    db.select().from(documents).where(sql`${documents.slug} in ${listed(slugs)} and ${documents.version} = (select max(n.version) from documents n where n.slug = ${documents.slug})`),
+    db.select().from(documents).where(sql`${documents.slug} in ${listed(slugs)} and ${documents.version} = (select max(n.version) from documents n where n.slug = documents.slug)`),
     db.select({ id: user.id, name: user.name }).from(user),
   ]);
   const seen = new Set<string>();

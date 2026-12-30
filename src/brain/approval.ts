@@ -12,7 +12,7 @@ import { addDays } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import type { Db } from "../db/index.ts";
-import { decisions, documents, facts, factSources } from "../db/schema.ts";
+import { auditEvents, decisions, documents, facts, factSources } from "../db/schema.ts";
 import { readEvidence, readOption } from "./decisions.ts";
 import { cleanDocument } from "./documents.ts";
 import { approvedId, cleanFact, listed, newestId, sameFact, sourceRows } from "./facts.ts";
@@ -28,21 +28,23 @@ const one = (db: Db, where: SQL | undefined) => exists(db.select({ id: facts.id 
 /** Open questions about these facts are answered by the change itself. */
 const closeQuestions = (db: Db, by: Person, keys: readonly string[]) =>
   db.update(decisions).set({ status: "dismissed", decidedBy: by.id, reason: "The fact was changed while this was open." })
-    .where(and(eq(decisions.status, "open"), sql`exists(select 1 from json_each(${decisions.evidenceJson}, '$.facts') f where f.value in ${listed(keys)})`));
+    .where(and(eq(decisions.status, "open"), sql`exists(select 1 from json_each(decisions.evidence_json, '$.facts') f where f.value in ${listed(keys)})`));
+
+/** D1 takes about 100 values in one statement, so long lists go in as several. */
+const groups = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
 /** Turns drafts into the approved versions of their keys. The version each one replaces is retired, never deleted. */
 function approveSteps(db: Db, by: Person, ids: readonly string[], keys: readonly string[], now: Date, today: string): BatchItem<"sqlite">[] {
   const drafts = and(sql`${facts.id} in ${listed(ids)}`, eq(facts.status, "draft"));
   return [
-    db.update(facts).set({ supersedesId: sql`(select a.id from facts a where a.key = ${facts.key} and a.status = 'approved')` }).where(drafts),
+    db.update(facts).set({ supersedesId: sql`(select a.id from facts a where a.key = facts.key and a.status = 'approved')` }).where(drafts),
     db.update(facts).set({ status: "retired" }).where(and(sql`${facts.key} in ${listed(keys)}`, eq(facts.status, "approved"))),
     db.update(facts).set({
       status: "approved", approvedBy: by.id, approvedAt: now,
       ownerId: sql`coalesce(${facts.ownerId}, ${by.id})`, reviewBy: sql`coalesce(${facts.reviewBy}, ${addDays(today, REVIEW_DAYS)})`,
     }).where(drafts),
     closeQuestions(db, by, keys),
-    db.run(sql`insert into audit_events (id, happened_at, actor_id, action, target_kind, target_id, result, ip_hash)
-      select value ->> 0, ${now.getTime()}, ${by.id}, 'fact.approve', 'fact', value ->> 1, 'ok', ${by.ipHash} from json_each(${JSON.stringify(ids.map((id) => [newId(), id]))})`),
+    ...groups(ids, 10).map((some) => db.insert(auditEvents).values(some.map((id) => ({ id: newId(), happenedAt: now, actorId: by.id, action: "fact.approve", targetKind: "fact", targetId: id, result: "ok" as const, ipHash: by.ipHash })))),
   ];
 }
 
@@ -126,20 +128,6 @@ export async function answerDecision(db: Db, by: Person, id: string, { answer, r
   ]);
 }
 
-/** Cut so that no statement comes near D1's limit of 2 MB. */
-function chunks<T>(rows: readonly T[]): string[] {
-  const out: string[] = [];
-  let part: string[] = [], size = 0;
-  for (const row of rows) {
-    const text = JSON.stringify(row);
-    if (part.length === 500 || (part.length > 0 && size + text.length > 400_000)) { out.push(`[${part.join(",")}]`); part = []; size = 0; }
-    part.push(text);
-    size += text.length;
-  }
-  if (part.length > 0) out.push(`[${part.join(",")}]`);
-  return out;
-}
-
 /**
  * Saves what the person chose from an import's preview, all of it or nothing.
  * Every fact comes in as a draft. Those they ticked are then approved by them,
@@ -161,11 +149,8 @@ export async function importBrain(db: Db, by: Person, input: z.output<typeof API
     import_stale: sql`not exists(select 1 from json_each(${JSON.stringify(seen)}) s where ${newestId(sql`s.value ->> 0`)} is not (s.value ->> 1))
       and not exists(select 1 from json_each(${JSON.stringify(papers.map((paper) => [paper.slug, paper.seen]))}) s where (select max(d.version) from documents d where d.slug = s.value ->> 0) is not (s.value ->> 1))`,
   }, [
-    ...chunks(rows.map((row) => [row.id, row.key, row.type, row.statement, row.value && JSON.stringify(row.value), row.ownerId, row.reviewBy])).map((part) => db.run(sql`
-      insert into facts (id, key, type, statement, value_json, status, owner_id, review_by, created_at, updated_at)
-      select value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, 'draft', value ->> 5, value ->> 6, ${now.getTime()}, ${now.getTime()} from json_each(${part}) where true order by key`)),
-    ...chunks(rows.map((row) => [newId(), row.id, `facts/${row.key}.md`])).map((part) => db.run(sql`
-      insert into fact_sources (id, fact_id, kind, ref, seen_at) select value ->> 0, value ->> 1, 'import', value ->> 2, ${now.getTime()} from json_each(${part}) where true`)),
+    ...groups(rows, 8).map((some) => db.insert(facts).values(some.map(({ id, key, type, statement, value, ownerId, reviewBy }) => ({ id, key, type, statement, valueJson: value, status: "draft" as const, ownerId, reviewBy, createdAt: now })))),
+    ...groups(rows, 12).map((some) => db.insert(factSources).values(some.flatMap((row) => sourceRows(row.id, [{ kind: "import", ref: `facts/${row.key}.md` }], now)))),
     ...papers.map(({ slug, title, markdown, seen: version }) => db.insert(documents).values({ id: newId(), slug, title, markdown, version: (version ?? 0) + 1, editedBy: by.id })),
     audit(db, by, "brain.import", "brain", "brain"),
     ...(approved.length > 0 ? approveSteps(db, by, approved.map((row) => row.id), approved.map((row) => row.key), now, today) : []),

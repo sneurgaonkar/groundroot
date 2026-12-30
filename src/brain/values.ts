@@ -48,7 +48,8 @@ const cleanItem = <T extends string | number | boolean>(item: T): T => (typeof i
 
 function firstWords(error: z.ZodError): string {
   const deepest = (issue: z.core.$ZodIssue): z.core.$ZodIssue => {
-    const inner = issue.code === "invalid_union" ? issue.errors.flat().find((one) => one.code !== "unrecognized_keys" && one.message !== "Invalid input: expected number, received undefined") : undefined;
+    // A union says how each form failed. A form that has all its names is the one that was meant.
+    const inner = issue.code === "invalid_union" ? (issue.errors.find((form) => form.every((one) => one.code !== "unrecognized_keys")) ?? issue.errors[0]!.filter((one) => one.code === "unrecognized_keys"))[0] : undefined;
     return inner ? deepest(inner) : issue;
   };
   const issue = deepest(error.issues[0]!);

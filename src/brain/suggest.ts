@@ -53,7 +53,7 @@ export async function suggestFacts(tools: { env: Env; db: Db; ask: AskModel; fet
     // Checked again here, so that a fact can't bring a status or anything else along.
     found = suggestions.parse(await ask({ env, db }, { job: "brain.suggest", module: "brain", instruction: INSTRUCTION, material: { pages: pages.map(({ text }, i) => ({ page: i + 1, text })) }, schema: suggestions }));
   } catch (error) {
-    if (error instanceof AppError && error.code !== "not_found") throw error; // It says itself why the AI is off or stopped.
+    if (error instanceof AppError) throw error; // It says itself why the AI is off or stopped.
     throw new AppError("website_ai_failed");
   }
   const count = { added: 0, known: 0, dropped: 0 };
