@@ -103,6 +103,13 @@ export const workspace = sqliteTable("workspace", {
   weekStartsOn: integer("week_starts_on").notNull().default(1),
   fiscalYearStartMonth: integer("fiscal_year_start_month").notNull().default(1),
   readersSeeTranscripts: flag("readers_see_transcripts").notNull().default(false),
+  /** An owner confirmed that everyone on the company's calls is told and agrees. Without it, no transcript comes in. */
+  callsConsentAt: time("calls_consent_at"),
+  callsConsentBy: text("calls_consent_by"),
+  /** Transcripts older than this are deleted. Quotes that a person approved stay. */
+  transcriptDays: integer("transcript_days").notNull().default(180),
+  /** The approved weekly review also goes to Slack. */
+  reviewToSlack: flag("review_to_slack").notNull().default(false),
 });
 
 export const moduleSettings = sqliteTable("module_settings", {
@@ -122,6 +129,9 @@ export const sources = sqliteTable("sources", {
   secretEncrypted: text("secret_encrypted"),
   allowedActions: json<string[]>("allowed_actions").notNull(),
   lastOkAt: time("last_ok_at"),
+  /** A second key, only for changes a person approved in Clean-up. The reading key can't change anything. */
+  writeSecretEncrypted: text("write_secret_encrypted"),
+  writesOn: flag("writes_on").notNull().default(false),
 });
 
 const synced = () => ({
@@ -231,7 +241,11 @@ export const calls = sqliteTable("calls", {
   consentConfirmed: flag("consent_confirmed").notNull().default(false),
   matchConfidence: real("match_confidence"),
   fileKey: text("file_key"),
-}, (t) => [uniqueIndex("calls_external").on(t.sourceId, t.externalId), index("calls_company").on(t.companyId, t.startedAt), index("calls_started").on(t.startedAt), index("calls_deal").on(t.dealId)]);
+  /** Whether quotes were taken from it. Empty for a call without a transcript. */
+  readState: text("read_state", { enum: ["waiting", "read", "failed"] }),
+  readAt: time("read_at"),
+  transcriptDeletedAt: time("transcript_deleted_at"),
+}, (t) => [uniqueIndex("calls_external").on(t.sourceId, t.externalId), index("calls_company").on(t.companyId, t.startedAt), index("calls_started").on(t.startedAt), index("calls_deal").on(t.dealId), index("calls_read").on(t.readState)]);
 
 export const utterances = sqliteTable("utterances", {
   ...base(),
@@ -262,6 +276,10 @@ export const campaigns = sqliteTable("campaigns", {
   currency: text("currency").notNull().default("USD"),
   linkTag: text("link_tag"),
   status: text("status", { enum: ["planned", "running", "paused", "ended"] }).notNull(),
+  audience: text("audience"),
+  ownerId: text("owner_id"),
+  checklistJson: json<{ id: string; text: string; done: boolean }[]>("checklist_json"),
+  linksJson: json<{ id: string; label: string; url: string }[]>("links_json"),
 });
 
 export const changes = sqliteTable("changes", {
@@ -280,6 +298,11 @@ export const watchedPages = sqliteTable("watched_pages", {
   kind: text("kind").notNull(),
   lastHash: text("last_hash"),
   lastSeenAt: time("last_seen_at"),
+  title: text("title"),
+  /** Tries in a row that didn't work. */
+  misses: integer("misses").notNull().default(0),
+  lastState: text("last_state", { enum: ["ok", "refused", "failed"] }),
+  addedBy: text("added_by"),
 });
 
 export const metricSnapshots = sqliteTable("metric_snapshots", {
@@ -362,6 +385,8 @@ export const outputs = sqliteTable("outputs", {
   sourcesJson: json<Json>("sources_json").notNull(),
   status: text("status", { enum: ["draft", "approved", "dismissed"] }).notNull(),
   approvedBy: text("approved_by"),
+  approvedAt: time("approved_at"),
+  createdBy: text("created_by"),
 }, (t) => [index("outputs_module").on(t.module, t.kind, t.createdAt)]);
 
 export const findings = sqliteTable("findings", {
@@ -391,7 +416,12 @@ export const quotes = sqliteTable("quotes", {
   text: text("text").notNull(),
   startSecond: integer("start_second"),
   approvedForUse: flag("approved_for_use").notNull().default(false),
-}, (t) => [index("quotes_topic").on(t.topic), index("quotes_company").on(t.companyId), index("quotes_utterance").on(t.utteranceId)]);
+  /** What it says, in one line. Written by the AI, never shown as the customer's words. */
+  summary: text("summary"),
+  /** Kept when the transcript is deleted, so a quote still knows its call and day. */
+  callId: text("call_id").references(() => calls.id, { onDelete: "set null" }),
+  saidOn: text("said_on"),
+}, (t) => [index("quotes_topic").on(t.topic), index("quotes_company").on(t.companyId), index("quotes_utterance").on(t.utteranceId), index("quotes_call").on(t.callId)]);
 
 export const proposals = sqliteTable("proposals", {
   ...base(),
@@ -404,7 +434,63 @@ export const proposals = sqliteTable("proposals", {
   status: text("status", { enum: ["open", "approved", "dismissed", "applied", "undone", "failed"] }).notNull(),
   decidedBy: text("decided_by"),
   undoneAt: time("undone_at"),
-}, (t) => [index("proposals_status").on(t.status)]);
+  kind: text("kind"),
+  /** The connection it belongs to. Not called source_id: that name marks rows that a sync owns. */
+  connectionId: text("connection_id"),
+  /** The record in the tool: its kind and the tool's own ID. */
+  recordKind: text("record_kind"),
+  externalId: text("external_id"),
+  /** Proposals approved together, 100 at most. */
+  batchId: text("batch_id"),
+  decidedAt: time("decided_at"),
+  appliedAt: time("applied_at"),
+  errorCode: text("error_code"),
+}, (t) => [index("proposals_status").on(t.status), index("proposals_batch").on(t.batchId), index("proposals_record").on(t.connectionId, t.recordKind, t.externalId)]);
+
+/** Private links to an approved output, for people without an account. Only a one-way fingerprint of the link is kept. */
+export const sharedLinks = sqliteTable("shared_links", {
+  ...base(),
+  outputId: text("output_id").notNull().references(() => outputs.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  showNames: flag("show_names").notNull().default(false),
+  createdBy: text("created_by"),
+  expiresAt: time("expires_at").notNull(),
+  revokedAt: time("revoked_at"),
+}, (t) => [index("shared_links_output").on(t.outputId)]);
+
+/** One trigger joined to one action, both from a short list in the code. */
+export const automations = sqliteTable("automations", {
+  ...base(),
+  name: text("name").notNull(),
+  triggerKind: text("trigger_kind").notNull(),
+  triggerJson: json<Json>("trigger_json").notNull(),
+  actionKind: text("action_kind").notNull(),
+  actionJson: json<Json>("action_json").notNull(),
+  enabled: flag("enabled").notNull(),
+  createdBy: text("created_by"),
+});
+
+/** `event_key` names what set it off, so the same event never acts twice. */
+export const automationRuns = sqliteTable("automation_runs", {
+  ...base(),
+  automationId: text("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  eventKey: text("event_key").notNull(),
+  happenedAt: time("happened_at").notNull(),
+  status: text("status", { enum: ["running", "ok", "failed"] }).notNull(),
+  errorCode: text("error_code"),
+}, (t) => [uniqueIndex("automation_runs_once").on(t.automationId, t.eventKey), index("automation_runs_time").on(t.happenedAt)]);
+
+/** Personal keys for someone's own AI assistant. They only read, and follow the person's role. */
+export const personalKeys = sqliteTable("personal_keys", {
+  ...base(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  lastFour: text("last_four").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  lastUsedAt: time("last_used_at"),
+  revokedAt: time("revoked_at"),
+}, (t) => [index("personal_keys_user").on(t.userId)]);
 
 export const aiRuns = sqliteTable("ai_runs", {
   ...base(),

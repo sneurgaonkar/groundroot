@@ -5,7 +5,11 @@ import { defineConfig } from "vitest/config";
 /** How many seconds to wait for each answer file. 0 writes the questions and stops. */
 const waitSeconds = Number(process.env.EVALS_WAIT ?? 0);
 const folder = new URL("./", import.meta.url);
-const RECORDING = new URL("recorded.json", folder);
+/** The questions, or one other area such as "review". */
+const recordingOf = (area: string | null) => {
+  if (area !== null && !/^[a-z]{1,20}$/.test(area)) throw new Error("a bad area");
+  return new URL(area ? `recorded-${area}.json` : "recorded.json", folder);
+};
 const REQUESTS = new URL("live/requests/", folder), ANSWERS = new URL("live/answers/", folder);
 
 const readJson = async (file: URL): Promise<unknown> => {
@@ -22,10 +26,10 @@ const readJson = async (file: URL): Promise<unknown> => {
 /** Worker code can't touch files, so this small helper does, outside of it. */
 const files = (mode: "live" | "recorded") => async (request: Request): Promise<Response> => {
   const path = new URL(request.url).pathname;
-  const body = (await request.json()) as { hash: string; question: string; model: string; body: unknown; text: string; done: boolean; recording: object | null };
+  const body = (await request.json()) as { hash: string; question: string; model: string; body: unknown; text: string; done: boolean; recording: object | null; area: string | null };
   if (path === "/start") {
     if (mode === "live") await Promise.all([REQUESTS, ANSWERS].map((place) => mkdir(place, { recursive: true })));
-    return Response.json({ mode, recording: mode === "recorded" && !process.env.EVALS_BY_HAND ? await readJson(RECORDING) : null });
+    return Response.json({ mode, recording: mode === "recorded" && !process.env.EVALS_BY_HAND ? await readJson(recordingOf(body.area)) : null });
   }
   if (path === "/ask") {
     if (!/^[0-9a-f]{24}$/.test(body.hash)) return new Response("a bad hash", { status: 400 });
@@ -38,7 +42,7 @@ const files = (mode: "live" | "recorded") => async (request: Request): Promise<R
   }
   if (path === "/report") {
     process.stdout.write(`\n${body.text}\n\n`);
-    if (body.recording) await writeFile(RECORDING, `${JSON.stringify({ recordedOn: new Date().toISOString().slice(0, 10), ...body.recording }, null, 1)}\n`);
+    if (body.recording) await writeFile(recordingOf(body.area), `${JSON.stringify({ recordedOn: new Date().toISOString().slice(0, 10), ...body.recording }, null, 1)}\n`);
     if (!body.done) process.exitCode = 2;
     return Response.json({});
   }

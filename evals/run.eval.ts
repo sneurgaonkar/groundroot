@@ -1,36 +1,21 @@
 // Asks every question through the app's own code, against the loaded sample.
 // Only the AI is replaced: by saved answers, or by files that someone carries
 // to the real AI and back.
-import { env as testEnv } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { loadSample } from "../sample/index.ts";
 import { askModel, type AskModel } from "../src/ai/index.ts";
-import { costOf, JOBS, type Model } from "../src/ai/models.ts";
 import { answerQuestion, type Plan } from "../src/ask/answer.ts";
 import type { LookupForm } from "../src/ask/lookups.ts";
 import { suggestNamesWith } from "../src/brain/names.ts";
 import { suggestFacts } from "../src/brain/suggest.ts";
-import { AppError } from "../src/core/errors.ts";
 import { openDb } from "../src/db/index.ts";
 import { modules } from "../src/modules/index.gen.ts";
 import { workspace } from "../src/db/schema.ts";
 import { grade, type Ran } from "./grade.ts";
 import { HAND_MADE, HAND_MADE_NAMES, HAND_MADE_WEBSITE } from "./hand-made.ts";
+import { openRecorder } from "./recorder.ts";
 import { answerKey, NAMES, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, WEBSITE, WEBSITE_FACTS, ZONE } from "./questions.ts";
-
-type Files = { mode: "recorded" | "live"; recording: Recording | null };
-type Saved = { hash: string; result?: unknown; error?: string; ms: number };
-/** `wrong` lists what the AI got wrong that day. It stays in the questions, and the report names it. */
-type Recording = { recordedOn: string; wrong: string[]; answers: Record<string, Saved[]> };
-const env = testEnv as Env & { EVALS: Fetcher };
-const post = async <T>(path: string, body: unknown): Promise<T> => {
-  const response = await env.EVALS.fetch(`http://evals${path}`, { method: "POST", body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(`The evals' file helper failed at ${path}: ${await response.text()}`);
-  return response.json();
-};
-const hashOf = async (value: unknown) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value))))].slice(0, 12).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-const MODELS: Model[] = Object.values(JOBS).flatMap((job) => [job.model, job.fallback]).filter((model): model is Model => Boolean(model));
-class Waiting extends Error {}
 
 /** A hand-made plan or text, as the AI would have sent it. */
 function byHand(id: string, body: { messages: { content: string }[] }): unknown {
@@ -53,7 +38,7 @@ function byHand(id: string, body: { messages: { content: string }[] }): unknown 
 }
 
 test("the questions", { timeout: 3_600_000 }, async () => {
-  const { mode, recording } = await post<Files>("/start", {});
+  const { mode, recording, kind, run, report, stale: isStale, known } = await openRecorder(null, byHand);
   const db = openDb(env);
   await db.insert(workspace).values({ id: "workspace", name: "Quillmere Shifts", timeZone: ZONE });
   await loadSample(env, { timeZone: ZONE }, NOW);
@@ -61,61 +46,7 @@ test("the questions", { timeout: 3_600_000 }, async () => {
   const key = answerKey();
   const clock = { now: NOW, workspace: space! };
 
-  const kind = mode === "live" ? "live answers from the AI" : recording ? `answers the AI gave on ${recording.recordedOn}` : "HAND-MADE answers. They test our code, not the AI";
-
-  let stale = 0;
-  const saved: Recording["answers"] = {};
-  type Case = { id: string; text: string };
-  /** Runs one case with its own AI, and counts what it used. */
-  const run = async (question: Case, work: (ai: { env: Env; timeoutMs: number }) => Promise<{ wrong: string[]; answer: Ran["answer"] | null }>) => {
-    const used = { calls: 0, tokensIn: 0, tokensOut: 0, cost: 0, ms: 0 };
-    let giveUp = (_: Error) => {};
-    // A question that waits for a file must not look like a slow AI, or the app would go on to its second model.
-    const waiting = new Promise<never>((_, reject) => { giveUp = reject; });
-    waiting.catch(() => {});
-    const mine: Saved[] = (saved[question.id] = []);
-    const AI = { run: async (model: string, body: { messages: { content: string }[] }) => {
-      const hash = await hashOf({ model, body });
-      let answer: Omit<Saved, "hash">;
-      if (mode === "live") {
-        const found = await post<typeof answer | null>("/ask", { hash, question: question.id, model, body });
-        if (!found) { giveUp(new Waiting()); return new Promise(() => {}); }
-        answer = found;
-      } else if (recording) {
-        const next = recording.answers[question.id]?.[used.calls];
-        if (!next) throw new Error("not recorded");
-        if (next.hash !== hash) stale++;
-        const { hash: _hash, ...rest } = next;
-        answer = rest;
-      } else {
-        // A slip in the hand-made text must stop the run. Thrown from here, the app would take it for a broken AI and hide it.
-        try {
-          answer = { result: byHand(question.id, body), ms: 0 };
-        } catch (error) {
-          giveUp(error as Error);
-          return new Promise(() => {});
-        }
-      }
-      const usage = (answer.result as { usage?: { prompt_tokens?: number; completion_tokens?: number } } | undefined)?.usage;
-      used.calls++;
-      used.tokensIn += usage?.prompt_tokens ?? 0;
-      used.tokensOut += usage?.completion_tokens ?? 0;
-      used.cost += costOf(MODELS.find((item) => item.id === model)!, usage?.prompt_tokens ?? 0, usage?.completion_tokens ?? 0);
-      used.ms += answer.ms;
-      mine.push({ hash, ...answer });
-      if (answer.error) throw new Error("the AI answered with an error");
-      return answer.result;
-    } };
-    try {
-      return { question, used, ...(await Promise.race([waiting, work({ env: { ...env, AI } as unknown as Env, timeoutMs: 3_600_000 })])) };
-    } catch (error) {
-      if (error instanceof Waiting) return { question, used, wrong: null, answer: null };
-      if (error instanceof AppError) return { question, used, wrong: [`ended with the error "${error.code}"`], answer: null };
-      throw error;
-    }
-  };
-
-  const questions = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => run(question, async (ai) => {
+  const questions = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => run<Ran["answer"]>(question, async (ai) => {
     let lookups: Ran["lookups"] = [];
     const ask: AskModel = async (ctx, request) => {
       const result = await askModel(ctx, request);
@@ -151,17 +82,14 @@ test("the questions", { timeout: 3_600_000 }, async () => {
   const waitingFor = results.filter((result) => result.wrong === null).length;
   const wrong = results.filter((result) => result.wrong && result.wrong.length > 0);
   const total = results.reduce((sum, { used }) => ({ tokens: sum.tokens + used.tokensIn + used.tokensOut, cost: sum.cost + used.cost }), { tokens: 0, cost: 0 });
-  const known = new Set(recording?.wrong);
+  const stale = isStale();
   const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["new once", UNSEEN], ["never seen before", FRESH], ["website", [WEBSITE, NAMES]]];
   const score = groups.map(([name, members]) => { const own = results.filter(({ question }) => members.some((member) => member.id === question.id)); return `${name} ${own.filter((result) => result.wrong?.length === 0).length} of ${own.length}`; });
   /** How long a person would have waited, for the questions that reached the AI. */
   const times = results.filter((result) => result.question.id !== WEBSITE.id && result.question.id !== NAMES.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);
   const byCode = results.filter((result) => result.answer?.kind === "plain").length;
   const byRule = results.filter((result) => result.answer && result.used.calls === 0).length;
-  await post("/report", {
-    done: waitingFor === 0,
-    recording: mode === "live" && waitingFor === 0 ? { wrong: wrong.map((result) => result.question.id), answers: saved } : null,
-    text: [
+  await report(results, [
       `Answers used: ${kind}.`,
       "Numbers come from src/metrics and approved facts from src/brain, as in the app.",
       "",
@@ -181,8 +109,7 @@ test("the questions", { timeout: 3_600_000 }, async () => {
       `${total.tokens} tokens, $${total.cost.toFixed(4)} in all.`,
       ...(stale > 0 ? [`${stale} saved answers are for older instructions or data. Record new ones with "npm run evals:live".`] : []),
       ...(waitingFor > 0 ? ["Put the AI's answers in evals/live/answers, then run this again. docs/ask.md says how."] : []),
-    ].join("\n"),
-  });
+    ].join("\n"));
   // Waiting is no failure, and no pass either: the helper ends the run with a code of its own.
   // What the AI got wrong on the day of the recording is told, not hidden. Anything else that is wrong is our code's doing.
   expect(wrong.map((result) => result.question.id).filter((id) => !known.has(id))).toEqual([]);

@@ -38,7 +38,7 @@ Open `module.json` in your new folder. Change `name` so that it is exactly the f
 | `needs` | The data it can't work without: `companies`, `leads`, `deals`, `daily_metrics`, `calls`, `meetings`, `campaigns` or `facts`. Until that is there, the page says so and your code isn't called. Use `[]` if it needs nothing |
 | `enabledByDefault` | `false` keeps it off until an owner turns it on in Settings. Use that for unfinished work |
 | `order` | Its place in its part of the menu. Smaller comes first, and the first one is the page people land on |
-| `menu` | You can leave this out. `"menu": { "group": "setup" }` puts the page under "Set up", for a page people visit to change how things work. Without it, the group is `main`: the pages people read. `"note"` adds a few words under the title, 30 characters at most, when the title alone doesn't say what the page is |
+| `menu` | You can leave this out. `"menu": { "group": "setup" }` puts the page under "Set up", for a page people visit to change how things work, and `"work"` puts it under "Do the work", for one they make something with. Without it, the group is `main`: the pages people read. `"note"` adds a few words under the title, 30 characters at most, when the title alone doesn't say what the page is |
 
 ## 3. See it
 

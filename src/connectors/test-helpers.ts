@@ -45,7 +45,7 @@ export async function addWorkspace(values: Partial<typeof workspace.$inferInsert
 /** A source as the database would hold it. */
 export async function source(kind: ToolKind, route: RouteName, settings: ConnectionSettings, id = newId()): Promise<SourceRow> {
   const now = new Date();
-  return { id, kind, route, label: "Test", status: "connected", secretEncrypted: await sealSettings(env, id, settings), allowedActions: [], lastOkAt: null, createdAt: now, updatedAt: now };
+  return { id, kind, route, label: "Test", status: "connected", secretEncrypted: await sealSettings(env, id, settings), allowedActions: [], lastOkAt: null, writeSecretEncrypted: null, writesOn: false, createdAt: now, updatedAt: now };
 }
 
 /** A connection from an early version, as that version saved it. */

@@ -63,7 +63,7 @@ test("every column of every table is either let out or refused, and none that co
     const { results } = await env.DB.prepare(`PRAGMA table_info("${name}")`).all<{ name: string }>();
     const { out, refused } = COLUMNS[name]!;
     expect([...out, ...refused].sort(), name).toEqual(results.map((column) => column.name).sort());
-    expect(out.filter((column) => /secret|token(?!s_)|password|hash|print|encrypted|code$/.test(column) && !["email_encrypted", "last_error_code", "code"].includes(column)), name).toEqual([]);
+    expect(out.filter((column) => /secret|token(?!s_)|password|hash|print|encrypted|code$/.test(column) && !["email_encrypted", "last_error_code", "error_code", "code"].includes(column)), name).toEqual([]);
   }
 });
 

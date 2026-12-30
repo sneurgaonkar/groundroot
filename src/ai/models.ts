@@ -27,6 +27,12 @@ export const JOBS: Record<AiJob, JobSettings> = {
   "brain.suggest": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
   // Someone is looking at a form meanwhile, and can type the names too.
   "connections.names": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 15_000 },
+  // These run at night, or while someone watches a page that says it takes a moment.
+  "voices.read": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  "review.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  "accounts.brief": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 4_000, timeoutMs: 45_000 },
+  "write.draft": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  "signals.tell": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
 };
 
 export const costOf = (model: Model, tokensIn: number, tokensOut: number): number =>

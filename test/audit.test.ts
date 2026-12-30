@@ -1,12 +1,24 @@
 import { expect, test } from "vitest";
 import { API } from "../src/core/contract.ts";
 import { ACTIONS } from "../src/web/actions.ts";
+import { voicesLogged } from "./logged/voices.ts";
+import { reviewLogged } from "./logged/review.ts";
+import { accountsLogged } from "./logged/accounts.ts";
+import { writeLogged } from "./logged/write.ts";
+import { campaignsLogged } from "./logged/campaigns.ts";
+import { signalsLogged } from "./logged/signals.ts";
+import { cleanupLogged } from "./logged/cleanup.ts";
+import { automationsLogged } from "./logged/automations.ts";
+import { assistantLogged } from "./logged/assistant.ts";
 
 // The activity log must show every action the plan lists. So each route that
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
+const LATER = { ...voicesLogged, ...reviewLogged, ...accountsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged };
+const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
+  ...(laterOnes(false) as Record<string, string>),
   startTwoStep: "changes nothing until it is confirmed",
   lookUpLink: "only reads, and has a code in its body",
   lookUpPerson: "only reads, and has an email in its body",
@@ -14,8 +26,9 @@ const NOT_LOGGED = {
   ask: "changes nothing. The AI's work is counted in ai_runs",
   askReady: "changes nothing",
   suggestNames: "changes nothing. It reads one public page of a website that the tool lists",
-} as const;
-const LOGGED: Partial<Record<keyof typeof API, string[]>> = {
+};
+const LOGGED: Record<string, string[]> = {
+  ...(laterOnes(true) as Record<string, string[]>),
   setup: ["setup"], signIn: ["sign_in"], signInCode: ["sign_in"], signOut: ["sign_out"], signOutEverywhere: ["sign_out_everywhere"], endSession: ["session.end"], endPersonSessions: ["person.sign_out"],
   confirmTwoStep: ["two_step.on"], newBackupCodes: ["two_step.codes"], turnOffTwoStep: ["two_step.off"], resetTwoStep: ["two_step.reset"],
   changePassword: ["password.change"], acceptLink: ["invite.accept", "password.reset"],
