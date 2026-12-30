@@ -77,7 +77,7 @@ function Body({ data: { on, keys, others }, open }: { data: View; open: (what: O
               <li>Approved facts from the Brain</li>
               <li>What customers said. Readers get only the quotes that they may see here</li>
               <li>A company with its newest deals, last call and next meeting</li>
-              <li>Logged changes, and the newest weekly review that someone approved</li>
+              <li>Logged changes, and the summary of the newest weekly review that someone approved</li>
             </ul>
             <h3>It can't</h3>
             <ul className="access">

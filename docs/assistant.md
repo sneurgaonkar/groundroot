@@ -36,7 +36,7 @@ We checked each maker's own help on December 30, 2026. We didn't try each progra
 | What customers said | The same quotes as in Ask. Readers get only the ones marked safe to use, unless an owner opens calls to them |
 | One company | Its newest deals, last call and next meeting |
 | Logged changes | Up to 20 at a time |
-| The weekly review | The newest one that someone approved. Nobody gets a draft here, not even an owner |
+| The weekly review | The summary of the newest one that someone approved, with a link to the rest. Nobody gets a draft here, not even an owner |
 
 Each answer names its sources, says how new the data is, and says so when sample data is loaded. Groundroot uses no AI of its own for this, so it costs you nothing here.
 
@@ -71,4 +71,4 @@ If a key got out, end it first. Then look at "Last used", and make a new one.
 
 The address speaks the [Model Context Protocol](https://modelcontextprotocol.io) over HTTP: revision 2026-07-28, and also 2025-11-25 and 2025-06-18 for programs that open with `initialize`. It keeps no session and offers no stream, so only `POST` answers. `src/assistant/mcp.ts` holds the protocol, `src/assistant/tools.ts` the seven tools, and `src/assistant/keys.ts` the keys. The tools go through the lookups of Ask, so a rule that changes there changes here.
 
-`src/assistant/review.ts` reads the weekly review from the `outputs` table: module `weekly-review`, status `approved`, and a body with its text in `summary`.
+`src/assistant/review.ts` reads the weekly review from the `outputs` table: module `weekly-review`, status `approved`, newest week first. It fills the numbers into the summary from the packet that is saved beside it. A test there has the shape of a saved review: change both with `src/review/body.ts`.

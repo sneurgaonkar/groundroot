@@ -103,16 +103,16 @@ export const TOOLS: readonly Tool[] = [
   }),
   tool({
     name: "read_weekly_review", title: "Read the weekly review",
-    description: "Reads the newest weekly review that someone at the company approved.",
+    description: "Reads the summary of the newest weekly review that someone at the company approved. The page it links to has each finding and its reasons.",
     input: z.strictObject({}),
     run: async (ctx) => {
       const sample = await sampleLoaded(ctx.db);
       const review = await newestApprovedReview(ctx.db);
       if (!review) return page({ asOf: null, sample, lines: ["No weekly review has been approved yet."], after: ["An owner or editor approves it in Groundroot."] });
-      const lines = review.summary.split("\n").filter((line) => line.trim());
+      const lines = [...review.notes, ...review.summary.split("\n")].filter((line) => line.trim());
       const safe = lines.filter((line) => !unsafe(line));
       return page({
-        asOf: `Approved ${formatDateTime(review.approvedAt, ctx.workspace.timeZone)}.`, sample, lines: safe,
+        asOf: `The week of ${review.week}. Approved ${formatDateTime(review.approvedAt, ctx.workspace.timeZone)}.`, sample, lines: safe,
         after: [...(safe.length < lines.length ? [`Note: ${LEFT_OUT}`] : []), `Source: the approved weekly review. ${ctx.origin}/m/${REVIEW_MODULE}`],
       });
     },
