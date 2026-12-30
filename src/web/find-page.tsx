@@ -33,7 +33,7 @@ export function FindPage({ onGone, children }: { /** Someone picked a page. */ o
   }
   return (
     <div onKeyDown={onKeyDown}>
-      <form className="find" role="search" onSubmit={(event) => { event.preventDefault(); if (found[0]) { leave(); void go(found[0].to); } }}>
+      <form className="find" role="search" aria-label="Pages" onSubmit={(event) => { event.preventDefault(); if (found[0]) { leave(); void go(found[0].to); } }}>
         <label className="hidden" htmlFor={id}>Find a page</label>
         <input ref={box} id={id} type="search" name="page" placeholder="Find a page" maxLength={100} autoComplete="off" value={text} aria-describedby={`${id}-said`} onChange={(event) => setText(event.target.value)} />
         <span id={`${id}-said`} role="status" className="hidden">{!searching ? "" : found.length === 0 ? "No page found" : `${found.length} ${found.length === 1 ? "page" : "pages"} found. Press Enter for ${found[0]!.title}.`}</span>

@@ -6,7 +6,7 @@ import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
 import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, ROLES, sources, workspace } from "../db/schema.ts";
-import { modules } from "../modules/index.gen.ts";
+import { manifests } from "../modules/manifests.gen.ts";
 import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
 import { AppError, defineErrors } from "./errors.ts";
@@ -15,6 +15,7 @@ import { DATA_KINDS, MENU_GROUPS, type DataKind, type LoadedModule, type ModuleM
 import { pagesFor, type Page } from "./page-list.ts";
 
 type View = z.output<typeof moduleView>;
+type Listed = Pick<LoadedModule, "manifest">;
 
 /** Tables filled by a source, and tables people fill in here. */
 const SYNCED = { companies, leads, deals, daily_metrics: dailyMetrics, calls, meetings } satisfies Partial<Record<DataKind, unknown>>;
@@ -29,11 +30,11 @@ const kindsOf = ({ needs, showsWith = [], pages = [] }: ModuleManifest): DataKin
 /** ROLES starts with the one who may do the most. */
 const reaches = (role: Role, { min_role }: SubPage) => !min_role || ROLES.indexOf(role) <= ROLES.indexOf(min_role);
 /** Is a module's own page there for this role at all? Whether it is switched on doesn't matter here. */
-export const isFor = (role: Role, name: string, list: readonly LoadedModule[] = modules): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
+export const isFor = (role: Role, name: string, list: readonly Listed[] = manifests): boolean => list.some(({ manifest }) => manifest.name === name && manifest.roles.includes(role));
 const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
 
 /** An owner gets every module, to switch them. Everyone else gets only the modules and pages they can open. */
-export async function listModules(db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<View[]> {
+export async function listModules(db: Db, role: Role, list: readonly Listed[] = manifests): Promise<View[]> {
   const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
   const ready = await kindsWithRows(db, list);
@@ -54,9 +55,9 @@ export async function listModules(db: Db, role: Role, list: readonly LoadedModul
 }
 
 /** The pages that a role can open right now. */
-export const openPages = async (db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<Page[]> => pagesFor(role, await listModules(db, role, list));
+export const openPages = async (db: Db, role: Role, list: readonly Listed[] = manifests): Promise<Page[]> => pagesFor(role, await listModules(db, role, list));
 
-async function kindsWithRows(db: Db, list: readonly LoadedModule[]): Promise<Set<DataKind>> {
+async function kindsWithRows(db: Db, list: readonly Listed[]): Promise<Set<DataKind>> {
   const kinds = [...new Set(list.flatMap(({ manifest }) => kindsOf(manifest)))];
   if (kinds.length === 0) return new Set();
   const row = await db.get<Record<string, number>>(sql`select ${sql.join(kinds.map((kind) => sql`exists(select 1 from ${TABLES[kind]}) as ${sql.identifier(kind)}`), sql`, `)}`);
@@ -136,5 +137,3 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
     }),
   ];
 }
-
-export const moduleRoutes: Route[] = buildModuleRoutes(modules);

@@ -110,7 +110,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 
 An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 
-A module can be closed to a role, and so can one page inside it, with `min_role` in `module.json`. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. No page is closed in this way yet, apart from Connections and Clean-up, which readers don't have. A private link works only while every role may open the page it comes from. The whole export and the activity log are for owners only.
+A module can be closed to a role, and so can one page inside it, with `min_role` in its settings file. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. No page is closed in this way yet, apart from Connections and Clean-up, which readers don't have. A private link works only while every role may open the page it comes from. The whole export and the activity log are for owners only.
 
 Nobody can change their own role. Another owner has to do it, and the last owner can't be removed. A new role counts from the person's next request, and for their assistants too.
 

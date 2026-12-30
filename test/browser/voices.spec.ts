@@ -57,7 +57,7 @@ test("before the first call it says how to start, and offers nothing to filter",
   await expect(page.getByRole("heading", { name: "Before the first transcript" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No calls yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Last 13 weeks" })).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("searchbox")).toHaveCount(0);
 });
 
 test("a page that is late says so and still shows what is there", async ({ page, api }) => {

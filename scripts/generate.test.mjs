@@ -47,6 +47,8 @@ test("following docs/write-a-module.md adds a page without touching anything els
   assert.ok(added.output.safeParse({ campaigns: [] }).success);
   assert.match(added.recipe, /uses no AI/);
   assert.ok(!modules.some((module) => module.manifest.name === "my-module"), "the template itself isn't loaded");
+  assert.match(readFileSync(join(root, "src/modules/manifests.gen.ts"), "utf8"), /from "\.\/team-news\/module\.json"/);
+  assert.doesNotMatch(readFileSync(join(root, "src/modules/manifests.gen.ts"), "utf8"), /job\.ts|my-module/);
 });
 
 test("a missing file is named", (t) => {

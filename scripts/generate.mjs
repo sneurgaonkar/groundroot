@@ -97,6 +97,21 @@ export function generateModuleList(folder) {
   ].join("\n");
 }
 
+/** Only what each module.json says. Code that a module's own job.ts uses reads this list: the one above imports every job.ts, so importing it from there would go in a circle. */
+export function generateManifestList(folder) {
+  const names = readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith("_")).map((entry) => entry.name).sort();
+  return [
+    "// Made by scripts/generate.mjs. Don't edit.",
+    `import type { ModuleManifest } from "../core/module.ts";`,
+    ...names.map((name, i) => `import manifest${i} from "./${name}/module.json";`),
+    "",
+    "export const manifests: { manifest: ModuleManifest }[] = [",
+    ...names.map((_, i) => `  { manifest: manifest${i} as ModuleManifest },`),
+    "];",
+    "",
+  ].join("\n");
+}
+
 /** The words of every recipe. What is in them is checked by checkRecipes(). */
 export function generateRecipeList(folder) {
   const files = readdirSync(folder).filter((file) => file.endsWith(".md") && !file.startsWith("_")).sort();
@@ -134,6 +149,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const write = (target, text) => { if (readIfThere(target) !== text) writeFileSync(target, text); };
   try {
     write(join(source, "modules/index.gen.ts"), generateModuleList(join(source, "modules")));
+    write(join(source, "modules/manifests.gen.ts"), generateManifestList(join(source, "modules")));
     const recipes = join(source, "recipes");
     write(join(recipes, "index.gen.ts"), generateRecipeList(recipes));
     checkRecipes(recipes);
