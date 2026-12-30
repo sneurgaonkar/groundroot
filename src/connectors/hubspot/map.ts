@@ -2,7 +2,7 @@
 // every value the same.
 import { z } from "zod";
 import { localDay } from "../../core/dates.ts";
-import { channelOf } from "../channels.ts";
+import { channelFrom, channelOf } from "../channels.ts";
 import { minorUnits } from "../money.ts";
 import { instantText, shortText } from "../records.ts";
 import type { DealChange } from "../types.ts";
@@ -136,9 +136,7 @@ function sourceOf(p: Properties): { source: string | null; campaign: string | nu
   if (!name) return { source: null, campaign: null };
   if (isImport(p)) return { source: channelOf("Import"), campaign: null };
   const known = SOURCES[name];
-  // A paid social contact is "Other ads", even from LinkedIn. HubSpot's exported
-  // file has no network in the source, and leads mustn't change channel with the route.
-  return { source: channelOf(known?.label ?? name), campaign: known?.campaign ? shortText(p[`hs_analytics_source_data_${known.campaign}`]) : null };
+  return { source: channelFrom(known?.label ?? name, shortText(p.hs_analytics_source_data_1)), campaign: known?.campaign ? shortText(p[`hs_analytics_source_data_${known.campaign}`]) : null };
 }
 
 /** "COMPUTER_SOFTWARE" is how HubSpot saves "Computer software". */

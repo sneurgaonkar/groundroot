@@ -134,7 +134,7 @@ describe("a HubSpot contact", () => {
   });
 
   test.each([
-    ["PAID_SOCIAL", "LinkedIn", "Spring launch", "Other ads", "Spring launch"], ["PAID_SOCIAL", "Facebook", "Spring launch", "Other ads", "Spring launch"],
+    ["PAID_SOCIAL", "LinkedIn", "Spring launch", "LinkedIn", "Spring launch"], ["PAID_SOCIAL", "Facebook", "Spring launch", "Other ads", "Spring launch"],
     ["PAID_SEARCH", "Brand terms", "scheduling", "Google Ads", "Brand terms"], ["SOCIAL_MEDIA", "LinkedIn", null, "Organic social", null], ["ORGANIC_SEARCH", "Unknown keywords", null, "Organic search", null],
     ["EMAIL_MARKETING", "June news", "Issue 6", "Email", "June news"], ["REFERRALS", "partner.example", null, "Referral", null], ["AI_REFERRALS", "assistant.example", null, "Referral", null],
     ["OTHER_CAMPAIGNS", "Fair", null, "Other", "Fair"], ["DIRECT_TRAFFIC", null, null, "Direct", null], ["OFFLINE", "CRM_UI", null, "Other", null], ["OFFLINE", "IMPORT", "list 4", "Import", null],

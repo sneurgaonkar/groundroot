@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { adSourceOf, channelOf } from "./channels.ts";
+import { adSourceOf, channelFrom, channelOf } from "./channels.ts";
 import { CHANNELS } from "./tools.ts";
 
 test("our own names stay as they are", () => {
@@ -33,4 +33,13 @@ test("a very long text from outside is read quickly", () => {
   expect(channelOf("paid ".repeat(200_000))).toBe("Other ads");
   expect(adSourceOf("- ".repeat(500_000))).toBeNull();
   expect(Date.now() - started).toBeLessThan(1_000);
+});
+
+test("a paid social contact goes to its network, the same way from a connection and from a file", () => {
+  expect(channelFrom("Paid social", "LinkedIn")).toBe("LinkedIn");
+  expect(channelFrom("Paid Social", "Facebook")).toBe("Other ads");
+  expect(channelFrom("Paid social", null)).toBe("Other ads");
+  // Only paid social names a network there. Elsewhere it can be a campaign or a website.
+  expect(channelFrom("Referrals", "linkedin.example")).toBe("Referral");
+  expect(channelFrom("Organic social", "LinkedIn")).toBe("Organic social");
 });
