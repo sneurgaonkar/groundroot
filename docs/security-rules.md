@@ -4,7 +4,7 @@ The rules the app is built to, in one place: what each limit, lifetime and key i
 
 ## Ways in
 
-There are six, and no others. None has a default account or a default password.
+There are eight, and no others. None has a default account or a default password.
 
 | Way in | What it takes |
 | --- | --- |
@@ -14,6 +14,7 @@ There are six, and no others. None has a default account or a default password.
 | Invite link | A random link from an owner. Works once, for 7 days |
 | Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
 | Personal key, for an AI assistant | A key that a person made for themselves, in a header. It opens only `/mcp`, which only reads, and only after an owner turned assistants on. Off by default |
+| Private link to a review | A random link from an owner or editor. It shows one approved review, for 14 days, and nothing else. It signs nobody in |
 
 **Owners and editors must have two-step sign-in.** Until it's set up, the server refuses them everything else. Readers choose for themselves, because they can't change anything. ASVS level 2 asks for it from everyone, so that point stays open in [the security check](security-check.md#still-open).
 
@@ -38,6 +39,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Typing your password again | 10 in 15 minutes | A person |
 | Setup code | 10 in 15 minutes, 100 in total | An address, and everyone |
 | Opening private links | 30 in 15 minutes | An address |
+| Opening a review through a private link | 60 in 15 minutes, and 300 | An address, and a link |
 | Ask | 20 in 15 minutes, and 100 | A person, and an address |
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
@@ -86,6 +88,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Numbers, Home, Ask, approved facts, the newest documents | Yes | Yes | Yes |
 | Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
+| Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Which tools are connected | Yes, and change them | Yes | No |
 | Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
 | Turning assistants on or off for the workspace | Yes | No | No |

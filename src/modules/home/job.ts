@@ -3,6 +3,7 @@ import { syncs } from "../../connectors/tools.ts";
 import { defineJob } from "../../core/module.ts";
 import { METRICS, presetPeriod, readBoard, type MetricId } from "../../metrics/index.ts";
 import { alerts, changes, decisions, facts, moduleRuns, sources, user } from "../../db/schema.ts";
+import { listReviews } from "../../review/store.ts";
 import type { Body } from "./output.ts";
 
 /** The few that say how it's going, from first contact to money. */
@@ -29,6 +30,7 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "other_crm"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
     ]);
     const { period, cards, standouts } = await board;
+    const review = role === "reader" ? undefined : (await listReviews(db, true)).find((one) => one.status === "draft");
     // Slack brings no data, and a connection that was never finished hasn't either.
     const feeding = sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null)));
     const canAct = role !== "reader";
@@ -37,6 +39,7 @@ export const job = defineJob<Body>({
       standouts,
       numbers: { period, cards: cards.some((card) => card.value !== null) ? cards.filter((card) => SHOWN.includes(card.definition.id)) : [] },
       waiting: {
+        review: review ? { id: review.id, from: review.week, to: review.to } : null,
         draftFacts: canAct ? drafts!.rows : 0,
         questions: canAct ? { total: questions!.rows, newest: newest?.question ?? null } : { total: 0, newest: null },
         connections: canAct ? sourceRows.filter((row) => row.status === "needs_attention").map(({ id, label }) => ({ id, label })) : [],

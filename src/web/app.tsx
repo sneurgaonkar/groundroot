@@ -24,11 +24,13 @@ const pages = {
   "/health": later(() => import("./pages/health.tsx")),
 };
 const privateLink = later(() => import("./pages/private-link.tsx"));
+const sharedPage = later(() => import("./pages/shared.tsx"));
 const modulePage = later(() => import("./pages/module.tsx"));
 
 /** Fetches the opened page's code while we ask who is signed in, not after. */
 export function startPage(path: string): void {
   if (path === "/invite" || path === "/reset") privateLink.start();
+  else if (path === "/shared") sharedPage.start();
   else if (path === "/" || path.startsWith("/m/")) modulePage.start();
   else if (path in pages) pages[path as keyof typeof pages].start();
 }
@@ -107,6 +109,7 @@ export function App() {
               </Route>
             </Route>
             <Route element={<OnlyReady />}>
+              <Route path="/shared" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedPage.Page /></Wait></main>} />
               <Route element={<OnlySignedIn />}>
                 <Route element={<Shell><Wait><Outlet /></Wait></Shell>}>
                   <Route path="/" element={<modulePage.Page />} />

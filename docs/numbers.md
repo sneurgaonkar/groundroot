@@ -32,6 +32,8 @@ A day starts at midnight in your workspace's time zone, also when the clocks cha
 
 Home and Numbers start with "What stands out": up to three such numbers, how far off each is, and the channel or campaign where most of the difference is. For that, each part's usual level is its share of the eight weeks before, so the parts add up to the difference. A number whose data is late or not complete is named there and not judged.
 
+The [weekly review](weekly-review.md) uses the same rules for its findings, and splits each one further.
+
 With fewer than 20 contacts, nothing about contacts is compared, and the same goes for deals. One more or less would look like a big change.
 
 ## The pipeline bridge

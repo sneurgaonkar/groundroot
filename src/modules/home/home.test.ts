@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { loadSample } from "../../../sample/load.ts";
 import { openDb } from "../../db/index.ts";
-import { alerts, changes, decisions, facts, moduleRuns, sources, user, workspace } from "../../db/schema.ts";
+import { alerts, changes, decisions, facts, moduleRuns, outputs, sources, user, workspace } from "../../db/schema.ts";
+import { addSample, makeWeek, startOf } from "../../review/test-kit.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
 
@@ -15,7 +16,7 @@ async function read(role: "owner" | "editor" | "reader" = "reader") {
 }
 
 test("an empty install gives an empty page, not an error", async () => {
-  expect(await read()).toMatchObject({ empty: true, standouts: { state: "nothing", found: [] }, numbers: { cards: [] }, waiting: { draftFacts: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null, changes: [], runs: [] });
+  expect(await read()).toMatchObject({ empty: true, standouts: { state: "nothing", found: [] }, numbers: { cards: [] }, waiting: { draftFacts: 0, review: null, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null, changes: [], runs: [] });
 });
 
 test("it shows changes newest first, only open questions, and only runs that need a look", async () => {
@@ -49,13 +50,24 @@ test("what is waiting is counted for those who can act on it, and only an owner 
     db.insert(alerts).values([{ id: "a1", kind: "source_failed", subject: "s1", openedAt: now }, { id: "a2", kind: "source_failed", subject: "s2", openedAt: now, closedAt: now }]),
     db.insert(user).values({ id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", createdAt: now, updatedAt: now } as typeof user.$inferInsert),
   ]);
-  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
+  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, review: null, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
   // A reader can't open drafts or Connections, so nothing waits for them.
-  expect((await read()).waiting).toEqual({ draftFacts: 0, connections: [], problems: null, questions: { total: 0, newest: null } });
+  expect((await read()).waiting).toEqual({ draftFacts: 0, review: null, connections: [], problems: null, questions: { total: 0, newest: null } });
   // A CRM that has to be connected again doesn't count as done, nor does a fact about something else.
   expect(await read("owner")).toMatchObject({ waiting: { problems: 1 }, firstSteps: { crm: false, definitions: false, people: false } });
   await db.batch([db.update(sources).set({ status: "connected" }), db.update(facts).set({ status: "approved" }).where(eq(facts.id, "f1"))]);
   expect((await read("owner")).firstSteps).toEqual({ crm: true, definitions: true, people: false });
+});
+
+test("a weekly review waits for owners and editors until someone approves it", async () => {
+  await addSample();
+  const made = await makeWeek(21);
+  const waits = { id: made.id, from: startOf(21), to: made.body.week.to };
+  expect((await read("editor")).waiting.review).toEqual(waits);
+  expect((await read("owner")).waiting.review).toEqual(waits);
+  expect((await read()).waiting.review).toBeNull();
+  await db.update(outputs).set({ status: "approved", approvedAt: new Date() }).where(eq(outputs.id, made.id));
+  expect((await read("owner")).waiting.review).toBeNull();
 });
 
 test("it shows last week's few numbers once a tool brings them", async () => {

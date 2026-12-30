@@ -10,7 +10,7 @@ import { formatValue } from "./format.ts";
 import { ninetyDays, spanOf, type Span } from "./periods.ts";
 import { coverage, DAY_METRICS, deletedBefore, halfSample, isLate, pickSources, type Coverage, type Picked, type Sources, type Without } from "./sources.ts";
 import { defineErrors } from "../core/errors.ts";
-import type { Bridge, MetricId, MetricsContext, MetricValue, Part, Period } from "./types.ts";
+import type { Bridge, MetricId, MetricsContext, MetricValue, Part, Period, SplitKind } from "./types.ts";
 
 defineErrors({
   no_deals_yet: { status: 409, what: "There are no deals to show yet.", next: "Connect your CRM under Connections, or load the sample company in Settings." },
@@ -19,9 +19,10 @@ defineErrors({
 export const NO_CHANNEL = "No channel given";
 export const NO_CAMPAIGN = "No campaign given";
 export const NOT_SPLIT = "All searches";
+const WITHOUT: Record<SplitKind, string> = { channel: NO_CHANNEL, campaign: NO_CAMPAIGN, segment: "No segment given" };
 const plural = (count: number, one: string, many = `${one}s`) => `${formatValue(count, "count", null)} ${count === 1 ? one : many}`;
 
-export type Setup = { definitions: Definitions; sources: Sources; without: Without };
+export type Setup = { definitions: Definitions; sources: Sources; without: Without; /** Split by this, and not in each number's own way. */ by?: SplitKind };
 export async function prepare(ctx: MetricsContext, ids: readonly MetricId[]): Promise<Setup> {
   const families = [...new Set(ids.flatMap((id) => CATALOG[id].families))];
   const [definitions, { sources, without }] = await Promise.all([loadDefinitions(ctx), pickSources(ctx, families)]);
@@ -32,7 +33,7 @@ export async function prepare(ctx: MetricsContext, ids: readonly MetricId[]): Pr
 type Sums = { deals: DealTotals | null; created: LeadSum[]; qualified: LeadSum[]; days: DaySum[]; firstLead: number | null };
 
 /** Deals need the periods and the 90 days behind each win rate. */
-async function readSums(ctx: MetricsContext, { definitions, sources }: Setup, ids: readonly MetricId[], periods: readonly Period[], spans: readonly Span[]): Promise<Sums> {
+async function readSums(ctx: MetricsContext, { definitions, sources, by }: Setup, ids: readonly MetricId[], periods: readonly Period[], spans: readonly Span[]): Promise<Sums> {
   const zone = ctx.workspace.timeZone;
   const some = (...list: MetricId[]) => list.some((id) => ids.includes(id));
   const { deals, leads, spend } = sources;
@@ -42,9 +43,9 @@ async function readSums(ctx: MetricsContext, { definitions, sources }: Setup, id
     return source && used ? DAY_METRICS[family].map((metric) => ({ metric, sourceId: source.id })) : [];
   });
   const [dealSums, created, qualified, days, first] = await Promise.all([
-    deals ? dealTotals(ctx, deals.id, spans, spans.flatMap(({ from, to }) => [from, to]), ids.includes("win_rate") ? periods.map((period) => spanOf(ninetyDays(period), zone)) : []) : null,
-    leads && some("leads") ? leadSums(ctx, leads.id, "created", spans) : [],
-    leads && some("qualified_leads", "cost_per_qualified_lead") && (spend || some("qualified_leads")) ? leadSums(ctx, leads.id, "qualified", spans) : [],
+    deals ? dealTotals(ctx, deals.id, spans, spans.flatMap(({ from, to }) => [from, to]), ids.includes("win_rate") ? periods.map((period) => spanOf(ninetyDays(period), zone)) : [], by) : null,
+    leads && some("leads") ? leadSums(ctx, leads.id, "created", spans, by) : [],
+    leads && some("qualified_leads", "cost_per_qualified_lead") && (spend || some("qualified_leads")) ? leadSums(ctx, leads.id, "qualified", spans, by) : [],
     wanted.length > 0 ? daySums(ctx, wanted, periods, definitions.settings.brandTerms) : [],
     leads ? firstLead(ctx, leads.id) : null,
   ]);
@@ -61,10 +62,10 @@ const total = (list: readonly Part[]) => Math.round(list.reduce((sum, part) => s
 
 type Counted = { value: number | null; parts: Part[]; notes: string[]; /** A source says that some of these days can still change. */ unsettled?: boolean };
 
-function countDeals(id: MetricId, deals: DealTotals, i: number): Counted {
+function countDeals(id: MetricId, deals: DealTotals, i: number, empty: string): Counted {
   const flows = deals.flows[i]!;
   const split = (pick: (flow: DealFlow) => number): Counted => {
-    const list = parts(flows.map((flow) => ({ label: flow.channel, value: pick(flow) })), NO_CHANNEL);
+    const list = parts(flows.map((flow) => ({ label: flow.channel, value: pick(flow) })), empty);
     return { value: total(list), parts: list, notes: [] };
   };
   switch (id) {
@@ -80,7 +81,7 @@ function countDeals(id: MetricId, deals: DealTotals, i: number): Counted {
     }
     default: {
       const stock = deals.open[2 * i + 1]!;
-      const list = parts(stock.map((one) => ({ label: one.channel, value: one.value })), NO_CHANNEL);
+      const list = parts(stock.map((one) => ({ label: one.channel, value: one.value })), empty);
       const bare = stock.reduce((sum, one) => sum + one.withoutAmount, 0);
       return { value: total(list), parts: list, notes: bare > 0 ? [`${plural(bare, "open deal has", "open deals have")} no amount, so ${bare === 1 ? "it adds" : "they add"} nothing here.`] : [] };
     }
@@ -100,10 +101,10 @@ const spendIn = (days: readonly DaySum[], i: number) => days.filter((row) => row
 
 function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: number): Counted {
   const { currency } = ctx.workspace;
-  if (sums.deals && CATALOG[id].families[0] === "deals") return countDeals(id, sums.deals, i);
-  const day = (metric: string, keep: (row: DaySum) => boolean, empty: string): Counted => {
+  if (sums.deals && CATALOG[id].families[0] === "deals") return countDeals(id, sums.deals, i, WITHOUT[setup.by ?? "channel"]);
+  const day = (metric: string, keep: (row: DaySum) => boolean, empty: string, label = (row: DaySum) => row.label): Counted => {
     const rows = sums.days.filter((row) => row.i === i && row.metric === metric && keep(row));
-    const list = parts(rows, empty);
+    const list = parts(rows.map((row) => ({ label: label(row), value: row.value })), empty);
     return { value: total(list), parts: list, notes: [], unsettled: rows.some((row) => row.unsettled > 0) };
   };
   const sameMoney = (row: DaySum) => (row.currency ?? currency) === currency;
@@ -115,12 +116,12 @@ function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: n
     case "leads": {
       const all = setup.definitions.settings.countImports;
       const rows = sums.created.filter((row) => row.i === i);
-      const list = parts(rows.map((row) => ({ label: row.label, value: row.counted + (all ? row.imported : 0) })), NO_CHANNEL);
+      const list = parts(rows.map((row) => ({ label: row.label, value: row.counted + (all ? row.imported : 0) })), WITHOUT[setup.by ?? "channel"]);
       const imported = rows.reduce((sum, row) => sum + row.imported, 0);
       return { value: total(list), parts: list, notes: imported > 0 ? [`${plural(imported, "imported contact")} ${imported === 1 ? "is" : "are"} ${all ? "included" : "left out"}.`] : [] };
     }
     case "qualified_leads": {
-      const list = parts(sums.qualified.filter((row) => row.i === i).map((row) => ({ label: row.label, value: row.counted + row.imported })), NO_CHANNEL);
+      const list = parts(sums.qualified.filter((row) => row.i === i).map((row) => ({ label: row.label, value: row.counted + row.imported })), WITHOUT[setup.by ?? "channel"]);
       return { value: total(list), parts: list, notes: [] };
     }
     case "sessions": case "key_events": return day(id, () => true, NO_CHANNEL);
@@ -134,7 +135,7 @@ function count(ctx: MetricsContext, setup: Setup, id: MetricId, sums: Sums, i: n
       return { ...result, value: clicks > 0 && !sorted ? null : result.value, unsettled: result.unsettled || unknown.some((row) => row.unsettled > 0), notes: clicks > 0 ? [`${plural(clicks, "search click")} couldn't be sorted into searches with and without your name. ${why}`] : [] };
     }
     case "ad_spend": {
-      const result = day(id, sameMoney, NO_CAMPAIGN);
+      const result = setup.by === "channel" ? day(id, sameMoney, NO_CHANNEL, (row) => channelOf(row.platform) ?? row.platform) : day(id, sameMoney, NO_CAMPAIGN);
       return { ...result, notes: otherMoney() };
     }
     default: {

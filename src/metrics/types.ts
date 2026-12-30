@@ -23,6 +23,8 @@ export type Definition = {
   /** Is more of it good? Used for wording and never for a color alone. */
   better: "up" | "down" | null;
 };
+/** Other ways to split a number that `splitBy` doesn't name. See moves.ts. */
+export type SplitKind = "channel" | "campaign" | "segment";
 export type Part = { label: string; value: number };
 export type MetricValue = {
   definition: Definition; period: Period; currency: string | null;
