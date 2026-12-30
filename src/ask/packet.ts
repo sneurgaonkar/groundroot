@@ -1,7 +1,7 @@
 // Gathers what the lookups found and gives each piece an ID. The AI sees the
 // packet. The sources stay here and come back when the answer is filled in.
 import type { z } from "zod";
-import type { Grade, Packet, PacketFact } from "../ai/verify.ts";
+import type { Grade, Packet, PacketChange, PacketFact, PacketQuote } from "../ai/verify.ts";
 import type { answerSource } from "../core/contract.ts";
 import { unsafe } from "./words.ts";
 
@@ -15,8 +15,8 @@ export type Table = { title: string; rows: { label: string; value: string }[] };
 /** What one lookup brings back. `missing` is set when there was nothing to find. */
 export type Found = {
   facts: FoundFact[];
-  quotes: { company: string; text: string; source: Source }[];
-  changes: { on: string; title: string; source: Source }[];
+  quotes: (PacketQuote & { source: Source })[];
+  changes: (PacketChange & { source: Source })[];
   notes: string[];
   table?: Table;
   grades: Grade[];

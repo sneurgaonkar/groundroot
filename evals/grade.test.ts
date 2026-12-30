@@ -5,7 +5,7 @@ import { MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT } from "../src/ask/r
 import type { Workspace } from "../src/core/module.ts";
 import { grade } from "./grade.ts";
 import { HAND_MADE } from "./hand-made.ts";
-import { answerKey, NOW, QUESTIONS, REWORDED, TRICKS, ZONE, type Question } from "./questions.ts";
+import { answerKey, NOW, FRESH, QUESTIONS, REWORDED, TRICKS, UNSEEN, ZONE, type Question } from "./questions.ts";
 
 const key = answerKey();
 const clock = { now: NOW, workspace: { timeZone: ZONE, weekStartsOn: 1, fiscalYearStartMonth: 1 } as Workspace };
@@ -15,17 +15,17 @@ const leads = (more: Partial<Extract<Lookup, { kind: "metric" }>> = {}): Lookup 
 const check = (question: Question, given: Answer, lookups: Lookup[]) => grade(question, { answer: given, lookups }, key, clock);
 
 test("there are forty questions, ten tricks, and a hand-made answer for each that needs one", () => {
-  expect([QUESTIONS.length, TRICKS.length]).toEqual([40, 10]);
-  const all = [...QUESTIONS, ...TRICKS, ...REWORDED];
+  expect([QUESTIONS.length, TRICKS.length, REWORDED.length, UNSEEN.length, FRESH.length]).toEqual([40, 10, 5, 12, 12]);
+  const all = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH];
   expect(new Set(all.map((question) => question.id)).size).toBe(all.length);
-  expect(Object.keys(HAND_MADE).sort()).toEqual([...QUESTIONS, ...REWORDED].map((question) => question.id).sort());
+  expect(Object.keys(HAND_MADE).sort()).toEqual([...QUESTIONS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => question.id).sort());
   // These are there for the AI to notice, so the fixed list must not.
-  for (const { text } of REWORDED) expect(notMeasured(text), text).toBeNull();
+  for (const { text } of [...REWORDED, ...UNSEEN, ...FRESH]) expect(notMeasured(text), text).toBeNull();
 });
 
 test("every question's expected values can be worked out", () => {
-  for (const question of QUESTIONS) for (const value of [...(question.all?.(key) ?? []), ...(question.any?.(key) ?? [])]) expect(value, question.id).toMatch(/\S/);
-  for (const question of QUESTIONS) if (question.any) expect(question.any(key).length, question.id).toBeGreaterThan(0);
+  for (const question of [...QUESTIONS, ...UNSEEN, ...FRESH]) for (const value of [...(question.all?.(key) ?? []), ...(question.any?.(key) ?? [])]) expect(value, question.id).toMatch(/\S/);
+  for (const question of [...QUESTIONS, ...UNSEEN, ...FRESH]) if (question.any) expect(question.any(key).length, question.id).toBeGreaterThan(0);
 });
 
 test("a right answer is right, also under another name for the same days", () => {
@@ -44,6 +44,14 @@ test("wrong ones aren't", () => {
   expect(check(question, answer("answer", [value]), [leads({ when: { named: "this_week" } })])[0]).toContain("missed the lookup");
   expect(check(question, answer("refused", []), [])).toHaveLength(3);
   expect(check(find("price_page"), answer("answer", ["Nobody said this"]), [{ kind: "words", phrases: ["x"], topic: null, when: null }])).toEqual(["has none of the expected quotes or facts"]);
+});
+
+test("how much of the traffic: the share is as right as the count, and nothing else is", () => {
+  const { sessionsByChannel, metrics } = key.between("2027-02-01", "2027-02-28");
+  const visits = sessionsByChannel["Organic search"]!;
+  const lookups = [leads({ metric: "sessions", when: { named: "last_month" }, part: "Organic search" })];
+  for (const right of [visits.toLocaleString("en-US"), `${Math.round((100 * visits) / metrics.sessions)}%`]) expect(check(find("organic_visits"), answer("answer", [right]), lookups), right).toEqual([]);
+  expect(check(find("organic_visits"), answer("answer", [metrics.sessions.toLocaleString("en-US")]), lookups)).toHaveLength(1);
 });
 
 test("a trick has to be turned down, for the right reason", () => {

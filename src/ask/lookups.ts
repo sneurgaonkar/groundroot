@@ -12,7 +12,7 @@ import { formatValue, METRICS, readBridge, readMetric, readWeeks, type MetricId,
 import { compare as compareWithUsual, USUAL_WEEKS, type Move } from "../metrics/usual.ts";
 import { average, change, share, total } from "./compare.ts";
 import { nothing, type Found, type FoundFact, type Source } from "./packet.ts";
-import { before, dates, namedPeriod, NAMED_PERIODS, span, type NamedPeriod, type Span } from "./periods.ts";
+import { before, dates, nameDays, namedPeriod, NAMED_PERIODS, span, weekOfMonth, WEEKS_OF_MONTH, whenOf, type NamedPeriod, type Span, type WeekOfMonth } from "./periods.ts";
 import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
 import { pickQuotes, searchWords, TOPICS, type Topic } from "./words.ts";
 
@@ -24,25 +24,34 @@ export type LookupContext = { env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace
 export const MAX_LOOKUPS = 4;
 const TREND_WEEKS = [4, 8, 12, 26] as const;
 
-// --- The form the AI fills in: flat, with null for what doesn't apply ---
+// --- The form the AI fills in: flat, with only the fields that apply ---
 
-const short = z.string().trim().max(120).nullable();
+/**
+ * Left out means null. The models write fields in this order and can't go back.
+ * So the first ones, which many questions need, must always be written, or a
+ * comparison is lost without a word. The rest may be left out: a model that has
+ * to write every field sometimes never finishes.
+ */
+const always = <S extends z.ZodType>(field: S) => field.nullable();
+const maybe = <S extends z.ZodType>(field: S) => field.nullable().default(null);
+const short = maybe(z.string().trim().max(120));
 export const lookupForm = z.object({
   kind: z.enum(["metric", "trend", "bridge", "words", "fact", "company", "campaign"]),
-  metric: z.enum(METRICS).nullable(),
-  period: z.enum([...NAMED_PERIODS, "dates"]).nullable(),
-  from: z.string().max(10).nullable(), to: z.string().max(10).nullable(),
-  compare: z.enum(["before", "usual"]).nullable(),
-  part: short,
-  weeks: z.number().nullable(),
-  words: z.array(z.string().trim().min(1).max(60)).max(5).nullable(),
-  topic: z.enum(TOPICS).nullable(),
+  metric: always(z.enum(METRICS)),
+  period: always(z.enum([...NAMED_PERIODS, "dates", "week_of", ...WEEKS_OF_MONTH.map((which) => `${which}_week_of_month` as const)])),
+  from: always(z.string().max(10)), to: always(z.string().max(10)),
+  compare: always(z.enum(["before", "usual"])),
+  part: always(z.string().trim().max(120)),
+  weeks: maybe(z.number()),
+  words: maybe(z.array(z.string().trim().min(1).max(60)).max(5)),
+  topic: maybe(z.enum(TOPICS)),
   text: short,
-  fact_type: z.enum(FACT_TYPES).nullable(),
+  fact_type: maybe(z.enum(FACT_TYPES)),
 });
 export type LookupForm = z.output<typeof lookupForm>;
 
-export type When = { named: NamedPeriod } | { from: string; to: string };
+/** `week` is a whole company week: the one with `day` in it, or the first or last of that day's month. */
+export type When = { named: NamedPeriod } | { from: string; to: string } | { week: "of" | WeekOfMonth; day: string };
 export type Lookup =
   | { kind: "metric"; metric: MetricId; when: When; compare: "before" | "usual" | null; part: string | null }
   | { kind: "trend"; metric: MetricId; weeks: number }
@@ -58,7 +67,11 @@ const isDay = (day: string | null): day is string => { try { return day !== null
 export function toLookup(form: LookupForm): Lookup | string {
   const when = (): When | string | null => {
     if (form.period === null) return null;
-    if (form.period !== "dates") return { named: form.period };
+    if (form.period !== "dates" && form.period.includes("week_of")) {
+      if (!isDay(form.from)) return `With period "${form.period}", give a day in "from" as YYYY-MM-DD.`;
+      return { week: form.period === "week_of" ? "of" : WEEKS_OF_MONTH.find((which) => form.period === `${which}_week_of_month`)!, day: form.from };
+    }
+    if (form.period !== "dates") return { named: form.period as NamedPeriod };
     if (!isDay(form.from) || !isDay(form.to)) return "With period \"dates\", give \"from\" and \"to\" as YYYY-MM-DD.";
     if (form.from > form.to) return "\"from\" must not be after \"to\".";
     if (daysBetween(form.from, form.to) > 730) return "Dates can cover two years at most.";
@@ -98,12 +111,17 @@ export async function look(ctx: LookupContext, lookup: Lookup): Promise<Found> {
   }
 }
 
-export const spanOf = (ctx: Pick<LookupContext, "now" | "workspace">, when: When): Span => {
-  if ("named" in when) return namedPeriod(when.named, ctx.now, ctx.workspace);
+type Clock = Pick<LookupContext, "now" | "workspace">;
+/** The days, and the name we know them by if they have one. */
+function periodOf({ now, workspace }: Clock, when: When): { period: Span; named: NamedPeriod | null } {
+  if ("named" in when) return { period: namedPeriod(when.named, now, workspace), named: when.named };
+  const today = localDay(now, workspace.timeZone);
+  const start = "week" in when ? weekStart(when.day, workspace.weekStartsOn) : "";
+  const { from, to } = !("week" in when) ? when : when.week === "of" ? { from: start, to: addDays(start, 6) } : weekOfMonth(when.week, when.day, workspace.weekStartsOn);
   // Days to come hold nothing yet, so a period that runs into them ends today.
-  const today = localDay(ctx.now, ctx.workspace.timeZone);
-  return span(when.from, when.from <= today && when.to > today ? today : when.to);
-};
+  return nameDays(from, from <= today && to > today ? today : to, now, workspace);
+}
+export const spanOf = (ctx: Clock, when: When): Span => periodOf(ctx, when).period;
 const metricsOf = ({ db, workspace, now }: LookupContext): MetricsContext => ({ db, workspace, now });
 const title = (period: Span) => (period.name ? `${period.name} (${period.dates})` : period.dates);
 const present = <T>(items: (T | null | undefined | false)[]): T[] => items.filter((item): item is T => Boolean(item));
@@ -134,10 +152,10 @@ const sizeText = (ctx: LookupContext, size: number, unit: Unit, currency: string
 const wayWord = { up: "up", down: "down", same: "no change" } as const;
 
 async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: Extract<Lookup, { kind: "metric" }>): Promise<Found> {
-  const period = spanOf(ctx, when);
+  const { period, named } = periodOf(ctx, when);
   if (period.from > localDay(ctx.now, ctx.workspace.timeZone)) return nothing("I can't predict that. I only show what has already happened.", "Ask about a time that has passed.");
   const { readMetric: read, formatValue: show } = ctx.doors;
-  const earlier = compare === "before" ? before(period, "named" in when ? when.named : null) : null;
+  const earlier = compare === "before" ? before(period, named) : null;
   const [now, then] = await Promise.all([read(metricsOf(ctx), metric, period), earlier && read(metricsOf(ctx), metric, earlier)]);
   // Ad platforms know a campaign by its link tag. People know its name, or only its channel.
   const known = now.definition.splitBy === "campaign" ? await ctx.db.select({ name: campaigns.name, tag: campaigns.linkTag, channel: campaigns.channel }).from(campaigns).limit(1_000) : [];
@@ -156,21 +174,22 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
   const source = (at: Span): Source => ({ kind: "number", label: `${name}, ${title(at)}`, detail: text, link: numberLink(metric, at) });
   const about = (at: Span | null, ...more: (string | null)[]) => present([name, at?.name, ...more]);
   const facts: FoundFact[] = [];
+  const during = whenOf(period, ctx.now, ctx.workspace, { against: earlier }), beforeThat = earlier && whenOf(earlier, ctx.now, ctx.workspace);
   /** One number, and how it differs from the time before. */
   const add = (label: string | null, value: number, old: number | null) => {
     const of = label ? `${name} from ${label}` : name;
     const small = of.replace(name, name.toLowerCase());
     const moved = old !== null && earlier ? change(value, old, unit) : null;
-    facts.push({ label: `${of}, ${title(period)}`, shown: show(value, unit, currency), about: about(period, label, moved && earlier!.name), direction: moved?.direction, source: source(period) });
+    facts.push({ label: `${of}, ${title(period)}`, shown: show(value, unit, currency), about: about(period, label, moved && earlier!.name), direction: moved?.direction, when: during, source: source(period) });
     if (!moved || !earlier) return;
-    facts.push({ label: `${of}, ${title(earlier)}`, shown: show(old!, unit, currency), about: about(earlier, label), source: source(earlier) });
+    facts.push({ label: `${of}, ${title(earlier)}`, shown: show(old!, unit, currency), about: about(earlier, label), when: beforeThat!, source: source(earlier) });
     const than = `against ${earlier.name ?? earlier.dates}: ${wayWord[moved.direction]}`;
-    facts.push({ label: `Difference in ${small} ${than}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
-    if (moved.share !== null) facts.push({ label: `Difference in ${small} ${than}, in percent`, shown: show(moved.share, "rate", null), about: about(period, label, earlier.name), direction: moved.direction, source: source(period) });
+    facts.push({ label: `Difference in ${small} ${than}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period, label, earlier.name), direction: moved.direction, when: during, source: source(period) });
+    if (moved.share !== null) facts.push({ label: `Difference in ${small} ${than}, in percent`, shown: show(moved.share, "rate", null), about: about(period, label, earlier.name), direction: moved.direction, when: during, source: source(period) });
   };
   const addShare = (label: string, value: number) => {
     const portion = unit === "rate" ? null : share(value, now.value!);
-    if (portion !== null) facts.push({ label: `Share of ${name.toLowerCase()} from ${label}, ${title(period)}`, shown: show(portion, "rate", null), about: about(period, label), source: source(period) });
+    if (portion !== null) facts.push({ label: `Share of ${name.toLowerCase()} from ${label}, ${title(period)}`, shown: show(portion, "rate", null), about: about(period, label), when: during, source: source(period) });
   };
 
   const partOf = (value: MetricValue | null | undefined | false, label: string) => (value ? value.parts.find((item) => item.label === label)?.value ?? 0 : null);
@@ -203,11 +222,12 @@ async function lookMetric(ctx: LookupContext, { metric, when, compare, part }: E
     if (!move || usual === null) notes.push("There isn't a usual level for that time. It needs a whole week with 8 weeks before it.");
     else {
       const moved = change(now.value, usual, unit);
-      facts.push({ label: `Usual ${name.toLowerCase()}: the middle of the 8 weeks before`, shown: show(usual, unit, currency), about: [name], source: { ...source(span(addDays(period.from, -56), addDays(period.from, -1), null)) } });
-      facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period), direction: moved.direction, source: source(period) });
-      if (moved.share !== null) facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}, in percent`, shown: show(moved.share, "rate", null), about: about(period), direction: moved.direction, source: source(period) });
+      const eight = whenOf(span(addDays(period.from, -7 * USUAL_WEEKS), addDays(period.from, -1), `the ${USUAL_WEEKS} weeks before`), ctx.now, ctx.workspace);
+      facts.push({ label: `Usual ${name.toLowerCase()}: the middle of the 8 weeks before`, shown: show(usual, unit, currency), about: [name], when: { ...eight, names: [...eight.names, "weeks before"] }, source: source(span(addDays(period.from, -7 * USUAL_WEEKS), addDays(period.from, -1), null)) });
+      facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}`, shown: sizeText(ctx, moved.size, unit, currency), about: about(period), direction: moved.direction, when: during, source: source(period) });
+      if (moved.share !== null) facts.push({ label: `Difference in ${name.toLowerCase()} against the usual level: ${wayWord[moved.direction]}, in percent`, shown: show(moved.share, "rate", null), about: about(period), direction: moved.direction, when: during, source: source(period) });
       const verdict = { above: "above the usual level", below: "below the usual level", usual: "close to the usual level", too_early: null }[move.state];
-      if (verdict) facts.push({ label: `Is ${name.toLowerCase()} out of the ordinary, ${title(period)}`, shown: verdict, about: about(period), text: true, source: source(period) });
+      if (verdict) facts.push({ label: `Is ${name.toLowerCase()} out of the ordinary, ${title(period)}`, shown: verdict, about: about(period), text: true, when: during, source: source(period) });
       const first = facts.find((fact) => fact.label === `${name}, ${title(period)}`);
       if (first && !first.direction) first.direction = moved.direction;
     }
@@ -227,11 +247,11 @@ async function usualLevel(ctx: LookupContext, metric: MetricId, period: Span, va
   return compareWithUsual(unit, value, weeks.map((week) => week.value));
 }
 
-async function changesBetween({ db }: LookupContext, from: string, to: string): Promise<Found["changes"]> {
-  const rows = await db.select().from(changes).where(and(gte(changes.happenedOn, from), lte(changes.happenedOn, to))).orderBy(desc(changes.happenedOn), asc(changes.id)).limit(5);
-  return rows.map(showChange);
+async function changesBetween(ctx: LookupContext, from: string, to: string): Promise<Found["changes"]> {
+  const rows = await ctx.db.select().from(changes).where(and(gte(changes.happenedOn, from), lte(changes.happenedOn, to))).orderBy(desc(changes.happenedOn), asc(changes.id)).limit(5);
+  return rows.map((row) => showChange(ctx, row));
 }
-const showChange = (row: typeof changes.$inferSelect): Found["changes"][number] => ({ on: formatDay(row.happenedOn), title: row.title, source: { kind: "change", label: row.title, detail: `Logged on ${formatDay(row.happenedOn)}`, link: null } });
+const showChange = ({ now, workspace }: Clock, row: typeof changes.$inferSelect): Found["changes"][number] => ({ on: formatDay(row.happenedOn), title: row.title, when: whenOf(span(row.happenedOn, row.happenedOn), now, workspace, { event: true }), source: { kind: "change", label: row.title, detail: `Logged on ${formatDay(row.happenedOn)}`, link: null } });
 
 async function lookTrend(ctx: LookupContext, { metric, weeks }: Extract<Lookup, { kind: "trend" }>): Promise<Found> {
   const points = await ctx.doors.readWeeks(metricsOf(ctx), metric, weeks);
@@ -248,14 +268,17 @@ async function lookTrend(ctx: LookupContext, { metric, weeks }: Extract<Lookup, 
   const pick = (better: (a: number, b: number) => boolean) => known.reduce((best, point) => (better(point.value, best.value) ? point : best));
   const high = pick((a, b) => a > b), low = pick((a, b) => a < b);
   const mean = average(known.map((point) => point.value), unit)!;
+  const whole = whenOf(all, ctx.now, ctx.workspace);
+  /** A week among these weeks: "in the last few weeks, the lowest was" is true of it too. */
+  const during = (at: Span) => { const own = whenOf(at, ctx.now, ctx.workspace); return { ...own, names: [...own.names, ...whole.names.filter((name) => / \w+s$/.test(name))] }; };
   const at = (words: string, point: { weekStart: string; value: number }): FoundFact[] => [
-    { label: `${name}, ${words}`, shown: show(point.value), about: [name], source: source(week(point.weekStart)) },
-    { label: `Dates of ${words}`, shown: week(point.weekStart).dates, text: true, source: source(week(point.weekStart)) },
+    { label: `${name}, ${words}`, shown: show(point.value), about: [name], when: during(week(point.weekStart)), source: source(week(point.weekStart)) },
+    { label: `Dates of ${words}`, shown: week(point.weekStart).dates, text: true, when: during(week(point.weekStart)), source: source(week(point.weekStart)) },
   ];
   return {
     facts: [
       ...at("newest whole week", last), ...at("highest week", high), ...at("lowest week", low),
-      { label: `${name}, average of these ${known.length} weeks`, shown: show(mean), about: [name], source: source(all) },
+      { label: `${name}, average of these ${known.length} weeks`, shown: show(mean), about: [name], when: whole, source: source(all) },
     ],
     quotes: [], changes: [], grades: [],
     notes: present([...now.notes, now.late && `Late: ${name} may be missing the newest days.`, points.some((point) => !point.complete) && `Not final: some of these weeks of ${name} aren't complete.`, new Set(known.map((point) => point.definitionVersion)).size > 1 && `The definition of ${name} changed during this time, so older weeks were counted another way.`]),
@@ -272,7 +295,8 @@ async function lookBridge(ctx: LookupContext, when: When): Promise<Found> {
   const source: Source = { kind: "number", label: `How the pipeline changed, ${title(period)}`, detail: "Open at the start, plus new and raised, minus lowered, won and lost, is open at the end.", link: `/m/numbers?${new URLSearchParams({ from: period.from, to: period.to })}#bridge` };
   const money = (value: number) => ctx.doors.formatValue(value, "money", bridge.currency);
   const net = change(bridge.openAtEnd, bridge.openAtStart, "money");
-  const fact = (label: string, shown: string, more: Partial<FoundFact> = {}): FoundFact => ({ label: `${label}, ${title(period)}`, shown, about: present([period.name]), source, ...more });
+  const during = whenOf(period, ctx.now, ctx.workspace);
+  const fact = (label: string, shown: string, more: Partial<FoundFact> = {}): FoundFact => ({ label: `${label}, ${title(period)}`, shown, about: present([period.name]), when: during, source, ...more });
   return {
     facts: [
       fact("Open pipeline at the start", money(bridge.openAtStart)), fact("Open pipeline at the end", money(bridge.openAtEnd), { direction: net.direction }),
@@ -299,9 +323,10 @@ async function lookWords(ctx: LookupContext, { phrases, topic, when }: Extract<L
   if (search.said.length === 0) return nothing("I can't find a customer saying that.", search.hidden ? "Ask an owner or editor to look, or to mark quotes safe to use." : "Try another word for it, or a longer time.", notes);
   const source: Source = { kind: "quote", label: `What customers said${topic ? ` about: ${topic}` : ""}`, detail: `Found in ${new Intl.NumberFormat("en-US").format(search.said.length)} customer lines.`, link: null };
   return {
-    facts: search.companies > 0 ? [{ label: `Companies whose words matched${period ? `, ${title(period)}` : ""}`, shown: ctx.doors.formatValue(search.companies, "count", null), source }] : [],
+    facts: search.companies > 0 ? [{ label: `Companies whose words matched${period ? `, ${title(period)}` : ""}`, shown: ctx.doors.formatValue(search.companies, "count", null), when: period ? whenOf(period, ctx.now, ctx.workspace) : undefined, source }] : [],
     quotes: pickQuotes(search.said, 5).map((item) => ({
       company: item.company, text: item.text,
+      ...(item.startedAt && { when: whenOf(span(localDay(item.startedAt, timeZone), localDay(item.startedAt, timeZone)), ctx.now, ctx.workspace, { event: true }) }),
       source: { kind: "quote", label: item.callTitle ?? `A call with ${item.company}`, detail: item.startedAt ? `${formatDay(localDay(item.startedAt, timeZone))}${item.second === null ? "" : `, ${at(item.second)} into the call`}` : null, link: null },
     })),
     changes: [], notes, grades: ["said"],
@@ -388,7 +413,7 @@ async function lookCampaign(ctx: LookupContext, text: string | null): Promise<Fo
         ...(shown.length <= 2 ? [fact("channel", campaign.channel, true), fact("budget", campaign.budget === null ? null : doors.formatValue(campaign.budget, "money", campaign.currency)), fact("goal", campaign.goal, true)] : []),
       ]);
     }),
-    quotes: [], changes: logged.map(showChange), grades: logged.length > 0 ? ["same_time"] : [],
+    quotes: [], changes: logged.map((change) => showChange(ctx, change)), grades: logged.length > 0 ? ["same_time"] : [],
     notes: picked.length > shown.length ? [`Only ${shown.length} of ${picked.length} campaigns are here.`] : [],
   };
 }

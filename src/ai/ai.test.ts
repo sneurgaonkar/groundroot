@@ -63,16 +63,29 @@ test("material can't close its fence or pose as our instruction", async () => {
 for (const [name, bad, reason] of [
   ["not JSON", says("Good, I think"), "wasn't valid JSON"],
   ["the wrong shape", says('{"mood":"fine","note":null}'), "mood:"],
-  ["empty, after thinking too long", says(""), "empty"],
-  ["empty and null", says(null), "empty"],
-  ["cut off", says('{"mood":"go', { finish_reason: "length" }), "cut off"],
-  ["in a shape we don't know", { response: "good" }, "empty"],
 ] as const) {
   test(`an answer that is ${name} gets one more try, with the reason`, async () => {
     const { ctx, sent } = fake(bad, says(JSON.stringify(GOOD)));
     expect(await askModel(ctx(), request)).toEqual(GOOD);
     expect(sent.map((item) => item.model)).toEqual([model.id, model.id]);
     expect(sent[1]!.body.messages.at(-1).content).toContain(reason);
+    expect((await runs()).map((row) => row.status).sort()).toEqual(["ok", "rejected"]);
+  });
+}
+
+for (const [name, bad] of [
+  ["empty, after thinking too long", says("")],
+  ["empty and null", says(null)],
+  ["cut off", says('{"mood":"go', { finish_reason: "length" })],
+  ["cut off in a run of blanks", says('{"mood":"good"\r  \r  \r', { finish_reason: "length" })],
+  ["far too long", says(`{"mood":"${"a".repeat(70_000)}"}`)],
+  ["in a shape we don't know", { response: "good" }],
+] as const) {
+  test(`an answer that is ${name} goes to the other model, which starts fresh`, async () => {
+    const { ctx, sent } = fake(bad, says(JSON.stringify(GOOD)));
+    expect(await askModel(ctx(), request)).toEqual(GOOD);
+    expect(sent.map((item) => item.model)).toEqual([model.id, fallback.id]);
+    expect(sent[1]!.body.messages).toEqual(sent[0]!.body.messages);
     expect((await runs()).map((row) => row.status).sort()).toEqual(["ok", "rejected"]);
   });
 }

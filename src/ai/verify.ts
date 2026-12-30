@@ -3,6 +3,8 @@
 // place of numbers and quotes: "Qualified leads fell to {{f1}}." Anything that
 // states a number, a name, a quote or a cause by itself is refused.
 
+import { forTimes, isTime, timesFit, type When } from "./times.ts";
+
 export type PacketFact = {
   /** What the number is: "Qualified leads, last week". */
   label: string;
@@ -12,9 +14,11 @@ export type PacketFact = {
   about?: string[];
   /** Which way it moved. Then a sentence can't say the opposite. */
   direction?: "up" | "down" | "same";
+  /** The days it covers. Without it, no time word but "now" may stand beside it. */
+  when?: When;
 };
-export type PacketQuote = { company: string; text: string };
-export type PacketChange = { on: string; title: string };
+export type PacketQuote = { company: string; text: string; when?: When };
+export type PacketChange = { on: string; title: string; when?: When };
 export type Packet = { facts: Record<string, PacketFact>; quotes: Record<string, PacketQuote>; changes: Record<string, PacketChange> };
 
 /** What the evidence allows someone to say. See "Weekly review" in docs/plan.md. */
@@ -25,8 +29,10 @@ export type VerifyOptions = {
   knownNames?: readonly string[];
   /** Every sentence must point at something in the packet. */
   everySentenceCites?: boolean;
+  /** IDs in the text before this one, so that "that week" can mean a week from there. */
+  earlier?: readonly string[];
 };
-export type Problem = { code: "empty" | "hidden_text" | "odd_characters" | "number" | "unknown_id" | "glued" | "changed_quote" | "cause" | "unknown_name" | "link" | "wrong_fact" | "wrong_direction" | "no_source"; why: string };
+export type Problem = { code: "empty" | "hidden_text" | "odd_characters" | "number" | "unknown_id" | "glued" | "changed_quote" | "cause" | "unknown_name" | "link" | "wrong_fact" | "wrong_direction" | "wrong_time" | "no_source"; why: string };
 
 const PLACEHOLDER = /\{\{\s*([a-z]\d{1,3})\s*\}\}/g;
 // Stand-ins inside this file. Both are in a range that input may not use.
@@ -75,7 +81,7 @@ const wordsOf = (text: string): string[] => plain(text).match(/[a-z][a-z'.-]*[a-
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A phrase on its own, not inside a longer word. */
 const phrase = (text: string, flags = "giu"): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])${escape(text)}(?![\\p{L}\\p{N}])`, flags);
-const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?]["”')]?)\s+|\n+/).filter((part) => part.trim() !== "");
+export const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?]["”')]?)\s+|\n+/).filter((part) => part.trim() !== "");
 export const idsIn = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((match) => match[1]!);
 
 function find(packet: Packet, id: string): PacketFact | PacketQuote | PacketChange | undefined {
@@ -84,7 +90,7 @@ function find(packet: Packet, id: string): PacketFact | PacketQuote | PacketChan
 }
 
 /** Everything wrong with a text. An empty list means it may be shown. `why` is written for the AI's second try. */
-export function verify(text: string, packet: Packet, { grades = [], knownNames = [], everySentenceCites = false }: VerifyOptions = {}): Problem[] {
+export function verify(text: string, packet: Packet, { grades = [], knownNames = [], everySentenceCites = false, earlier = [] }: VerifyOptions = {}): Problem[] {
   const problems = new Map<string, Problem>();
   const no = (code: Problem["code"], why: string) => void problems.set(`${code}|${why}`, { code, why });
   if (text.trim() === "") no("empty", "Nothing was written.");
@@ -128,8 +134,11 @@ export function verify(text: string, packet: Packet, { grades = [], knownNames =
 
   checkNames(bare, packet, knownNames, no);
 
+  const before = [...earlier];
   for (const sentence of sentencesOf(text)) {
     checkSentence(sentence, packet, names, no);
+    checkTimes(sentence, packet, before, no);
+    before.push(...idsIn(sentence));
     if (everySentenceCites && idsIn(sentence).length === 0) no("no_source", "Every sentence needs at least one placeholder. Drop sentences that add nothing from the packet.");
   }
   return [...problems.values()];
@@ -206,6 +215,18 @@ function checkSentence(sentence: string, packet: Packet, names: readonly string[
   const lower = plain(sentence.replace(PLACEHOLDER, " "));
   const [up, down] = [UP.test(lower), DOWN.test(lower)];
   if ((way === "up" && down && !up) || (way === "down" && up && !down) || (way === "same" && up !== down)) no("wrong_direction", "A sentence says a number moved one way, and the packet says otherwise.");
+}
+
+/** A right number from January isn't last week's. */
+function checkTimes(sentence: string, packet: Packet, earlier: readonly string[], no: Report) {
+  // Names and titles may hold a month or a weekday of their own.
+  const names = [...Object.values(packet.facts).flatMap((fact) => fact.about ?? []), ...Object.values(packet.quotes).map((quote) => quote.company), ...Object.values(packet.changes).map((change) => change.title)];
+  // Text in quotation marks is somebody's exact words, as checked above.
+  let left = sentence.replace(/["“]([^"“”{}]+)["”]/g, (quoted, inside: string) => (isTime(inside) ? quoted : "_"));
+  for (const name of [...new Set(names)].filter((name) => name.length >= 3 && !isTime(name)).sort((a, b) => b.length - a.length)) left = left.replace(phrase(name), "_");
+  const text = forTimes(left.replace(PLACEHOLDER, "{{$1}}"));
+  const cited = [...text.matchAll(PLACEHOLDER)].flatMap((match) => { const item = find(packet, match[1]!); return item ? [{ id: match[1]!, at: match.index, when: item.when }] : []; });
+  if (!timesFit(text, cited, earlier.flatMap((id) => find(packet, id)?.when ?? []))) no("wrong_time", "A sentence gives a time that doesn't fit the placeholder beside it. Use only the time in that fact's label, or leave the time out.");
 }
 
 // --- Filling in ---

@@ -1,5 +1,6 @@
 // Turns "last month" into days, in the workspace's own week and fiscal year.
-import { addDays, daysBetween, formatDay, localDay, weekStart } from "../core/dates.ts";
+import { addDays, daysBetween, formatDay, localDay, weekdayOf, weekStart } from "../core/dates.ts";
+import { forTimes, MONTHS, timesIn, WEEKDAYS, type When } from "../ai/times.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Period } from "../metrics/types.ts";
 
@@ -79,4 +80,90 @@ export function before(period: Span, named: NamedPeriod | null): Span {
   if (!named?.startsWith("this_")) return span(from, whole, `the ${word} before`);
   const same = addDays(from, length - 1);
   return span(from, same < whole ? same : whole, `the same days of the ${word} before`);
+}
+
+export const WEEKS_OF_MONTH = ["first", "second", "third", "fourth", "last"] as const;
+export type WeekOfMonth = (typeof WEEKS_OF_MONTH)[number];
+/** A whole company week that lies inside one month. `day` is any day of that month. */
+export function weekOfMonth(which: WeekOfMonth, day: string, startsOn: number): Span {
+  const month = monthStart(day);
+  const next = addMonths(month, 1);
+  // The first day of a week that is on or after the 1st, and the last one that still ends in the month.
+  const first = weekStart(addDays(month, 6), startsOn);
+  const last = weekStart(addDays(next, -7), startsOn);
+  const from = which === "last" ? last : addDays(first, 7 * WEEKS_OF_MONTH.indexOf(which));
+  return span(from, addDays(from, 6), `the ${which} week of ${MONTH.format(new Date(`${month}T00:00:00Z`))}`);
+}
+
+/** Plain dates that people have a name for get it: "last month", "the first week of February". */
+export function nameDays(from: string, to: string, now: Date, settings: Settings): { period: Span; named: NamedPeriod | null } {
+  const named = NAMED_PERIODS.find((name) => { const known = namedPeriod(name, now, settings); return known.from === from && known.to === to; });
+  if (named) return { period: namedPeriod(named, now, settings), named };
+  for (const which of ["first", "last"] as const) {
+    const week = weekOfMonth(which, from, settings.weekStartsOn);
+    if (week.from === from && week.to === to) return { period: week, named: null };
+  }
+  return { period: span(from, to), named: null };
+}
+
+/**
+ * Every name that some days really have today, for the check of what the AI
+ * wrote. Names of a longer time get "end of", "start of" or "part of".
+ */
+export function whenOf(period: Span, now: Date, settings: Settings, { event, against }: { event?: true; against?: Span | null } = {}): When {
+  const { from, to } = period;
+  const today = localDay(now, settings.timeZone);
+  const names = new Set<string>();
+  const add = (whole: { from: string; to: string }, ...called: string[]) => {
+    if (from < whole.from || to > whole.to) return;
+    for (const name of called) {
+      if (event || (from === whole.from && to === whole.to)) names.add(name);
+      if (from === whole.from) names.add(`start of ${name}`);
+      if (to === whole.to) names.add(`end of ${name}`);
+      names.add(`part of ${name}`);
+    }
+  };
+  const PAST: Partial<Record<NamedPeriod, string>> = { last_week: "past week", last_7_days: "past week", last_month: "past month", last_30_days: "past month", last_4_weeks: "past month", last_quarter: "past quarter", last_90_days: "past quarter", last_12_weeks: "past quarter", last_year: "past year" };
+  for (const name of NAMED_PERIODS) add(namedPeriod(name, now, settings), name.replaceAll("_", " "), ...(PAST[name] ? [PAST[name]] : []));
+
+  const length = daysBetween(from, to) + 1;
+  const thisMonth = monthStart(today);
+  for (const month of new Set([monthStart(from), monthStart(to)])) {
+    const end = addDays(addMonths(month, 1), -1);
+    const whole = { from: month, to: end < today ? end : today };
+    // January means the newest one. An older one needs its year, which only a date gives.
+    const called = month > addMonths(thisMonth, -12) ? [MONTHS[Number(month.slice(5, 7)) - 1]!] : [];
+    add(whole, ...called, "that month");
+    // "From January to March": the first and the last month of a longer time.
+    if (from === whole.from) for (const name of called) names.add(`start of ${name}`);
+    if (to === whole.to) for (const name of called) names.add(`end of ${name}`);
+    for (const which of ["first", "last"] as const) {
+      add(weekOfMonth(which, month, settings.weekStartsOn), ...called.map((name) => `${which} week of ${name}`), ...(month === thisMonth ? [`${which} week of this month`] : month === addMonths(thisMonth, -1) ? [`${which} week of last month`] : []));
+    }
+  }
+  for (const [unit, months] of [["quarter", 3], ["year", 12]] as const) {
+    const start = addMonths(monthStart(from), -monthsInto(from, settings.fiscalYearStartMonth, months));
+    const end = addDays(addMonths(start, months), -1);
+    const first = unit === "quarter" && monthsInto(start, settings.fiscalYearStartMonth, 12) === 0 && start > addMonths(thisMonth, -12);
+    add({ from: start, to: end < today ? end : today }, `that ${unit}`, ...(first ? ["first quarter"] : []));
+  }
+  if (length === 1) {
+    const weekday = WEEKDAYS[weekdayOf(from)]!;
+    for (const name of ["that day", weekday, ...(daysBetween(from, today) <= 7 ? [`last ${weekday}`] : [])]) names.add(name);
+  }
+  const week = weekStart(from, settings.weekStartsOn);
+  add({ from: week, to: addDays(week, 6) < today ? addDays(week, 6) : today }, "that week");
+  if (length === 7) names.add("that week");
+  if (length >= 14) names.add("those weeks");
+  if (length >= 56) names.add("those months");
+  if (to >= addDays(weekStart(today, settings.weekStartsOn), -1)) {
+    if (length >= 2 && length < 14) names.add("last days");
+    if (length >= 14) names.add("last weeks");
+    if (length >= 56) names.add("last months");
+  }
+  if (to === today) names.add("now");
+  if (daysBetween(to, today) <= 31) names.add("recently");
+  // Names that only hold beside another period, such as "the week before".
+  for (const { name } of timesIn(forTimes(period.name ?? ""))) if (name.endsWith(" before")) names.add(name);
+  return { from, to, names: [...names], ...(event && { event }), ...(against && { against: whenOf(against, now, settings).names }) };
 }

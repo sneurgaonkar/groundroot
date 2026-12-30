@@ -22,10 +22,10 @@ const readJson = async (file: URL): Promise<unknown> => {
 /** Worker code can't touch files, so this small helper does, outside of it. */
 const files = (mode: "live" | "recorded") => async (request: Request): Promise<Response> => {
   const path = new URL(request.url).pathname;
-  const body = (await request.json()) as { hash: string; question: string; model: string; body: unknown; text: string; done: boolean; recording: unknown };
+  const body = (await request.json()) as { hash: string; question: string; model: string; body: unknown; text: string; done: boolean; recording: object | null };
   if (path === "/start") {
     if (mode === "live") await Promise.all([REQUESTS, ANSWERS].map((place) => mkdir(place, { recursive: true })));
-    return Response.json({ mode, recording: mode === "recorded" ? await readJson(RECORDING) : null });
+    return Response.json({ mode, recording: mode === "recorded" && !process.env.EVALS_BY_HAND ? await readJson(RECORDING) : null });
   }
   if (path === "/ask") {
     if (!/^[0-9a-f]{24}$/.test(body.hash)) return new Response("a bad hash", { status: 400 });
@@ -38,7 +38,7 @@ const files = (mode: "live" | "recorded") => async (request: Request): Promise<R
   }
   if (path === "/report") {
     process.stdout.write(`\n${body.text}\n\n`);
-    if (body.recording) await writeFile(RECORDING, `${JSON.stringify({ recordedOn: new Date().toISOString().slice(0, 10), answers: body.recording }, null, 1)}\n`);
+    if (body.recording) await writeFile(RECORDING, `${JSON.stringify({ recordedOn: new Date().toISOString().slice(0, 10), ...body.recording }, null, 1)}\n`);
     if (!body.done) process.exitCode = 2;
     return Response.json({});
   }

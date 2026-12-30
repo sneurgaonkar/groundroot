@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { z } from "zod";
 import { askModel, type AskModel } from "../ai/index.ts";
-import { fill, idsIn, verify } from "../ai/verify.ts";
+import { fill, idsIn, sentencesOf, verify } from "../ai/verify.ts";
 import type { answerPart, answerView } from "../core/contract.ts";
 import { localDay, weekdayOf, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
@@ -52,9 +52,10 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
 
   const { workspace, now, env, db } = ctx;
   const today = localDay(now, workspace.timeZone);
+  const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const plan: Plan = await ask({ env, db, now, timeoutMs: ctx.timeoutMs }, {
     job: "ask.plan", module: MODULE, instruction: PLAN_INSTRUCTION, schema: planSchema,
-    material: { today, weekday: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekdayOf(today)], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
+    material: { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth, question },
   });
 
   // Asked for a cause, we still show what changed. Any other refusal ends it.
@@ -71,7 +72,9 @@ export async function answerQuestion(ctx: AskContext, question: string): Promise
   if (Date.now() - started > NO_WRITING_AFTER_MS && !ctx.timeoutMs) return answer;
   try {
     const lines = await write(ctx, ask, question, gathered);
-    return withLines(answer, "answer", lines, gathered);
+    // Someone who asks why gets what changed, which never is the whole answer.
+    if (!Array.isArray(lines) && plan.refuse !== "cause") return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[plan.missing ?? guess ?? lines.missing ?? "other"] };
+    return !Array.isArray(lines) ? answer : withLines(answer, "answer", lines, gathered);
   } catch (error) {
     // The numbers are right either way, so show them without the AI's words.
     if (error instanceof AppError && ["ai_off", "ai_limit", "ai_unavailable", "ai_unreadable"].includes(error.code)) return answer;
@@ -125,11 +128,19 @@ function withLines(answer: Answer, kind: "answer" | "plain", sentences: readonly
   return { ...answer, kind, lines, sources: [...known].filter(([id]) => used.has(id)).map(([id, source]) => ({ id, ...source })) };
 }
 
-async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[]> {
-  const schema = z.object({ sentences: z.array(z.string().max(600)).min(1).max(6) }).superRefine(async ({ sentences }, check) => {
+/** Sentences, or what is missing if the AI finds that these rows are about something else than the question. */
+async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes }: Gathered): Promise<string[] | { missing: Missing | null }> {
+  const schema = z.object({ answered: z.enum(["all", "part", "none"]), missing: z.enum(MISSING).nullable(), sentences: z.array(z.string().max(600)).max(6) }).superRefine(async ({ answered, sentences }, check) => {
+    if (answered === "none") return;
+    if (sentences.length === 0) check.addIssue({ code: "custom", path: ["sentences"], message: "Write at least one sentence." });
     const knownNames = await namesIn(ctx.db, sentences.join("\n"));
+    const said = new Set<string>();
     sentences.forEach((sentence, i) => {
-      for (const { why } of verify(sentence, packet, { grades, knownNames, everySentenceCites: true })) check.addIssue({ code: "custom", path: ["sentences", i], message: why });
+      for (const { why } of verify(sentence, packet, { grades, knownNames, everySentenceCites: true, earlier: [...said] })) check.addIssue({ code: "custom", path: ["sentences", i], message: why });
+      for (const ids of sentencesOf(sentence).map(idsIn)) {
+        if (ids.length > 0 && ids.every((id) => said.has(id))) check.addIssue({ code: "custom", path: ["sentences", i], message: "It only repeats what was already said. Leave it out." });
+        for (const id of ids) said.add(id);
+      }
     });
     if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
   });
@@ -137,12 +148,14 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
     question,
     packet: {
       facts: Object.fromEntries(Object.entries(packet.facts).map(([id, fact]) => [id, { label: fact.label, value: fact.shown, ...(fact.direction && { moved: fact.direction }) }])),
-      quotes: packet.quotes, changes: packet.changes,
+      quotes: Object.fromEntries(Object.entries(packet.quotes).map(([id, { company, text }]) => [id, { company, text }])),
+      changes: Object.fromEntries(Object.entries(packet.changes).map(([id, { on, title }]) => [id, { on, title }])),
     },
     // The person sees these under the answer, so there is no need to repeat them.
     shown_below: notes,
   };
-  return (await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema })).sentences;
+  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipe(ctx.db)}\n${WRITE_RULES}`, material, schema });
+  return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }
 
 /** The owner's edited copy wins. The rules that keep answers honest aren't part of it. */
