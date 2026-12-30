@@ -20,6 +20,7 @@ import { halfOf, newCalls, readCallItems, readKnown, readRecords, RECORDS, unrea
 
 defineErrors({
   current_not_started: { status: 503, what: "The look at what is new couldn't be started.", next: "Nothing is lost. It is tried again tomorrow." },
+  current_full: { status: 409, what: "Many suggestions for the Brain are waiting already.", next: "Decide about some of them. The rest is read the night after." },
   current_lost_lock: { status: 500, what: "The look at what is new took too long and was stopped.", next: "Nothing is lost. It is tried again tomorrow." },
 });
 
@@ -71,7 +72,7 @@ async function fail(db: Db, id: string, code: string): Promise<void> {
   await finishFailed(db, LOCK, id, code);
 }
 
-const WHY: Record<string, string> = { ai_off: "The AI is switched off.", ai_limit: "This month's AI limit is used up.", ai_unavailable: "The AI didn't answer.", ai_unreadable: "The AI's answer didn't pass our checks." };
+const WHY: Record<string, string> = { ai_off: "The AI is switched off.", ai_limit: "This month's AI limit is used up.", ai_unavailable: "The AI didn't answer.", ai_unreadable: "The AI's answer didn't pass our checks.", current_full: `${MOST_OPEN} suggestions wait for you already. Once you decide about some, the rest is read.` };
 type Read = { seen: Record<string, number>; failed: { id: string; code: string }[]; stopped: string | null };
 
 /** Every step can run twice: a suggestion that is there already isn't added again. No step returns anyone's words, because Cloudflare keeps what a step returns. */
@@ -100,7 +101,7 @@ export async function runCurrent(env: Env, id: string, step: RunStep, ask: AskMo
             if (unit.id !== RECORDS) done.seen[unit.id] = unit.newest;
           } catch (error) {
             const code = codeOf(error);
-            if (!code.startsWith("ai_")) throw error;
+            if (!code.startsWith("ai_") && code !== "current_full") throw error;
             if (code !== "ai_unreadable") done.stopped = code;
             done.failed.push({ id: unit.id, code });
           }
@@ -146,7 +147,7 @@ export async function readUnit(ctx: Context, items: readonly Item[]): Promise<vo
   for (const chunk of chunksOf(items.map((item, i) => ({ ...item, n: i + 1 })))) {
     // Read anew for each piece, so that two calls about one thing give one suggestion.
     const [known, ideas] = await Promise.all([readKnown(db, ctx.half), readIdeas(db)]);
-    if (ideas.filter((idea) => idea.open).length >= MOST_OPEN) return;
+    if (ideas.filter((idea) => idea.open).length >= MOST_OPEN) throw new AppError("current_full"); // Not read, so it must not count as read.
     const facts = known.map((fact, i) => ({ ...fact, ref: `f${i + 1}` }));
     const { changes } = await ask({ env, db, now, timeoutMs }, {
       job: "brain.current", module: "brain", instruction: CURRENT_RULES, schema: currentSchema,

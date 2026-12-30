@@ -173,6 +173,21 @@ describe("a night", () => {
     expect(await startCurrent(env, db, new Date(NOW.getTime() + 3 * DAY + 60_000))).toBeNull();
   });
 
+  test("with 40 suggestions waiting, a new call waits too, and is read once there is room", async () => {
+    await addCall("call1", [["Dev Kowalczyk", TEXT]]);
+    for (let i = 0; i < 40; i++) await db.insert(proposedChanges).values({
+      id: `w${i}`, kind: "new", changeJson: { type: "feature", key: `feature.w${i}`, statement: `Idea ${i}.`, value: { state: "planned" } }, evidenceJson: [], saidByRole: "team", fingerprint: `w${i}`, status: "open",
+    });
+    const sent: unknown[] = [];
+    await night(pretend({ [TEXT]: GOES_LIVE }, sent));
+    expect(sent).toEqual([]);
+    expect((await page()).unread).toMatchObject([{ what: "1 call", why: expect.stringContaining("40 suggestions wait") }]);
+    await db.delete(proposedChanges).where(eq(proposedChanges.id, "w0"));
+    await night(pretend({ [TEXT]: GOES_LIVE }, sent), new Date(NOW.getTime() + DAY));
+    expect(sent).toHaveLength(1);
+    expect((await page()).unread).toEqual([]);
+  });
+
   test("the sample company and your own calls are never read together", async () => {
     await db.insert(sources).values({ id: "smp_source", kind: "hubspot", route: "sample", label: "Sample", status: "connected", allowedActions: [] });
     await addCall("smp_call", [["Dev Kowalczyk", "The sample's own words are here."]], {}, "smp_source");
