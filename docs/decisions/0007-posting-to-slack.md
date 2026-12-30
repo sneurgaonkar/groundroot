@@ -14,4 +14,6 @@
 
 **Each connection's settings are encrypted together with its key.** The picked website and the brand words sit in the same encrypted field as the key, in the source's own row. They need no database change, they disappear together with the key, and someone with a copy of the database can't read them. The cost: we can't search by them.
 
+*Added in December 2026: automations post here too, in fixed wording ([decision 12](0012-changing-deals-in-hubspot.md)). A deal's name is in a note only where someone chose that.*
+
 *Changed in December 2026: until [decision 9](0009-our-own-connections.md), notes went through a connection platform, whose permission in Slack was far wider.*

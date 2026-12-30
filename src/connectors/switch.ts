@@ -8,7 +8,7 @@ import type { Db } from "../db/index.ts";
 import { dailyMetrics, sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import type { ConnectorContext, OpenConnector } from "./index.ts";
-import { openSettings, routeOf, sealSettings } from "./settings.ts";
+import { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetPosition, isBusy, isDeleting } from "../sync/index.ts";
 import { TOOLS } from "./tools.ts";
@@ -24,7 +24,7 @@ const unchanged = (db: Db, source: SourceRow) => exists(db.select({ id: sources.
   .where(and(eq(sources.id, source.id), eq(sources.status, source.status), source.secretEncrypted === null ? isNull(sources.secretEncrypted) : eq(sources.secretEncrypted, source.secretEncrypted))));
 
 type Save = {
-  values?: Partial<Pick<SourceRow, "route" | "status">>;
+  values?: Partial<Pick<SourceRow, "route" | "status" | "writesOn" | "writeSecretEncrypted">>;
   settings: ConnectionSettings;
   alongside: BatchItem<"sqlite">[];
   /** Refuse while a sync is running. */
@@ -73,7 +73,7 @@ export async function keysLeftBehind({ env, db }: ConnectorContext): Promise<str
       return null;
     });
     // Of a key that can't be opened, or a sign-in at the service of old versions, we can't know that it has ended.
-    if (settings === null || settings.key || settings.waiting || routeOf(source) === "retired") left.push(TOOLS[source.kind as ToolKind].title);
+    if (settings === null || settings.key || settings.waiting || source.writeSecretEncrypted || routeOf(source) === "retired") left.push(TOOLS[source.kind as ToolKind].title);
   }
   return left;
 }
@@ -106,7 +106,8 @@ export async function switchRoute(
   const startOver = moves || otherSite || otherWords;
   const old = moves && before === "csv" ? await openConnector(context, source) : null;
   const saved = await saveSource(context, source, {
-    values: { route: next.route, status: "connected" },
+    // The second key belongs to the account that was connected until now.
+    values: { route: next.route, status: "connected", ...NO_WRITES },
     settings: next.route === "direct" ? { ...settings, key } : settings,
     mustBeIdle: startOver,
     checks,

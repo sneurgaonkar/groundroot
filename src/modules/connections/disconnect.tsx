@@ -28,7 +28,7 @@ export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolSh
         say(remove ? `The data from ${title} is being deleted.` : `${title} is disconnected.${hasData ? " What it brought is still here." : ""}`);
         onClose();
       }}>
-        {!only && <p>Groundroot stops {hasData ? `reading from ${title}` : "sending notes"} at once{connection.route === "direct" ? ` and forgets the ${tool.kind === "slack" ? "address" : "key"}` : ""}. Nothing in {title} itself changes.</p>}
+        {!only && <p>Groundroot stops {hasData ? `reading from ${title}` : "sending notes"} at once{connection.route === "direct" ? ` and forgets the ${tool.kind === "slack" ? "address" : "key"}` : ""}. Nothing in {title} itself changes.{tool.kind === "hubspot" && " If Clean-up may change close dates there, that ends too."}</p>}
         {!only && hasData && (
           <fieldset className="field">
             <legend>What it brought so far</legend>

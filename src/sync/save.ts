@@ -11,7 +11,7 @@ import { guardContacts, guardNames } from "../your-data/forgotten.ts";
 export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
 
 /** Mail services anyone can use. An owner who signs in with one doesn't make everyone else on it a colleague. */
-const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
+export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "fastmail.com", "hey.com", "comcast.net", "verizon.net", "att.net", "sbcglobal.net"]);
 
 const domainOf = (email: string): string => email.slice(email.lastIndexOf("@") + 1).trim().toLowerCase();
 export const ownDomainsOf = (ownerEmails: readonly string[]): Set<string> => new Set(ownerEmails.map(domainOf).filter((domain) => !FREE_MAIL.has(domain)));

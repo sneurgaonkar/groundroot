@@ -19,6 +19,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Errors: a code, a page and a count. Never the text of a message | Main database | 90 days after it last happened |
 | The sample company, all made up | Main database | Until an owner removes it |
 | Keys of connected tools, and what you picked for them, such as a website or channel. Encrypted | Main database | Until you disconnect the tool |
+| Clean-up: suggestions, and for each change the old and new date, who approved it and when. No names, only the records' IDs | Main database | Until you delete the connection's data. A suggestion about a contact goes when you forget that person |
+| Automations, and when each one acted | Main database | Until someone removes the automation. What it did is kept for 90 days. A question it asked can hold a deal's name, and goes with the connection's data |
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | From Google: daily totals of visits, key actions, search clicks and views. Nothing about single visitors or searches | Main database | Until you delete the connection's data |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
@@ -49,10 +51,11 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | If you connect | It sees |
 | --- | --- |
 | HubSpot or Google, with a key | It has the data already. It sees that Groundroot asks for it |
-| Slack, with a webhook address | Only the notes that Groundroot posts. Groundroot can read nothing there |
+| HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
+| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, and those of your automations. A deal's name is in one only if you choose that. Groundroot can read nothing there |
 | A CSV file you upload | Only Cloudflare. It goes straight to your own account |
 
-No other company stands in between. A key can only read, and an address from Slack can only post to one channel. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
+No other company stands in between. A key can only read, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 

@@ -1,0 +1,33 @@
+// Every sentence of an automation. The wording is fixed: nothing a person or
+// another tool wrote goes to Slack, except a deal's name where someone chose that.
+import type { AutomationInput, Reaction, Trigger } from "../core/api/automations.ts";
+import { formatValue, minorUnits } from "../metrics/format.ts";
+
+const over = (amount: number, currency: string) => (amount === 0 ? "a deal" : `a deal of ${formatValue(minorUnits(amount, currency), "money", currency)} or more`);
+/** After "When". */
+export const WHEN: Record<Trigger, (amount: number, currency: string) => string> = {
+  standout: () => "a number is well above or below its usual level last week",
+  sync_failed: () => "a tool stops syncing",
+  deal_stale: (amount, currency) => `${over(amount, currency)} has had no change for 60 days`,
+  deal_pushed: (amount, currency) => `${over(amount, currency)} moves to a later month`,
+  page_changed: () => "a page you watch in Signals changes",
+  review_approved: () => "someone approves a weekly review",
+  decision_opened: () => "a new question is waiting for an answer",
+  proposals_waiting: () => "new clean-up suggestions are waiting",
+};
+/** After "then". */
+export const THEN: Record<Reaction, string> = {
+  slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Company brain", add_change: "write it down in the list of changes",
+};
+export const sentence = ({ when, then, amount, names }: AutomationInput, currency: string): string =>
+  `When ${WHEN[when](amount ?? 0, currency)}, ${THEN[then]}${names && then === "slack_note" ? ", with the deal's name" : ""}.`;
+
+/** Something that happened. `say` never holds a name. `name` is a deal's, and leaves Groundroot only where someone chose that. */
+export type Happened = { key: string; at: Date; say: string; name: string | null; next: string };
+
+export const noteFor = ({ say, name, next }: Happened, names: boolean): string => [say, names && name !== null && `The deal is "${name}".`, next].filter(Boolean).join(" ");
+/** What the test run shows: the exact note, question or line. */
+export const wouldDo = (then: Reaction, event: Happened, names: boolean): string =>
+  then === "slack_note" ? noteFor(event, names) : then === "open_decision" ? questionFor(event) : changeTitle(event);
+export const questionFor = ({ say, name }: Happened): string => `${say}${name === null ? "" : ` The deal is "${name}".`} Should someone look into it?`;
+export const changeTitle = ({ say }: Happened): string => say.replace(/\.$/, "");

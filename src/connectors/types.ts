@@ -114,6 +114,8 @@ export const connectionSettings = z.object({
    * counts as nothing now. That version expects `signedIn`, so it stays.
    */
   pending: z.object({ route: z.literal("csv"), startedAt: z.iso.datetime(), signedIn: z.boolean() }).optional().catch(undefined),
+  /** Where people find this account's records in the tool itself. links.ts makes and checks it. */
+  webAddress: z.string().max(100).optional(),
   /** A key that works, for which no website is picked yet. Until one is, the source keeps working the old way. */
   waiting: z.object({ key: z.string(), startedAt: z.iso.datetime() }).optional(),
 });

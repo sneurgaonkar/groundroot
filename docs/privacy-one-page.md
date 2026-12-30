@@ -25,7 +25,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 
 **Can we use our own AI assistant?** Only if an owner turns that on. The company behind it, such as Anthropic, then sees what your people ask it for. It can read what each person can read, and change nothing.
 
-**Can Groundroot change my tools?** No. It only reads, apart from its own notes in one Slack channel that you pick. The keys you give it can't do more than that either.
+**Can Groundroot change my tools?** Not unless an owner allows it. It reads, and posts its own notes in one Slack channel that you pick. An owner can also let it change the close dates of deals in HubSpot. That needs a second key, a person approves each change, and you can undo it.
 
 **How do I delete something?** An owner opens **Settings, Your data**:
 

@@ -23,6 +23,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Brain: what your company says is true, as short facts and longer documents. Nothing counts until a person approves it, and every version is kept. Facts are folded by group, and a search opens the ones that match. It asks you when a review is due, when two facts disagree and when your data says something else. You can take it all with you as Markdown files, bring it back, and get suggestions from your own website.
 - Numbers, Home and looking up a person stay quick with 50,000 contacts and 10,000 deals.
 - Your data, for owners: take everything with you in one .zip file, forget a person everywhere and keep them out of later syncs and uploads, or delete everything.
+- Clean-up finds quiet deals, wrong close dates and records that are there twice. If an owner allows it, it changes close dates in HubSpot after a person approves them, and can undo that exactly. Automations post to Slack, ask your team or note a change when something happens.
 - Alerts on Home, and in Slack if you connect it, when a sync, a backup or an update fails, when someone tries to break in, and when the AI or the database nears its limit.
 - An activity log that nobody can edit, a health check, and an encrypted weekly backup that opens in a new install.
 - Updates arrive as a pull request in your own copy. A new version that isn't healthy is taken back by itself.

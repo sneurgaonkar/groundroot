@@ -5,6 +5,9 @@ import type { Unit } from "./types.ts";
 const US = "en-US";
 const digitsOf = (currency: string): number => new Intl.NumberFormat(US, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
+/** Whole dollars, as people type them, in the cents we save. */
+export const minorUnits = (whole: number, currency: string): number => whole * 10 ** digitsOf(currency);
+
 /** "$12,400", "37" or "24%". Cents show only where they matter, below $100. */
 export function formatValue(value: number, unit: Unit, currency: string | null): string {
   if (unit === "count") return new Intl.NumberFormat(US, { maximumFractionDigits: 1 }).format(value);

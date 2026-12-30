@@ -15,7 +15,7 @@ import { sources } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { startDelete, startSync } from "../sync/index.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
-import { openSettings, routeOf } from "./settings.ts";
+import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
 import { syncs, TOOLS } from "./tools.ts";
 import { TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
@@ -138,7 +138,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         }
 
         const picks = TOOLS[kind].choice !== null;
-        const { choice, ...rest } = settings;
+        const { choice, webAddress: _account, ...rest } = settings;
         const next = await checked(ctx, "connection.connect", id, async (): Promise<ConnectionSettings> => {
           const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!);
           const tried: ConnectionSettings = { ...rest, key };
@@ -238,7 +238,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const remove = ctx.query.data === "delete";
         // First here, so that reading stops at once whatever happens to the file.
         const saved = await saveSource(ctx, source, {
-          values: { status: "disconnected" }, settings: kept, checks: byOwner(ctx), evenWhileDeleting: true,
+          values: { status: "disconnected", ...NO_WRITES }, settings: kept, checks: byOwner(ctx), evenWhileDeleting: true,
           alongside: [audit(ctx, "connection.disconnect", source.id), ...(remove ? [audit(ctx, "connection.delete", source.id)] : [])],
         });
         // Deleting the data deletes the file too, and keeps trying by itself.

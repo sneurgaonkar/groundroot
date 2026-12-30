@@ -42,6 +42,8 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
 | Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
+| Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
+| Times that an automation acts | 10 a day | An automation |
 | AI cost | $20 a month, unless changed | The workspace |
 
 **Someone who knows your email can lock you out of signing in** for up to 15 minutes at a time, by typing wrong passwords. Whoever is signed in already stays signed in. This is a known gap.
@@ -87,6 +89,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Which tools are connected | Yes, and change them | Yes | No |
 | Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
 | Turning assistants on or off for the workspace | Yes | No | No |
+| Clean-up: approving changes, undo, automations | Yes | Yes | No |
+| Clean-up: letting Groundroot change close dates | Yes, with the password | No | No |
 | Problems and waiting work on Home | Yes | Some | No |
 | People, activity log, health, backups, settings, your data | Yes | No | No |
 
@@ -132,6 +136,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | To | When | Who picks the address |
 | --- | --- | --- |
 | HubSpot: `api.hubapi.com` | Connecting and syncing | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
+| HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `www.googleapis.com` | Connecting and syncing | The same. Addresses in the pasted key file are ignored |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
