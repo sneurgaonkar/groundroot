@@ -1,11 +1,13 @@
 // Every page in its four states: loading, empty, error, and late or partial.
-import { type Answers, EMPTY_HOME, expect, homePage, NEVER, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS } from "./mock.ts";
+import { NO_NUMBERS } from "./board.ts";
+import { type Answers, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withNumbers } from "./mock.ts";
 
 const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, aiSpendUsd: 0, jobs: [], sources: [], errors: [] };
 const noSample = { ...OWNER, sampleLoaded: false };
 
 const pages: { path: string; title: string; key: keyof Answers; answers: Answers; empty: string; next?: { role: "link" | "button"; name: string } }[] = [
   { path: "/", title: "Home", key: "module", answers: { session: noSample, module: homePage({ body: EMPTY_HOME, asOf: null, sample: false }) }, empty: "Nothing here yet", next: { role: "link", name: "Load the sample company" } },
+  { path: "/m/numbers", title: "Numbers", key: "module", answers: { session: withNumbers(noSample), module: numbersPage(NO_NUMBERS, { asOf: null, sample: false }) }, empty: "No numbers yet", next: { role: "link", name: "Look at it with sample data" } },
   { path: "/people", title: "People", key: "people", answers: { people: { people: [], invites: [] } }, empty: "No links are waiting to be used.", next: { role: "button", name: "Invite someone" } },
   { path: "/activity", title: "Activity log", key: "audit", answers: { audit: { events: [], before: null } }, empty: "Nothing has happened yet" },
   { path: "/health", title: "Health", key: "health", answers: { health: EMPTY_HEALTH }, empty: "No tool is connected yet." },

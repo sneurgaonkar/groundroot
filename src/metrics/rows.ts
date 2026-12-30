@@ -53,6 +53,9 @@ async function deals(ctx: MetricsContext, sourceId: string, part: DealPart, peri
 export async function rowsBehind(ctx: MetricsContext, id: MetricId, period: Period, { part, after }: { part?: string; after?: string } = {}): Promise<RowPage> {
   const { sources, definitions } = await prepare(ctx, [id]);
   const family = CATALOG[id].families[0]!;
+  const byDay = family !== "leads" && family !== "deals";
+  const cursor = byDay ? readCursor(after) : numbered(after);
+  if (byDay && cursor && !/^\d{4}-\d{2}-\d{2}$/.test(String(cursor.value))) throw new AppError("bad_input");
   const source = sources[family];
   const zone = ctx.workspace.timeZone;
   const span = spanOf(period, zone);
@@ -69,12 +72,10 @@ export async function rowsBehind(ctx: MetricsContext, id: MetricId, period: Peri
     const found = await leadRows(ctx, source.id, created ? "created" : "qualified", span, { label, imports: created ? definitions.settings.countImports : true, after: numbered(after), size: ROWS_AT_ONCE + 1 });
     return page<Row>(found, (row) => row.at, (row) => ({ id: row.id, kind: "lead", title: row.title, detail: row.detail, on: localDay(new Date(row.at), zone), value: row.value }));
   }
-  const cursor = readCursor(after);
-  if (cursor && !/^\d{4}-\d{2}-\d{2}$/.test(cursor.value)) throw new AppError("bad_input");
   const metric = family === "spend" ? "ad_spend" : family === "search" ? "search_clicks" : id;
   const found = await dayRows(ctx, metric, source.id, period, {
     label, terms: definitions.settings.brandTerms, brand: id === "brand_clicks" ? "yes" : id === "non_brand_clicks" ? "no" : undefined,
-    currency: family === "spend" ? ctx.workspace.currency : undefined, after: cursor, size: ROWS_AT_ONCE + 1,
+    currency: family === "spend" ? ctx.workspace.currency : undefined, after: readCursor(after), size: ROWS_AT_ONCE + 1,
   });
   const empty = family === "spend" ? NO_CAMPAIGN : family === "search" ? NOT_SPLIT : NO_CHANNEL;
   return page<Row>(found, (row) => row.at, (row) => ({ id: row.id, kind: "day", title: row.title || empty, detail: null, on: String(row.at), value: row.value }));

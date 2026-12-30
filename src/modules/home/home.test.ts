@@ -1,19 +1,21 @@
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
+import { loadSample } from "../../../sample/load.ts";
 import { openDb } from "../../db/index.ts";
-import { campaigns, changes, deals, decisions, moduleRuns, sources, workspace } from "../../db/schema.ts";
+import { alerts, campaigns, changes, deals, decisions, facts, moduleRuns, sources, user, workspace } from "../../db/schema.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
 
 const db = openDb(env);
-async function read() {
+async function read(role: "owner" | "reader" = "reader") {
   await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" }).onConflictDoNothing();
   const [settings] = await db.select().from(workspace);
-  return output.parse(await job.read({ db, env, now: new Date(), workspace: settings!, role: "reader" }));
+  return output.parse(await job.read({ db, env, now: new Date(), workspace: settings!, role }));
 }
 
 test("an empty install gives an empty page, not an error", async () => {
-  expect(await read()).toEqual({ sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] });
+  expect(await read()).toMatchObject({ numbers: { cards: [] }, waiting: { draftFacts: 0, connections: [], problems: null }, firstSteps: null, sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] });
 });
 
 test("it shows what is stored, newest first, and only open questions", async () => {
@@ -32,4 +34,31 @@ test("it shows what is stored, newest first, and only open questions", async () 
   expect(page.runs).toEqual([{ id: "r1", module: "weekly-review", started: "1970-01-01T00:00:00.000Z", status: "partial", errorPlain: "Two calls couldn't be read." }]);
   // A deal deleted in the source isn't counted.
   expect(page.stored).toEqual([{ kind: "deals", rows: 1 }, { kind: "campaigns", rows: 1 }]);
+});
+
+test("what is waiting is counted, and only an owner hears about problems and first steps", async () => {
+  const now = new Date();
+  const fact = (id: string, key: string, status: "draft" | "approved" | "retired") => ({ id, key, type: "definition" as const, statement: "Made up.", status });
+  await db.batch([
+    db.insert(sources).values([
+      { id: "s1", kind: "hubspot", route: "direct", label: "HubSpot", status: "needs_attention", allowedActions: [] },
+      { id: "s2", kind: "google_analytics", route: "direct", label: "Analytics", status: "connected", allowedActions: [] },
+    ]),
+    db.insert(facts).values([fact("f1", "definition.lead", "draft"), fact("f2", "definition.lead", "retired"), fact("f3", "company.name", "approved")]),
+    db.insert(alerts).values([{ id: "a1", kind: "source_failed", subject: "s1", openedAt: now }, { id: "a2", kind: "source_failed", subject: "s2", openedAt: now, closedAt: now }]),
+    db.insert(user).values({ id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", createdAt: now, updatedAt: now } as typeof user.$inferInsert),
+  ]);
+  expect((await read()).waiting).toEqual({ draftFacts: 1, connections: [{ id: "s1", label: "HubSpot" }], problems: null });
+  // A CRM that has to be connected again doesn't count as done, nor does a fact about something else.
+  expect(await read("owner")).toMatchObject({ waiting: { problems: 1 }, firstSteps: { crm: false, definitions: false, people: false } });
+  await db.batch([db.update(sources).set({ status: "connected" }), db.update(facts).set({ status: "approved" }).where(eq(facts.id, "f1"))]);
+  expect((await read("owner")).firstSteps).toEqual({ crm: true, definitions: true, people: false });
+});
+
+test("it shows last week's few numbers once a tool brings them", async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" });
+  await loadSample(env, { timeZone: "America/New_York" }, new Date());
+  const { cards } = (await read()).numbers;
+  expect(cards.map((card) => card.definition.id)).toEqual(["leads", "qualified_leads", "open_pipeline", "won_revenue"]);
+  expect(cards.every((card) => card.value !== null)).toBe(true);
 });
