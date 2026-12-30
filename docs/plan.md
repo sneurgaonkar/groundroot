@@ -312,6 +312,17 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `report_cache` | report, built_at, data_through, body_json |
 | `followup_marks` | item, action (done, snooze), until, user_id |
 | `chats`, `chat_turns` | user_id, title, last_at. A turn has position, question, answer_json, looked_at_json |
+| `search_rows` | source_id, week_start, page, query, is_brand, clicks, impressions, position, is_final. By week, and only the ones that count most |
+| `site_pages` | url, title, kind, published_on, changed_on, words, first_seen_at, last_seen_at, links_in, links_on, index_state, index_checked_at |
+| `page_groups` | name, pattern, urls_json, launched_on, rule_json, decision, decided_by |
+| `link_suggestions` | from_url, to_url, phrase, sentence, status, decided_by |
+| `ai_questions`, `ai_answers` | question, is_active. An answer has provider, model, month, answer, named_json, cited_json, claims_json |
+| `signups` | external_id (a one-way fingerprint), signed_up_at, last_seen_at, company_id, lead_id, steps_json, left_out |
+| `team_messages` | external_id, channel, text, link, said_at, user_id, role_group. Single sentences from channels that an owner picked, never the whole channel |
+| `topics` | title, brief, status, origin (search, question, person), origin_ref, fingerprint, due_on, owner_id, output_id |
+| `voice_profiles` | user_id, how_json, stories_json, approved_at |
+| `review_comments` | output_id, text_hash, pass, grade (must, should, small), quote, note, status |
+| `library_items` | kind (skill, prompt, recipe), title, purpose, needs, works_with, body, status, created_by, approved_by |
 
 Rules:
 

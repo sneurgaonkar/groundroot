@@ -50,6 +50,13 @@
       "when": 1798652514679,
       "tag": "0006_playbook_and_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798660341496,
+      "tag": "0007_content_and_channels",
+      "breakpoints": true
     }
   ]
 }
