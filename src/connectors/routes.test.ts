@@ -691,3 +691,12 @@ describe("the tables of a warehouse", () => {
     expect(await codeOf(connect("bigquery", "csv"))).toBe("bad_input");
   });
 });
+
+test("the ad account of Google Ads is picked like a website, and a new key that can't see it asks again", async () => {
+  await existing("google_ads", "direct", { key: "k" });
+  outside.choices = [SITES[0]!];
+  expect((await choose("s1", SITES[0]!.id)).status).toBe(200);
+  expect((await only()).settings.choice).toMatchObject({ id: SITES[0]!.id });
+  outside.choices = [SITES[1]!];
+  expect(await connect("google_ads", "direct", FILE)).toMatchObject({ status: 200, body: { next: "choose" } });
+});

@@ -140,6 +140,9 @@ async function sharedKey({ env, db }: Ctx, kind: ToolKind): Promise<string> {
   return key;
 }
 
+/** One website or one ad account from a list. Calendars, channels, steps and tables have routes of their own. */
+const picksOne = (kind: ToolKind): boolean => ["website", "account"].includes(TOOLS[kind].choice?.what ?? "");
+
 export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   const { openConnector } = helpers;
   const open = async (context: ConnectorContext, source: SourceRow, settings: ConnectionSettings) =>
@@ -224,7 +227,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           // Someone may have made the new key for another account, which can't see the old website.
           const seen = picks && choice ? await (await open(ctx, source, { ...tried, choice })).read("choices", {}) : [];
           // Of several calendars or channels, one is enough: a sync then says which others are missing.
-          const same = choice && (kind !== "posthog" || canAsk(await rulesOf(db))) && (TOOLS[kind].choice?.what !== "website" ? seen.length > 0 : seen.some((one) => one.id === choice.id));
+          const same = choice && (kind !== "posthog" || canAsk(await rulesOf(db))) && (picksOne(kind) ? seen.some((one) => one.id === choice.id) : seen.length > 0);
           const whole = same ? { ...tried, choice } : tried;
           if (same || !picks) await mustWork(await open(ctx, source, whole));
           return whole;
@@ -269,7 +272,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       handler: async (ctx): Promise<Next> => {
         const { body } = ctx;
         const source = await findSource(ctx.db, ctx.params.id);
-        if (TOOLS[source.kind].choice?.what !== "website") throw new AppError("not_found"); // the others have routes of their own, below
+        if (!picksOne(source.kind)) throw new AppError("not_found"); // the others have routes of their own, below
         const { settings, choices } = await choicesFor(ctx, source);
         const picked = choices.find((choice) => choice.id === body.choiceId);
         if (!picked) throw new AppError("choice_gone");
