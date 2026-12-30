@@ -1,5 +1,5 @@
 // The session, setup, signing in and out, and changing your own password.
-import { and, eq, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, ne, notExists, sql } from "drizzle-orm";
 import { clearUnfinishedRestore } from "../../ops/restore.ts";
 import { account, invites, jobs, session, sources, user, workspace } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
@@ -13,7 +13,8 @@ import { listModules } from "../modules.ts";
 import { getWorkspace, showWorkspace } from "../settings.ts";
 import { VERSION } from "../version.ts";
 import { changeIf } from "./guard.ts";
-import { endCodeSteps, findCredential, forgetCookie, passwordTools, requirePassword, returnTry, startSession } from "./session.ts";
+import { refuseEasyPassword } from "./passwords.ts";
+import { endCodeSteps, findCredential, forgetCookie, passwordTools, renewSession, requirePassword, returnTry, SESSION_IDLE, startSession } from "./session.ts";
 import { isSetUp, requireSetupCode } from "./setup-code.ts";
 import { forgetCodeTries } from "./two-step.ts";
 
@@ -49,6 +50,7 @@ export const signInRoutes: Route[] = [
     handler: async (ctx) => {
       const { db, body } = ctx;
       await requireSetupCode(db, ctx.env, ctx.ipHash, body.setupCode);
+      refuseEasyPassword(body.password, "password", [body.name, body.email, body.workspaceName]);
       const userId = newId();
       const password = await (await passwordTools(ctx)).hash(body.password);
       // A restore that died partway leaves its row, and old accounts that must not be able to sign in here.
@@ -123,20 +125,49 @@ export const signInRoutes: Route[] = [
   }),
 
   route({
+    ...API.sessions,
+    handler: async ({ db, actor }) => {
+      const now = Date.now();
+      const rows = await db.select({ id: session.id, createdAt: session.createdAt, updatedAt: session.updatedAt }).from(session)
+        .where(and(eq(session.userId, actor.id), gt(session.expiresAt, new Date(now)), gt(session.updatedAt, new Date(now - SESSION_IDLE)))).orderBy(desc(session.updatedAt), session.id);
+      return { sessions: rows.map(({ id, createdAt, updatedAt }) => ({ id, startedAt: createdAt.toISOString(), lastUsedAt: updatedAt.toISOString(), here: id === actor.sessionId })) };
+    },
+  }),
+
+  route({
+    ...API.endSession,
+    handler: async (ctx) => {
+      const { db, actor, body, params, ipHash } = ctx;
+      // Otherwise whoever finds an open screen could throw its owner out everywhere else.
+      await requirePassword(ctx, body.password, "session.end", "password");
+      const target = and(eq(session.id, params.id!), eq(session.userId, actor.id));
+      // Gone already, or someone else's: nothing to end, and nothing to tell.
+      if ((await db.select({ id: session.id }).from(session).where(target)).length === 0) return { ok: true };
+      await db.batch([db.delete(session).where(target), auditInsert(db, { actorId: actor.id, action: "session.end", result: "ok", ipHash })]);
+      if (params.id === actor.sessionId) forgetCookie(ctx);
+      return { ok: true };
+    },
+  }),
+
+  route({
     ...API.changePassword,
     handler: async (ctx) => {
       const { db, actor, body, ipHash } = ctx;
       const old = await requirePassword(ctx, body.current, "password.change", "current");
+      refuseEasyPassword(body.next, "next", [actor.name, actor.email, (await getWorkspace(db)).name]);
       const tools = await passwordTools(ctx);
+      const renewed = await renewSession(ctx);
       const mine = and(eq(account.userId, actor.id), eq(account.providerId, "credential"));
       await changeIf(db, { password_moved: sql`exists ${db.select({ id: account.id }).from(account).where(and(mine, eq(account.password, old)))}` }, [
         db.update(account).set({ password: await tools.hash(body.next) }).where(mine),
         db.delete(session).where(and(eq(session.userId, actor.id), ne(session.id, actor.sessionId))),
+        renewed.change,
         endCodeSteps(db, actor.id),
         forgetCodeTries(db, actor.id),
         db.delete(invites).where(and(eq(invites.userId, actor.id), isNull(invites.usedAt))),
         auditInsert(db, { actorId: actor.id, action: "password.change", targetKind: "person", targetId: actor.id, result: "ok", ipHash }),
       ]);
+      renewed.send();
       return { ok: true };
     },
   }),

@@ -206,6 +206,9 @@ export const API = {
   turnOffTwoStep: { method: "POST", path: "/api/two-step/off", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword, code: stepCode }), returns: z.object({ ok: z.literal(true) }) },
   signOut: { method: "POST", path: "/api/sign-out", access: ["owner", "editor", "reader"], returns: z.object({ ok: z.literal(true) }) },
   signOutEverywhere: { method: "POST", path: "/api/sign-out-everywhere", access: ["owner", "editor", "reader"], returns: z.object({ ok: z.literal(true) }) },
+  /** Where this person is signed in. No address or browser is saved, so there is none to show. */
+  sessions: { method: "GET", path: "/api/sessions", access: ["owner", "editor", "reader"], returns: z.object({ sessions: z.array(z.object({ id, startedAt: instant, lastUsedAt: instant, here: z.boolean() })) }) },
+  endSession: { method: "POST", path: "/api/sessions/:id/end", access: ["owner", "editor", "reader"], body: z.object({ password: typedPassword }), returns: z.object({ ok: z.literal(true) }) },
   changePassword: { method: "POST", path: "/api/password", access: ["owner", "editor", "reader"], body: z.object({ current: z.string().min(1).max(128), next: password }), returns: z.object({ ok: z.literal(true) }) },
   // Links look like /invite#<token>. The part after # is never sent to a server or saved in its logs.
   lookUpLink: { method: "POST", path: "/api/links/look-up", access: "public", body: z.object({ token }), returns: z.object({ purpose: z.enum(["invite", "reset"]), email: z.string(), role, workspaceName: z.string() }) },
@@ -216,6 +219,8 @@ export const API = {
   resetLink: { method: "POST", path: "/api/people/:id/reset-link", access: ["owner"], returns: linkView },
   changeRole: { method: "PATCH", path: "/api/people/:id", access: ["owner"], body: z.object({ role }), returns: z.object({ ok: z.literal(true) }) },
   removePerson: { method: "DELETE", path: "/api/people/:id", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
+  /** Signs them out on every device. */
+  endPersonSessions: { method: "DELETE", path: "/api/people/:id/sessions", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   /** For someone who lost their phone and their backup codes. */
   resetTwoStep: { method: "DELETE", path: "/api/people/:id/two-step", access: ["owner"], returns: z.object({ ok: z.literal(true) }) },
   settings: { method: "PATCH", path: "/api/settings", access: ["owner"], body: z.object({ name, currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter code, such as USD."), timeZone, weekStartsOn: z.number().int().min(0).max(6), fiscalYearStartMonth: z.number().int().min(1).max(12), readersSeeTranscripts: z.boolean() }).partial(), returns: workspaceView },

@@ -1,6 +1,6 @@
 // What people do, step by step, and what reaches the server.
 import { readFile } from "node:fs/promises";
-import { EVENTS, expect, file, NEW_INSTALL, OWNER, PEOPLE, READER, Refusal, SIGNED_OUT, test, TOKEN, VISITOR, reviewModule } from "./mock.ts";
+import { EVENTS, expect, file, NEW_INSTALL, OWNER, PEOPLE, READER, Refusal, REFUSED, SIGNED_OUT, test, TOKEN, VISITOR, reviewModule } from "./mock.ts";
 
 const DONE = { ok: true } as const;
 const IN = { ok: true, codeNeeded: false } as const;
@@ -229,7 +229,7 @@ test("a new password needs the current one", async ({ page, api }) => {
   await expect(page.getByText("Enter your current password.")).toBeVisible();
   await page.getByLabel("Current password", { exact: true }).fill("the old one");
   await page.getByRole("button", { name: "Change password" }).click();
-  await expect(page.getByText("Your password is changed.")).toBeVisible();
+  await expect(page.getByText("Your password is changed. Your other devices are signed out.")).toBeVisible();
   await expect(page.getByLabel("New password", { exact: true })).toHaveValue("");
   expect(server.last("changePassword").body).toEqual({ current: "the old one", next: "tangerine bicycle parade" });
 });
@@ -246,6 +246,60 @@ test("signing out here and everywhere", async ({ page, api }) => {
   expect(server.sent.map((item) => item.key)).not.toContain("signOutEverywhere");
   await page.getByRole("dialog").getByRole("button", { name: "Sign out everywhere" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("one other device is signed out with the password, by keyboard", async ({ page, api }) => {
+  const server = await api({ session: READER, endSession: new Refusal(400, "password_wrong", "Your current password isn't right, so nothing was changed.", "Try again.", { password: "That isn't your current password." }) });
+  await page.goto("/settings");
+  const list = page.getByRole("list", { name: "Signed-in devices" });
+  await expect(list.getByRole("listitem")).toHaveText([/Signed in Mar 1, 2027, 8:20 AM EST.*This device$/, /Signed in Feb 27, 2027, 9:10 AM EST.*Last used Feb 28, 2027, 9:45 PM EST/]);
+  await page.getByRole("button", { name: "Sign out the device from Feb 27, 2027, 9:10 AM EST" }).press("Enter");
+  await page.getByRole("dialog").getByLabel("Your password", { exact: true }).fill("not it");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("That isn't your current password.")).toBeVisible();
+  server.now({ endSession: () => { server.now({ sessions: { sessions: [{ id: "s1", startedAt: "2027-03-01T13:20:00.000Z", lastUsedAt: "2027-03-01T15:00:00.000Z", here: true }] } }); return DONE; } });
+  await page.getByRole("dialog").getByLabel("Your password", { exact: true }).fill("tangerine bicycle parade");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("That device is signed out.")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Signed-in devices" })).toBeFocused();
+  expect(server.last("endSession")).toMatchObject({ params: { id: "s2" }, body: { password: "tangerine bicycle parade" } });
+});
+
+test("if the list of devices fails to load, signing out everywhere still works", async ({ page, api }) => {
+  await api({ session: READER, sessions: REFUSED });
+  await page.goto("/settings");
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  await expect(page.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
+});
+
+test("an owner signs someone out everywhere", async ({ page, api }) => {
+  const server = await api({ endPersonSessions: DONE });
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Sign out Dev Kowalczyk everywhere" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Their password stays the same");
+  await page.getByRole("button", { name: "Sign them out" }).click();
+  await expect(page.getByText("Dev Kowalczyk is signed out everywhere.")).toBeVisible();
+  expect(server.last("endPersonSessions").params).toEqual({ id: "u2" });
+});
+
+test("a tab that comes back into view stops showing data once the session is over", async ({ page, api }) => {
+  const server = await api();
+  await page.goto("/people");
+  await expect(page.getByText("dev@harborlane.example")).toBeVisible();
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  await page.getByLabel("Their work email").fill("kim@harborlane.example");
+  const back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const asked = () => server.sent.filter(({ key }) => key === "session").length;
+  const before = asked();
+  await back();
+  await expect.poll(asked).toBe(before + 1);
+  // Still signed in: nothing moves, and what was typed stays.
+  await expect(page.getByLabel("Their work email")).toHaveValue("kim@harborlane.example");
+  server.now({ session: VISITOR });
+  await back();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("harborlane.example");
 });
 
 test("a reader's menu has no owner pages, and an unknown address says so", async ({ page, api }) => {

@@ -76,6 +76,20 @@ test("an unexpected error keeps its text out of the answer, the logs and the err
   expect(JSON.stringify([answer.body, lines, results])).not.toContain("quillmere");
 });
 
+test("a refused request is written down with its reason, and without what was sent", async () => {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, "warn").mockImplementation((line) => void lines.push(String(line)));
+  const refused = [
+    await call("/owner", null), await call("/owner", "reader"), await call("/echo", "reader", post('{"n":1}', { origin: "https://evil.example" })),
+    await call("/echo", "reader", post('{"n":"maya@quillmere.example"}')), await call("/nowhere", null),
+  ];
+  spy.mockRestore();
+  expect(lines.map((line) => JSON.parse(line))).toEqual([
+    ["signed_out", "/owner", undefined], ["no_access", "/owner", "u1"], ["wrong_origin", "/echo", undefined], ["bad_input", "/echo", "u1"], ["not_found", "unknown", undefined],
+  ].map(([code, route, id], i) => expect.objectContaining({ level: "warn", code, route, ref: refused[i]!.body.error.ref, ...(id && { id }) })));
+  expect(lines.join()).not.toMatch(/quillmere|evil/);
+});
+
 test("two routes can't share an address", () => {
   expect(() => buildApp([routes[0]!, routes[0]!], { getActor: async () => null })).toThrow("Two routes share");
 });

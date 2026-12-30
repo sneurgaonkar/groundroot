@@ -8,7 +8,7 @@ import { audit, Browser, db, interrupt, join, OWNER_EMAIL, PASSWORD, setUp, toke
 import { eq } from "drizzle-orm";
 import { user } from "../../db/schema.ts";
 
-const NAMES = ["session", "setup", "signIn", "signOut", "signOutEverywhere", "changePassword", "lookUpLink", "acceptLink", "signInCode", "startTwoStep", "confirmTwoStep", "newBackupCodes", "turnOffTwoStep", "resetTwoStep", "people", "invite", "cancelInvite", "resetLink", "changeRole", "removePerson", "settings"] as const;
+const NAMES = ["session", "setup", "signIn", "signOut", "signOutEverywhere", "sessions", "endSession", "endPersonSessions", "changePassword", "lookUpLink", "acceptLink", "signInCode", "startTwoStep", "confirmTwoStep", "newBackupCodes", "turnOffTwoStep", "resetTwoStep", "people", "invite", "cancelInvite", "resetLink", "changeRole", "removePerson", "settings"] as const;
 
 test("this area answers exactly the addresses it owns, each with the contract's rule", () => {
   const listed = authRoutes.map(({ method, path, access }) => ({ method, path, access }));

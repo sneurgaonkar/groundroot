@@ -1,4 +1,4 @@
-/** A random id: 128 bits, letters and digits only. */
+/** A random id: 122 random bits, letters and digits only. */
 export const newId = (): string => crypto.randomUUID().replaceAll("-", "");
 
 /** A random token for a private link: 256 bits. Store only its hash. */

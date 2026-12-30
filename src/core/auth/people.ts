@@ -7,6 +7,7 @@ import { API } from "../contract.ts";
 import { AppError, defineErrors } from "../errors.ts";
 import { route, type Route } from "../http.ts";
 import { changeIf, isOpen, isOwner, personExists } from "./guard.ts";
+import { endCodeSteps } from "./session.ts";
 
 defineErrors({
   last_owner: { status: 409, what: "This is the only owner, and Groundroot needs at least one.", next: "Make someone else an owner first, then try again." },
@@ -51,6 +52,19 @@ export const peopleRoutes: Route[] = [
         db.update(user).set({ role: body.role }).where(eq(user.id, id)),
         ...(becomesOwner ? [openAlert(db, "new_owner", id)] : [endLinksBy(db, id), closeAlert(db, "new_owner", id)]),
         auditInsert(db, { actorId: actor.id, action: "role.change", targetKind: "person", targetId: id, result: "ok", ipHash }),
+      ]);
+      return { ok: true };
+    },
+  }),
+
+  route({
+    ...API.endPersonSessions,
+    handler: async ({ db, actor, params, ipHash }) => {
+      const id = params.id!;
+      await changeIf(db, { no_access: isOwner(db, actor.id), not_found: personExists(db, id) }, [
+        db.delete(session).where(eq(session.userId, id)),
+        endCodeSteps(db, id),
+        auditInsert(db, { actorId: actor.id, action: "person.sign_out", targetKind: "person", targetId: id, result: "ok", ipHash }),
       ]);
       return { ok: true };
     },

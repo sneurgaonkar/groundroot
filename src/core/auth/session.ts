@@ -3,6 +3,7 @@
 // and audit log apply to everything.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { isAPIError } from "better-auth/api";
+import { makeSignature } from "better-auth/crypto";
 import { betterAuth } from "better-auth/minimal";
 import { twoFactor as twoFactorPlugin } from "better-auth/plugins/two-factor";
 import { and, eq, gt, lte, or, sql } from "drizzle-orm";
@@ -13,7 +14,7 @@ import { auditInsert } from "../audit.ts";
 import { deriveSecret } from "../crypto.ts";
 import { AppError, defineErrors } from "../errors.ts";
 import type { Actor, RouteContext, SignedIn } from "../http.ts";
-import { newId } from "../ids.ts";
+import { newId, newToken } from "../ids.ts";
 import { takeTry } from "../limits.ts";
 import { log } from "../log.ts";
 
@@ -185,6 +186,21 @@ export async function finishSession(ctx: RouteContext<unknown>, before: Credenti
 export function forgetCookie(ctx: RouteContext<unknown>): void {
   const { session: name, secure } = cookiesFor(ctx.request);
   ctx.headers.append("set-cookie", `${name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
+}
+
+/**
+ * Gives this session a new secret, so that a copy of its cookie stops working.
+ * Put `change` in the batch that needs it, and call `send` once that is saved.
+ */
+export async function renewSession(ctx: SignedIn<unknown>): Promise<{ change: BatchItem<"sqlite">; send: () => void }> {
+  const token = newToken();
+  const { secret } = await (await openAuth(ctx.db, ctx.env, ctx.request)).$context;
+  const value = encodeURIComponent(`${token}.${await makeSignature(token, secret)}`);
+  const { session: name, secure } = cookiesFor(ctx.request);
+  return {
+    change: ctx.db.update(session).set({ token }).where(eq(session.id, ctx.actor.sessionId)),
+    send: () => ctx.headers.append("set-cookie", `${name}=${value}; Max-Age=${SESSION_LIFE / 1000}; Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`),
+  };
 }
 
 export const PASSWORD_TRIES = 10;

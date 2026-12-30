@@ -15,7 +15,7 @@ export const PASSWORD = "made-up-password-1";
 export const OWNER_EMAIL = "maya@quillmere.example";
 export const SETUP = { setupCode: env.SETUP_CODE, name: "Maya Example", email: OWNER_EMAIL, password: PASSWORD, workspaceName: "Quillmere Shifts", timeZone: "America/Chicago", fiscalYearStartMonth: 2 };
 
-type AuthRoute = "session" | "setup" | "signIn" | "signOut" | "signOutEverywhere" | "changePassword" | "lookUpLink" | "acceptLink" | "signInCode" | "startTwoStep" | "confirmTwoStep" | "newBackupCodes" | "turnOffTwoStep" | "resetTwoStep" | "people" | "invite" | "cancelInvite" | "resetLink" | "changeRole" | "removePerson" | "settings";
+type AuthRoute = "session" | "setup" | "signIn" | "signOut" | "signOutEverywhere" | "sessions" | "endSession" | "endPersonSessions" | "changePassword" | "lookUpLink" | "acceptLink" | "signInCode" | "startTwoStep" | "confirmTwoStep" | "newBackupCodes" | "turnOffTwoStep" | "resetTwoStep" | "people" | "invite" | "cancelInvite" | "resetLink" | "changeRole" | "removePerson" | "settings";
 type Options = { id?: string; headers?: Record<string, string> };
 
 const app = buildApp(authRoutes, { getActor });

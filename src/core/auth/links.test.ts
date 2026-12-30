@@ -90,8 +90,8 @@ test("used, replaced, canceled, expired and made-up links all get the same answe
 
 test("an invite still works just before seven days, and a reset stops at 24 hours", async () => {
   const owner = await setUp();
-  const me = (await owner.who())!.id;
-  const reset = tokenIn((await owner.call("resetLink", {}, { id: me })).body.url);
+  const { id } = await join(owner, "editor");
+  const reset = tokenIn((await owner.call("resetLink", {}, { id })).body.url);
   const invite = tokenIn((await owner.call("invite", { email: KIM, role: "reader" })).body.url);
   later(24 * HOUR);
   expect((await accept(reset)).code).toBe("link_dead");

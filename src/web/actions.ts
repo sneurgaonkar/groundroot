@@ -6,6 +6,8 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "sign_in": ["Signed in", "sign in"],
   "sign_out": ["Signed out", "sign out"],
   "sign_out_everywhere": ["Signed out everywhere", "sign out everywhere"],
+  "session.end": ["Signed out one of their devices", "sign out one of their devices"],
+  "person.sign_out": ["Signed someone out everywhere", "sign someone out everywhere"],
   "password.change": ["Changed their password", "change their password"],
   "two_step.on": ["Turned on two-step sign-in", "turn on two-step sign-in"],
   "two_step.off": ["Turned off two-step sign-in", "turn off two-step sign-in"],

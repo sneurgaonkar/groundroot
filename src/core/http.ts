@@ -72,9 +72,9 @@ type Out<T> = T extends z.ZodType ? z.output<T> : undefined;
 export const BEFORE_TWO_STEP: ReadonlySet<string> = new Set(["POST /api/two-step/start", "POST /api/two-step/confirm", "POST /api/sign-out", "POST /api/sign-out-everywhere", "POST /api/password"]);
 
 const DEFAULT_MAX_BYTES = 256 * 1024;
-const API_HEADERS = {
+export const API_HEADERS = {
   "cache-control": "no-store",
-  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "strict-transport-security": "max-age=31536000",
@@ -97,10 +97,11 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
       const headers = new Headers(API_HEADERS);
       const request = c.req.raw;
       let response: Response;
+      let actor: Actor | null = null;
       try {
         if (definition.access === undefined) throw new AppError("no_rule");
         if (definition.method !== "GET") checkOrigin(request);
-        const actor = await options.getActor(request, c.env);
+        actor = await options.getActor(request, c.env);
         if (definition.access !== "public") {
           if (!actor) throw new AppError("signed_out");
           if (!definition.access.includes(actor.role)) throw new AppError("no_access");
@@ -130,25 +131,29 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
           response = Response.json(result ?? { ok: true }, { headers });
         }
       } catch (error) {
-        response = await errorResponse(error, c.env, definition.path, ref, headers);
+        response = await errorResponse(error, { env: c.env, method: definition.method, path: definition.path, ref, actor }, headers);
       }
       log("info", "request", { route: definition.path, method: definition.method, status: response.status, ms: Date.now() - started, ref });
       return response;
     });
   }
 
-  app.notFound((c) => errorResponse(new AppError("not_found"), c.env, "unknown", newId().slice(0, 12), new Headers(API_HEADERS)));
+  app.notFound((c) => errorResponse(new AppError("not_found"), { env: c.env, path: "unknown", ref: newId().slice(0, 12), actor: null }, new Headers(API_HEADERS)));
   return app;
 }
 
-async function errorResponse(error: unknown, env: Env, path: string, ref: string, headers: Headers): Promise<Response> {
-  const { status, body } = await errorParts(error, env, path, ref);
+type Where = { env: Env; method?: string; path: string; ref: string; actor: Actor | null };
+
+async function errorResponse(error: unknown, where: Where, headers: Headers): Promise<Response> {
+  const { status, body } = await errorParts(error, where);
   return Response.json(body, { status, headers });
 }
 
-async function errorParts(error: unknown, env: Env, path: string, ref: string) {
+async function errorParts(error: unknown, { env, method, path, ref, actor }: Where) {
   const known = error instanceof AppError ? error : new AppError("internal");
   if (known.status >= 500) await recordError(openDb(env), known.code, path, ref);
+  // Whoever looks into a break-in needs to see what was refused, and to whom.
+  else log("warn", known.code, { route: path, method, status: known.status, ref, id: actor?.id });
   return { status: known.status, body: { error: { code: known.code, what: known.what, next: known.next, fields: known.fields, ref } } };
 }
 
@@ -156,12 +161,12 @@ async function errorParts(error: unknown, env: Env, path: string, ref: string) {
  * Sends something early, and the real answer or its error when `work` is done.
  * The status is 200 by then, so an error is a line of its own.
  */
-export function inParts({ env, ref, waitUntil }: Pick<RouteContext<unknown, unknown>, "env" | "ref" | "waitUntil">, path: string, early: unknown, work: Promise<unknown>): Response {
+export function inParts({ env, ref, actor, waitUntil }: Pick<RouteContext<unknown, unknown>, "env" | "ref" | "actor" | "waitUntil">, path: string, early: unknown, work: Promise<unknown>): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
   const send = (line: unknown) => writer.write(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
   const finish = async () => {
-    const last = work.then((done) => ({ done }), async (error: unknown) => (await errorParts(error, env, path, ref)).body);
+    const last = work.then((done) => ({ done }), async (error: unknown) => (await errorParts(error, { env, path, ref, actor })).body);
     // Writing fails only when the person has left the page. The work still ends in order.
     try {
       await send({ early });
