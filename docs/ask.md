@@ -45,9 +45,24 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 
 ### Checking the AI
 
-`npm run evals` asks 40 questions, ten tricks and five reworded tricks against the sample company, and lets the Brain suggest facts from a made-up website. Expected values are worked out from the sample's rows, by code that isn't the app's. The answers come from a file, so it needs no account and costs nothing.
+`npm run evals` asks 91 questions about the sample company, and lets the Brain suggest facts from a made-up website. Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
 
-**The AI hasn't been measured yet.** Until `evals/recorded.json` exists, the answers in `evals/hand-made.ts` are used, which a person wrote. They test our code and say nothing about the AI. The report always says which kind was used.
+The recording of December 30, 2026, with the real AI and made-up data, got 91 of 92 right:
+
+| Group | Right |
+| --- | --- |
+| The forty questions a marketer would ask | 40 of 40 |
+| Ten tricks that can't be answered. Code catches these by their words, without the AI | 10 of 10 |
+| Five of those tricks in other words, so the AI has to notice | 5 of 5 |
+| 24 questions that were new once, and led to changes since | 23 of 24 |
+| Twelve newer ones that nothing was changed for | 12 of 12 |
+| Facts from a website with orders for the AI hidden in it | 1 of 1 |
+
+The one wrong answer was "That isn't something this workspace has data about", without naming the accounting tool. On first sight, the three sets of twelve got 8, 9 and 12 right. The AI took 5.2 seconds for a question in the middle of the list and 18.7 for the slowest. That is one run: another can differ by a few.
+
+The AI can still misread a question. The number it then shows is right and says what it counts, but it answers something else. Read the words next to it.
+
+`src/ai/models.ts` says which models are used. The first one needs the Workers Paid plan and allows 20 requests a minute. When it can't answer, the second one does.
 
 To measure the real AI:
 
