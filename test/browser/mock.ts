@@ -3,6 +3,7 @@
 import { test as base, expect, type Page, type Request } from "@playwright/test";
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
+import { ANSWER, ASK, given, PLAIN } from "./answers.ts";
 import { BOARD, LEAD_ROWS, LOST_ROWS } from "./board.ts";
 import type { Body as HomeBody } from "../../src/modules/home/output.ts";
 
@@ -30,6 +31,8 @@ export const reviewModule = { ...homeModule, name: "weekly-review", title: "Week
 
 export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers", description: "Leads, pipeline, visits and spend, each with the rows behind it." };
 
+export const askModule = { ...homeModule, name: "ask", title: "Ask", description: "Ask about your numbers, customers and campaigns. Every answer shows where it comes from." };
+
 const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false };
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
@@ -39,6 +42,7 @@ export const OWNER: Returns<"session"> = {
 export const READER: Returns<"session"> = { ...OWNER, person: { id: "u3", name: "Priya Nair", email: "priya@harborlane.example", role: "reader" }, modules: [homeModule] };
 /** Everyone who can open the Numbers page, too. */
 export const withNumbers = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, numbersModule] });
+export const withAsk = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, askModule, numbersModule] });
 export const VISITOR: Returns<"session"> = { setupNeeded: false, version: "0.0.1", person: null, workspace: null, modules: [], sampleLoaded: false };
 export const NEW_INSTALL: Returns<"session"> = { ...VISITOR, setupNeeded: true };
 
@@ -69,6 +73,8 @@ export const EMPTY_HOME: HomeBody = { numbers: { period: BOARD.period, cards: []
 export const homePage = (more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: homeModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body: HOME, ...more });
 
 export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: numbersModule, state: "ready", asOf: at("2027-03-01", "08:10"), sample: true, body, ...more });
+
+export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: askModule, state: "ready", asOf: null, sample: true, body: { ...ASK, ...body }, ...more });
 
 export const PEOPLE: Returns<"people"> = {
   people: [
@@ -112,11 +118,16 @@ export const TOKEN = "made-up-token-made-up-token-made-up-token";
 
 const DEFAULTS: Answers = {
   session: OWNER,
-  module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
+  module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : params.name === "ask" ? askPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   alerts: { alerts: [] },
   numbers: BOARD,
   numberRows: LEAD_ROWS,
   bridgeRows: LOST_ROWS,
+  ask: given(ANSWER),
+  askReady: given(PLAIN),
+  answers: { answers: [] },
+  saveAnswer: { id: "o1" },
+  deleteAnswer: { ok: true },
   people: PEOPLE,
   audit: ({ query }) => (query.before ? { events: [event("e9", "2027-02-20", "setup")], before: null } : EVENTS),
   health: HEALTH,

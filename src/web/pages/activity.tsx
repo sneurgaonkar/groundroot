@@ -17,6 +17,8 @@ const ACTIONS: Record<string, [done: string, tried: string]> = {
   "sign_out_everywhere": ["Signed out everywhere", "sign out everywhere"],
   "password.change": ["Changed their password", "change their password"],
   "invite.create": ["Made an invite link", "make an invite link"],
+  "answer.save": ["Saved an answer from Ask", "save an answer from Ask"],
+  "answer.delete": ["Deleted a saved answer", "delete a saved answer"],
   "invite.cancel": ["Canceled a link", "cancel a link"],
   "invite.accept": ["Joined with an invite", "join with an invite"],
   "reset_link.create": ["Made a password reset link", "make a password reset link"],

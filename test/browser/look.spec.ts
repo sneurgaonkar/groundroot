@@ -3,8 +3,9 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { ANSWER, PLAIN } from "./answers.ts";
 import { LATE, NO_NUMBERS } from "./board.ts";
-import { ALERT, type Answers, EMPTY_HOME, expect, homePage, NEW_INSTALL, numbersPage, OWNER, REFUSED, test, TOKEN, VISITOR, withNumbers } from "./mock.ts";
+import { ALERT, type Answers, askPage, EMPTY_HOME, expect, homePage, NEW_INSTALL, numbersPage, OWNER, REFUSED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -25,6 +26,11 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["late numbers", "/m/numbers?period=this_week", { session: withNumbers(), numbers: LATE }],
   ["one number", "/m/numbers?metric=leads", { session: withNumbers() }],
   ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],
+  ["ask", "/m/ask", { session: withAsk() }],
+  ["ask without AI", "/m/ask", { session: withAsk(), module: askPage({ ai: "off" }) }],
+  ["ask without data", "/m/ask", { session: withAsk(), module: askPage({ examples: [], ready: [] }) }],
+  ["an answer", "/m/ask", { session: withAsk() }, async (page) => { await page.getByRole("button", { name: "How did new leads change last week" }).click(); await page.getByRole("button", { name: "Copy" }).waitFor(); }],
+  ["saved answers", "/m/ask", { session: withAsk(), answers: { answers: [{ id: "o1", answer: ANSWER }, { id: "o2", answer: PLAIN }] } }, async (page) => { for (const item of await page.locator("summary").all()) await item.click(); }],
   ["module without data", "/m/weekly-review", { session: { ...OWNER, sampleLoaded: false } }],
   ["error", "/people", { people: REFUSED }],
   ["people", "/people"],
