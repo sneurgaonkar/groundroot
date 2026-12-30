@@ -10,7 +10,7 @@ import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
 import { AppError, defineErrors } from "./errors.ts";
 import { route, type Role, type Route } from "./http.ts";
-import type { DataKind, LoadedModule } from "./module.ts";
+import { MENU_GROUPS, type DataKind, type LoadedModule, type ModuleManifest } from "./module.ts";
 
 type View = z.output<typeof moduleView>;
 
@@ -25,18 +25,21 @@ defineErrors({
   module_output: { status: 500, what: "This page put together something we couldn't check, so we didn't show it.", next: "Try again. If it keeps happening, give the reference code to the person who runs Groundroot for you." },
 });
 
+const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
+
 /** An owner gets every module, to switch them. Everyone else gets only those they can open. */
 export async function listModules(db: Db, role: Role, list: readonly LoadedModule[] = modules): Promise<View[]> {
   const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
   const ready = await kindsWithRows(db, list);
   return [...list]
-    .sort((a, b) => a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
-    .map(({ manifest: { order: _order, enabledByDefault, ...shown } }) => {
+    .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
+    .map(({ manifest }) => {
+      const { order: _order, enabledByDefault, menu, ...shown } = manifest;
       const dataReady = shown.needs.every((kind) => ready.has(kind));
       // A new install shows release 1, plus later modules once their data is there.
       const early = shown.release === 1 || (shown.needs.length > 0 && dataReady);
-      return { ...shown, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early) };
+      return { ...shown, menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early) };
     })
     .filter((view) => role === "owner" || (view.enabled && view.roles.includes(role)));
 }

@@ -1,6 +1,7 @@
 // The agreement between the Worker and the screens: every address, what it
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
+import { MENU_GROUPS } from "./module.ts";
 
 export const role = z.enum(["owner", "editor", "reader"]);
 /** They can change things and read customer calls, so a password alone isn't enough. Readers may choose. */
@@ -16,7 +17,7 @@ const timeZone = z.string().max(64).refine((v) => { try { new Intl.DateTimeForma
 export const errorBody = z.object({ error: z.object({ code: z.string(), what: z.string(), next: z.string(), ref: z.string(), fields: z.record(z.string(), z.string()).optional() }) });
 
 export const workspaceView = z.object({ name: z.string(), currency: z.string(), timeZone: z.string(), weekStartsOn: z.number(), fiscalYearStartMonth: z.number(), readersSeeTranscripts: z.boolean() });
-export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: z.array(z.string()) });
+export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: z.array(z.string()) });
 export const personView = z.object({ id, name: z.string(), email: z.string(), role, lastSeenAt: instant.nullable(), twoStep: z.boolean() });
 export const inviteView = z.object({ id, purpose: z.enum(["invite", "reset"]), email: z.string(), role, expiresAt: instant });
 export const linkView = z.object({ url: z.string(), expiresAt: instant });
@@ -25,6 +26,8 @@ export const alertView = z.object({ id, kind: z.string(), subject: z.string(), w
 export const backupView = z.object({ key: z.string(), createdAt: instant, bytes: z.number() });
 export const healthView = z.object({
   ok: z.boolean(), version: z.string(), databaseBytes: z.number().nullable(), databaseLimitBytes: z.number(),
+  /** Plain row counts, not metrics: those come from src/metrics. Kinds with no rows are left out. */
+  stored: z.array(z.object({ kind: z.enum(["companies", "leads", "deals", "calls", "meetings", "campaigns"]), rows: z.number() })),
   jobs: z.array(z.object({ name: z.string(), lastOkAt: instant.nullable(), lastErrorCode: z.string().nullable(), failuresInARow: z.number() })),
   sources: z.array(z.object({ id, label: z.string(), kind: z.string(), status: z.string(), lastOkAt: instant.nullable(), late: z.boolean() })),
   errors: z.array(z.object({ code: z.string(), route: z.string(), version: z.string(), times: z.number(), lastSeen: instant })),
@@ -78,15 +81,24 @@ export const definitionView = z.object({
 export const numberCard = z.object({
   definition: definitionView, period: periodView, currency: z.string().nullable(), value: z.number().nullable(),
   parts: z.array(z.object({ label: z.string(), value: z.number() })), asOf: instant.nullable(), late: z.boolean(), complete: z.boolean(), notes: z.array(z.string()),
+  /** From the sample company, while a real tool brings other numbers. */
+  sample: z.boolean(),
   /** Against the middle of the eight whole weeks before. `say` is the whole sentence. */
-  comparison: z.object({ state: z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "unknown"]), usual: z.number().nullable(), say: z.string() }),
+  comparison: z.object({ state: z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "too_few", "unknown"]), usual: z.number().nullable(), say: z.string() }),
+  /** Each part next to its usual level, largest difference first. They add up. Empty unless the number is unusual and split by channel or campaign. */
+  against: z.array(z.object({ label: z.string(), value: z.number(), usual: z.number(), difference: z.number() })),
   trend: z.array(z.object({ weekStart: z.iso.date(), value: z.number().nullable(), complete: z.boolean(), definitionVersion: z.number() })),
 });
 export const bridgeView = z.object({
   period: periodView, currency: z.string(), openAtStart: z.number(), new: z.number(), raised: z.number(), lowered: z.number(), won: z.number(), lost: z.number(), openAtEnd: z.number(),
   pushedDeals: z.number(), pushedValue: z.number(), notes: z.array(z.string()),
 });
-export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), bridge: bridgeView.nullable() });
+/** What is unusual, in sentences made by code. `held` names the numbers that can't be judged yet. */
+export const standoutsView = z.object({
+  state: z.enum(["found", "none", "nothing"]), say: z.string(), held: z.array(z.string()),
+  found: z.array(z.object({ id: metricId, title: z.string(), state: z.enum(["above", "below"]), say: z.string(), where: z.string().nullable() })).max(3),
+});
+export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), standouts: standoutsView, bridge: bridgeView.nullable() });
 export const presetName = z.enum(["this_week", "last_week", "last_4_weeks", "quarter_to_date"]);
 export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pushed"]);
 export const rowsView = z.object({
@@ -194,6 +206,8 @@ export const API = {
     person: z.object({ id, name: z.string(), email: z.string(), role, twoStep: z.boolean() }).nullable(),
     // Only for someone signed in. An owner without two-step sign-in gets no modules until it is on.
     workspace: workspaceView.nullable(), modules: z.array(moduleView), sampleLoaded: z.boolean(),
+    /** The sample is loaded and a real tool brings numbers too. */
+    sampleMixed: z.boolean(),
   }) },
   setup: { method: "POST", path: "/api/setup", access: "public", body: z.object({ setupCode: z.string().min(1, "Enter the setup code.").max(200), name, email, password, workspaceName: name, timeZone, fiscalYearStartMonth: z.number().int().min(1).max(12) }), returns: z.object({ ok: z.literal(true) }) },
   signIn: { method: "POST", path: "/api/sign-in", access: "public", body: z.object({ email, password: typedPassword }), returns: signedIn },

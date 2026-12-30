@@ -17,9 +17,18 @@ export type ModuleManifest = {
   /** Kinds of data it can't work without, such as "deals". Empty if none. */
   needs: DataKind[];
   enabledByDefault: boolean;
+  /** Its place within its part of the menu. */
   order: number;
+  menu?: {
+    /** "main", unless it says otherwise: a page people read. "setup": one they visit to change how things work. */
+    group?: MenuGroup;
+    /** A few words under the title, when the title alone doesn't say what the page is. */
+    note?: string;
+  };
 };
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"] as const;
+export const MENU_GROUPS = ["main", "setup"] as const;
+export type MenuGroup = (typeof MENU_GROUPS)[number];
 export type DataKind = (typeof DATA_KINDS)[number];
 
 export type ReadContext = {

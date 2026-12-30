@@ -24,7 +24,7 @@ It doesn't predict, and it doesn't say why something happened. It can show what 
 
 | You see | What it means |
 | --- | --- |
-| "Typed questions are off" | The AI is switched off. The ready-made questions still work |
+| "Typed questions are off" | The AI is switched off. The questions marked "No AI" still work |
 | "This month's AI limit is used up" | Wait for next month, or raise the limit as shown below |
 | A list in place of sentences | The AI's words didn't pass our checks, or took too long. The numbers are the same |
 | "Not final" or "Late" | Some days are still coming in, so the number can change |

@@ -38,6 +38,27 @@ test("an empty question is marked, and nothing is sent", async ({ page, api }) =
   expect(server.sent.filter((item) => item.key === "ask")).toEqual([]);
 });
 
+test("six good questions show first, and the rest behind one click", async ({ page, api }) => {
+  const label = (n: number) => `Ready question ${n}?`;
+  const ids = ["leads_week", "pipeline_change", "spend_channels", "customers_price", "won_quarter", "qualified_month", "campaigns_now"] as const;
+  const full = { ready: ids.map((id, i) => ({ id, label: label(i + 1) })), examples: ["Typed one?", "Typed two?", "Typed three?"] };
+  const server = await api({ session: withAsk(), module: askPage(full) });
+  await page.goto("/m/ask");
+  const list = page.getByRole("region", { name: "Good questions to start with" });
+  const shown = list.locator("li:visible");
+  await expect(shown).toHaveText([...[1, 2, 3, 4].map((n) => `${label(n)} No AI`), "Typed one?", "Typed two?"]);
+  await expect(list).toContainText("The ones marked “No AI” always work.");
+  await list.getByText("More questions").press("Enter");
+  await expect(shown).toHaveCount(10);
+  await list.getByRole("button", { name: label(7) }).click();
+  expect(server.last("askReady").body).toEqual({ id: "campaigns_now" });
+  // Without AI, only the questions that need none are offered.
+  server.now({ module: askPage({ ...full, ai: "off" }) });
+  await page.reload();
+  await expect(shown).toHaveText([1, 2, 3, 4, 5, 6].map(label));
+  await expect(list).toContainText("These use no AI. They always work.");
+});
+
 test("a ready-made question needs no AI", async ({ page, api }) => {
   const server = await api({ session: withAsk() });
   await page.goto("/m/ask");

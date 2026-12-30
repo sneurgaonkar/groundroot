@@ -2,7 +2,7 @@
 import { NO_NUMBERS } from "./board.ts";
 import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withAsk, withNumbers, YOUR_DATA } from "./mock.ts";
 
-const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, aiSpendUsd: 0, jobs: [], sources: [], errors: [] };
+const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, stored: [], aiSpendUsd: 0, jobs: [], sources: [], errors: [] };
 const noSample = { ...OWNER, sampleLoaded: false };
 
 const pages: { path: string; title: string; key: keyof Answers; answers: Answers; empty: string; next?: { role: "link" | "button"; name: string } }[] = [

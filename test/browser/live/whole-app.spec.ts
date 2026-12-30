@@ -79,7 +79,7 @@ test("the sample company loads and fills Home", async () => {
   await owner.getByRole("button", { name: "Load the sample company" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible({ timeout: 45_000 });
   await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeVisible();
-  await expect(owner.getByText("160", { exact: true })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Last week's numbers" })).toBeVisible();
 });
 
 test("an invited reader joins, and sees only what a reader may", async () => {
@@ -96,7 +96,7 @@ test("an invited reader joins, and sees only what a reader may", async () => {
   await reader.getByLabel("Choose a password", { exact: true }).fill(READER.password);
   await reader.getByRole("button", { name: "Join" }).click();
   await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await expect(reader.getByRole("navigation", { name: "Manage" }).getByRole("link")).toHaveText(["Settings"]);
+  await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Settings"]);
   // The server refuses too, not only the menu.
   expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403]);
 
@@ -141,6 +141,7 @@ test("the activity log tells the story, and Health is well", async () => {
   expect(readFileSync(await (await saved).path(), "utf8")).toContain("invite.accept");
   await owner.getByRole("link", { name: "Health" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "What is stored" })).toContainText(/Deals\s*160/);
   await expect(owner.getByRole("alert")).toHaveCount(0);
 });
 
@@ -172,7 +173,7 @@ test("the backup opens in a second, empty install, with the old passwords and co
   await page.getByLabel("Backup code").fill(backupCodes[0]!);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await expect(page.getByText("160", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Last week's numbers" })).toBeVisible();
   await page.context().close();
 });
 
@@ -192,5 +193,5 @@ test("removing the sample leaves an empty workspace", async () => {
   await expect(owner.getByRole("complementary", { name: "Sample data" })).toBeHidden({ timeout: 45_000 });
   await owner.getByRole("link", { name: "Home" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await expect(owner.getByText("160", { exact: true })).toBeHidden();
+  await expect(owner.getByRole("heading", { name: "Last week's numbers" })).toBeHidden();
 });

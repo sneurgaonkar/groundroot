@@ -56,7 +56,7 @@ Corsair's sign-in pages ask for more than Groundroot uses, such as editing conta
 
 ## What the AI sees
 
-Two things use AI, and only when you start them: a question you type or pick as an example under Ask, and facts suggested from your website under Brain. The ready-made questions don't use it.
+Two things use AI, and only when you start them: a question you type or pick as an example under Ask, and facts suggested from your website under Brain. The questions marked "No AI" don't use it.
 
 | Step | What is sent |
 | --- | --- |

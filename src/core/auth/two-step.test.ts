@@ -325,7 +325,7 @@ test("every way to become an editor leads to setting it up first, and a reader m
 test("every way to become an owner leads to setting it up first", async () => {
   const first = await newOwner();
   const session = await first.call("session");
-  expect(API.session.returns.parse(session.body)).toMatchObject({ person: { role: "owner", twoStep: false }, modules: [], sampleLoaded: false });
+  expect(API.session.returns.parse(session.body)).toMatchObject({ person: { role: "owner", twoStep: false }, modules: [], sampleLoaded: false, sampleMixed: false });
   expect((await first.call("people")).code).toBe("two_step_needed");
   await first.turnOnTwoStep();
   expect((await first.call("people")).status).toBe(200);

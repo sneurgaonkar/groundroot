@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, PLAIN } from "./answers.ts";
-import { LATE, NO_NUMBERS } from "./board.ts";
+import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 
 const alerts = { alerts: [ALERT] };
@@ -40,6 +40,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["numbers", "/m/numbers", { session: withNumbers() }],
   ["numbers for other days", "/m/numbers?custom=yes", { session: withNumbers() }],
   ["no numbers", "/m/numbers", { session: withNumbers(), module: numbersPage(NO_NUMBERS) }],
+  ["own numbers next to the sample", "/m/numbers", { session: { ...withNumbers(), sampleMixed: true }, module: numbersPage(MIXED) }],
   ["late numbers", "/m/numbers?period=this_week", { session: withNumbers(), numbers: LATE }],
   ["one number", "/m/numbers?metric=leads", { session: withNumbers() }],
   ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],

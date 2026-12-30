@@ -14,7 +14,7 @@ function card(id: Definition["id"], title: string, unit: Definition["unit"], spl
   const word = { above: "Above", below: "Below", usual: "Close to" }[state];
   return {
     definition: { id, title, unit, version: 1, text: `How ${title.toLowerCase()} is counted, in one sentence.`, factKey: null, splitBy, better: "up" },
-    period, currency: unit === "money" ? "USD" : null, value, parts: [], asOf: "2027-03-01T08:10:00.000Z", late: false, complete: true, notes: [],
+    period, currency: unit === "money" ? "USD" : null, value, parts: [], asOf: "2027-03-01T08:10:00.000Z", late: false, sample: false, complete: true, notes: [], against: [],
     comparison: { state, usual: usualOf(values), say: `${word} the usual ${typical}.` },
     trend: values.map((one, i) => ({ weekStart: weeks[i]!, value: one, complete: true, definitionVersion: 1 })),
     ...more,
@@ -24,6 +24,7 @@ function card(id: Definition["id"], title: string, unit: Definition["unit"], spl
 const leads = card("leads", "Leads", "count", "channel", [52, 49, 38, 41, 55, 58, 53, 57, 60, 54, 56, 31], "below", "56", {
   parts: [{ label: "Organic search", value: 14 }, { label: "LinkedIn", value: 9 }, { label: "No channel given", value: 8 }],
   notes: ["6 imported contacts are left out."],
+  against: [{ label: "LinkedIn", value: 9, usual: 27, difference: -18 }, { label: "Organic search", value: 14, usual: 19.5, difference: -5.5 }, { label: "Events", value: 0, usual: 4.5, difference: -4.5 }, { label: "No channel given", value: 8, usual: 5, difference: 3 }],
   definition: { id: "leads", title: "Leads", unit: "count", version: 2, text: "A lead is a new contact in the CRM. Imported contacts don't count.", factKey: "definition.lead", splitBy: "channel", better: "up" },
 });
 const searchNote = "Google sends search numbers two to three days late, so the newest days can still change.";
@@ -31,6 +32,14 @@ const search = { complete: false, notes: [searchNote] };
 
 export const BOARD: Board = {
   period,
+  standouts: {
+    state: "found", say: "The other 8 numbers are close to usual.", held: ["Search clicks with your name", "Search clicks without your name"],
+    found: [
+      { id: "leads", title: "Leads", state: "below", say: "31, which is 25 (45%) below the usual 56.", where: "Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer." },
+      { id: "pushed_value", title: "Value of close dates moved later", state: "above", say: "$60,000, which is $40,000 (200%) above the usual $20,000.", where: "Most of the difference is in Referral: $38,000 more than usual. The rest together: $2,000 more." },
+      { id: "pushed_deals", title: "Close dates moved later", state: "above", say: "5, which is 3 (150%) above the usual 2.", where: null },
+    ],
+  },
   cards: [
     leads,
     card("qualified_leads", "Qualified leads", "count", "channel", [11, 10, 7, 8, 12, 11, 12, 13, 12, 11, 12, 11], "usual", "12"),
@@ -54,11 +63,11 @@ export const BOARD: Board = {
   },
 };
 export const NO_NUMBERS: Board = {
-  period, bridge: null,
+  period, bridge: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", found: [], held: [] },
   cards: BOARD.cards.map((one) => ({ ...one, value: null, parts: [], asOf: null, complete: false, notes: ["No connected tool brings this yet."], comparison: { state: "unknown", usual: null, say: "Nothing to compare yet." }, trend: one.trend.map((point) => ({ ...point, value: null, complete: false })) })),
 };
 /** Some numbers late, and none of them over yet. */
-export const LATE: Board = { ...BOARD, cards: BOARD.cards.map((one) => (one.value === null ? one : { ...one, late: true, complete: false, notes: ["HubSpot last sent data on Feb 26, 2027, 3:00 AM ET, so later days are missing."] })) };
+export const LATE: Board = { ...BOARD, standouts: { state: "nothing", say: "We can't say yet what stands out, because the data for these days is late or not all here.", found: [], held: ["Leads", "Open pipeline"] }, cards: BOARD.cards.map((one) => (one.value === null ? one : { ...one, late: true, complete: false, notes: ["HubSpot last sent data on Feb 26, 2027, 3:00 AM ET, so later days are missing."] })) };
 
 export const LEAD_ROWS: Returns<"numberRows"> = {
   definition: leads.definition, period, currency: "USD", total: 31, next: "1~l2",
@@ -73,4 +82,13 @@ export const LOST_ROWS: Returns<"bridgeRows"> = {
     { id: "d1", kind: "deal", title: "Bellwether Dental, 40 seats", detail: "Lost", on: "2027-02-24", value: 9_600_000 },
     { id: "d2", kind: "deal", title: "Pinecrest Care", detail: "Lost", on: "2027-02-23", value: 6_000_000 },
   ],
+};
+
+/** Two contacts of your own next to the sample company. */
+export const MIXED: Board = {
+  ...BOARD,
+  standouts: { state: "nothing", found: [], held: [], say: "Not enough to compare yet. HubSpot has 2 contacts so far. We compare weeks once there are 20. Numbers from the sample company are left out here." },
+  cards: BOARD.cards.map((one) => one.definition.id === "leads"
+    ? { ...one, value: 2, parts: [{ label: "LinkedIn", value: 2 }], against: [], notes: [], trend: one.trend.map((point, i) => ({ ...point, value: i === 11 ? 2 : 0 })), comparison: { state: "too_few", usual: null, say: "Not enough to compare yet. HubSpot has 2 contacts so far. We compare weeks once there are 20." } }
+    : one.value === null ? one : { ...one, sample: true, notes: ["This comes from the sample company, because no connected tool brings it yet."] }),
 };

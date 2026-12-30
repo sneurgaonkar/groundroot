@@ -1,10 +1,11 @@
 {
   "name": "brain",
   "title": "Brain",
-  "description": "What your company says is true, who approved it and what needs an answer.",
+  "description": "Your approved company facts: what you sell, what counts as a lead, what you charge. Numbers and answers follow them.",
   "release": 1,
   "roles": ["owner", "editor", "reader"],
   "needs": [],
   "enabledByDefault": true,
-  "order": 20
+  "order": 30,
+  "menu": { "note": "Your approved facts" }
 }

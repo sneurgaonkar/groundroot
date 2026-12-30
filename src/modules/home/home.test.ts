@@ -3,40 +3,41 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { loadSample } from "../../../sample/load.ts";
 import { openDb } from "../../db/index.ts";
-import { alerts, campaigns, changes, deals, decisions, facts, moduleRuns, sources, user, workspace } from "../../db/schema.ts";
+import { alerts, changes, decisions, facts, moduleRuns, sources, user, workspace } from "../../db/schema.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
 
 const db = openDb(env);
-async function read(role: "owner" | "reader" = "reader") {
+async function read(role: "owner" | "editor" | "reader" = "reader") {
   await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" }).onConflictDoNothing();
   const [settings] = await db.select().from(workspace);
   return output.parse(await job.read({ db, env, now: new Date(), workspace: settings!, role }));
 }
 
 test("an empty install gives an empty page, not an error", async () => {
-  expect(await read()).toMatchObject({ numbers: { cards: [] }, waiting: { draftFacts: 0, connections: [], problems: null }, firstSteps: null, sources: [], openDecisions: { total: 0, newest: [] }, changes: [], runs: [], stored: [] });
+  expect(await read()).toMatchObject({ empty: true, standouts: { state: "nothing", found: [] }, numbers: { cards: [] }, waiting: { draftFacts: 0, connections: [], problems: null, questions: { total: 0, newest: null } }, firstSteps: null, changes: [], runs: [] });
 });
 
-test("it shows what is stored, newest first, and only open questions", async () => {
+test("it shows changes newest first, only open questions, and only runs that need a look", async () => {
   await db.batch([
     db.insert(sources).values({ id: "s1", kind: "other_crm", route: "csv", label: "Trade show list", status: "connected", allowedActions: [], secretEncrypted: "sealed" }),
-    db.insert(deals).values([1, 2].map((n) => ({ id: `d${n}`, sourceId: "s1", externalId: `${n}`, name: "Deal", stage: "open", createdOn: new Date(), isOpen: true, isWon: false, deletedAt: n === 2 ? new Date() : null }))),
-    db.insert(campaigns).values({ id: "p1", name: "Spring", channel: "email", status: "running" }),
     db.insert(changes).values([{ id: "c1", happenedOn: "2027-02-01", kind: "website", title: "Older", origin: "person" }, { id: "c2", happenedOn: "2027-02-09", kind: "website", title: "Newer", origin: "person" }]),
     db.insert(decisions).values((["open", "decided"] as const).map((status) => ({ id: status, kind: "definition", question: `Is it ${status}?`, optionAJson: 1, optionBJson: 2, evidenceJson: [], status }))),
-    db.insert(moduleRuns).values({ id: "r1", module: "weekly-review", started: new Date(0), status: "partial", inputIdsJson: [], errorPlain: "Two calls couldn't be read." }),
+    db.insert(moduleRuns).values([
+      { id: "r1", module: "weekly-review", started: new Date(0), status: "partial", inputIdsJson: [], errorPlain: "Two calls couldn't be read." },
+      // This one failed at the same moment, and has finished since.
+      { id: "r2", module: "ask", started: new Date(0), status: "failed", inputIdsJson: [], errorPlain: "It stopped." },
+      { id: "r3", module: "ask", started: new Date(1000), status: "ok", inputIdsJson: [] },
+    ]),
   ]);
-  const page = await read();
-  expect(page.sources).toEqual([{ id: "s1", label: "Trade show list", route: "csv", status: "connected", lastOkAt: null }]);
-  expect(page.openDecisions).toMatchObject({ total: 1, newest: [{ question: "Is it open?" }] });
+  const page = await read("editor");
+  expect(page.empty).toBe(false);
+  expect(page.waiting.questions).toEqual({ total: 1, newest: "Is it open?" });
   expect(page.changes.map((change) => change.title)).toEqual(["Newer", "Older"]);
   expect(page.runs).toEqual([{ id: "r1", module: "weekly-review", started: "1970-01-01T00:00:00.000Z", status: "partial", errorPlain: "Two calls couldn't be read." }]);
-  // A deal deleted in the source isn't counted.
-  expect(page.stored).toEqual([{ kind: "deals", rows: 1 }, { kind: "campaigns", rows: 1 }]);
 });
 
-test("what is waiting is counted, and only an owner hears about problems and first steps", async () => {
+test("what is waiting is counted for those who can act on it, and only an owner hears about problems and first steps", async () => {
   const now = new Date();
   const fact = (id: string, key: string, status: "draft" | "approved" | "retired") => ({ id, key, type: "definition" as const, statement: "Made up.", status });
   await db.batch([
@@ -48,7 +49,9 @@ test("what is waiting is counted, and only an owner hears about problems and fir
     db.insert(alerts).values([{ id: "a1", kind: "source_failed", subject: "s1", openedAt: now }, { id: "a2", kind: "source_failed", subject: "s2", openedAt: now, closedAt: now }]),
     db.insert(user).values({ id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", createdAt: now, updatedAt: now } as typeof user.$inferInsert),
   ]);
-  expect((await read()).waiting).toEqual({ draftFacts: 1, connections: [{ id: "s1", label: "HubSpot" }], problems: null });
+  expect((await read("editor")).waiting).toEqual({ draftFacts: 1, connections: [{ id: "s1", label: "HubSpot" }], problems: null, questions: { total: 0, newest: null } });
+  // A reader can't open drafts or Connections, so nothing waits for them.
+  expect((await read()).waiting).toEqual({ draftFacts: 0, connections: [], problems: null, questions: { total: 0, newest: null } });
   // A CRM that has to be connected again doesn't count as done, nor does a fact about something else.
   expect(await read("owner")).toMatchObject({ waiting: { problems: 1 }, firstSteps: { crm: false, definitions: false, people: false } });
   await db.batch([db.update(sources).set({ status: "connected" }), db.update(facts).set({ status: "approved" }).where(eq(facts.id, "f1"))]);
@@ -58,13 +61,22 @@ test("what is waiting is counted, and only an owner hears about problems and fir
 test("it shows last week's few numbers once a tool brings them", async () => {
   await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" });
   await loadSample(env, { timeZone: "America/New_York" }, new Date());
-  const { cards } = (await read()).numbers;
+  const page = await read();
+  const { cards } = page.numbers;
   expect(cards.map((card) => card.definition.id)).toEqual(["leads", "qualified_leads", "open_pipeline", "won_revenue"]);
   expect(cards.every((card) => card.value !== null)).toBe(true);
+  // Key actions isn't among the few, and still stands out.
+  expect(page.standouts.found.map((one) => [one.id, one.state])).toEqual([["leads", "above"], ["key_events", "above"]]);
+  expect(page.changes.length).toBeGreaterThan(5);
 });
 
-test("it lists only what brings data: not Slack, the platform's key or an unfinished sign-in", async () => {
+test("it counts as empty until something brings data: not Slack, the platform's key or an unfinished sign-in", async () => {
   const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: id, status: "connected" as const, allowedActions: [], ...more });
-  await db.insert(sources).values([source("crm", "hubspot"), source("chat", "slack"), source("key", "platform"), source("unfinished", "search_console", { status: "disconnected" }), source("replaced", "other_crm", { status: "disconnected", lastOkAt: new Date(0) }), source("smp_source", "sample", { route: "sample" })]);
-  expect((await read()).sources.map((row) => row.id)).toEqual(["crm", "replaced", "smp_source"]);
+  await db.insert(sources).values([source("chat", "slack"), source("key", "platform"), source("unfinished", "search_console", { status: "disconnected" })]);
+  expect((await read()).empty).toBe(true);
+  for (const one of [source("crm", "hubspot"), source("replaced", "other_crm", { status: "disconnected", lastOkAt: new Date(0) }), source("smp_source", "sample", { route: "sample" })]) {
+    await db.insert(sources).values(one);
+    expect((await read()).empty, one.id).toBe(false);
+    await db.delete(sources).where(eq(sources.id, one.id));
+  }
 });

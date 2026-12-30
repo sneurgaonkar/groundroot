@@ -1,75 +1,53 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
-import { day, dayOf, days, number, plural, when, words } from "../../web/format.ts";
-import { Empty, Rows, Section, Tag } from "../../web/parts.tsx";
+import { day, days, plural, when, words } from "../../web/format.ts";
+import { Button, Empty, type Row, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { NumberCard } from "../numbers/charts.tsx";
+import { Standouts } from "../numbers/standouts.tsx";
 import type { Body } from "./output.ts";
 
-const STORED = { companies: "Companies", leads: "Leads", deals: "Deals", calls: "Calls", meetings: "Meetings", campaigns: "Campaigns" };
 const RUN = { running: ["plain", "Running"], ok: ["good", "Finished"], partial: ["warn", "Finished in part"], failed: ["bad", "Failed"] } as const;
-const SOURCE = { connected: ["good", "Connected"], needs_attention: ["warn", "Needs attention"], disconnected: ["plain", "Disconnected"] } as const;
+const FIRST_CHANGES = 5;
 
 export default function Screen({ body }: ScreenProps<Body>) {
   const { workspace, isOwner } = useSignedIn();
   const canOpen = useCanOpen();
-  const { timeZone } = workspace;
-  if (body.sources.length === 0 && body.stored.length === 0 && body.changes.length === 0 && body.openDecisions.total === 0 && body.waiting.draftFacts === 0) {
+  const { numbers, standouts, runs, changes } = body;
+  if (body.empty) {
     return (
       <>
       <Empty title="Nothing here yet" action={isOwner && <div className="actions"><Link className="button main" to="/settings#sample">Load the sample company</Link><Link className="button plain" to="/m/connections">Connect your tools</Link></div>}>
-        This page shows what changed, what needs an answer and what's running, once there is something to show.{" "}
+        This page shows what stands out in your numbers, what waits for you and what changed, once there is something to show.{" "}
         {isOwner ? "A made-up company is the quickest way to look around." : "Ask an owner to load the sample company or to connect a tool."}
       </Empty>
       <FirstSteps done={body.firstSteps} />
       </>
     );
   }
+  const numberLink = (metric: string) => (canOpen("numbers") ? `/m/numbers?metric=${metric}` : null);
   return (
     <>
-      <Waiting body={body} />
-      {body.numbers.cards.length > 0 && (
-        <Section title="Last week's numbers" note={<>{days(body.numbers.period)}.{canOpen("numbers") && <> <Link to="/m/numbers">See all numbers</Link></>}</>}>
+      <Standouts of={standouts} days={days(numbers.period)} to={numberLink} />
+      <Waiting waiting={body.waiting} />
+      {numbers.cards.length > 0 && (
+        <Section title="Last week's numbers" note={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>
           <ul className="cards">
-            {body.numbers.cards.map((card) => <li key={card.definition.id}><NumberCard card={card} to={canOpen("numbers") ? `/m/numbers?metric=${card.definition.id}` : null} /></li>)}
+            {numbers.cards.map((card) => <li key={card.definition.id}><NumberCard card={card} to={numberLink(card.definition.id)} /></li>)}
           </ul>
         </Section>
       )}
       <FirstSteps done={body.firstSteps} />
-      <Section title="Needs an answer" note={body.openDecisions.total > body.openDecisions.newest.length && `The newest ${body.openDecisions.newest.length} of ${number(body.openDecisions.total)}.`}>
-        <Rows
-          empty="No open questions."
-          items={body.openDecisions.newest.map((item) => ({ id: item.id, title: item.question, aside: `Asked ${dayOf(item.askedAt, timeZone)}` }))}
-        />
-      </Section>
-      <Section title="What changed">
-        <Rows
-          empty="No changes noted yet."
-          items={body.changes.map((item) => ({ id: item.id, title: item.title, detail: [...new Set([item.kind, item.channel])].filter((part) => part !== null).map(words).join(", "), aside: day(item.happenedOn) }))}
-        />
-      </Section>
-      <Section title="What's running">
-        <Rows
-          empty="Nothing has run yet."
-          items={body.runs.map((item) => ({ id: item.id, title: words(item.module), detail: item.errorPlain, aside: <><Tag tone={RUN[item.status][0]}>{RUN[item.status][1]}</Tag>{when(item.started, timeZone)}</> }))}
-        />
-      </Section>
-      <Section title="Where data comes from">
-        <Rows
-          empty="No tool is connected yet."
-          items={body.sources.map((item) => ({
-            id: item.id,
-            title: item.label,
-            detail: item.route === "sample" ? "Made-up data" : item.route === "csv" ? "Uploaded file" : null,
-            aside: <><Tag tone={SOURCE[item.status][0]}>{SOURCE[item.status][1]}</Tag>{item.lastOkAt ? `Last updated ${when(item.lastOkAt, timeZone)}` : "Not loaded yet"}</>,
-          }))}
-        />
-        {body.stored.length > 0 && (
-          <dl className="figures" aria-label="What is stored">
-            {body.stored.map((item) => <div key={item.kind}><dt>{STORED[item.kind]}</dt><dd>{number(item.rows)}</dd></div>)}
-          </dl>
-        )}
-      </Section>
+      {changes.length > 0 && <Changes changes={changes} />}
+      {runs.length > 0 && (
+        <Section title="What's running" note="Work that is still going, or didn't finish.">
+          <Rows
+            empty=""
+            items={runs.map((item) => ({ id: item.id, title: words(item.module), detail: item.errorPlain, aside: <><Tag tone={RUN[item.status][0]}>{RUN[item.status][1]}</Tag>{when(item.started, workspace.timeZone)}</> }))}
+          />
+        </Section>
+      )}
     </>
   );
 }
@@ -80,18 +58,31 @@ function useCanOpen() {
   return (name: string) => modules.some((module) => module.name === name && module.enabled && module.roles.includes(person.role));
 }
 
-function Waiting({ body: { waiting, openDecisions } }: { body: Body }) {
+function Waiting({ waiting: { draftFacts, questions, connections, problems } }: Pick<Body, "waiting">) {
   const canOpen = useCanOpen();
-  const { draftFacts, connections, problems } = waiting;
-  const items: { id: string; text: string; to: string | null }[] = [
+  const brain = canOpen("brain") ? "/m/brain" : null;
+  const items: { id: string; text: string; detail?: string | null; to: string | null }[] = [
     ...(problems ? [{ id: "problems", text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
     ...connections.map(({ id, label }) => ({ id, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
-    ...(openDecisions.total > 0 ? [{ id: "decisions", text: plural(openDecisions.total, "open question"), to: canOpen("brain") ? "/m/brain" : null }] : []),
-    ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, to: canOpen("brain") ? "/m/brain" : null }] : []),
+    ...(questions.total > 0 ? [{ id: "questions", text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
+    ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),
   ];
+  if (items.length === 0) return null;
   return (
     <Section title="Waiting for you">
-      <Rows empty="Nothing is waiting." items={items.map(({ id, text, to }) => ({ id, title: to ? <Link to={to}>{text}</Link> : text }))} />
+      <Rows empty="" items={items.map(({ id, text, detail, to }) => ({ id, title: to ? <Link to={to}>{text}</Link> : text, detail }))} />
+    </Section>
+  );
+}
+
+function Changes({ changes }: Pick<Body, "changes">) {
+  const [all, setAll] = useState(false);
+  const items = changes.map((item): Row => ({ id: item.id, title: item.title, detail: [...new Set([item.kind, item.channel])].filter((part) => part !== null).map(words).join(", "), aside: day(item.happenedOn) }));
+  const more = items.length - FIRST_CHANGES;
+  return (
+    <Section title="What changed" note="Campaigns, website, prices and data, newest first.">
+      <Rows empty="" items={all ? items : items.slice(0, FIRST_CHANGES)} />
+      {more > 0 && <div><Button kind="quiet" expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${more} more`}</Button></div>}
     </Section>
   );
 }
@@ -101,7 +92,7 @@ function FirstSteps({ done }: { done: Body["firstSteps"] }) {
   if (!done) return null;
   const steps = [
     ...(canOpen("connections") ? [{ id: "crm", done: done.crm, title: "Connect your CRM", detail: "Most numbers come from it. We only read.", to: "/m/connections" }] : []),
-    ...(canOpen("brain") ? [{ id: "definitions", done: done.definitions, title: "Agree on what a lead is", detail: "Approve one definition, and the numbers follow it.", to: "/m/brain" }] : []),
+    ...(canOpen("brain") ? [{ id: "definitions", done: done.definitions, title: "Agree on what a lead is", detail: "Approve one definition in Brain, the list of your company's facts. The numbers follow it.", to: "/m/brain" }] : []),
     { id: "people", done: done.people, title: "Invite someone", detail: "A reader can look around, and change nothing.", to: "/people" },
   ];
   if (steps.every((step) => step.done)) return null;

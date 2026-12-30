@@ -8,7 +8,7 @@ import { dealTotals, type DealFlow, type DealTotals } from "./deals.ts";
 import { CATALOG, loadDefinitions, type Definitions, type Family } from "./definitions.ts";
 import { formatValue } from "./format.ts";
 import { ninetyDays, spanOf, type Span } from "./periods.ts";
-import { coverage, DAY_METRICS, deletedBefore, isLate, pickSources, type Coverage, type Picked, type Sources } from "./sources.ts";
+import { coverage, DAY_METRICS, deletedBefore, halfSample, isLate, pickSources, type Coverage, type Picked, type Sources, type Without } from "./sources.ts";
 import { defineErrors } from "../core/errors.ts";
 import type { Bridge, MetricId, MetricsContext, MetricValue, Part, Period } from "./types.ts";
 
@@ -21,11 +21,11 @@ export const NO_CAMPAIGN = "No campaign given";
 export const NOT_SPLIT = "All searches";
 const plural = (count: number, one: string, many = `${one}s`) => `${formatValue(count, "count", null)} ${count === 1 ? one : many}`;
 
-export type Setup = { definitions: Definitions; sources: Sources };
+export type Setup = { definitions: Definitions; sources: Sources; without: Without };
 export async function prepare(ctx: MetricsContext, ids: readonly MetricId[]): Promise<Setup> {
   const families = [...new Set(ids.flatMap((id) => CATALOG[id].families))];
-  const [definitions, sources] = await Promise.all([loadDefinitions(ctx), pickSources(ctx, families)]);
-  return { definitions, sources };
+  const [definitions, { sources, without }] = await Promise.all([loadDefinitions(ctx), pickSources(ctx, families)]);
+  return { definitions, sources, without };
 }
 
 /** Everything read for a set of periods. */
@@ -174,22 +174,27 @@ export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: rea
       late: known.some((source) => isLate(source, ctx.now)),
     };
     // Next to a real tool, a number from the sample has to say so itself.
-    const madeUp = known.some((source) => source.route === "sample") && Object.values(setup.sources).some((source) => source.route !== "sample")
-      ? ["This comes from the sample company, because no connected tool brings it yet."] : [];
+    const half = halfSample(setup.sources, families);
+    const sample = !half && known.some((source) => source.route === "sample") && besideReal(setup);
+    const madeUp = half ? ["Part of this would be yours and part of it the sample company's, so it isn't worked out. Remove the sample, or connect the missing tool."] : sample ? [FROM_SAMPLE] : [];
     return [id, periods.map((period, i): MetricValue => {
-      const covers = families.map((family) => withStart(ctx, family, coverage(ctx, family, setup.sources[family], period, spans[i]!), sums, spans[i]!));
-      const ready = covers.every((cover) => cover.known);
+      const covers = families.map((family) => withStart(ctx, family, coverage(ctx, family, setup.sources[family], period, spans[i]!, setup.without[family]), sums, spans[i]!));
+      const ready = !half && covers.every((cover) => cover.known);
       const counted: Counted = ready ? count(ctx, setup, id, sums, i) : { value: null, parts: [], notes: [] };
       const about = ready && sums.deals && families[0] === "deals" ? dealNotes(ctx, setup.sources.deals!, sums.deals, period) : [];
       if (counted.unsettled) about.push("Some of these days aren't final in the tool yet.");
       return {
-        ...shared, period, value: counted.value, parts: counted.parts, complete: covers.every((cover) => cover.complete) && !counted.unsettled,
-        notes: [...new Set([...counted.notes, ...madeUp, ...covers.flatMap((cover) => cover.notes), ...about, ...aboutDefinition])],
+        ...shared, sample, period, value: counted.value, parts: counted.parts, complete: !half && covers.every((cover) => cover.complete) && !counted.unsettled,
+        notes: [...new Set([...madeUp, ...counted.notes, ...covers.flatMap((cover) => cover.notes), ...about, ...aboutDefinition])],
       };
     })];
   }));
-  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup.sources.deals, sums.deals, first, spans[0]!) : null };
+  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup, setup.sources.deals, sums.deals, first, spans[0]!) : null };
 }
+
+/** Next to a real tool, whatever comes from the sample has to say so itself. */
+const FROM_SAMPLE = "This comes from the sample company, because no connected tool brings it yet.";
+const besideReal = ({ sources }: Setup) => Object.values(sources).some((source) => source.route !== "sample");
 
 /** Before the first contact or deal there is nothing to count, which is not the same as zero. */
 function withStart(ctx: MetricsContext, family: Family, cover: Coverage, sums: Sums, span: Span): Coverage {
@@ -199,7 +204,7 @@ function withStart(ctx: MetricsContext, family: Family, cover: Coverage, sums: S
 }
 
 /** The bridge of the first of the periods that `deals` were read for. */
-function bridgeFrom(ctx: MetricsContext, source: Picked, deals: DealTotals, period: Period, span: Span): Bridge {
+function bridgeFrom(ctx: MetricsContext, setup: Setup, source: Picked, deals: DealTotals, period: Period, span: Span): Bridge {
   const sum = (pick: (flow: DealFlow) => number) => deals.flows[0]!.reduce((all, flow) => all + pick(flow), 0);
   const open = (which: 0 | 1) => deals.open[which]!.reduce((all, stock) => all + stock.value, 0);
   const reopened = sum((flow) => flow.reopenedDeals), deleted = sum((flow) => flow.deletedDeals);
@@ -207,6 +212,7 @@ function bridgeFrom(ctx: MetricsContext, source: Picked, deals: DealTotals, peri
     period, currency: ctx.workspace.currency, openAtStart: open(0), new: sum((flow) => flow.new), raised: sum((flow) => flow.raised), lowered: sum((flow) => flow.lowered),
     won: sum((flow) => flow.won), lost: sum((flow) => flow.lost), openAtEnd: open(1), pushedDeals: sum((flow) => flow.pushedDeals), pushedValue: sum((flow) => flow.pushed),
     notes: [
+      ...(source.route === "sample" && besideReal(setup) ? [FROM_SAMPLE] : []),
       ...(reopened > 0 ? [`"Raised" includes ${plural(reopened, "deal")} that ${reopened === 1 ? "was" : "were"} closed and opened again.`] : []),
       ...(deleted > 0 ? [`"Lowered" includes ${plural(deleted, "open deal")} that ${deleted === 1 ? "was" : "were"} deleted or merged in the CRM.`] : []),
       ...coverage(ctx, "deals", source, period, span).notes, ...dealNotes(ctx, source, deals, period),

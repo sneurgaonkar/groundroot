@@ -1,7 +1,7 @@
 {
   "name": "home",
   "title": "Home",
-  "description": "What changed, what needs an answer and what's running.",
+  "description": "What stands out, what waits for you and what changed.",
   "release": 1,
   "roles": ["owner", "editor", "reader"],
   "needs": [],

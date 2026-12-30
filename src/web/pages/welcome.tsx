@@ -5,9 +5,11 @@ import { useSignedIn } from "../session.tsx";
 import { useAction } from "../use.ts";
 
 export default function Welcome() {
-  const { workspace, isOwner, sampleLoaded, refresh } = useSignedIn();
+  const { workspace, isOwner, sampleLoaded, refresh, say } = useSignedIn();
   const { busy, failure, run } = useAction();
   const go = useNavigate();
+  // This page is outside the menu's frame, which clears a message such as "Two-step sign-in is on." when someone moves on.
+  const leave = () => { say(""); void go("/"); };
   const canLoad = isOwner && !sampleLoaded;
   return (
     <>
@@ -19,9 +21,9 @@ export default function Welcome() {
         {failure && <ErrorNote failure={failure} />}
         <div className="actions">
           {canLoad && (
-            <Button kind="main" busy={busy} busyLabel="Loading the sample. This can take a minute…" onClick={() => void run(async () => { await call("loadSample"); await refresh(); }).then((ok) => { if (ok) void go("/"); })}>Load the sample company</Button>
+            <Button kind="main" busy={busy} busyLabel="Loading the sample. This can take a minute…" onClick={() => void run(async () => { await call("loadSample"); await refresh(); }).then((ok) => { if (ok) leave(); })}>Load the sample company</Button>
           )}
-          {!busy && <Button kind={canLoad ? "plain" : "main"} onClick={() => void go("/")}>{canLoad ? "Start empty" : "Open Groundroot"}</Button>}
+          {!busy && <Button kind={canLoad ? "plain" : "main"} onClick={leave}>{canLoad ? "Start empty" : "Open Groundroot"}</Button>}
         </div>
       </div>
     </>

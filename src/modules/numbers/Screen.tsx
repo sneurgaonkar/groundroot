@@ -13,6 +13,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { BridgeTable, NumberCard, shown, WeekColumns } from "./charts.tsx";
 import type { Body } from "./output.ts";
+import { Standouts } from "./standouts.tsx";
 
 type Card = Body["cards"][number];
 type Id = Card["definition"]["id"];
@@ -119,6 +120,7 @@ function View({ board }: { board: Omit<Body, "preset"> }) {
   return (
     <>
       <h2 className="period-title">{days(board.period)}</h2>
+      <Standouts of={board.standouts} to={(id) => address({ metric: id })} />
       {GROUPS.map(({ title, ids }) => {
         const cards = ids.map((id) => board.cards.find((one) => one.definition.id === id)!);
         return (
@@ -172,28 +174,33 @@ function Behind({ card, back }: { card: Card; back: string }) {
   const { workspace, modules, person } = useSignedIn();
   const [part, setPart] = useState<string | null>(null);
   const brain = modules.some((module) => module.name === "brain" && module.enabled && module.roles.includes(person.role));
-  const top = Math.max(...parts.map((one) => one.value), 1);
+  // An unusual number shows each part next to its usual level, also a part that has nothing now.
+  const split = card.against.length > 0 ? card.against : parts.map((one) => ({ ...one, usual: null, difference: null }));
+  const compared = card.against.length > 0;
+  const top = Math.max(...split.map((one) => one.value), 1);
+  const way = (difference: number) => (difference === 0 ? "None" : `${difference > 0 ? "+" : "−"}${shown(card, Math.abs(difference))}`);
   return (
     <Detail title={definition.title} back={back}>
       <div>
         <p className="card-value">{shown(card, value)}</p>
         <p className="muted">{days(period)}. {comparison.say}</p>
         <p className="muted">{asOf ? `As of ${when(asOf, workspace.timeZone)}.` : "Nothing has been loaded yet."}</p>
-        <p className="actions">{late && <Tag tone="warn">Late</Tag>}{!complete && <Tag>Not complete</Tag>}</p>
+        <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && <Tag>Not complete</Tag>}</p>
       </div>
       {late && <LateNote title="Late: this is more than 26 hours old.">The tool behind it hasn't sent anything since. The number can still change.</LateNote>}
       <List notes={notes} />
       <Section title="Week by week"><WeekColumns card={card} /></Section>
-      {parts.length > 0 && (
-        <Section title={definition.splitBy === "campaign" ? "By campaign" : definition.splitBy === "query" ? "By search" : "By channel"} note="Pick one to see only its rows.">
-          <table className="table parts">
-            <thead><tr><th scope="col">Part</th><th scope="col"><span className="hidden">Drawn to scale</span></th><th scope="col" className="num">{definition.title}</th></tr></thead>
+      {split.length > 0 && (
+        <Section title={definition.splitBy === "campaign" ? "By campaign" : definition.splitBy === "query" ? "By search" : "By channel"} note={compared ? "Pick one to see only its rows. Each part's usual level is its share of the eight weeks before, so the parts add up." : "Pick one to see only its rows."}>
+          <table className={compared ? "table parts compared" : "table parts"}>
+            <thead><tr><th scope="col">Part</th><th scope="col"><span className="hidden">Drawn to scale</span></th><th scope="col" className="num">{compared ? "Now" : definition.title}</th>{compared && <><th scope="col" className="num">Usual</th><th scope="col" className="num">Difference</th></>}</tr></thead>
             <tbody>
-              {parts.map((one) => (
+              {split.map((one) => (
                 <tr key={one.label}>
                   <th scope="row"><button type="button" className="as-link" aria-pressed={part === one.label} onClick={() => setPart(part === one.label ? null : one.label)}>{one.label}</button></th>
                   <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="4" height="16" rx="3" width={`${(one.value / top) * 100}%`} /></svg></td>
                   <td className="num">{shown(card, one.value)}</td>
+                  {one.usual !== null && <><td className="num">{shown(card, one.usual)}</td><td className="num">{way(one.difference)}</td></>}
                 </tr>
               ))}
             </tbody>

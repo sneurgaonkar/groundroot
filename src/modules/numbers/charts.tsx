@@ -37,18 +37,19 @@ export function TrendLine({ card }: { card: Card }) {
   );
 }
 
-const SIGNS = { above: "↑", below: "↓", usual: "≈", too_early: "", not_over: "", too_short: "", unknown: "" } as const;
+const SIGNS = { above: "↑", below: "↓", usual: "≈", too_early: "", not_over: "", too_short: "", too_few: "", unknown: "" } as const;
 
 /** One number with its change and its last weeks. Home shows a few of the same. */
 export function NumberCard({ card, to }: { card: Card; to: string | null }) {
   const { definition, value, comparison, late, complete } = card;
+  const unusual = comparison.state === "above" || comparison.state === "below";
   return (
-    <article className="card">
+    <article className={unusual ? "card unusual" : "card"}>
       <h3>{to ? <Link to={to}>{definition.title}</Link> : definition.title}</h3>
       {value === null ? <p className="card-none">Not known</p> : <p className="card-value">{shown(card, value)}</p>}
       <p className="muted">{SIGNS[comparison.state] && <span aria-hidden="true">{SIGNS[comparison.state]} </span>}{value === null ? card.notes[0] ?? comparison.say : comparison.say}</p>
       <TrendLine card={card} />
-      {(late || (!complete && value !== null)) && <p className="actions">{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
+      {(card.sample || unusual || late || (!complete && value !== null)) && <p className="actions">{card.sample && <Tag>Sample</Tag>}{unusual && <Tag tone="strong">Unusual</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
   );
 }

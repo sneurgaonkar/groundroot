@@ -51,15 +51,25 @@ test("every address lets in the roles it names and nobody else", async () => {
 
 test("a stranger learns only whether setup is needed and the version", async () => {
   const stranger = new Browser();
-  const empty = { version: expect.any(String), person: null, workspace: null, modules: [], sampleLoaded: false };
+  const empty = { version: expect.any(String), person: null, workspace: null, modules: [], sampleLoaded: false, sampleMixed: false };
   expect((await stranger.call("session")).body).toEqual({ setupNeeded: true, ...empty });
   const owner = await setUp();
   expect((await stranger.call("session")).body).toEqual({ setupNeeded: false, ...empty });
 
   await env.DB.prepare("INSERT INTO sources (id, kind, route, label, status, allowed_actions) VALUES ('smp_source', 'sample', 'sample', 'Sample', 'connected', '[]')").run();
   const mine = API.session.returns.parse((await owner.call("session")).body);
-  expect(mine).toMatchObject({ setupNeeded: false, sampleLoaded: true, person: { email: OWNER_EMAIL, role: "owner" }, workspace: { name: "Quillmere Shifts", timeZone: "America/Chicago", fiscalYearStartMonth: 2 } });
+  expect(mine).toMatchObject({ setupNeeded: false, sampleLoaded: true, sampleMixed: false, person: { email: OWNER_EMAIL, role: "owner" }, workspace: { name: "Quillmere Shifts", timeZone: "America/Chicago", fiscalYearStartMonth: 2 } });
   expect((await stranger.call("session")).body.sampleLoaded).toBe(false);
+
+  // A connected tool changes the note at the top only once it has brought something to count.
+  await env.DB.prepare("INSERT INTO sources (id, kind, route, label, status, allowed_actions) VALUES ('hub', 'hubspot', 'direct', 'HubSpot', 'connected', '[]')").run();
+  const mixed = async () => (await owner.call("session")).body.sampleMixed;
+  expect(await mixed()).toBe(false);
+  await env.DB.prepare("INSERT INTO leads (id, source_id, external_id, created_on) VALUES ('l', 'hub', '1', 1)").run();
+  expect(await mixed()).toBe(true);
+  expect((await stranger.call("session")).body.sampleMixed).toBe(false);
+  await env.DB.prepare("DELETE FROM sources WHERE id = 'smp_source'").run();
+  expect(await mixed()).toBe(false);
 });
 
 test("a role taken away while a request is on its way no longer counts", async () => {

@@ -1,6 +1,6 @@
 // The Numbers page and the numbers on Home.
-import { BOARD, LATE, LEAD_ROWS } from "./board.ts";
-import { expect, NEVER, numbersPage, READER, REFUSED, test, withNumbers } from "./mock.ts";
+import { BOARD, LATE, MIXED, LEAD_ROWS } from "./board.ts";
+import { expect, homePage, HOME, NEVER, numbersPage, READER, READER_HOME, REFUSED, test, withNumbers } from "./mock.ts";
 
 test("a card says its value, its change and its trend in words, and opens the rows", async ({ page, api }) => {
   const server = await api({ session: withNumbers() });
@@ -8,6 +8,8 @@ test("a card says its value, its change and its trend in words, and opens the ro
   const leads = page.getByRole("article").filter({ has: page.getByRole("link", { name: "Leads", exact: true }) });
   await expect(leads).toContainText("31");
   await expect(leads).toContainText("Below the usual 56.");
+  await expect(leads.getByText("Unusual")).toBeVisible();
+  await expect(page.getByRole("article").filter({ has: page.getByRole("link", { name: "Qualified leads", exact: true }) }).getByText("Unusual")).toHaveCount(0);
   await expect(leads.getByRole("img")).toHaveAccessibleName("The last 12 weeks, from 52 to 31. Lowest 31, highest 60.");
   // What isn't known is never a zero.
   await expect(page.getByRole("article").filter({ has: page.getByRole("link", { name: "Ad spend" }) })).toContainText("Not known");
@@ -19,6 +21,9 @@ test("a card says its value, its change and its trend in words, and opens the ro
   await expect(page.getByText("Marlow Clinics")).toBeVisible();
   await expect(page.getByText("Showing 2 of 31 rows.")).toBeVisible();
   await expect(page.getByText("Imported contacts don't count.")).toBeVisible();
+
+  // Next to the usual level, also the channel that brought nothing. The parts add up to the difference.
+  await expect(page.getByRole("table").filter({ hasText: "Difference" }).getByRole("row")).toHaveText([/Now\s*Usual\s*Difference/, /LinkedIn\s*9\s*27\s*−18/, /Organic search\s*14\s*19\.5\s*−5\.5/, /Events\s*0\s*4\.5\s*−4\.5/, /No channel given\s*8\s*5\s*\+3/]);
 
   // More rows join the first ones, and a failure keeps them.
   server.now({ numberRows: REFUSED });
@@ -98,14 +103,87 @@ test("Home shows what waits and links only to pages that are there", async ({ pa
   // Brain and Connections aren't in this workspace's menu.
   await expect(page.getByText("2 draft facts to check")).toBeVisible();
   await expect(page.getByRole("link", { name: "2 draft facts to check" })).toBeHidden();
-  await expect(page.getByRole("link", { name: "Leads", exact: true })).toHaveAttribute("href", "/m/numbers?metric=leads");
+  for (const place of [page.getByRole("region", { name: "What stands out" }), page.getByRole("article")]) await expect(place.getByRole("link", { name: "Leads", exact: true })).toHaveAttribute("href", "/m/numbers?metric=leads");
 
   const add = (name: string, title: string) => ({ ...withNumbers().modules[1]!, name, title });
   server.now({ session: { ...withNumbers(), modules: [...withNumbers().modules, add("brain", "Brain"), add("connections", "Connections")] } });
   await page.reload();
   await expect(page.getByRole("link", { name: "2 draft facts to check" })).toHaveAttribute("href", "/m/brain");
   await expect(page.getByText("1 of 3 done.")).toBeVisible();
-  await page.getByRole("link", { name: "Leads", exact: true }).click();
+  await page.getByRole("article").getByRole("link", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Leads", exact: true })).toBeFocused();
   await expect(page.getByRole("link", { name: "See the fact in Brain" })).toHaveAttribute("href", "/m/brain?fact=definition.lead");
+});
+
+test("Home and Numbers lead with what stands out, and say so when nothing does or the data is late", async ({ page, api }) => {
+  const server = await api({ session: withNumbers() });
+  await page.goto("/");
+  const standouts = page.getByRole("region", { name: "What stands out" });
+  await expect(page.locator("main h2").first()).toHaveText("What stands out");
+  await expect(standouts.getByRole("listitem")).toHaveCount(3);
+  await expect(standouts.getByRole("listitem").first()).toContainText("Leads: 31, which is 25 (45%) below the usual 56.");
+  await expect(standouts).toContainText("Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer.");
+  await expect(standouts).toContainText("Not judged, because the data is late or not complete yet: Search clicks with your name and Search clicks without your name.");
+  await page.goto("/m/numbers?period=last_4_weeks");
+  await standouts.getByRole("link", { name: "Leads", exact: true }).click();
+  await expect(page).toHaveURL("/m/numbers?period=last_4_weeks&metric=leads"); // The period stays.
+
+  const none = { state: "none" as const, say: "Nothing is out of the ordinary. All 13 numbers we could compare are close to the usual level.", found: [], held: [] };
+  server.now({ module: homePage({ body: { ...HOME, standouts: none } }) });
+  await page.goto("/");
+  await expect(standouts).toContainText(none.say);
+  await expect(standouts.getByRole("listitem")).toHaveCount(0);
+  server.now({ module: numbersPage(LATE) });
+  await page.goto("/m/numbers");
+  await expect(standouts).toContainText("We can't say yet what stands out");
+  await expect(standouts.getByRole("link")).toHaveCount(0);
+});
+
+test("Home shows five changes and more on request, and leaves out what is empty", async ({ page, api }) => {
+  const server = await api({ session: withNumbers() });
+  await page.goto("/");
+  const changes = page.getByRole("region", { name: "What changed" });
+  await expect(changes.getByRole("listitem")).toHaveCount(5);
+  await changes.getByRole("button", { name: "Show 2 more" }).press("Enter");
+  await expect(changes.getByRole("listitem")).toHaveCount(7);
+  const fewer = changes.getByRole("button", { name: "Show fewer" });
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("region", { name: "What's running" })).toContainText("Two calls couldn't be read.");
+  await expect(page.getByText("7 questions to answer")).toBeVisible();
+
+  server.now({ module: homePage({ body: { ...HOME, changes: [], runs: [], firstSteps: { crm: true, definitions: true, people: true }, waiting: { draftFacts: 0, connections: [], problems: 0, questions: { total: 0, newest: null } } } }) });
+  await page.reload();
+  await expect(page.locator("main h2")).toHaveText(["What stands out", "Last week's numbers"]);
+
+  // Nothing waits for a reader, who can't act on it.
+  server.now({ session: withNumbers(READER), module: homePage({ body: READER_HOME }) });
+  await page.reload();
+  await expect(page.locator("main h2")).toHaveText(["What stands out", "Last week's numbers", "What changed", "What's running"]);
+});
+
+test("a first tool next to the sample is told apart, calmly", async ({ page, api }) => {
+  const own = withNumbers();
+  const server = await api({ session: { ...own, sampleMixed: true }, module: numbersPage(MIXED) });
+  await page.goto("/m/numbers");
+  const banner = page.getByRole("complementary", { name: "Sample data" });
+  await expect(banner).toContainText("Some numbers are your own now. The ones marked “Sample” are from Quillmere Shifts, a made-up company.");
+  const card = (name: string) => page.getByRole("article").filter({ has: page.getByRole("link", { name, exact: true }) });
+  await expect(card("Leads").getByText("Sample", { exact: true })).toHaveCount(0);
+  await expect(card("Leads")).toContainText("Not enough to compare yet.");
+  await expect(card("Open pipeline").getByText("Sample", { exact: true })).toBeVisible();
+  const standouts = page.getByRole("region", { name: "What stands out" });
+  await expect(standouts).toContainText("HubSpot has 2 contacts so far.");
+  await expect(standouts.getByRole("listitem")).toHaveCount(0);
+  await card("Open pipeline").getByRole("link").click();
+  await expect(page.locator(".detail").getByText("Sample", { exact: true })).toBeVisible();
+  await banner.getByRole("link", { name: "Remove the sample" }).click();
+  await expect(page).toHaveURL("/settings#sample");
+  await expect(page.getByText("Numbers never add the two together")).toBeVisible();
+
+  // A reader can't remove it, so the link isn't offered.
+  server.now({ session: { ...withNumbers(READER), sampleMixed: true } });
+  await page.goto("/m/numbers");
+  await expect(banner).toContainText("Some numbers are your own now.");
+  await expect(banner.getByRole("link")).toHaveCount(0);
 });

@@ -9,10 +9,14 @@ export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", 
 // The same lists as src/core/module.ts and src/db/schema.ts, checked by the test.
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "calls", "meetings", "campaigns", "facts"];
 export const ROLES = ["owner", "editor", "reader"];
+export const MENU_GROUPS = ["main", "setup"];
+const LONGEST_NOTE = 30;
 
 /** Says what is wrong with a module.json, in words that say how to fix it. */
 export function checkManifest(manifest, name) {
   const isText = (value) => typeof value === "string" && value.trim() !== "";
+  const { menu = {} } = manifest;
+  const isMenu = typeof menu === "object" && menu !== null && !Array.isArray(menu) && Object.keys(menu).every((key) => ["group", "note"].includes(key));
   const only = (list, value) => Array.isArray(value) && value.every((item) => list.includes(item));
   return [
     manifest.name !== name && `"name" must be "${name}", the same as its folder.`,
@@ -23,6 +27,9 @@ export function checkManifest(manifest, name) {
     !only(DATA_KINDS, manifest.needs) && `"needs" may only list: ${DATA_KINDS.join(", ")}. Use [] if it needs nothing.`,
     typeof manifest.enabledByDefault !== "boolean" && `"enabledByDefault" must be true or false.`,
     typeof manifest.order !== "number" && `"order" must be a number. Smaller ones come first in the menu.`,
+    !isMenu && `"menu" may only have "group" and "note". Leave it out if the page needs neither.`,
+    isMenu && menu.group !== undefined && !MENU_GROUPS.includes(menu.group) && `"group" in "menu" must be one of: ${MENU_GROUPS.join(", ")}. Without it, the page is in "main".`,
+    isMenu && menu.note !== undefined && !(isText(menu.note) && menu.note.length <= LONGEST_NOTE) && `"note" in "menu" must be ${LONGEST_NOTE} characters or fewer.`,
   ].filter(Boolean);
 }
 

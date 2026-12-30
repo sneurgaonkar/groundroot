@@ -32,6 +32,8 @@ export type MetricValue = {
   parts: Part[];
   /** The last good sync of the oldest source behind it. */
   asOf: string | null; late: boolean;
+  /** It comes from the sample company, while a real tool brings other numbers. */
+  sample: boolean;
   /** false while a source is still filling in these days, or the period isn't over. */
   complete: boolean;
   /** Plain sentences a reader needs, such as "300 imported contacts are left out." */
