@@ -17,6 +17,11 @@ export type Tool = {
   /** What the owner picks once the key works. Uploads never ask. */
   choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "calendars" } | null;
   uploads: readonly Upload[];
+  /**
+   * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
+   * says nothing. An ad platform sends no row while every campaign is paused, so it may only have one if its connector adds zeros.
+   */
+  daysBehind?: number;
 };
 
 const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
@@ -72,7 +77,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
     brings: "Visits and key actions by channel, one total a day.",
-    routes: ["direct", "csv"], objects: ["days"],
+    routes: ["direct", "csv"], objects: ["days"], daysBehind: 2, // yesterday can take another day: https://support.google.com/analytics/answer/11198161
     choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false, what: "website" },
     uploads: [{ object: "days", title: "Daily visits", columns: [
       DAY, need("channel", "Channel", "Such as Organic search or Email.", ["session default channel group", "session primary channel group (default channel group)", "default channel group", "channel"]),
@@ -82,7 +87,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   search_console: {
     kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
     brings: "Search clicks and views, split into searches with your name in them and all the others.",
-    routes: ["direct", "csv"], objects: ["days"],
+    routes: ["direct", "csv"], objects: ["days"], daysBehind: 3, // https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data
     choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true, what: "website" },
     uploads: [{ object: "days", title: "Daily searches", columns: [
       DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
@@ -105,6 +110,8 @@ export const TOOLS: Record<ToolKind, Tool> = {
       DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
       column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks"]),
+      column("status", "Campaign status", "Such as Enabled or Paused. It tells the weekly review when a campaign was switched on or off.", ["campaign status", "campaign state", "campaign delivery", "status"]),
+      column("budget", "Campaign budget", "Such as 300 or $300.00. It tells the weekly review when a budget changed.", ["campaign budget", "campaign daily budget", "budget", "daily budget"]),
     ] }],
   },
   other_crm: {

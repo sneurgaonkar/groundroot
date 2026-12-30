@@ -7,6 +7,7 @@ import { CONFIDENCE } from "../calls/match.ts";
 import { saveCalls } from "../calls/save.ts";
 import { and, desc, eq, exists, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
+import { newestDays, RELOAD_DAYS } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { TOOLS } from "../connectors/tools.ts";
@@ -46,7 +47,6 @@ const MAX_PAGES = 1_500;
  */
 const MAX_CALL_PAGES = 300;
 const FIRST_WEEKS = 26;
-const RESTATED_DAYS = 5;
 const NIGHTS_BEFORE_STOP = 3;
 const MONDAY = 1;
 
@@ -228,9 +228,11 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const upload = route === "csv";
   const file = upload ? (await openSettings(env, source)).file?.id ?? null : null;
   const saved = readPosition(cursor?.position ?? null, route, file);
+  // Days that a tool held back come in with the next sync that has them, however long that took.
+  const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? RELOAD_DAYS.standard : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -264,7 +266,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records)),
+    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page.settings)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
@@ -301,14 +303,15 @@ const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams):
     HAVING min(r.finished) > (SELECT max(started) FROM sync_runs WHERE source_id = ?1 AND id <> ?2 AND status IN ('ok', 'partial'))) AS yes`)
     .bind(sourceId, runId, JSON.stringify(Object.entries(TOOLS).filter(([, tool]) => tool.objects.includes("companies")).map(([kind]) => kind))).first<number>("yes")) === 1;
 
-/** Whole days only, up to yesterday. After nights without a sync it goes back further, so no day is left half counted. */
-function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number): { from: string; to: string } {
+/** Whole days only, up to yesterday. After nights without a sync or without new days it goes back further, so no day is left half counted. */
+function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number, newest: string | null, reload: number): { from: string; to: string } {
   if (object === "meetings") return meetingDays(today);
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
   const to = addDays(today, -1);
-  if (lastRead === null) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to };
-  const next = addDays(lastRead, 1);
-  return { from: addDays(next < today ? next : today, -RESTATED_DAYS), to };
+  const first = addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS);
+  if (lastRead === null) return { from: first, to };
+  const next = [today, addDays(lastRead, 1), ...(newest ? [addDays(newest < first ? first : newest, 1)] : [])].sort()[0]!;
+  return { from: addDays(next, -reload), to };
 }
 
 /** After a final error: is it the connection itself? If the connector couldn't even be opened, its key or settings are the problem. */

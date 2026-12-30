@@ -7,7 +7,7 @@ import { TryAgain } from "../connectors/types.ts";
 import { syncView } from "../core/contract.ts";
 import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { AppError } from "../core/errors.ts";
-import { alerts, appErrors, companies, dailyMetrics, dealEvents, deals, jobs, leads, people, sources, syncCursors, syncRuns, user } from "../db/schema.ts";
+import { alerts, appErrors, companies, dailyMetrics, dealEvents, deals, jobs, leads, people, settingsSnapshots, sources, syncCursors, syncRuns, user } from "../db/schema.ts";
 import { addWorkspace, db } from "../ops/test-helpers.ts";
 import { company, contact, day, deal, fakeConnector, type Script } from "./fake-connector.ts";
 import { forgetPosition, handleDeadRuns, isBusy, lastSyncErrors, latestSyncs, startSync } from "./index.ts";
@@ -330,14 +330,52 @@ describe("daily numbers", () => {
   const ranges = (tool: ReturnType<typeof fakeConnector>) => tool.reads.map(({ from, to }) => [from, to]);
   test("load 26 weeks first, then the last five days again, and further back after a gap", async () => {
     await addSource("s1", web);
-    const tool = fakeConnector({ days: [day("2027-01-05")] });
+    const tool = fakeConnector({ days: [day("2027-01-11")] });
     await sync(tool);
     await sync(tool, { now: later(1) });
     await sync(tool, { now: later(11) });
-    expect(ranges(tool)).toEqual([["2026-07-13", "2027-01-11"], ["2027-01-08", "2027-01-12"], ["2027-01-09", "2027-01-22"]]);
+    expect(ranges(tool)).toEqual([["2026-07-13", "2027-01-11"], ["2027-01-07", "2027-01-12"], ["2027-01-07", "2027-01-22"]]);
     await forgetPosition(db, "s1");
     await sync(tool, { now: later(12) });
     expect(ranges(tool)[3]![0]).toBe("2026-07-20");
+  });
+
+  test("a number added two days late shows up with the next sync, and an owner can have more days read again", async () => {
+    await addSource("s1", web);
+    const script: Script = { days: [day("2026-12-20"), day("2027-01-09"), day("2027-01-11")] };
+    await sync(script);
+    script.days!.push(day("2027-01-09", { metric: "key_events", value: 1 }), day("2026-12-20", { metric: "key_events", value: 1 }));
+    await sync(script, { now: later(1) });
+    const found = async () => (await db.select({ day: dailyMetrics.day }).from(dailyMetrics).where(eq(dailyMetrics.metric, "key_events")).orderBy(dailyMetrics.day)).map((row) => row.day);
+    expect(await found()).toEqual(["2027-01-09"]);
+    await db.update(sources).set({ reloadDays: 30 });
+    await sync(script, { now: later(2) });
+    expect(await found()).toEqual(["2026-12-20", "2027-01-09"]);
+  });
+
+  test("days a tool held back while its syncs worked are read as soon as it has them", async () => {
+    await addSource("s1", web);
+    const script: Script = { days: [day("2027-01-11")] };
+    await sync(script);
+    for (let n = 1; n <= 14; n++) await sync(script, { now: later(n) });
+    script.days!.push(day("2027-01-13"), day("2027-01-25"));
+    await sync(script, { now: later(15) });
+    expect(await count("daily_metrics")).toBe(3);
+  });
+
+  test("what a campaign is set to is kept for each day, and a repeat changes nothing", async () => {
+    await addSource("s1", { kind: "ad_spend" });
+    const spend = day("2027-01-11", { source: "linkedin_ads", metric: "ad_spend", dimensions: { campaign: "Spring", currency: "USD" } });
+    const set = (date: string, status: "running" | "paused") => ({ day: date, source: "linkedin_ads", campaignId: "77", name: "Spring", status, budget: 30_000, currency: "USD" });
+    const script: Script = { days: [spend], settings: [set("2027-01-11", "running")] };
+    await sync(script, { twice: true });
+    script.settings = [set("2027-01-12", "paused")];
+    await sync(script, { now: later(1), twice: true });
+    const rows = await db.select().from(settingsSnapshots).orderBy(settingsSnapshots.day);
+    expect(rows).toMatchObject([
+      { sourceId: "s1", day: "2027-01-11", campaignRef: "linkedin_ads|77", name: "Spring", status: "running", budget: 30_000, currency: "USD" },
+      { day: "2027-01-12", status: "paused" },
+    ]);
   });
 
   test("a revised number replaces the old one, and one that is gone goes, but not when nothing comes back", async () => {

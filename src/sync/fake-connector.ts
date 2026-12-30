@@ -1,9 +1,11 @@
 // Only for tests: a connector that reads from arrays and fails when told to.
 import type { OpenConnector } from "../connectors/index.ts";
-import type { Action, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, Skipped, Status } from "../connectors/types.ts";
+import type { Action, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, SettingRecord, Skipped, Status } from "../connectors/types.ts";
 
 export type Script = {
   companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[]; calls?: CallRecord[];
+  /** Come with the first page of days. */
+  settings?: SettingRecord[];
   pageSize?: number;
   /** Bad records, all on the first page. */
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
@@ -31,7 +33,7 @@ export function fakeConnector(script: Script): { open: OpenConnector; reads: { a
       const all = object === "days" ? (script.days ?? []).filter((one) => one.day >= params.from! && one.day <= params.to!) : script[object] ?? [];
       const size = script.pageSize ?? 100;
       const from = Number(position ?? 0);
-      return { records: all.slice(from, from + size), skipped: from === 0 ? script.skipped?.[object] ?? [] : [], next: from + size < all.length ? String(from + size) : null };
+      return { records: all.slice(from, from + size), skipped: from === 0 ? script.skipped?.[object] ?? [] : [], ...(object === "days" && from === 0 && script.settings && { settings: script.settings }), next: from + size < all.length ? String(from + size) : null };
     },
   };
   return { open: async () => connector, reads };

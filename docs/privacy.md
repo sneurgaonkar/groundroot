@@ -37,6 +37,7 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | Private links to a review: a one-way hash, and when it ends. Never the link itself | Main database | Until the review is deleted. A link opens for 14 days at most |
 | For each use of the AI: the time, the model, how much text went in and out, the cost and the result. Never the text | Main database | Until you delete the install |
 | The brain: facts, documents and questions, with every earlier version and where each fact comes from | Main database | Until you delete the install. A retired fact stays in the history |
+| Ad campaigns from your ad spend file: the name, status and budget of each, for the day of each upload | Main database | Until you delete the connection's data |
 | Campaigns: plans, budgets, tagged links and launch lists that you type in | Main database | Until you delete them |
 | Pages you watch: the address and the last text of each. The text isn't encrypted, because the page is public | Main database, and your file storage (R2) | Until you stop watching the page |
 | What changed on those pages: the changed lines, and the AI's one line about them | Main database | Until you stop watching the page |
@@ -87,7 +88,7 @@ Nine things use AI. Four only when you start them: a question you type or pick a
 | Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. A saved answer goes along if you start from it |
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
 | Suggesting your own names | The text of your website's home page, and its address |
-| Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, and the titles of changes you logged at that time. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
+| Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, the titles of changes you logged at that time, and the name, status and budget of an ad campaign that changed then. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
 | Reading new calls | What both sides said on each new call, once, in pieces. Only calls where someone confirmed that people agreed. Lines with an email, a phone number or a link are left out. No title, company or speaker's name goes with it |
 | Comparing calls with your facts | Your approved facts, and up to 200 quotes of the last 30 days, without the company |
 | Search by meaning | Each quote and customer line once, and the words you search for |

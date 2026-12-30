@@ -296,3 +296,27 @@ test("a currency in the heading is used when no column names one", async () => {
   await importUpload(env, { id: source.id, kind: "other_crm" }, { fileId, object: "deals", upload, workspace: home!, now: NOW, match: { externalId: "ID", name: "Deal name", stage: "Stage", amount: "Total (EUR)", createdAt: "Created" } });
   expect((await load(env, source.id, fileId, "page-0")).records).toMatchObject([{ amount: 500, currency: "EUR" }]);
 });
+
+test("an ad file also says what each campaign is set to today, from its newest row", async () => {
+  const { pages, records, listed } = await imported("ad_spend", "days", lines(
+    "Day,Platform,Campaign,Cost,Campaign status,Budget",
+    "2027-03-01,LinkedIn,Spring,10,Active,$300.00", "2027-03-02,LinkedIn,Spring,10,Paused,$250.00",
+    // Two rows of one day that disagree say nothing.
+    "2027-03-02,Google Ads,Brand,5,Enabled,40", "2027-03-02,Google Ads,Brand,5,Paused,40",
+    "2027-03-02,Google Ads,Old,5,Removed,--", "2027-03-02,Google Ads,Odd,5,Under review,",
+  ));
+  expect(records).toHaveLength(5);
+  expect(pages.flatMap((page) => page.settings ?? [])).toEqual([
+    { day: "2027-03-05", source: "linkedin_ads", campaignId: "Spring", name: "Spring", status: "paused", budget: 25_000, currency: "USD" },
+    { day: "2027-03-05", source: "google_ads", campaignId: "Brand", name: "Brand", status: null, budget: 4_000, currency: "USD" },
+    { day: "2027-03-05", source: "google_ads", campaignId: "Old", name: "Old", status: "ended", budget: null, currency: null },
+  ]);
+  expect(listed).toEqual([{ ref: "Row 7", why: "Campaign status: we don't know this status. Use Running, Paused or Ended, so the row came in without it." }]);
+});
+
+test("an ad file without those columns, or an old one, says nothing about settings", async () => {
+  const old = await imported("ad_spend", "days", "Day,Platform,Campaign,Spend,Status\n2027-02-01,Meta,A,1,Active\n");
+  expect(old.pages.every((page) => !("settings" in page))).toBe(true);
+  const { pages } = await imported("ad_spend", "days", "Day,Platform,Campaign,Spend\n2027-03-01,Meta,A,1\n");
+  expect(pages.every((page) => !("settings" in page))).toBe(true);
+});

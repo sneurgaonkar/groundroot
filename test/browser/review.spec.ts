@@ -77,7 +77,7 @@ test("loading, an error with another try, late data and no review yet each say w
   await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
   server.now({ module: pageOf(NONE, { state: "late" }) });
   await press(page, "Try again");
-  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "No review yet" })).toBeVisible();
   server.now({ module: pageOf({ ...NONE, work: { ...NONE.work!, making: { running: true, error: null } } }) });
   await press(page, "Make last week's review now");

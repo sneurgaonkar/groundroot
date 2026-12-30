@@ -187,7 +187,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
         <p className="muted">{asOf ? `As of ${when(asOf, workspace.timeZone)}.` : "Nothing has been loaded yet."}</p>
         <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && <Tag>Not complete</Tag>}</p>
       </div>
-      {late && <LateNote title="Late: this is more than 26 hours old.">The tool behind it hasn't sent anything since. The number can still change.</LateNote>}
+      {late && <LateNote title="Late: this is older than it should be.">The tool behind it hasn't sent its newest data. The number can still change.</LateNote>}
       <List notes={notes} />
       <Section title="Week by week"><WeekColumns card={card} /></Section>
       {split.length > 0 && (

@@ -71,6 +71,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "connection.connect": ["Started connecting a tool", "connect a tool"],
   "connection.sign_in": ["Signed in to a tool", "sign in to a tool"],
   "connection.choose": ["Picked what a tool shares", "pick what a tool shares"],
+  "connection.reload_days": ["Changed how many days a tool reads again", "change how many days a tool reads again"],
   "connection.sync": ["Started an update from a tool", "start an update from a tool"],
   "connection.disconnect": ["Disconnected a tool", "disconnect a tool"],
   "connection.delete": ["Asked to delete a tool's data", "delete a tool's data"],

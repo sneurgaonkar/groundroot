@@ -1,5 +1,6 @@
 import { and, asc, count, desc, gte, isNull, notLike, sql, sum } from "drizzle-orm";
 import journal from "../../migrations/meta/_journal.json";
+import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import { API } from "../core/contract.ts";
 import { instantOf, localDay } from "../core/dates.ts";
@@ -8,7 +9,7 @@ import { log } from "../core/log.ts";
 import { VERSION } from "../core/version.ts";
 import type { Db } from "../db/index.ts";
 import { aiRuns, alerts, appErrors, calls, campaigns, companies, deals, jobs, leads, meetings, sources, workspace } from "../db/schema.ts";
-import { DATABASE_LIMIT_BYTES, databaseBytes, isLate } from "./alerts.ts";
+import { DATABASE_LIMIT_BYTES, databaseBytes } from "./alerts.ts";
 
 const LAST_MIGRATION = `${journal.entries.at(-1)!.tag}.sql`;
 
@@ -54,7 +55,7 @@ const health = route({
     const [current] = await db.select().from(workspace).limit(1);
     const zone = current?.timeZone ?? "UTC";
     const monthStart = instantOf(`${localDay(now, zone).slice(0, 7)}-01`, "00:00", zone);
-    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]], stored] = await Promise.all([
+    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]], stored, days] = await Promise.all([
       databaseBytes(db),
       isHealthy(db),
       db.batch([
@@ -66,6 +67,7 @@ const health = route({
         db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart)),
       ]),
       storedRows(db),
+      newestDays(db),
     ]);
     return {
       ok: healthy && open.length === 0,
@@ -74,7 +76,7 @@ const health = route({
       databaseLimitBytes: DATABASE_LIMIT_BYTES,
       stored,
       jobs: jobRows.map((job) => ({ name: job.name, lastOkAt: job.lastOkAt?.toISOString() ?? null, lastErrorCode: job.lastErrorCode, failuresInARow: job.failuresInARow })),
-      sources: sourceRows.filter((source) => source.route === "sample" || syncs(source.kind)).map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now) })),
+      sources: sourceRows.filter((source) => source.route === "sample" || syncs(source.kind)).map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, newestDay: days.get(source.id)?.day ?? null, late: isLate(source, now, days) })),
       errors: errorRows.map((error) => ({ code: error.code, route: error.route, version: error.version, times: error.times, lastSeen: error.lastSeen.toISOString() })),
       aiSpendUsd: spend?.usd ?? 0, // since the first of this month, in the workspace's time zone
     };

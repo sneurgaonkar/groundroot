@@ -2,13 +2,13 @@
 // leaves the same rows. sample/generate.ts writes deal history in the same way,
 // because the Numbers page reads both.
 import { matchCompanies, outsiders } from "../connectors/company-match.ts";
-import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName } from "../connectors/types.ts";
+import type { CompanyRecord, ContactRecord, DayRecord, DealRecord, MeetingRecord, ObjectName, SettingRecord } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
-import { companies, dailyMetrics, dealEvents, deals, leads, meetings, people } from "../db/schema.ts";
+import { companies, dailyMetrics, dealEvents, deals, leads, meetings, people, settingsSnapshots } from "../db/schema.ts";
 import { guardContacts, guardGuests, guardNames } from "../your-data/forgotten.ts";
 
 export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
@@ -17,13 +17,13 @@ export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId
 const once = <T>(records: readonly T[], idOf: (record: T) => string): T[] => [...new Map(records.map((record) => [idOf(record), record])).values()];
 
 /** The statements that save a page. They run in one batch with the new position. */
-export async function savePage(context: SaveContext, object: ObjectName, records: readonly unknown[]): Promise<D1PreparedStatement[]> {
-  if (records.length === 0) return [];
+export async function savePage(context: SaveContext, object: ObjectName, records: readonly unknown[], settings: readonly SettingRecord[] = []): Promise<D1PreparedStatement[]> {
+  if (records.length === 0) return saveSettings(context, settings);
   switch (object) {
     case "companies": return saveCompanies(context, records as CompanyRecord[]);
     case "contacts": return saveContacts(context, records as ContactRecord[]);
     case "deals": return saveDeals(context, records as DealRecord[]);
-    case "days": return saveDays(context, records as DayRecord[]);
+    case "days": return [...saveDays(context, records as DayRecord[]), ...saveSettings(context, settings)];
     case "meetings": return saveMeetings(context, records as MeetingRecord[]);
     // A call can still turn out to be nobody's customer, so run.ts saves calls with src/calls/save.ts.
     case "calls": throw new AppError("internal");
@@ -150,6 +150,16 @@ function saveDays(context: SaveContext, records: DayRecord[]): D1PreparedStateme
     };
   }), (row) => row.externalId);
   return [...markSeen(context.env.DB, dailyMetrics, context.sourceId, rows.map((row) => row.externalId), context.now), ...saveRows(context.env.DB, dailyMetrics, rows)];
+}
+
+/** Kept day by day and never removed by a later sync, because only two different days show a change. The reference starts with the platform, and src/metrics/settings.ts reads it from there. */
+function saveSettings(context: SaveContext, records: readonly SettingRecord[]): D1PreparedStatement[] {
+  const rows = once(records.map(({ day, source, campaignId, name, status, budget, currency }) => {
+    const campaignRef = `${source}|${campaignId}`;
+    return { ...synced(context, JSON.stringify([day, campaignRef])), day, campaignRef, name, status, budget, currency: budget === null ? null : currency };
+  }), (row) => row.externalId);
+  // A second file on the same day may leave a column out.
+  return rows.length === 0 ? [] : saveRows(context.env.DB, settingsSnapshots, rows, { keepIfEmpty: ["status", "budget", "currency"] });
 }
 
 /** What a meeting is called while we don't know the company. Its real title could be private, and nothing here would use it. */

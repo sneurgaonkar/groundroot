@@ -26,6 +26,8 @@ To add newer data, upload a new file the same way. A record that is already ther
 
 **Ad spend.** Export one row per day and campaign, with the cost. Exports from Google Ads and LinkedIn have no column that names the platform. At **Platform**, choose **The whole file is from…** and pick it, or choose Other and type a name. Groundroot fills it in next time, so check it when you upload a file from another platform. If one file holds several platforms, choose the column that names them. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
 
+If the export has the campaign's status and budget, add them too. A report by day shows what they are on the day you made it, so Groundroot notes them for the day of the upload, unless the report's newest day is more than eight days old. From one upload to the next, it sees which campaign was paused, started or given another budget, and the weekly review can name that. Upload at least once a week, or the review can't tell when it happened.
+
 ## What a file must look like
 
 | Part | What works |

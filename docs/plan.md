@@ -591,7 +591,7 @@ Self-hosted installs will skip versions and be left alone for months. Design for
 - One bad record is skipped, counted and listed. It never stops the rest. A run with skipped records is "partial", never "ok".
 - After three failed nights in a row, stop trying, open an alert and say what to do.
 - Queue messages that keep failing go to a separate failed queue that the owner can retry.
-- **Late data is always visible.** Every number shows "as of" its source's last good sync. Past 26 hours, it gets a clear "late" label. A review built on late data says so in its first lines.
+- **Late data is always visible.** Every number shows "as of" its source's last good sync. Past 26 hours, or when no new days come in for longer than usual, it gets a clear "late" label. A review built on late data says so in its first lines.
 - Compare row counts with the source weekly. A gap over 1% opens an alert.
 
 ### Watching it without watching customers

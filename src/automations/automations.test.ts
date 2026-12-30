@@ -104,6 +104,13 @@ describe("each trigger", () => {
   });
 });
 
+test("a tool that brings no new days is told apart from one that stopped", async () => {
+  await db.insert(alerts).values({ id: "al2", kind: "sync_no_new_days", subject: "s1", openedAt: ago(1) });
+  await on(rule("sync_failed"));
+  await run();
+  expect(posted).toEqual([expect.stringMatching(/^HubSpot brings no new days any more\. /)]);
+});
+
 test("deals: only open ones above the amount, in the company's currency, that moved to a later month lately", async () => {
   await on(rule("deal_pushed", "slack_note", { amount: 5000 }));
   const push = (n: number, values = {}) => event(`e${n}`, `deal-${n}`, ago(2), { field: "close_date", oldValue: "2027-03-31", newValue: "2027-04-01", ...values });

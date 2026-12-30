@@ -45,7 +45,7 @@ for (const { path, title, key, answers, empty, next } of pages) {
 test("a page on late data says so first and still shows it", async ({ page, api }) => {
   const server = await api({ module: homePage({ state: "late", asOf: "2027-02-26T08:10:00.000Z" }) });
   await page.goto("/");
-  await expect(page.getByText("Late: some of this is more than 26 hours old.")).toBeVisible();
+  await expect(page.getByText("Late: some of this is older than it should be.")).toBeVisible();
   await expect(page.getByText("The oldest part is from Feb 26, 2027, 3:10 AM EST.")).toBeVisible();
   await expect(page.getByText("LinkedIn campaign paused")).toBeVisible();
 

@@ -138,6 +138,18 @@ function bare(text: string): { number: string; currency: string | null; negative
 }
 
 /** Google Ads and others write "--" where there is no number. */
+const STATUSES: [RegExp, "running" | "paused" | "ended"][] = [
+  [/^(enabled|active|on|running|live|eligible|delivering|serving|learning)$/, "running"],
+  [/^(paused|inactive|off|disabled)$/, "paused"],
+  [/^(ended|completed|finished|removed|deleted|archived|canceled|cancelled)$/, "ended"],
+];
+/** What an ad platform calls the state of a campaign, in our words. */
+export function readStatus(text: string): Reading<"running" | "paused" | "ended"> {
+  const word = text.trim().toLowerCase();
+  const known = STATUSES.find(([rule]) => rule.test(word));
+  return known ? { value: known[1] } : bad("we don't know this status. Use Running, Paused or Ended");
+}
+
 export const isNoNumber = (text: string): boolean => /^(-+|–|—|n\/a)?$/i.test(text.trim());
 
 const US_NUMBER = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/;

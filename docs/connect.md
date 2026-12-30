@@ -202,6 +202,12 @@ It can take an hour for a large account. You can use Groundroot meanwhile, or cl
 
 Press **Change website**. If you pick another website, its numbers replace the old ones, because two websites added together would tell you nothing. If you change your names, the search numbers are read again and split anew.
 
+## Data that arrives late
+
+Tools add to days that are over. A key action can be counted days after the visit, and Google Analytics and Search Console need a few days to finish a day. So each update of these two reads the last five days again. If your numbers often change later than that, an owner can open **Data that arrives late** at the tool and pick up to 90 days. It starts with the next update.
+
+A finished week that is already saved doesn't change with it. Its number then shows both what it is now and what it was: see [saved weeks](numbers.md#saved-weeks).
+
 ## Who sees your data
 
 - **Cloudflare:** everything, because Groundroot and its database run in your own account there.
@@ -247,6 +253,7 @@ Make a new key as above. Then press **Replace the key** at the tool, or **Replac
 | Some calls were left out | The note under the tool names them, and says why. A call that failed is tried again. One without a transcript yet is looked at again for five days |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |
+| "Updates work, but no new days come in" | Look in the tool. If it has newer days, press **Sync now**. If it has none either, check that it still measures your website, for example after a change to the site. After a quiet time, the note goes away with the next new day |
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |
 | "This was connected through a sign-in service that Groundroot no longer uses" | An early version of Groundroot connected it through another service. Connect it again with a key. Everything that came in before is still here. Also remove the old sign-in from the list of connected apps in the tool |
 | "Some of the last update is missing" | The note says what. Press **Sync now**. If the same part is missing again, check that the key may read it |

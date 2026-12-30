@@ -2,14 +2,16 @@
 // visits, so one is picked and never added to another: the CRM for leads and
 // deals, the analytics tool for visits, the ad platform's report for spend.
 import { sql } from "drizzle-orm";
+import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
+import { TOOLS } from "../connectors/tools.ts";
 import { addDays, formatDateTime, formatDay, instantOf, localDay } from "../core/dates.ts";
 import type { Family } from "./definitions.ts";
 import type { Span } from "./periods.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
-export const LATE_AFTER_MS = 26 * 60 * 60_000;
+const LATE_AFTER_MS = LATE_AFTER_HOURS * 60 * 60_000;
 /** Search numbers are not settled before this. */
-const SEARCH_DELAY_DAYS = 3;
+const SEARCH_DELAY_DAYS = TOOLS.search_console.daysBehind!;
 
 /** With fewer contacts or deals than this, one more or less already looks like a big change. */
 export const ENOUGH_ROWS = 20;
@@ -26,13 +28,15 @@ const WORDS: Record<Family, { rows: string; tool: string }> = {
 
 type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };
 export type Picked = {
-  family: Family; id: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
+  family: Family; id: string; kind: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
   /** Sources that hold the same kind of rows and are left out. */
   others: string[];
   /** How many contacts or deals it holds, counted up to ENOUGH_ROWS. null for daily numbers. */
   rows: number | null;
   /** For daily numbers, the first and last day there is anything. */
   firstDay: string | null; lastDay: string | null;
+  /** It syncs, and yet no new days come in. See connectors/late.ts. */
+  stopped: boolean;
 };
 export type Sources = Partial<Record<Family, Picked>>;
 /** A connected tool that could hold this kind of rows and has none, by its label. */
@@ -42,6 +46,7 @@ const isSample = (row: Pick<Row, "route">) => row.route === "sample";
 
 export async function pickSources({ db }: Pick<MetricsContext, "db">, families: readonly Family[]): Promise<{ sources: Sources; without: Without }> {
   const without: Without = {};
+  const days = await newestDays(db);
   const found = await Promise.all(families.map(async (family): Promise<[Family, Picked | undefined]> => {
     const kinds = KINDS[family];
     const metrics = family === "leads" || family === "deals" ? null : JSON.stringify(DAY_METRICS[family]);
@@ -65,8 +70,8 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
       firstDay = edges?.first ?? null;
       lastDay = edges?.last ?? null;
     }
-    const { id, label, route, status, lastOkAt, createdAt } = best;
-    return [family, { family, id, label, route, status, lastOkAt, createdAt, others: others.map((row) => row.label), rows: metrics === null ? best.has : null, firstDay, lastDay }];
+    const { id, kind, label, route, status, lastOkAt, createdAt } = best;
+    return [family, { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: others.map((row) => row.label), rows: metrics === null ? best.has : null, firstDay, lastDay }];
   }));
   return { sources: Object.fromEntries(found.filter(([, picked]) => picked)), without };
 }
@@ -85,8 +90,7 @@ export function tooFew(sources: Sources, families: readonly Family[]): string | 
   return null;
 }
 
-export const isLate = (source: Picked, now: Date): boolean =>
-  source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" && now.getTime() - (source.lastOkAt ?? source.createdAt) > LATE_AFTER_MS;
+export const isLate = (source: Picked, now: Date): boolean => isSyncLate(source, now) || source.stopped;
 
 export type Coverage = { /** Is there anything to count at all? */ known: boolean; complete: boolean; notes: string[] };
 
@@ -117,6 +121,12 @@ export function coverage(ctx: MetricsContext, family: Family, source: Picked | u
       complete = false;
       notes.push("Google sends search numbers two to three days late, so the newest days can still change.");
     }
+  }
+  // Zero visits would be a claim. What the tool sent looks the same if its tracking broke.
+  if (source.stopped && source.lastDay !== null && source.lastDay < period.to) {
+    if (source.lastDay < period.from) known = false;
+    complete = false;
+    notes.push(`${source.label} syncs, but the newest day it has is ${formatDay(source.lastDay)}. Later days are missing, or nothing was measured on them.`);
   }
   if (source.firstDay !== null && period.from < source.firstDay) {
     complete = false;

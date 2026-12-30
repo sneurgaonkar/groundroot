@@ -8,7 +8,7 @@ import { addDays, instantOf, weekdayOf } from "../core/dates.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { changes, facts, SAMPLE_PREFIX } from "../db/schema.ts";
-import { readHeard, readMoves, USUAL_WEEKS, wordsOf, type DataProblem, type Heard, type MetricId, type RealMove, type Split } from "../metrics/index.ts";
+import { readHeard, readMoves, settingChanges, USUAL_WEEKS, wordsOf, type DataProblem, type Heard, type MetricId, type RealMove, type SettingChange, type Split } from "../metrics/index.ts";
 import { reviewId, type Draft, type Finding, type FindingBody, type Reason, type ReviewBody } from "./body.ts";
 
 /** The plan's limit for one week, everything counted. */
@@ -74,6 +74,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
       .where(and(between(changes.happenedOn, addDays(week.from, -DAYS_BEFORE), week.to), sql`(${changes.id} glob ${`${SAMPLE_PREFIX}*`}) = ${sample ? 1 : 0}`)).orderBy(changes.happenedOn, changes.id).limit(50),
     db.select({ id: facts.id, value: facts.valueJson }).from(facts).where(and(eq(facts.type, "competitor"), eq(facts.status, "approved"))).limit(200),
   ]);
+  const settings = moves.spendFrom === null ? [] : await settingChanges(ctx, moves.spendFrom, { from: addDays(week.from, -DAYS_BEFORE), to: week.to });
   const names = rivals.filter((row) => row.id.startsWith(SAMPLE_PREFIX) === sample).flatMap(({ value }) => (value && typeof value === "object" && "name" in value && typeof value.name === "string" ? [value.name] : []));
   const heard = await readHeard(ctx, week, names, sample);
 
@@ -83,7 +84,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
   const findings: Finding[] = [];
   for (const [order, item] of kept.entries()) {
     const at = { id: `${id}-${order + 1}`, order };
-    findings.push("problem" in item ? aboutProblem(book, at, item.problem) : "move" in item ? aboutMove(book, at, item.move, workspace.currency, logged, await saidAbout(ctx, week, item.move, sample)) : aboutHeard(book, at, item));
+    findings.push("problem" in item ? aboutProblem(book, at, item.problem) : "move" in item ? aboutMove(book, at, item.move, workspace.currency, logged, settings, await saidAbout(ctx, week, item.move, sample)) : aboutHeard(book, at, item));
   }
 
   const notes = [
@@ -113,12 +114,19 @@ class Book {
     this.facts[id] = { label, shown, about, ...(more.direction && { direction: more.direction }), when: more.before ? this.weekBefore : this.when };
     return id;
   }
-  change({ day, title }: Change): string {
-    const known = Object.keys(this.changes).find((id) => this.changes[id]!.title === title && this.changes[id]!.when!.from === day);
+  /** With `after`, it happened on one of the days after that one, up to `day`. */
+  change({ day, title, after = addDays(day, -1) }: Pick<Change, "day" | "title"> & { after?: string }): string {
+    const known = Object.keys(this.changes).find((id) => this.changes[id]!.title === title && this.changes[id]!.when!.to === day);
     if (known) return known;
     const id = `c${Object.keys(this.changes).length + 1}`;
     const weekday = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][weekdayOf(day)]!;
+    const from = addDays(after, 1);
     const inWeek = day >= this.when.from;
+    if (from < day) {
+      const names = [...(inWeek ? ["this week", "that week"] : []), ...(from < this.when.from ? ["week before"] : [])];
+      this.changes[id] = { on: `between ${onDay(after)} and ${onDay(day)}`, title, when: { from, to: day, event: true, names } };
+      return id;
+    }
     this.changes[id] = { on: onDay(day), title, when: { from: day, to: day, event: true, names: [weekday, "that day", MONTH.format(new Date(`${day}T00:00:00Z`)).toLowerCase(), ...(inWeek ? ["this week", "that week"] : ["week before"])] } };
     return id;
   }
@@ -126,7 +134,7 @@ class Book {
 const hold = (id: string) => `{{${id}}}`;
 type Place = { id: string; order: number };
 
-function aboutMove(book: Book, { id, order }: Place, move: RealMove, currency: string, logged: readonly Change[], said: Said | null): Finding {
+function aboutMove(book: Book, { id, order }: Place, move: RealMove, currency: string, logged: readonly Change[], settings: readonly SettingChange[], said: Said | null): Finding {
   const words = wordsOf(move, currency);
   const { title, state } = move;
   const direction = state === "above" ? "up" : "down";
@@ -164,12 +172,14 @@ function aboutMove(book: Book, { id, order }: Place, move: RealMove, currency: s
   const where = sits.length === 0 && channels && channels.by !== "deal" && channels.parts.length > 1 ? `The ${word} is spread over several channels. No channel makes up most of it.` : null;
 
   if (FUNNEL.includes(move.id)) {
-    const fits = logged.filter((change) => ["website", "campaign", "product"].includes(change.kind)).filter((change) => {
-      if (!change.channel || !channels || channels.by === "deal") return true;
-      const part = channels.parts.find((one) => one.label === change.channel);
-      return part !== undefined && Math.sign(part.difference) === Math.sign(move.difference) && Math.abs(part.difference) >= Math.abs(move.difference) / 4;
-    });
+    const moved = (channel: string) => channels !== undefined && channels.by !== "deal" && channels.parts.some((part) =>
+      part.label === channel && Math.sign(part.difference) === Math.sign(move.difference) && Math.abs(part.difference) >= Math.abs(move.difference) / 4);
+    const fits = logged.filter((change) => ["website", "campaign", "product"].includes(change.kind) && (!change.channel || !channels || moved(change.channel)));
     for (const change of fits.slice(0, 2)) reason("same_time", "That may be related.", [book.change(change)], [change.id]);
+    // What someone logged says more, such as why. The campaign's own settings fill in when nobody did. A cost can go either way, so they say nothing about it.
+    if (fits.length === 0 && move.id !== "cost_per_qualified_lead") {
+      for (const change of settings.filter((one) => one.direction === direction && one.channel !== null && moved(one.channel)).slice(0, 2)) reason("same_time", "That may be related.", [book.change(change)]);
+    }
   }
   if (said) {
     reason("said", `${said.companies} of the ${many(said.of, "company", "companies")} behind this mentioned ${TOPIC_WORDS[said.topic]}.`, [book.add(`Companies behind ${inside(title)} that mentioned ${TOPIC_WORDS[said.topic]}`, String(said.companies), name), book.add(`Companies behind ${inside(title)}, all`, String(said.of), name)], said.quotes);
