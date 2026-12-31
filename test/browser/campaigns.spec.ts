@@ -5,7 +5,7 @@ import type { Body } from "../../src/modules/campaigns/output.ts";
 import { looksRight } from "./looks.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 
-const about: Returns<"module">["module"] = { name: "campaigns", title: "Campaigns", description: "What is running and what's next, with tagged links, a launch list and what each one brought in.", menu: { group: "work", note: null }, release: 3, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
+const about: Returns<"module">["module"] = { name: "campaigns", title: "Campaigns", description: "What is running and what's next, with tagged links, a launch list and what each one brought in.", menu: { group: "work", note: null }, release: 3, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], actions: [], pages: [] };
 const owner = { ...OWNER, modules: [OWNER.modules[0]!, about] }, reader = { ...READER, modules: [READER.modules[0]!, about] };
 type Campaign = Body["campaigns"][number];
 const none: Campaign["result"] = { leads: null, qualified: null, spend: null, costPerQualified: null, notes: [] };

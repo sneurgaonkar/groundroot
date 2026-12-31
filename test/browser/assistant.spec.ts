@@ -10,7 +10,7 @@ test("an owner turns it on, makes a key and sees it once", async ({ page, api, c
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const server = await api({ assistant: ASSISTANT_OFF, switchAssistant: () => { server.now({ assistant: NO_KEYS }); return { ok: true }; }, makeKey: () => { server.now({ assistant: { ...ASSISTANT, others: [] } }); return MADE; } });
   await page.goto("/settings");
-  await page.getByRole("link", { name: "Open Your AI assistant" }).click();
+  await page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your AI assistant" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your AI assistant" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Make a key" })).toBeHidden();
   await page.getByRole("button", { name: "Turn on AI assistants" }).click();
@@ -72,7 +72,7 @@ test("ending a key asks first, says whose it is, and works by keyboard", async (
 test("a reader gets their own keys, and no switch", async ({ page, api }) => {
   const server = await api({ session: READER, assistant: ASSISTANT_OFF });
   await page.goto("/settings");
-  await page.getByRole("link", { name: "Open Your AI assistant" }).click();
+  await page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your AI assistant" }).click();
   await expect(page.getByText("An owner of this workspace can turn them on.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   server.now({ assistant: { ...ASSISTANT, others: [] } });

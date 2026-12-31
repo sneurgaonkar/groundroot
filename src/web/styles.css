@@ -97,39 +97,81 @@ noscript { display: block; padding: 2rem; }
 .entry-main h1 { font-size: 1.75rem; }
 
 /* --- The frame --- */
+/* What gets the focus never ends up under the bar on top. */
+html { scroll-padding-top: 4.5rem; }
 .shell { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); min-height: 100dvh; }
 .side { padding: 0.875rem 0.625rem; background: var(--canvas); border-inline-end: 1px solid var(--line); }
 .side-top { display: flex; justify-content: space-between; align-items: center; padding-inline: 0.375rem; }
 /* A long menu scrolls by itself, and the person stays at the bottom. */
-.menu { position: sticky; top: 0; height: calc(100dvh - 3rem); display: flex; flex-direction: column; margin-inline: -0.625rem; }
+.menu { position: sticky; top: 0.5rem; height: calc(100dvh - 3.5rem); display: flex; flex-direction: column; margin-inline: -0.625rem; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0.25rem 0.625rem 1rem; scrollbar-width: thin; }
 .button.menu-button { display: none; gap: 0.375rem; }
 .workspace { font-size: var(--small); color: var(--soft); padding: 0 0.5rem 0.75rem 2.4375rem; overflow-wrap: anywhere; }
 .nav-title { font-size: 0.78125rem; font-weight: 550; color: var(--soft); padding: 1rem 0.5rem 0.25rem; }
-.nav .find { position: relative; padding-bottom: 0.75rem; }
-.find > .icon { position: absolute; inset-inline-start: 0.625rem; top: 0.625rem; color: var(--soft); pointer-events: none; }
-.nav .find input { min-height: 2.25rem; padding: 0.25rem 0.5rem 0.25rem 2.125rem; font-size: var(--small); }
-.nav .found-none { padding: 0.375rem 0.625rem; font-size: var(--small); color: var(--soft); }
-.nav nav > ul, .found { display: grid; gap: 1px; }
+.search-button { font: inherit; font-size: var(--small); display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.125rem; margin-bottom: 0.75rem; padding: 0.25rem 0.5rem 0.25rem 0.625rem; color: var(--soft); background: var(--page); border: 1px solid var(--edge); border-radius: var(--control); text-align: start; cursor: pointer; }
+.search-button:hover { color: var(--ink); }
+.search-button kbd { margin-inline-start: auto; font: inherit; font-size: 0.75rem; }
+.nav nav > ul { display: grid; gap: 1px; }
 .nav a { display: flex; align-items: center; gap: 0.5625rem; min-height: 1.75rem; padding: 0.1875rem 0.5rem; font-size: 0.84375rem; color: var(--ink); font-weight: 450; text-decoration: none; border-radius: var(--control); }
 .nav a .icon { color: var(--soft); }
 .nav a:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .nav a[aria-current] { background: color-mix(in srgb, var(--ink) 8%, transparent); font-weight: 600; }
 .nav a[aria-current] .icon { color: var(--ink); }
-.found a { display: grid; gap: 0.0625rem; }
 .nav-note { font-size: 0.78125rem; font-weight: 400; color: var(--soft); line-height: 1.35; }
 /* The pages of the open part, on a thin line under its icon. */
 .nav-pages { margin-inline-start: 0.9375rem; padding-inline-start: 0.5625rem; border-inline-start: 1px solid var(--line); }
 .nav-section { display: block; padding: 0.5rem 0.625rem 0.125rem; font-size: 0.78125rem; color: var(--soft); }
 .nav .nav-pages a { min-height: 1.75rem; padding-block: 0.1875rem; font-size: var(--small); font-weight: 450; }
 .nav .nav-pages a[aria-current] { font-weight: 600; }
-.me { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 0.625rem; margin-inline: 0.625rem; padding: 0.625rem 0.5rem 0; border-top: 1px solid var(--line); }
-.me p { display: grid; line-height: 1.3; overflow-wrap: anywhere; }
-.me .button { grid-column: 2; justify-self: start; margin-inline-start: -0.5rem; }
-.me .note { grid-column: 1 / -1; }
 .face { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--page); font-size: 0.6875rem; font-weight: 600; }
-.theme { display: flex; padding: 0 1.125rem 0.375rem; }
-.theme .switch { flex: 1; justify-content: space-between; padding-inline: 0; font-weight: 450; }
+/* The bar on top stays in view: the sample label on the left, Ask and your account on the right. */
+.topbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: 0.375rem clamp(1rem, 3vw, 2.5rem); background: var(--page); border-bottom: 1px solid var(--line); }
+.topbar .sample { flex: 1; min-width: 0; padding: 0; border: 0; }
+.topbar-does { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
+.topbar .button[aria-expanded="true"] { background: var(--ground); }
+.account { position: relative; }
+.account-button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; background: none; border: 0; border-radius: 50%; cursor: pointer; }
+.account-button:hover .face, .account-button[aria-expanded="true"] .face { box-shadow: 0 0 0 3px var(--ground); }
+.account-menu { position: absolute; inset-block-start: calc(100% + 0.25rem); inset-inline-end: 0; z-index: 4; width: 16rem; max-width: calc(100vw - 2rem); padding: 0.375rem; background: var(--page); border: 1px solid var(--line); border-radius: var(--card); box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.account-menu > p { display: grid; padding: 0.5rem 0.625rem 0.625rem; line-height: 1.4; overflow-wrap: anywhere; }
+.account-menu > ul, .account-out { padding-block: 0.375rem; border-top: 1px solid var(--line); }
+.account-menu :is(li a, .look, .account-out .button) { font: inherit; font-size: var(--small); display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 2rem; padding: 0.25rem 0.625rem; color: var(--ink); background: none; border: 0; border-radius: var(--control); text-decoration: none; text-align: start; cursor: pointer; }
+.account-menu :is(li a, .look, .account-out .button):hover { background: var(--ground); }
+.account-menu .look { margin-bottom: 0.375rem; }
+.account-menu .account-out { padding-bottom: 0; }
+/* A sun on the left of a dark track, and a moon on the right of a light one. */
+.sky { display: flex; width: 2.75rem; height: 1.5rem; padding: 0.1875rem; border-radius: 1rem; background: var(--ink); }
+.sky > span { display: grid; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--page); color: var(--ink); transition: transform 0.12s; }
+[aria-checked="true"] > .sky > span { transform: translateX(1.25rem); }
+/* Ask beside the page. The page gets narrower and stays usable. */
+@media (min-width: 64rem) { .shell.beside { grid-template-columns: 14.5rem minmax(0, 1fr) 25rem; } }
+.ask-panel { position: sticky; top: 0; height: 100dvh; min-width: 0; background: var(--page); border-inline-start: 1px solid var(--line); }
+.ask-beside { display: flex; flex-direction: column; height: 100%; }
+.ask-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 3rem; padding: 0.375rem 0.75rem; border-bottom: 1px solid var(--line); }
+.ask-tools { display: flex; }
+.ask-tools .button { width: 2rem; padding: 0; justify-content: center; }
+.ask-body { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem 1.25rem 0; container-type: inline-size; }
+.ask-body .ask-page { grid-template-columns: minmax(0, 1fr); min-height: 100%; }
+.ask-body .ask-side { position: static; }
+.ask-body .ask-side .section { padding: 0; border: 0; }
+.ask-body .ask-form > h2 { font-size: 1.375rem; }
+@media (max-width: 63.99rem) { .ask-panel { display: none; } }
+/* One box for every page and everything that can be done. */
+.palette { width: min(38rem, calc(100vw - 2rem)); max-width: none; margin-block-start: 12vh; padding: 0; overflow: hidden; }
+.palette-in { display: flex; flex-direction: column; max-height: 70vh; }
+.palette-box { flex: none; display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.5rem 0.5rem 1rem; border-bottom: 1px solid var(--line); }
+.palette-box > .icon { flex: none; color: var(--soft); }
+.palette-box input[type="text"] { flex: 1; min-width: 0; border: 0; box-shadow: none; padding: 0.375rem 0; background: none; font-size: 1rem; }
+.palette-box input[type="text"]:focus-visible { outline: none; }
+.palette-list { overflow-y: auto; padding: 0 0.5rem 0.5rem; }
+.palette-list:empty { display: none; }
+.palette-list .nav-title { padding: 0.75rem 0.5rem 0.25rem; }
+.palette [role="option"] { display: flex; align-items: center; gap: 0.625rem; min-height: 2.125rem; padding: 0.25rem 0.5rem; border-radius: var(--control); cursor: pointer; }
+.palette [role="option"] > .icon { flex: none; color: var(--soft); }
+.palette [role="option"] > span { min-width: 0; overflow-wrap: anywhere; }
+.palette [role="option"] > .muted { margin-inline-start: auto; font-size: var(--small); }
+.palette [aria-selected="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.palette-none { padding: 1.5rem 1rem; color: var(--soft); }
 .content { min-width: 0; }
 .page { padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 5rem; max-width: 80rem; display: block; container-type: inline-size; }
 .skip { position: absolute; inset-inline-start: 1rem; top: -4rem; z-index: 2; background: var(--accent); color: var(--on-accent); padding: 0.75rem 1rem; border-radius: 0 0 var(--control) var(--control); }
@@ -418,7 +460,16 @@ html:has(dialog[open]) { overflow: hidden; }
   .nav a { min-height: 2.5rem; }
   .nav .nav-pages a { min-height: 2.25rem; }
   .workspace { padding: 0 0 0.75rem; }
-  .me { margin: 0; padding: 0.75rem 0 0.5rem; }
+  /* Ask and your account stand in the first line, beside the menu button. */
+  .shell { position: relative; }
+  .topbar { position: static; min-height: 0; padding: 0; }
+  .topbar:not(:has(.sample)) { border: 0; }
+  .topbar .sample { padding: 0.5rem 1rem; }
+  .topbar-does { position: absolute; inset-block-start: 0.625rem; inset-inline-end: 6.75rem; gap: 0; }
+  .topbar-does > .button { font-size: 0; gap: 0; min-height: 2.25rem; width: 2.25rem; padding: 0; }
+  .account-menu { position: fixed; inset: 3.5rem 1rem auto auto; }
+  .search-button { min-height: 2.75rem; }
+  .palette { margin-block-start: 1rem; }
   /* Below 16 pixels, a phone zooms in when someone starts typing. */
   input, select, textarea { font-size: 1rem !important; }
   .page { padding-top: 1.5rem; }
@@ -490,7 +541,7 @@ h3 { margin: 0; font-size: 0.9375rem; line-height: 1.35; font-weight: 600; }
 .headline :is(.standouts li:first-child > .standout, .headline-main > .standout) { font-size: clamp(1.5rem, 3.4cqi, 2.25rem); line-height: 1.15; font-weight: 550; letter-spacing: -0.028em; text-wrap: balance; }
 .headline .standout a { text-decoration: none; }
 .headline .standout a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
-.headline > .weeks { align-content: start; gap: 0.5rem; }
+.headline > .weeks { align-content: start; gap: 0.5rem; max-width: 36rem; }
 .page-head:has(+ .headline) .lead { display: none; }
 .week-ends { display: flex; justify-content: space-between; margin-top: -0.375rem; font-size: 0.75rem; color: var(--soft); font-variant-numeric: tabular-nums; }
 /* A count or a day stands in front of the line, in a column of its own. */
@@ -649,7 +700,7 @@ summary { cursor: pointer; min-height: 1.75rem; }
 @media print {
   /* Paper is light, whatever the screen is. */
   :root, :root[data-theme="dark"] { color-scheme: light; --page: #ffffff; --ink: #1a211b; --soft: #566057; --line: #d9ddd2; --edge: #7f897f; --accent: #1c5a3b; --warn: #7a4b00; --warn-tint: #faeccb; }
-  .side, .sample, .banner, .said, .skip, .actions, .back, .note, .page-head, .no-print, .summary ~ *, .brand { display: none; }
+  .side, .topbar, .ask-panel, .sample, .banner, .said, .skip, .actions, .back, .note, .page-head, .no-print, .summary ~ *, .brand { display: none; }
   .summary section { break-inside: avoid; }
   .summary a { color: inherit; font-weight: 650; text-decoration: none; }
   .summary .scroll { overflow: visible; }
@@ -881,13 +932,14 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .sources ol { counter-reset: source; list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.5rem; }
 .sources ol > li { counter-increment: source; position: relative; padding: 0.5rem 0.75rem 0.5rem 2.375rem; background: var(--ground); border-radius: var(--control); overflow-wrap: anywhere; }
 .sources ol > li::before { content: counter(source); position: absolute; inset-inline-start: 0.625rem; top: 0.5625rem; width: 1.25rem; height: 1.25rem; display: grid; place-items: center; border-radius: var(--label); background: var(--page); font-size: 0.75rem; font-weight: 650; color: var(--soft); }
-.ask-side { position: sticky; top: 1.5rem; }
+.ask-side { position: sticky; top: 4.5rem; }
 .ask-side .section { padding: 0 0 0 1.5rem; background: none; border: 0; border-inline-start: 1px solid var(--line); border-radius: 0; margin: 0; gap: 0.75rem; }
 .ask-side .skeleton div { padding: 0; border: 0; background: none; }
 .chats > li { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; margin-inline: -0.75rem; border: 0; border-radius: var(--control); }
 .chats > li:has([aria-current]) { background: var(--ground); }
-.chat-name a { color: inherit; font-weight: 550; text-decoration: none; }
-.chat-name a:hover { text-decoration: underline; }
+.as-link { font: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.chat-name :is(a, .as-link) { color: inherit; font-weight: 550; text-decoration: none; }
+.chat-name :is(a, .as-link):hover { text-decoration: underline; }
 .chat-name [aria-current] { font-weight: 600; }
 .chat-does { margin-inline-start: -0.5rem; }
 .chat-does .button { min-height: 1.75rem; color: var(--soft); font-weight: 500; }
@@ -1379,7 +1431,7 @@ dialog input[type="file"]::file-selector-button, .entry input[type="file"]::file
 
 /* Settings: what there is stays in view on the left. */
 .settings { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 1.5rem 2rem; align-items: start; }
-.contents { position: sticky; top: 1.5rem; display: grid; gap: 0.75rem; }
+.contents { position: sticky; top: 4.5rem; display: grid; gap: 0.75rem; }
 .contents .nav-section { padding-top: 0; }
 .contents a { display: block; padding: 0.25rem 0.625rem; border-radius: var(--control); font-size: var(--small); font-weight: 500; color: var(--ink); text-decoration: none; }
 .contents a:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }

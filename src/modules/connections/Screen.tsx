@@ -9,7 +9,7 @@ import { Button, Confirm, ErrorNote, LateNote, Section, Tag } from "../../web/pa
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
 import { Missing, PickActivity } from "./activity.tsx";
-import { Access, Connect, type Start } from "./connect.tsx";
+import { Access, Connect, Shares, type Start } from "./connect.tsx";
 import { Notices } from "./channels.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
@@ -161,6 +161,7 @@ function Gallery({ tools, more, act, refresh }: { tools: ToolShown[]; more: bool
   );
 }
 
+/** An owner reads what it shares in the dialog, right before connecting. */
 function Offer({ tool, act, refresh }: ToolProps) {
   const { isOwner } = useSignedIn();
   const id = useId();
@@ -172,10 +173,7 @@ function Offer({ tool, act, refresh }: ToolProps) {
       </div>
       <div className="offer-main">
         <p>{tool.description}</p>
-        <details className="more">
-          <summary>What it brings, and who sees it</summary>
-          <div className="stack"><p>{tool.brings}</p><Access tool={tool} route={tool.routes[0]!.route} /></div>
-        </details>
+        {!isOwner && <Shares tool={tool} route={tool.routes[0]!.route} />}
       </div>
       {isOwner && <Actions tool={tool} act={act} refresh={refresh} />}
     </section>

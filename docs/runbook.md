@@ -22,7 +22,7 @@ Someone changed `ENCRYPTION_SECRET`. Put the old value back.
 
 ## Something didn't run
 
-Open **Runs** (owners only). It lists each sync, each page's own work, each automation and the morning message, with the reason if one failed. **Show only what went wrong** hides the rest. If it says that no scheduled work has finished for a while, open your Worker in Cloudflare, then **Settings, Triggers**, and check that the Cron Trigger is there. The next upgrade puts it back too.
+Open **Settings**, then **Runs** (owners only). It lists each sync, each page's own work, each automation and the morning message, with the reason if one failed. **Show only what went wrong** hides the rest. If it says that no scheduled work has finished for a while, open your Worker in Cloudflare, then **Settings, Triggers**, and check that the Cron Trigger is there. The next upgrade puts it back too.
 
 ## The setup code doesn't work
 
@@ -43,7 +43,7 @@ Open **Runs** (owners only). It lists each sync, each page's own work, each auto
 Try these in order:
 
 1. **Use a backup code.** On the code page, choose **Use a backup code**. Then open **Settings, Two-step sign-in** and choose **Use a new phone**.
-2. **Ask another owner.** They open **People** and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner or editor, you set it up again right away.
+2. **Ask another owner.** They open **Settings**, then **People**, and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner or editor, you set it up again right away.
 3. **You're the only owner, and the codes are gone too.** Groundroot itself has no way back, on purpose: a way around the second step would also be open to a thief. But whoever can sign in to your Cloudflare account can turn it off for one person. You still need your password.
 
 For the third way, open **Storage & databases, D1** in Cloudflare, choose the database named after your Worker, and open its **Console**. Don't choose the one whose name ends in `-search`. Replace the address in all four lines with your own, in small letters, and run them:

@@ -163,7 +163,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 7.4.1 | 1 | Over means over | Yes | "a copy of the cookie doesn't work either" in `src/core/auth/sign-in.test.ts` |
 | 7.4.2 | 1 | Removed people | Yes | Their sessions go with the account: `src/core/auth/people.test.ts` |
 | 7.4.3 | 2 | Others end after a change | Yes | It happens by itself: `src/core/auth/sessions.test.ts` |
-| 7.4.4 | 2 | "Sign out" easy to find | Yes | On every page: `src/web/shell.tsx`, `test/browser/flows.spec.ts` |
+| 7.4.4 | 2 | "Sign out" easy to find | Yes | On every page, behind your initials on the top right and in the box that opens with Command and K: `src/web/account.tsx`, `test/browser/flows.spec.ts`, `test/browser/palette.spec.ts` |
 | 7.4.5 | 2 | An owner ends someone's sessions | Yes | "an owner signs someone out everywhere" in `src/core/auth/sessions.test.ts`. *Fixed in this check* |
 | 7.5.1 | 2 | Password again for sensitive changes | Yes | Password, and code where there is one: `src/core/auth/two-step.test.ts`, `src/core/auth/sessions.test.ts`. An email can't be changed |
 | 7.5.2 | 2 | Seeing and ending your sessions | **No** | You see them, and ending one takes the password: `src/core/auth/sessions.test.ts`. **Signing out everywhere doesn't ask for it, on purpose** |

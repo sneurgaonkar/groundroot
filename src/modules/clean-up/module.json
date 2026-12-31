@@ -7,5 +7,9 @@
   "needs": ["deals"],
   "enabledByDefault": true,
   "order": 900,
-  "menu": { "group": "work", "note": "Fixes and automations" }
+  "menu": { "group": "setup", "note": "Fixes and automations" },
+  "actions": [
+    { "title": "Look for deals to clean up", "button": "Look again now", "words": "CRM, HubSpot, tidy, stale", "min_role": "editor" },
+    { "title": "Add an automation", "words": "rule, when, notify, Slack", "min_role": "editor" }
+  ]
 }

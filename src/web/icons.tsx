@@ -3,8 +3,8 @@
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, AudioLines, BookOpen, Bookmark, Bot, BrushCleaning, Building2, Cable, CalendarCheck, ChartColumn,
   ChartLine, ChevronDown, CircleAlert, CircleCheck, CircleDollarSign, Clock, Copy, Database, FileText, Globe, HeartPulse, History, House, Inbox, ListChecks, LogOut, Mail,
-  Megaphone, Menu, MessagesSquare, Minus, MousePointerClick, PenLine, Plus, Presentation, Printer, Quote, Radar, Reply, ScrollText, Search, Settings, ShieldCheck,
-  Sparkles, Table, TriangleAlert, UserPlus, Users, X, type LucideIcon,
+  Megaphone, Menu, MessagesSquare, Minus, Maximize2, Moon, MousePointerClick, PenLine, Plus, Presentation, Printer, Quote, Radar, Reply, ScrollText, Search, Settings, ShieldCheck,
+  Sparkles, Sun, Table, TriangleAlert, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 
 const ICONS = {
@@ -20,7 +20,7 @@ const ICONS = {
   // What happens with a customer.
   deal: CircleDollarSign, lead: UserPlus, email: Mail,
   // Signs.
-  back: ArrowLeft, up: ArrowUpRight, down: ArrowDownRight, level: Minus, good: CircleCheck, warn: TriangleAlert, bad: CircleAlert, more: ChevronDown, search: Search, menu: Menu, close: X, leave: LogOut, empty: Inbox, page: FileText, steps: ListChecks, activity: Activity, to: ArrowRight, later: Clock, safe: ShieldCheck, print: Printer,
+  back: ArrowLeft, up: ArrowUpRight, down: ArrowDownRight, level: Minus, good: CircleCheck, warn: TriangleAlert, bad: CircleAlert, more: ChevronDown, search: Search, menu: Menu, close: X, leave: LogOut, empty: Inbox, page: FileText, press: ArrowRight, sun: Sun, moon: Moon, bigger: Maximize2, steps: ListChecks, activity: Activity, to: ArrowRight, later: Clock, safe: ShieldCheck, print: Printer,
 } satisfies Record<string, LucideIcon>;
 export type IconName = keyof typeof ICONS;
 

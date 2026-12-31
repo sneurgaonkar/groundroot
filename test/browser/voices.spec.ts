@@ -7,7 +7,7 @@ import { CALLS } from "./calls-answers.ts";
 import { type Answers, CALLS_STATE, expect, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 import { dark } from "./looks.ts";
 
-const about: Returns<"module">["module"] = { name: "voices", title: "Voices", description: "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.", menu: { group: "main", note: "What customers say" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
+const about: Returns<"module">["module"] = { name: "voices", title: "Voices", description: "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.", menu: { group: "main", note: "What customers say" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], actions: [], pages: [] };
 const [home] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about] }, reader = { ...READER, modules: [home!, about] };
 type Quote = Body["quotes"][number];

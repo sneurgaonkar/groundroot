@@ -32,6 +32,20 @@ export type ModuleManifest = {
   };
   /** Its other pages, in the order of the menu. Its own page, at /m/name, is always the first and isn't listed. */
   pages?: SubPage[];
+  /** What someone can start here from anywhere, in the box that opens with Command and K. */
+  actions?: Action[];
+};
+/** It opens the page and presses the button or link that has this very name. */
+export type Action = {
+  title: string;
+  /** The name on the button, where it isn't `title`. null only opens the page. */
+  button?: string | null;
+  /** One of `pages`. Left out for the module's own page. */
+  page?: string;
+  /** Other words that people may type for it. */
+  words?: string;
+  /** As in SubPage. */
+  min_role?: Role;
 };
 /** One more page of a module, at /m/module/name. The same job.ts and Screen.tsx serve it, and get its name. */
 export type SubPage = {
@@ -53,7 +67,7 @@ export type SubPage = {
 export const ONLY_IF = ["sells_by_usage"] as const;
 export type OnlyIf = (typeof ONLY_IF)[number];
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "campaigns", "facts"] as const;
-export const MENU_GROUPS = ["main", "work", "setup"] as const;
+export const MENU_GROUPS = ["main", "customers", "work", "setup"] as const;
 export type MenuGroup = (typeof MENU_GROUPS)[number];
 export type DataKind = (typeof DATA_KINDS)[number];
 
@@ -85,6 +99,15 @@ export const defineJob = <Body>(job: ModuleJob<Body>): ModuleJob<Body> => job;
 
 /** Every Screen.tsx default-exports a component with these props. */
 export type ScreenProps<Body> = { body: Body; asOf: string | null; sample: boolean; /** As in ReadContext. */ page?: string };
+
+/** Ask also has a Panel.tsx, which the frame shows beside any page. */
+export type AskPanelProps = {
+  /** Asked right away. Empty if someone only opened it. A higher `time` means that it was opened or asked again. */
+  question: string; time: number;
+  onClose: () => void;
+  /** Goes on with this chat on Ask's own page. */
+  onLarge: (chat: string | null) => void;
+};
 
 export type LoadedModule = {
   manifest: ModuleManifest;

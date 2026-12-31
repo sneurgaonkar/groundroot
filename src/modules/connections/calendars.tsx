@@ -7,7 +7,7 @@ import { Form, TextAreaField } from "../../web/form.tsx";
 import { bytes, plural } from "../../web/format.ts";
 import { Button, LateNote, Load } from "../../web/parts.tsx";
 import { useLoad } from "../../web/use.ts";
-import { keyHelp, LetIn, Out, Step, type Next } from "./connect.tsx";
+import { Shares, keyHelp, LetIn, Out, Step, type Next } from "./connect.tsx";
 import type { ToolShown } from "./output.ts";
 
 type CalendarsProps = { tool: ToolShown; id: string; go: (next: Next) => Promise<void>; onClose: () => void };
@@ -89,6 +89,7 @@ export function CalendarFile({ tool, refresh, onClose }: { tool: ToolShown; refr
         </div>
         {tool.connection?.route === "direct" && tool.connection.state !== "disconnected" && <LateNote title="This replaces the connection with a key.">Groundroot forgets the key and the list of calendars. Meetings then change only when you upload a newer file.</LateNote>}
       </Form>
+      <Shares tool={tool} route="csv" />
       <div>
         <h3>How to save your calendar as a file</h3>
         {GUIDES.map(({ title, text, link }) => (

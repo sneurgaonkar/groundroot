@@ -8,7 +8,7 @@ import { dark } from "./looks.ts";
 
 const about: Returns<"module">["module"] = {
   name: "brain", title: "Brain", description: "Your approved company facts.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [],
-  pages: [{ name: "keep-current", title: "Keep current", section: "Playbook", description: "What may have to change in the Brain.", needs: [], reads: [], dataReady: true }],
+  actions: [], pages: [{ name: "keep-current", title: "Keep current", section: "Playbook", description: "What may have to change in the Brain.", needs: [], reads: [], dataReady: true }],
 };
 const [home, review] = OWNER.modules;
 const owner = { ...OWNER, modules: [home!, about, review!] };

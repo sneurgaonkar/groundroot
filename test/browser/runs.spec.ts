@@ -36,7 +36,8 @@ test("it says when nothing has run for too long", async ({ page, api }) => {
 
 test("a reader has no Runs page", async ({ page, api }) => {
   await api({ session: READER, alerts: { alerts: [ALERT] } });
-  await page.goto("/");
+  await page.goto("/settings");
+  await expect(page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your AI assistant" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Runs" })).toHaveCount(0);
 });
 

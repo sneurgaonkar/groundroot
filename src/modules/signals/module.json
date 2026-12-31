@@ -8,7 +8,7 @@
   "showsWith": ["companies"],
   "enabledByDefault": true,
   "order": 50,
-  "menu": { "group": "work", "note": "What changed outside" },
+  "menu": { "group": "customers", "note": "What changed outside" },
   "pages": [
     {
       "name": "answers",
@@ -16,5 +16,9 @@
       "section": "Look outside",
       "description": "What AI models such as those behind ChatGPT, Claude and Perplexity answer when a buyer asks them, who they name, and what they get wrong about you."
     }
+  ],
+  "actions": [
+    { "title": "Watch a page", "words": "competitor, monitor, track, website", "min_role": "editor" },
+    { "title": "Add questions for AI answers", "button": "Add questions", "page": "answers", "words": "AI visibility, ChatGPT, Perplexity", "min_role": "editor" }
   ]
 }

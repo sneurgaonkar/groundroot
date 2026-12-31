@@ -7,5 +7,5 @@
   "needs": ["companies"],
   "enabledByDefault": true,
   "order": 10,
-  "menu": { "group": "work", "note": "Companies and briefs" }
+  "menu": { "group": "customers", "note": "Companies and briefs" }
 }

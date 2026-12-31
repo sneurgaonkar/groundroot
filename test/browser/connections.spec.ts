@@ -32,8 +32,9 @@ test("loading, error, nothing connected, and late", async ({ page, api }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(tool(page, "HubSpot").getByRole("button", { name: /^Connect/ })).toBeVisible();
   await expect(tool(page, "HubSpot").getByText("Your CRM: companies, contacts and deals.")).toBeVisible();
-  await tool(page, "HubSpot").getByText("What it brings, and who sees it").click();
-  await expect(tool(page, "HubSpot").getByText("Leads, qualified leads, pipeline")).toBeVisible();
+  await tool(page, "HubSpot").getByRole("button", { name: /^Connect/ }).click();
+  await dialog(page).getByText("What it brings, and who sees it").click();
+  await expect(dialog(page).getByText("Leads, qualified leads, pipeline")).toBeVisible();
   serve(server, { hubspot: connection("hubspot", { late: true, lastOkAt: "2027-02-26T08:10:00.000Z" }) });
   await page.reload();
   await expect(tool(page, "HubSpot").getByText("Late", { exact: true })).toBeVisible();

@@ -60,6 +60,10 @@ export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a
 const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="outs">{items.map(({ title, url }) => <li key={url}><Out to={url}><Icon name="up" size={16} />{title}</Out></li>)}</ul>;
 
 /** What a tool shares by one way of connecting, and every company that sees it. */
+/** Next to every way to connect. */
+export function Shares({ tool, route }: { tool: ToolShown; route: string }) {
+  return <details className="more"><summary>What it brings, and who sees it</summary><div className="stack"><p>{tool.brings}</p><Access tool={tool} route={route} /></div></details>;
+}
 export function Access({ tool, route }: { tool: ToolShown; route: string }) {
   const access = tool.connection?.route === route ? tool.connection.access : tool.routes.find((way) => way.route === route)!.access;
   const brings = bringsData(tool);
@@ -230,7 +234,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         {help.address && <Field name="address" type="url" label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
       </Form>
       {help.trouble.length > 0 && <div className="trouble"><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
-      <details className="more"><summary>What it shares, and who sees it</summary><Access tool={tool} route="direct" /></details>
+      <Shares tool={tool} route="direct" />
     </Step>
   );
 }
@@ -249,7 +253,7 @@ function Share({ tool, shared, go, onClose, onAnother }: { tool: ToolShown; shar
         <Button onClick={onAnother}>Use another key</Button>
         <Button kind="main" busy={busy} busyLabel="Checking the key…" onClick={() => void run(async () => go(await call("connect", { body: { kind: tool.kind, route: "direct", sharedKey: true } })))}>Use this key</Button>
       </div>
-      <details className="more"><summary>What it shares, and who sees it</summary><Access tool={tool} route="direct" /></details>
+      <Shares tool={tool} route="direct" />
     </Step>
   );
 }

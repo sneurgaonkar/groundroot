@@ -7,7 +7,10 @@ What's new in each version, in words a marketer can use. Newest first. A version
 The groundwork. It isn't ready for real customer data yet.
 
 - A new look on every page, by one written design guideline (docs/design.md): one calm sheet without boxes, titles in the margin, and color only where it means something. Home opens with the one thing that stands out most, and the picture of its weeks.
-- Light is the standard now, also on a computer that is set to dark. A switch in the menu turns on dark mode, and your browser remembers it.
+- Light is the standard now, also on a computer that is set to dark. A switch behind your initials, on the top right, turns on dark mode, and your browser remembers it.
+- Ask AI opens at the right of any page, so that you can keep reading while you ask. The chat stays when you go to another page.
+- Command and K, or Control and K, opens one box for everything: find a page, press any button of the page, start something on another page, or ask a question.
+- Less to look through. The menu has four short groups, and what owners seldom open (People, the activity log, Health and Runs) is under Settings. Numbers no longer repeats what Home says, and Connections says what a tool shares when you connect it and not on every line.
 - Every AI feature was asked with the real AI, on the sample company. The look for what may have to change in the Brain now finds ten of ten planted changes. Before, it found two. The reasons beside articles are no longer thrown away because of the word "Please", and a sentence that ends in "data" isn't taken for a link.
 - Fixed: calls, meetings and other activity from HubSpot that belong to no deal, company or contact stopped the rest of their kind from coming in.
 - Fixed: activity from HubSpot that you pick while a sync is running now comes in right after that sync. Before, it waited until night.

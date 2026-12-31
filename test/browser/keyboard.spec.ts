@@ -110,7 +110,8 @@ test("skip link, menu and page changes", async ({ page, api }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("#main")).toBeFocused();
 
-  await page.reload();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await tabTo(page, "Health", "link");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeFocused();
@@ -120,7 +121,7 @@ test("skip link, menu and page changes", async ({ page, api }) => {
 test("on a phone the menu opens, closes on Escape and after choosing", async ({ page, api }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await api();
-  await page.goto("/");
+  await page.goto("/settings");
   const menu = page.getByRole("button", { name: "Menu" });
   await expect(page.getByRole("link", { name: "People" })).toBeHidden();
   await menu.press("Enter");
@@ -138,7 +139,7 @@ test("leaving before the first page has loaded still moves focus to the new titl
   // The first page's own code never arrives, as on a very slow connection.
   await page.route("**/assets/module-*.js", () => undefined);
   await page.goto("/", { waitUntil: "commit" });
-  await tabTo(page, "Health", "link");
+  await tabTo(page, "Settings", "link");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeFocused();
 });

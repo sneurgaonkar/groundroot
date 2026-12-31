@@ -4,8 +4,15 @@ import type { Page } from "@playwright/test";
 import { expect } from "./mock.ts";
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
-/** The switch in the menu does the same. */
+/** The switch behind your initials does the same. */
 export const dark = (page: Page, on = true): Promise<void> => page.evaluate((yes) => { if (yes) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme; }, on);
+
+/** What stands out over the right edge. A table may scroll inside its own area. */
+export const sticksOut = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const width = document.documentElement.clientWidth;
+  const wide = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
+  return document.documentElement.scrollWidth > width ? ["the whole page"] : wide.map((element) => `${element.tagName}.${element.className}`);
+});
 
 /** With SHOTS=<folder> it also leaves pictures there, to look at. */
 export async function looksRight(page: Page, name: string, fullPage: boolean): Promise<void> {
@@ -21,10 +28,5 @@ export async function looksRight(page: Page, name: string, fullPage: boolean): P
   await page.setViewportSize({ width: 390, height: 844 });
   await shoot("phone");
   await page.setViewportSize({ width: 320, height: 640 });
-  const out = await page.evaluate(() => {
-    const width = document.documentElement.clientWidth;
-    const wide = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
-    return document.documentElement.scrollWidth > width ? ["the whole page"] : wide.map((element) => `${element.tagName}.${element.className}`);
-  });
-  expect(out).toEqual([]);
+  expect(await sticksOut(page)).toEqual([]);
 }

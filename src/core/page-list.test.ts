@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { Role } from "./http.ts";
 import { findPages } from "./find-pages.ts";
-import { fixedFor, isOpen, pagesFor } from "./page-list.ts";
+import { actionsFor, fixedFor, isOpen, pagesFor } from "./page-list.ts";
 
 const view = (name: string, title: string, description: string, more: object = {}) => ({
-  name, title, description, menu: { group: "main" as const, note: null }, release: 1, roles: ["owner", "editor", "reader"] as Role[], enabled: true, dataReady: true, needs: [] as string[], reads: [] as string[], pages: [], ...more,
+  name, title, description, menu: { group: "main" as const, note: null }, release: 1, roles: ["owner", "editor", "reader"] as Role[], enabled: true, dataReady: true, needs: [] as string[], reads: [] as string[], pages: [], actions: [], ...more,
 });
 const page = (name: string, title: string, section: string, description: string, reads: string[] = []) => ({ name, title, section, description, needs: [], reads, dataReady: true });
 const MODULES = [
@@ -49,4 +49,15 @@ test("a link is open when its page is in the list, whatever follows the address"
   const pages = pagesFor("reader", MODULES);
   for (const link of ["/m/numbers", "/m/numbers?metric=leads#bridge", "/m/reports/wins?deal=1"]) expect(isOpen(pages, link), link).toBe(true);
   for (const link of ["/m/tools", "/m/reports/other", "/m/numbersx", "/people", "/"]) expect(isOpen(pages, link), link).toBe(false);
+});
+
+test("what someone can start from anywhere follows their role, and names the button that does it", () => {
+  const add = view("plans", "Plans", "What is next.", { actions: [{ title: "Add a plan" }, { title: "Add one for a page", button: "Add", page: "later" }, { title: "Look around", button: null }] });
+  const found = (role: Role, modules = [add]) => actionsFor(role, modules).map(({ to, title, press }) => [to, title, press]);
+  expect(found("reader")).toEqual([
+    ["/m/plans", "Add a plan", "Add a plan"], ["/m/plans/later", "Add one for a page", "Add"], ["/m/plans", "Look around", null],
+    ["/settings#password", "Change your password", null], ["/settings", "Sign out everywhere", "Sign out everywhere"],
+  ]);
+  expect(found("owner")).toContainEqual(["/people", "Invite someone", "Invite someone"]);
+  expect(found("editor", [{ ...add, enabled: false }, { ...add, roles: ["owner"] }]).map(([to]) => to)).not.toContain("/m/plans");
 });
