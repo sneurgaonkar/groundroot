@@ -49,11 +49,16 @@ const PAGE = 200;
 const TO = ["companies", "deals", "contacts"] as const satisfies readonly HubspotObject[];
 const id = z.union([z.string(), z.number()]).transform(String);
 const found = z.object({ results: z.array(z.object({ id: z.string().regex(/^\d{1,30}$/), properties: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]).nullish()) })) });
-const linked = z.object({ results: z.array(z.object({ from: z.object({ id }), to: z.array(z.object({ toObjectId: id, associationTypes: z.array(z.object({ label: z.string().nullish() })).nullish() })) })) });
+const linked = z.object({ results: z.array(z.object({ from: z.object({ id }), to: z.array(z.object({ toObjectId: id, associationTypes: z.array(z.object({ label: z.string().nullish() })).nullish() })) })),
+  errors: z.array(z.object({ subCategory: z.string().nullish() })).nullish() });
+/** HubSpot calls it an error, with status 207, when an activity belongs to no record of a kind. Most belong to no deal. */
+const NO_LINKS = "crm.associations.NO_ASSOCIATIONS_FOUND";
 
 /** The records each activity belongs to, the main one first. */
 async function linksOf(api: HubspotApi, path: ActivityPath, to: HubspotObject, ids: readonly string[]): Promise<Map<string, string[]>> {
-  const { results } = expectShape(linked, await api.links(path, to, ids));
+  const { results, errors } = expectShape(linked, await api.links(path, to, ids));
+  // Any other error would leave out links that exist.
+  if (errors?.some(({ subCategory }) => subCategory !== NO_LINKS)) throw new AppError("tool_bad_answer");
   const isMain = (one: (typeof results)[number]["to"][number]) => (one.associationTypes ?? []).some(({ label }) => label === "Primary");
   return new Map(results.map((one) => [one.from.id, one.to.toSorted((a, b) => Number(isMain(b)) - Number(isMain(a))).map(({ toObjectId }) => toObjectId)]));
 }

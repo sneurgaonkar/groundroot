@@ -59,8 +59,15 @@ export function missingText(kind: ToolKind, outcomes: readonly Outcome[]): strin
   const tool = TOOLS[kind].title;
   const lines: string[] = [];
   let room = EXAMPLES;
-  for (const { object, rowsIn, code, skipped, examples, kept } of outcomes) {
-    if (code) lines.push(`${LABELS[object]}: ${rowsIn > 0 ? `only the first ${amount(rowsIn, object)} came in` : "nothing came in"}. ${reason(code, tool)}`);
+  const empty = (one: Outcome) => one.code !== null && one.rowsIn === 0;
+  for (const [i, outcome] of outcomes.entries()) {
+    const { object, rowsIn, code, skipped, examples, kept } = outcome;
+    if (code && !empty(outcome)) lines.push(`${LABELS[object]}: only the first ${amount(rowsIn, object)} came in. ${reason(code, tool)}`);
+    // The same reason is told once, with everything that it kept out.
+    else if (code && outcomes.findIndex((one) => empty(one) && one.code === code) === i) {
+      const names = outcomes.filter((one) => empty(one) && one.code === code).map((one) => LABELS[one.object]);
+      lines.push(`${new Intl.ListFormat("en-US").format(names)}: nothing came in. ${reason(code, tool)}`);
+    }
     if (skipped > 0) {
       const shown = examples.slice(0, room);
       room -= shown.length;

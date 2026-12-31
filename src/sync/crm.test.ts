@@ -233,6 +233,14 @@ describe("activity", () => {
     expect([await count("activities"), started.length]).toEqual([0, 2]);
   });
 
+  test("the same problem with several kinds is told once", async () => {
+    await addSource("s1", { activityKinds: ["call", "meeting", "task"] });
+    const ran = await sync({ ...crm(), before: ({ action }) => { if (action.startsWith("activity_")) throw new AppError("tool_refused"); } });
+    const text = (await runOf(ran.runId)).errorPlain!;
+    expect(text.split("\n")).toHaveLength(1);
+    expect(text).toMatch(/^Calls in your CRM, Meetings in your CRM, and Tasks in your CRM: nothing came in\. /);
+  });
+
   test("goes back 26 weeks once, then brings only what changed, and looks for deleted ones on Mondays", async () => {
     await addSource("s1", { activityKinds: ["email"] });
     const at = "2027-01-04T10:00:00.000Z";

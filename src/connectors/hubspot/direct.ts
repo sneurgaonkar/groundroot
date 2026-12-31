@@ -13,11 +13,14 @@ const refusal = z.object({ policyName: z.string().optional() });
 
 const OBJECTS: readonly HubspotObject[] = ["companies", "contacts", "deals"];
 
-/** `object` is what the key must be allowed to read. null: Groundroot can do without the answer. */
-async function ask(settings: ConnectionSettings, object: HubspotObject | null, path: string, search?: object): Promise<unknown> {
+/**
+ * `object` is what the key must be allowed to read. null: Groundroot can do without the answer.
+ * `partly` also lets through an answer that names errors for some records. The caller has to look at those.
+ */
+async function ask(settings: ConnectionSettings, object: HubspotObject | null, path: string, search?: object, partly = false): Promise<unknown> {
   if (!settings.key) throw new AppError("hubspot_key_wrong");
   const { status, body, waitSeconds } = await send("hubspot", `${API}${path}`, { method: search ? "POST" : "GET", key: settings.key, ...(search && { body: search }) });
-  if (status === 200) return body;
+  if (status === 200 || (partly && status === 207)) return body;
   if (status === 401) throw new AppError("hubspot_key_wrong");
   if (status === 403) throw object ? new AppError(`hubspot_needs_${object}`) : new MissingRight();
   const problem = refusal.safeParse(body);
@@ -37,7 +40,7 @@ export function directApi(settings: ConnectionSettings): HubspotApi {
     // Forms have no dated version yet. HubSpot supports this older one until September 2027.
     forms: (query) => ask(settings, null, `/marketing/v3/forms?${new URLSearchParams(query)}`),
     activity: (kind, question) => ask(settings, null, `/crm/objects/${VERSION}/${kind}/search`, question),
-    links: (kind, to, ids) => ask(settings, null, `/crm/associations/${VERSION}/${kind}/${to}/batch/read`, { inputs: ids.map((id) => ({ id })) }),
+    links: (kind, to, ids) => ask(settings, null, `/crm/associations/${VERSION}/${kind}/${to}/batch/read`, { inputs: ids.map((id) => ({ id })) }, true),
   };
 }
 
