@@ -324,13 +324,13 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
 }
 
 /** True if the row names one of these rows, alone in a column, in a list or in a link. */
-const pointsTo = (row: Record<string, string | null>, { ids, starts }: Gone): boolean =>
+export const pointsTo = (row: Record<string, string | null>, { ids, starts }: Gone): boolean =>
   Object.values(row).some((value) => value !== null && (ids.has(value) || (mayHoldId(value, starts) && (value.match(/[\w-]{8,64}/g) ?? []).some((word) => ids.has(word)))));
 
 /** `starts` is the first four letters of each, as a number. */
 type Gone = { ids: ReadonlySet<string>; starts: ReadonlySet<number> };
 const startOf = (text: string, at: number) => ((text.charCodeAt(at) * 31 + text.charCodeAt(at + 1)) * 31 + text.charCodeAt(at + 2)) * 31 + text.charCodeAt(at + 3);
-const goneOf = (ids: ReadonlySet<string>): Gone => ({ ids, starts: new Set([...ids].filter((id) => id.length >= 8).map((id) => startOf(id, 0))) });
+export const goneOf = (ids: ReadonlySet<string>): Gone => ({ ids, starts: new Set([...ids].filter((id) => id.length >= 8).map((id) => startOf(id, 0))) });
 const inWord = (code: number) => (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || code === 95 || code === 45;
 /** Is there a word that begins like one of them? Taking every word out of a long text to look it up takes many times as long. */
 function mayHoldId(text: string, starts: ReadonlySet<number>): boolean {
