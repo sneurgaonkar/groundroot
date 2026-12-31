@@ -113,4 +113,13 @@ test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }
   for (const [name, { ms }] of Object.entries(report)) if (!name.startsWith("nightly") && !name.includes("nothing saved") && !name.endsWith("anew")) expect(ms, name).toBeLessThan(1500);
   expect(report["nightly job, 26 weeks"]!.ms).toBeLessThan(30_000);
   for (const id of REPORTS) expect(report[`${id} report, made anew`]!.ms, id).toBeLessThan(10_000);
+
+  // Every deal changed, as after a fix in the CRM. Looking each step up in all the others would take minutes, and D1 stops a question after 30 seconds.
+  await env.DB.prepare("UPDATE deal_events SET happened_at = happened_at + 1000").run();
+  const read: number[] = [];
+  const client = { prepare: (sql: string) => env.DB.prepare(sql), batch: async (list: D1PreparedStatement[]) => { const found = await env.DB.batch(list); read.push(...found.map(({ meta }) => meta.rows_read)); return found; } };
+  const db = openDb(env);
+  expect(await keepHistories({ db: new Proxy(db, { get: (real, key) => (key === "$client" ? client : Reflect.get(real, key)) }), workspace: settings!, now: NOW })).toBe(1);
+  expect(read).toHaveLength(3);
+  expect(Math.max(...read)).toBeLessThan(5_000_000);
 });

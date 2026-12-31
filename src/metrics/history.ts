@@ -19,7 +19,7 @@ async function keep(ctx: Context, sourceId: string): Promise<void> {
   const ready = (written: SQL) => { const { sql: text, params } = new SQLiteSyncDialect().sqlToQuery(written); return db.$client.prepare(text).bind(...params); };
   await db.$client.batch([
     // Before the new ones, because a deal's row number can go to another deal once it is deleted.
-    ready(sql`with ${all} delete from deal_steps where source_id = ${sourceId} and (id, at) not in (select id, at from moments)`),
+    ready(sql`with ${all} delete from deal_steps where source_id = ${sourceId} and not exists (select 1 from moments m where m.id = deal_steps.id and m.at = deal_steps.at)`),
     ready(sql`with ${all} insert into deal_steps (id, at, ${sql.raw(VALUES.join(", "))})
       select id, at, ${sourceId}, close_before, close_after, s0, a0, s1, a1 from made where true
       on conflict (id, at) do update set ${sql.raw(VALUES.map((column) => `${column} = excluded.${column}`).join(", "))} where (${sql.raw(list("deal_steps"))}) is not (${sql.raw(list("excluded"))})`),
