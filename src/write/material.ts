@@ -35,7 +35,7 @@ export const factLabel = (key: string): string => `Approved fact: ${key.replace(
 export const factLink = (key: string): string => `/m/brain?${new URLSearchParams({ fact: key })}`;
 
 /** Once a tool or a file of your own is here, the sample company's customers, campaigns and changes stay out of drafts. Its facts stay until the sample is removed, as Settings says. */
-export const notMadeUp = (id: SQLWrapper) => sql`(${id} not glob ${`${SAMPLE_PREFIX}*`} or not exists (select 1 from sources where route <> 'sample' and kind <> 'slack'))`;
+export const notMadeUp = (id: SQLWrapper) => sql`(${id} not glob ${`${SAMPLE_PREFIX}*`} or not exists (select 1 from sources where route <> 'sample' and kind not in ('slack', 'bigquery_copy')))`;
 
 /** Only quotes a person marked safe to use, only from calls whose recording was agreed to, and none that holds a contact detail or an order to an AI. */
 export async function readCleared(db: Db, { topics, inText }: { topics?: readonly string[]; inText?: string }): Promise<ClearedQuote[]> {

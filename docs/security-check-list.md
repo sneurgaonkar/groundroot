@@ -269,7 +269,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 13.2.1 | 2 | Parts prove who they are | Yes | Cloudflare ties databases and files to this Worker, without passwords: `wrangler.jsonc` |
 | 13.2.2 | 2 | Only the rights needed | Yes | The Worker reaches only its own database, files and queues: `wrangler.jsonc`, `scripts/check-repo.mjs` |
 | 13.2.3 | 2 | No default passwords | Yes | Deploys refuse without real ones: `scripts/deploy.mjs`. A short secret is refused: `src/core/core.test.ts` |
-| 13.2.4 | 2 | List of places we may call | **No** | Fixed for tools: `src/connectors/allowed.ts`, tested in `src/connectors/allowed.test.ts`. **Reading a website may go to any public one** |
+| 13.2.4 | 2 | List of places we may call | **No** | Fixed for tools: `src/connectors/allowed.ts`, tested in `src/connectors/allowed.test.ts` and `src/copy-out/allowed.test.ts`. **Reading a website may go to any public one** |
 | 13.2.5 | 2 | The same, set on the server | **No** | **Workers have no such setting.** Only our code limits it: `src/brain/website.ts` |
 | 13.3.1 | 2 | Secrets in a safe | Yes | Cloudflare's secret store. None in the code: `.github/workflows/ci.yml` scans each change |
 | 13.3.2 | 2 | Few can read secrets | Yes | Only this Worker. Tools' keys are encrypted for their own row: `src/connectors/settings.ts` |

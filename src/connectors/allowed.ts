@@ -1,6 +1,12 @@
 // Every request that a connector may send, and nothing else can leave. All of
 // them read, except two that post to Slack: Groundroot's own notes, and the one
 // fixed notice that a channel is read from now on.
+//
+// At the end is a second list, for the copy to the company's own BigQuery. It
+// is no service of the first one, so a connector can't reach it, and the copy
+// can't reach what connectors may ask.
+import { z } from "zod";
+import { COPIED, COPY_LABEL, COPY_NOTE, COPY_PLACES, DATASET, fieldsOf, HISTORY_DAYS } from "../copy-out/tables.ts";
 import { AppError } from "../core/errors.ts";
 import { CHANNEL_ID, CHANNEL_NOTICE } from "./slack-channels/notice.ts";
 import { MOST_BYTES } from "./warehouse/limits.ts";
@@ -122,5 +128,61 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
   if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
+  return url.href;
+}
+
+// --- Copying out ---
+
+/** Where the copy goes: one dataset, with this install's mark. */
+export type CopyTarget = { project: string; dataset: string; mark: string };
+export type CopyAsk = { method: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; /** Which bytes of an upload these are. Only for PUT. */ range?: string };
+
+const PROJECT = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+const MARK = /^[a-z0-9_]{1,63}$/;
+const RANGE = /^bytes (?:\d{1,15}-\d{1,15}|\*)\/(?:\d{1,15}|\*)$/;
+/** Google answers a started upload with one of these two hosts. */
+const UPLOAD_HOSTS = ["https://bigquery.googleapis.com", "https://www.googleapis.com"];
+
+/** Only the marked dataset, with the shortest history Google allows, and nobody let in but the project's owners and our own account. */
+const newDataset = ({ project, dataset, mark }: CopyTarget) => z.strictObject({
+  datasetReference: z.strictObject({ projectId: z.literal(project), datasetId: z.literal(dataset) }),
+  location: z.enum(COPY_PLACES), description: z.literal(COPY_NOTE), labels: z.strictObject({ [COPY_LABEL]: z.literal(mark) }), maxTimeTravelHours: z.literal(String(HISTORY_DAYS * 24)),
+  access: z.tuple([
+    z.strictObject({ role: z.literal("OWNER"), specialGroup: z.literal("projectOwners") }),
+    z.strictObject({ role: z.literal("OWNER"), userByEmail: z.string().endsWith(`@${project}.iam.gserviceaccount.com`) }),
+  ]),
+});
+/** Only replacing one table on our list with an upload, and with exactly the columns on that list. The mark makes Google itself refuse a table that isn't ours. */
+const loadJob = ({ project, dataset, mark }: CopyTarget) => z.strictObject({
+  jobReference: z.strictObject({ projectId: z.literal(project), jobId: z.string().regex(/^groundroot_[a-z0-9_]{1,200}$/), location: z.enum(COPY_PLACES) }),
+  configuration: z.strictObject({ load: z.strictObject({
+    destinationTable: z.strictObject({ projectId: z.literal(project), datasetId: z.literal(dataset), tableId: z.enum(Object.keys(COPIED) as [string, ...string[]]) }),
+    sourceFormat: z.literal("NEWLINE_DELIMITED_JSON"), encoding: z.literal("UTF-8"), createDisposition: z.literal("CREATE_IF_NEEDED"), writeDisposition: z.literal("WRITE_TRUNCATE"),
+    schema: z.strictObject({ fields: z.array(z.strictObject({ name: z.string(), type: z.string() })) }),
+    destinationTableProperties: z.strictObject({ labels: z.strictObject({ [COPY_LABEL]: z.literal(mark) }) }),
+  }).refine(({ destinationTable: { tableId }, schema: { fields } }) => JSON.stringify(fields.map(({ name, type }) => ({ name, type }))) === JSON.stringify(fieldsOf(tableId))) }),
+});
+
+/** Asked right before every request of the copy leaves. Returns the address exactly as it was checked. */
+export function checkCopy(target: CopyTarget, address: string, { method, body, range }: CopyAsk): string {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  const { project, dataset, mark } = target;
+  if (!url || url.username || url.password || url.hash || !PROJECT.test(project) || !DATASET.test(dataset) || !MARK.test(mark)) throw new AppError("tool_action_refused");
+  const home = `https://bigquery.googleapis.com/bigquery/v2/projects/${project}`;
+  const place = url.origin + url.pathname;
+  const bare = url.search === "";
+  /** Nothing but these after the question mark, each at most once. */
+  const only = (...names: string[]) => [...url.searchParams.keys()].every((name, i, all) => names.includes(name) && all.indexOf(name) === i);
+  const upload = `/upload/bigquery/v2/projects/${project}/jobs`;
+  const known = place.startsWith(`${home}/datasets/${dataset}/tables/`) && Object.hasOwn(COPIED, place.slice(`${home}/datasets/${dataset}/tables/`.length));
+  const fits = {
+    GET: () => (place === `${home}/datasets/${dataset}` && bare) || (place === `${home}/datasets/${dataset}/tables` && only("maxResults", "pageToken"))
+      || (place.startsWith(`${home}/jobs/`) && /^groundroot_[a-z0-9_]{1,200}$/.test(place.slice(`${home}/jobs/`.length)) && only("location")),
+    POST: () => (place === `${home}/datasets` && bare && newDataset(target).safeParse(body).success)
+      || (place === `https://bigquery.googleapis.com${upload}` && url.search === "?uploadType=resumable" && loadJob(target).safeParse(body).success),
+    PUT: () => UPLOAD_HOSTS.includes(url.origin) && url.pathname === upload && url.searchParams.getAll("uploadType").join("|") === "resumable" && url.searchParams.getAll("upload_id").length === 1 && url.searchParams.get("upload_id") !== "" && range !== undefined && RANGE.test(range),
+    DELETE: () => known && bare,
+  }[method]();
+  if (!fits || (method !== "POST" && body !== undefined) || (method !== "PUT" && range !== undefined)) throw new AppError("tool_action_refused");
   return url.href;
 }

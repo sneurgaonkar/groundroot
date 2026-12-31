@@ -36,6 +36,8 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 
 **Can Groundroot change my tools?** Not unless an owner allows it. It reads, and posts its own notes in one Slack channel that you pick. If you let it read channels, it posts one fixed notice in each, when you press the button. An owner can also let it change the close dates of deals in HubSpot. That needs a second key, a person approves each change, and you can undo it.
 
+**Can our analysts use the data?** An owner can have it copied once a day to your company's own BigQuery, if you have one. It is off by default. Contacts with their emails, and quotes marked safe to use, go along only if the owner ticks them. Whoever can open that dataset at Google sees all of it, whatever their role is here.
+
 **How do I delete something?** An owner opens **Settings, Your data**:
 
 - **Take it with you:** everything in one file.
@@ -44,7 +46,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 
 To delete what came from one tool, disconnect it under **Connections** and choose **Delete it**.
 
-**What is left after that?** Backups for about eight weeks when you forget a person, Cloudflare's own undo for up to 30 days, files you downloaded, and what the tools hold themselves. Delete those there. The activity log stays, without names.
+**What is left after that?** Backups for about eight weeks when you forget a person, Cloudflare's own undo for up to 30 days, files you downloaded, and what the tools hold themselves. If you copy to BigQuery, Google keeps old versions there for up to 9 days, and what your analysts copied stays until they delete it. Delete those there. The activity log stays, without names.
 
 **Before you start:** your company decides what goes in, and privacy and call recording laws apply to you. No transcript comes in until an owner confirms that everyone on your calls agrees to it. Don't use Groundroot for patient data.
 

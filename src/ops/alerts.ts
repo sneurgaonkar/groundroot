@@ -6,6 +6,8 @@ import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
 import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import { TryAgain } from "../connectors/types.ts";
+import { COPY, copyIsBehind } from "../copy-out/run.ts";
+import { findCopy } from "../copy-out/store.ts";
 import { API } from "../core/contract.ts";
 import { formatDay } from "../core/dates.ts";
 import { route } from "../core/http.ts";
@@ -38,6 +40,7 @@ const KINDS = {
   sync_late: { what: (s) => `${s} hasn't synced in more than ${LATE_AFTER_HOURS} hours, so its numbers are out of date.`, next: "Open Connections and check it. It may need to be connected again." },
   sync_no_new_days: { what: (s) => `${s} syncs without an error, but it has brought no new days for longer than usual.`, next: "Look in the tool itself. If it has newer days, press Sync now in Connections. If it has none either, check that it still measures your website. If it was only a quiet time, this note goes away with the next new day." },
   sync_stopped: { what: (s) => `Groundroot can't read ${s} any more, so it stopped syncing it.`, next: "Open Connections to see why and connect it again. Until then, its numbers stay as they are." },
+  copy_failed: { what: () => "The copy to your BigQuery is late, or its tables there couldn't be deleted.", next: "Open Connections to see why. Groundroot tries again by itself. Until it works, someone you just forgot may still be in the last copy there." },
   sync_gap: { what: (s) => `${s} says it has a different number of records than Groundroot, by more than 1%.`, next: "Open Connections and see what the last sync left out. If nothing is listed, check that the account you connected can see all records. This is checked again every Monday." },
   backup_restored: { urgent: true, what: (s) => `This install was put back from a backup made on ${formatDay(s.slice(0, 10))}.`, next: "Anyone you asked Groundroot to forget after that day is back. Open Your data in Settings, forget them again, and then mark it as done there. Automations are off, private links are gone, and no call comes in until an owner confirms the consent again." },
 } as const satisfies Record<string, { what: (subject: string) => string; next: string; /** Someone may be in who shouldn't be, or people who were forgotten are back. It never waits for the morning message. */ urgent?: true }>;
@@ -57,19 +60,20 @@ export const closeAlert = (db: Db, kind: AlertKind, subject = "", now = new Date
 const connectedTools = and(notInArray(sources.route, ["sample", "csv"]), ne(sources.status, "disconnected"));
 
 /** Alerts that are true or false at any moment. The check below opens and closes them. */
-const CHECKED: AlertKind[] = ["backup_failed", "transcripts_not_deleted", "repeated_errors", "database_size", "ai_limit", "failed_sign_ins", "sync_failed", "sync_late", "sync_no_new_days", "sync_stopped"];
+const CHECKED: AlertKind[] = ["backup_failed", "transcripts_not_deleted", "repeated_errors", "database_size", "ai_limit", "failed_sign_ins", "sync_failed", "sync_late", "sync_no_new_days", "sync_stopped", "copy_failed"];
 
 /** News about a person, not a problem that ends. It goes away by itself after a week. */
 const NEWS: AlertKind[] = ["new_owner", "two_step_reset"];
 
 export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   const dayAgo = new Date(now.getTime() - DAY);
-  const [connected, failedRuns, [errors], [backup], [expiry], [setUp], [burst], size, spent, days] = await Promise.all([
+  const [connected, failedRuns, [errors], [backup], [copy], [expiry], [setUp], [burst], size, spent, days, copyRow] = await Promise.all([
     db.select().from(sources).where(connectedTools),
     db.select({ sourceId: syncRuns.sourceId }).from(syncRuns)
       .where(and(eq(syncRuns.status, "failed"), sql`${syncRuns.started} = (select max(later.started) from sync_runs later where later.source_id = ${syncRuns.sourceId} and later.status <> 'running')`)),
     db.select({ id: appErrors.id }).from(appErrors).where(and(gte(appErrors.lastSeen, dayAgo), gte(appErrors.times, 10))).limit(1),
     db.select().from(jobs).where(eq(jobs.name, "backup")),
+    db.select().from(jobs).where(eq(jobs.name, COPY)),
     db.select({ failures: max(jobs.failuresInARow) }).from(jobs).where(inArray(jobs.name, ["expire_transcripts", "expire_crm_texts"])),
     db.select({ createdAt: workspace.createdAt }).from(workspace),
     db.all<{ found: number }>(sql`select 1 as found from (
@@ -79,6 +83,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
     databaseBytes(db),
     spentUsd(db, now),
     newestDays(db),
+    findCopy(db),
   ]);
   if (!setUp) return;
 
@@ -89,6 +94,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
     const kind = source.status === "needs_attention" ? "sync_stopped" : failed.has(source.id) ? "sync_failed" : isSyncLate(source, now) ? "sync_late" : days.get(source.id)?.stopped ? "sync_no_new_days" : null;
     if (kind) wanted.push({ kind, subject: source.id });
   }
+  if (copyIsBehind(copyRow, copy, now)) wanted.push({ kind: "copy_failed", subject: "" });
   const lastBackup = Math.max((backup?.lastOkAt ?? setUp.createdAt).getTime(), setUp.createdAt.getTime());
   if ((backup?.failuresInARow ?? 0) > 0 || now.getTime() - lastBackup > BACKUP_LATE_DAYS * DAY) wanted.push({ kind: "backup_failed", subject: "" });
   if ((expiry?.failures ?? 0) > 0) wanted.push({ kind: "transcripts_not_deleted", subject: "" });

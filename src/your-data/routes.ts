@@ -1,14 +1,20 @@
 // "Your data": forget a person, take everything out, delete everything. For owners only.
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { keysLeftBehind } from "../connectors/switch.ts";
+import { TryAgain } from "../connectors/types.ts";
 import { auditInsert } from "../core/audit.ts";
 import { API } from "../core/contract.ts";
 import { forgetCookie } from "../core/auth/session.ts";
 import { checkBoth } from "../core/auth/two-step.ts";
+import { openBigQuery, type CopyLake, type CopyPlaceOf } from "../copy-out/bigquery.ts";
+import { copyState } from "../copy-out/routes.ts";
+import { COPY, copyAgain, removeTables } from "../copy-out/run.ts";
+import { openCopy, placeOf } from "../copy-out/store.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
-import { alerts, workspace } from "../db/schema.ts";
+import { log } from "../core/log.ts";
+import { alerts, jobs, workspace } from "../db/schema.ts";
 import { listFinished } from "../ops/backup.ts";
 import { codeOf } from "../ops/errors.ts";
 import { asStatement } from "../ops/tables.ts";
@@ -61,6 +67,7 @@ const forget = route({
     const work = (async () => {
       const counts = await sweep(env, target, here!.timeZone, true);
       await dropExports(env); // also one that began before we were done
+      await copyAgain(env, db); // without them. One that is under way goes round again
       return counts;
     })();
     waitUntil(Promise.allSettled([work])); // it finishes even if the page is closed
@@ -77,7 +84,8 @@ const view = route({
   handler: async ({ env, db }) => {
     const files = (await listFinished(env)).map((file) => file.uploaded.toISOString());
     const [restored] = await db.select({ madeAt: alerts.subject }).from(alerts).where(and(eq(alerts.kind, "backup_restored"), isNull(alerts.closedAt))).orderBy(desc(alerts.openedAt)).limit(1);
-    return { export: await exportState(env, db), backups: { count: files.length, oldest: files.at(-1) ?? null }, restored: restored ?? null };
+    const copy = await copyState(env, db);
+    return { export: await exportState(env, db), backups: { count: files.length, oldest: files.at(-1) ?? null }, restored: restored ?? null, copy: copy.dataset === null ? null : { dataset: copy.dataset, state: copy.state } };
   },
 });
 
@@ -116,7 +124,7 @@ const download = route({
   },
 });
 
-const erase = route({
+const buildErase = (open: (place: CopyPlaceOf) => CopyLake) => route({
   ...API.deleteEverything,
   handler: async (ctx) => {
     const { env, db, actor, body, ipHash } = ctx;
@@ -126,10 +134,30 @@ const erase = route({
     await checkBoth(ctx, body, "workspace.delete");
     // While the keys are still here: only the owner can end them, at the tool.
     const left = await keysLeftBehind({ env, db });
+    const copy = await openCopy(env, db);
+    const [copying] = await db.select({ until: jobs.lockedUntil }).from(jobs).where(eq(jobs.name, COPY));
     await startErase(env, db, { actorId: actor.id, ipHash });
     forgetCookie(ctx);
-    return { left };
+    if (!copy || (copy.setup === null && copy.row.allowedActions.length === 0)) return { left, copy: null };
+    if (copy.setup) left.push("Google BigQuery, the key for the copy");
+    // While it copies, a table can still arrive after this. The background work deletes them once more in a minute, and nobody is left here to hear how that went.
+    const busy = copying?.until !== null && copying?.until !== undefined && copying.until > new Date();
+    return { left, copy: { dataset: copy.row.label, gone: (copy.setup ? await removed(open(placeOf(copy.row.id, copy.setup))) : false) && !busy } };
   },
 });
 
-export const yourDataRoutes: Route[] = [erase, view, confirmRestored, start, download, lookUp, forget];
+const ANSWER_WITHIN_MS = 20_000;
+/** True only if Google confirmed that our tables there are gone. */
+async function removed(lake: CopyLake): Promise<boolean> {
+  try {
+    return await Promise.race([removeTables(lake).then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), ANSWER_WITHIN_MS))]);
+  } catch (error) {
+    // The page says that they may still be there. The error table is being emptied, so only the log keeps the code.
+    log("error", error instanceof TryAgain ? error.code : codeOf(error), { route: "/api/your-data/delete-everything" });
+    return false;
+  }
+}
+
+/** Tests pass their own, so nothing leaves the machine. */
+export const buildYourDataRoutes = (open: (place: CopyPlaceOf) => CopyLake = openBigQuery): Route[] => [buildErase(open), view, confirmRestored, start, download, lookUp, forget];
+export const yourDataRoutes: Route[] = buildYourDataRoutes();

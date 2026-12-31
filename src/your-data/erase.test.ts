@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, test } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { loadSample } from "../../sample/index.ts";
 import { updateIndex } from "../ask/words.ts";
 import { csvFixture } from "../connectors/csv/fixture.ts";
@@ -8,8 +9,10 @@ import { Browser, db, freshBackupCode, interrupt, OWNER_EMAIL, PASSWORD, SETUP, 
 import { getActor } from "../core/auth/index.ts";
 import { buildApp } from "../core/http.ts";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { copy, copyOn, FakeBigQuery } from "../copy-out/test-kit.ts";
 import { crmText } from "../crm-text/store.ts";
 import * as schema from "../db/schema.ts";
+import { jobs, sources } from "../db/schema.ts";
 import { fillEveryTable, freshInstall, makeBackup } from "../ops/test-helpers.ts";
 import { runDueJobs } from "../ops/scheduler.ts";
 import { addSource, count, sync } from "../sync/test-kit.ts";
@@ -69,7 +72,7 @@ test("removes every row, file and search entry, and leaves an install that can b
 
   const starter = noted();
   const answer = await press(RIGHT, { using: starter.env });
-  expect([answer.status, answer.body, /max-age=0/i.test(answer.cookie!)]).toEqual([200, { left: [] }, true]);
+  expect([answer.status, answer.body, /max-age=0/i.test(answer.cookie!)]).toEqual([200, { left: [], copy: null }, true]);
   // From the first moment nobody is in, nobody gets in, and nobody can set it up on top of what is left.
   expect(await owner.who()).toBeNull();
   const stranger = new Browser();
@@ -207,5 +210,58 @@ describe("when it stops", () => {
     expect(ran).toBe("stopped");
     await runErase(env, starter.started[0]!.id, step, async () => { await env.DB.prepare("INSERT INTO app_errors (id, fingerprint, code, route, version, first_seen, last_seen, times) VALUES ('late', 'f', 'c', 'r', 'v', 1, 1, 1)").run(); await env.FILES.put("backups-unfinished/x/late", "x"); });
     expect(await left()).toEqual(["DB audit_events"]);
+  });
+
+  describe("the copy in the company's own BigQuery", () => {
+    afterEach(() => void vi.restoreAllMocks());
+    const there = async () => {
+      await setUp();
+      const lake = new FakeBigQuery();
+      await copyOn(lake);
+      await addSource("s1");
+      await copy();
+      expect(Object.keys(lake.tables)).toContain("sources");
+      lake.tables.precious = { labels: {}, fields: [], rows: [] };
+      return lake;
+    };
+
+    test("goes at once, others' tables stay, and what a copy still brought goes a minute later", async () => {
+      const lake = await there();
+      const starter = noted();
+      const { body } = await press(RIGHT, { using: starter.env });
+      expect(body).toMatchObject({ copy: { dataset: "harborlane-data.groundroot", gone: true } });
+      expect(body.left).toContain("Google BigQuery, the key for the copy");
+      expect(Object.keys(lake.tables)).toEqual(["precious"]);
+      await runErase(env, starter.started.find(({ params }) => params.work === "erase")!.id, step, async (name) => {
+        if (name.includes("copy")) lake.tables.deals = { labels: { groundroot: "mark1" }, fields: [], rows: [] };
+      });
+      expect(Object.keys(lake.tables)).toEqual(["precious"]);
+      expect(await left()).toEqual(["DB audit_events"]);
+    });
+
+    test("is said to be there still if Google refuses, and the rest is deleted all the same", async () => {
+      const lake = await there();
+      lake.fail = () => Response.json({ error: { errors: [{ reason: "accessDenied" }] } }, { status: 403 });
+      const starter = noted();
+      expect((await press(RIGHT, { using: starter.env })).body).toMatchObject({ copy: { gone: false } });
+      await runErase(env, starter.started.find(({ params }) => params.work === "erase")!.id, step, noSleep);
+      expect(await left()).toEqual(["DB audit_events"]);
+    });
+
+    test("isn't called gone while a copy is running, because a table can still arrive", async () => {
+      await there();
+      await db.update(jobs).set({ lockedUntil: new Date(Date.now() + 60_000), lockToken: "copy-x" }).where(eq(jobs.name, "copy_out"));
+      expect((await press(RIGHT)).body).toMatchObject({ copy: { gone: false } });
+    });
+
+    test("an old copy whose key is forgotten is named, and nothing is asked of Google", async () => {
+      const lake = await there();
+      await db.update(sources).set({ writesOn: false, writeSecretEncrypted: null }).where(eq(sources.id, "mark1"));
+      lake.sent = [];
+      const { body } = await press(RIGHT);
+      expect(body).toMatchObject({ copy: { dataset: "harborlane-data.groundroot", gone: false } });
+      expect(body.left).not.toContain("Google BigQuery, the key for the copy");
+      expect(lake.sent).toEqual([]);
+    });
   });
 });

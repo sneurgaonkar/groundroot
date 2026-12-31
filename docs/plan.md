@@ -265,7 +265,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
 | Slack, for what the team says | The bot token of an app of their own | A separate connection. Only sentences about a feature or a buyer's question are kept, for 90 days |
 | PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
-| Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. Copying out isn't built: it needs a new rule first |
+| Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. An owner can also have our own tables copied to one dataset there each day, with another key |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | OpenAI, Anthropic and Perplexity, for AI answers | Pasted key | Paid by the question. Their terms allow a customer to store answers. Google's [forbid it](https://ai.google.dev/gemini-api/terms) for answers that rest on its search |
 | Other transcripts | Upload .txt, .vtt, .srt, .sbv or .docx | The route for every other recorder |
@@ -703,7 +703,7 @@ This app holds customer records and call transcripts. All of these are MUST.
 1. **Closed by default.** The first account needs the setup code the owner typed during install, and the code then stops working. After that, single-use invite links that expire in seven days.
 2. **Three roles:** owner, editor and reader. Checked on the server for every route, and refused by default when a route forgets to say who may use it. Readers don't see raw transcripts unless the owner allows it.
 3. **Keys are encrypted** with AES-256-GCM. The secret is a Worker secret, never in the database, logs, exports or repo.
-4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, on top of keys that can only read.
+4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, on top of keys that can only read. The daily copy to a company's own BigQuery is the one write besides Clean-up, with a list and a key of its own ([decision 14](decisions/0014-a-data-warehouse.md)).
 5. **Name every company that touches the data.** The Connections page lists Cloudflare and each tool, the privacy page adds the AI provider, and both say what each one sees.
 6. **No company between the hub and a tool.** For transcripts, always.
 7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes. What was written in the CRM is off by default, and is deleted on the same schedule.
@@ -972,6 +972,10 @@ Put these in `CLAUDE.md`:
   the fixed list in src/connectors/allowed.ts.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
+- One exception: copying out may write to one dataset that an owner named and
+  that Groundroot made, with a key of its own, and only the columns an export
+  may hold. An owner turns it on with their password. No other code may use
+  that key or that address.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.
 - Search tables live only in the SEARCH database.
 - AI output goes through a Zod schema and the verifier.

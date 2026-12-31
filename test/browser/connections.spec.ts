@@ -52,7 +52,7 @@ test("with only the sample, no tool counts as connected and the page says where 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
   await api({ session, module: connectionsPage({ slack: connection("slack") }) });
   await page.goto(PATH);
-  await expect(page.locator("main h2")).toHaveText(["Connected", "More tools you can connect", "Who sees your data"]);
+  await expect(page.locator("main h2")).toHaveText(["Connected", "More tools you can connect", "Copy to your BigQuery", "Who sees your data"]);
   await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("region")).toHaveCount(1);
   await expect(tool(page, "Slack").getByRole("heading", { level: 3 })).toBeVisible();
   await expect(page.getByRole("region", { name: "More tools you can connect" }).getByRole("region").first()).toHaveAccessibleName("HubSpot");

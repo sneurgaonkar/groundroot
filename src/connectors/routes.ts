@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
+import { copiesWith } from "../copy-out/store.ts";
 import { auditInsert } from "../core/audit.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import { ownDomainsOf } from "../core/domains.ts";
@@ -222,6 +223,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const { choice, webAddress: _account, ...rest } = settings;
         const next = await checked(ctx, "connection.connect", id, async (): Promise<ConnectionSettings> => {
           const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!, body.address);
+          // An account that may write there must not read here as well.
+          if (await copiesWith(env, db, keyEmail(kind, { key }))) throw new AppError("copy_key_reads", { key: "Use the key of another service account." });
           if (kind === "posthog" && choice && choice.id !== projectOf(key)) throw new AppError("posthog_other_project");
           const tried: ConnectionSettings = { ...rest, key };
           const connector = await open(ctx, source, tried);

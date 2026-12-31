@@ -7,6 +7,7 @@ import { BRIEF_TABLES, morningBriefs } from "../accounts/briefs.ts";
 import { checkGroups, GROUP_TABLES } from "../groups/check.ts";
 import { checkBrain } from "../brain/checks.ts";
 import { resumeWork } from "../cleanup/work.ts";
+import { copyAgain, resumeCopy } from "../copy-out/run.ts";
 import { expireCalls, expireCrmTexts } from "../calls/expire.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
@@ -69,6 +70,8 @@ export const coreJobs: Job[] = [
   { name: "check_page_groups", schedule: { at: "06:00" }, tables: GROUP_TABLES, run: (context) => checkGroups(context) },
   // Right after the list of pages, on which it looks.
   { name: "links_between_pages", schedule: { at: "06:00" }, tables: LINK_TABLES, run: (context) => linksInTheMorning(context, askModel) },
+  // After the night's syncs and saved weeks. Nothing happens unless an owner turned it on.
+  { name: "start_copy", schedule: { at: "06:30" }, tables: ["sources", "jobs"], run: ({ env, db, now }) => copyAgain(env, db, now) },
   { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
@@ -85,6 +88,7 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   { name: "old_exports", tables: ["jobs"], run: ({ env, db, now }) => tidyExports(env, db, now) },
   { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
+  { name: "resume_copy", tables: ["sources", "jobs"], run: ({ env, db, now }) => resumeCopy(env, db, now) },
   { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },
   { name: "send_alerts", tables: ["alerts", "sources", "workspace"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
   // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.

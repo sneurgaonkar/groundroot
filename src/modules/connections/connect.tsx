@@ -57,7 +57,7 @@ export function Step({ title, at, children }: { title: string; /** For a tool th
 }
 export const Steps = ({ items }: { items: string[] }) => <ol className="steps">{items.map((item) => <li key={item}>{item}</li>)}</ol>;
 export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}<span className="hidden"> (opens a new tab)</span></a>;
-const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="outs">{items.map(({ title, url }) => <li key={url}><Out to={url}><Icon name="up" size={16} />{title}</Out></li>)}</ul>;
+export const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="outs">{items.map(({ title, url }) => <li key={url}><Out to={url}><Icon name="up" size={16} />{title}</Out></li>)}</ul>;
 
 /** What a tool shares by one way of connecting, and every company that sees it. */
 /** Next to every way to connect. */
