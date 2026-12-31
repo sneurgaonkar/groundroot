@@ -3,6 +3,7 @@
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { HELD } from "../automations/errors.ts";
 import { TOOLS, type ToolKind } from "../connectors/index.ts";
+import { COPY } from "../copy-out/run.ts";
 import { API, type Returns } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
@@ -18,12 +19,15 @@ const HOUR = 60 * 60_000;
 const LATE_HOURS = 26;
 /** Longer than any call of the scheduler can take. */
 const DEAD_MS = 20 * 60_000;
+/** A copy of large tables waits for BigQuery in between. */
+const COPY_DEAD_MS = 6 * 60 * 60_000;
+const deadAfter = (module: string) => (module === COPY ? COPY_DEAD_MS : DEAD_MS);
 type Run = Returns<"runs">["runs"][number];
 const plural = (n: number, one: string) => `${new Intl.NumberFormat("en-US").format(n)} ${one}${n === 1 ? "" : "s"}`;
 
 async function readRuns(db: Db, before: { time: number; id: string } | null, problems: boolean, now: Date): Promise<(Run & { time: number })[]> {
   const page = (time: SQL.Aliased | { getSQL(): SQL }, id: { getSQL(): SQL }) => (before ? sql`(${time}, ${id}) < (${before.time}, ${before.id})` : undefined);
-  const died = and(eq(moduleRuns.status, "running"), sql`${moduleRuns.started} < ${now.getTime() - DEAD_MS}`);
+  const died = and(eq(moduleRuns.status, "running"), sql`${moduleRuns.started} < ${now.getTime()} - iif(${moduleRuns.module} = ${COPY}, ${COPY_DEAD_MS}, ${DEAD_MS})`);
   const [syncs, pages, acts] = await db.batch([
     db.select({ run: syncRuns, kind: sources.kind, route: sources.route }).from(syncRuns).leftJoin(sources, eq(sources.id, syncRuns.sourceId))
       .where(and(page(syncRuns.started, syncRuns.id), problems ? inArray(syncRuns.status, ["failed", "partial"]) : undefined)).orderBy(desc(syncRuns.started), desc(syncRuns.id)).limit(PAGE + 1),
@@ -41,13 +45,13 @@ async function readRuns(db: Db, before: { time: number; id: string } | null, pro
       counts: run.status === "running" ? null : `${plural(run.rowsIn, "record")} came in${run.rowsSkipped > 0 ? `, ${plural(run.rowsSkipped, "record")} left out` : ""}`,
     })),
     ...pages.map((run) => {
-      const morning = run.module === MORNING;
-      const dead = run.status === "running" && now.getTime() - run.started.getTime() > DEAD_MS;
+      const morning = run.module === MORNING, copy = run.module === COPY;
+      const dead = run.status === "running" && now.getTime() - run.started.getTime() > deadAfter(run.module);
       return {
         id: run.id, kind: morning ? "morning" as const : "page" as const, ...times(run.started, run.finished), state: dead ? "partial" as const : run.status, problem: dead ? "It stopped partway." : run.errorPlain,
-        title: morning ? "Morning message" : modules.find(({ manifest }) => manifest.name === run.module)?.manifest.title ?? "A page that isn't here any more",
-        does: morning ? "Sends one Slack message with what waits for your team." : Object.hasOwn(MODULE_JOBS, run.module) ? MODULE_JOBS[run.module]! : "Work that this page does by itself.",
-        counts: run.status === "running" ? null : morning && run.status === "ok" ? (run.inputIdsJson.length === 0 ? "Nothing to say, so nothing was sent" : "Sent") : run.inputIdsJson.length > 0 ? `Worked on ${plural(run.inputIdsJson.length, "item")}` : null,
+        title: morning ? "Morning message" : copy ? JOBS[COPY]!.title : modules.find(({ manifest }) => manifest.name === run.module)?.manifest.title ?? "A page that isn't here any more",
+        does: morning ? "Sends one Slack message with what waits for your team." : copy ? JOBS[COPY]!.does : Object.hasOwn(MODULE_JOBS, run.module) ? MODULE_JOBS[run.module]! : "Work that this page does by itself.",
+        counts: run.status === "running" ? null : morning && run.status === "ok" ? (run.inputIdsJson.length === 0 ? "Nothing to say, so nothing was sent" : "Sent") : run.inputIdsJson.length > 0 ? copy ? `${plural(run.inputIdsJson.length, "table")} copied` : `Worked on ${plural(run.inputIdsJson.length, "item")}` : null,
       };
     }),
     ...acts.map(({ run, title }) => ({

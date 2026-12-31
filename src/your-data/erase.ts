@@ -9,6 +9,9 @@ import { eq } from "drizzle-orm";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { ERASE_LOCK as LOCK } from "../core/auth/setup-code.ts";
+import { openBigQuery } from "../copy-out/bigquery.ts";
+import { removeTables } from "../copy-out/run.ts";
+import { findCopy, hasWork, openCopy, placeOf } from "../copy-out/store.ts";
 import { newId } from "../core/ids.ts";
 import { crmText } from "../crm-text/store.ts";
 import { openDb, type Db } from "../db/index.ts";
@@ -26,6 +29,7 @@ const ROWS = 5_000;
 const ROUNDS_PER_STEP = 40;
 /** Work that was going on when everything was deleted has stopped by then, and what it still wrote goes in the second round. */
 const PAUSE_SECONDS = 120;
+const COPY_PAUSE_SECONDS = 60;
 
 export async function startErase(env: Env, db: Db, by: { actorId: string; ipHash: string }, now = new Date()): Promise<void> {
   const id = `erase-${newId()}`;
@@ -62,10 +66,11 @@ export async function resumeErase(env: Env, db: Db, now: Date): Promise<void> {
   if (await takeLock(db, LOCK, id, now, LOCK_MINUTES)) await begin(env, db, id);
 }
 
-export async function runErase(env: Env, id: string, step: RunStep, sleep: (name: string, seconds: number) => Promise<void>): Promise<{ bytes: number }> {
+export async function runErase(env: Env, id: string, step: RunStep, sleep: (name: string, seconds: number) => Promise<void>, open = openBigQuery): Promise<{ bytes: number }> {
   const db = openDb(env);
   const run = guarded(env, db, ERASE, id);
   try {
+    await leaveBigQuery(env, db, run, step, sleep, open);
     for (const round of [1, 2]) {
       if (round === 2) await sleep("wait for work that was going on", PAUSE_SECONDS);
       const names = await step(`tables ${round}`, () => tableNames(env));
@@ -91,6 +96,27 @@ export async function runErase(env: Env, id: string, step: RunStep, sleep: (name
     throw error;
   }
   return { bytes: 0 };
+}
+
+/**
+ * Deletes our tables in the company's own BigQuery, before the key to them goes.
+ * The page has tried already. This is for what a copy was still loading then.
+ * If Google refuses, the rest goes on: the owner was told to look there.
+ */
+async function leaveBigQuery(env: Env, db: Db, run: Run, step: RunStep, sleep: (name: string, seconds: number) => Promise<void>, open: typeof openBigQuery): Promise<void> {
+  if (!(await step("look for a copy", async () => { await run([]); return hasWork(await findCopy(db)); }))) return;
+  await sleep("wait for a copy that was going on", COPY_PAUSE_SECONDS);
+  try {
+    await step("delete the copy", async () => {
+      await run([]);
+      const copy = await openCopy(env, db);
+      if (copy?.setup) await removeTables(open(placeOf(copy.row.id, copy.setup)));
+      return true;
+    });
+  } catch (error) {
+    if (codeOf(error) === "erase_running") throw error;
+    await step("note that the copy stayed", async () => { await recordError(db, codeOf(error), "job:erase_copy"); return true; });
+  }
 }
 
 /** Repeats a step until it says that nothing is left. */

@@ -13,6 +13,7 @@ import { answersLogged } from "./logged/answers.ts";
 import { linksLogged } from "./logged/links.ts";
 import { signalsLogged } from "./logged/signals.ts";
 import { cleanupLogged } from "./logged/cleanup.ts";
+import { copyOutLogged } from "./logged/copy-out.ts";
 import { automationsLogged } from "./logged/automations.ts";
 import { assistantLogged } from "./logged/assistant.ts";
 import { reportsLogged } from "./logged/reports.ts";
@@ -23,7 +24,7 @@ import { askLogged } from "./logged/ask.ts";
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
-const LATER = { ...callsLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...answersLogged, ...linksLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged, ...opsLogged };
+const LATER = { ...callsLogged, ...copyOutLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...answersLogged, ...linksLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged, ...opsLogged };
 const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
   ...(laterOnes(false) as Record<string, string>),

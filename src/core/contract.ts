@@ -11,6 +11,7 @@ import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
 import { groupsApi } from "./api/groups.ts";
 import { cleanupApi } from "./api/cleanup.ts";
+import { copyOutApi } from "./api/copy-out.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { leadershipApi } from "./api/leadership.ts";
@@ -211,6 +212,8 @@ export const yourDataView = z.object({
   backups: z.object({ count: z.number(), oldest: instant.nullable() }),
   /** Set after this install was put back from a backup, until an owner says that the people forgotten since are forgotten again. */
   restored: z.object({ madeAt: instant }).nullable(),
+  /** Our own tables in the company's BigQuery, if they may be there. "off": an old copy that nothing updates or deletes any more. */
+  copy: z.object({ dataset: z.string(), state: z.enum(["on", "removing", "off"]) }).nullable(),
 });
 
 // --- Two-step sign-in ---
@@ -342,7 +345,7 @@ export const API = {
   forgetPerson: { method: "POST", path: "/api/your-data/forget", access: ["owner"], body: whoToForget.safeExtend({ confirm: z.literal("forget", "Type the word forget.") }), returns: z.object({ counts: personCounts }) },
   confirmRestored: { method: "POST", path: "/api/your-data/restored", access: ["owner"], returns: ok },
   /** `left` names the tools whose access we couldn't end from here. */
-  deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()) }) },
+  deleteEverything: { method: "POST", path: "/api/your-data/delete-everything", access: ["owner"], body: z.object({ workspaceName: z.string().min(1, "Type the company name.").max(100), password: typedPassword, code: stepCode }), returns: z.object({ left: z.array(z.string()), /** Our tables in the company's BigQuery. `gone` only if Google confirmed it. */ copy: z.object({ dataset: z.string(), gone: z.boolean() }).nullable() }) },
 
   // --- One file for each ---
   ...askApi,
@@ -360,6 +363,7 @@ export const API = {
   ...linksApi,
   ...signalsApi,
   ...cleanupApi,
+  ...copyOutApi,
   ...automationsApi,
   ...opsApi,
   ...assistantApi,

@@ -19,6 +19,7 @@ export const JOBS: Record<string, Words> = {
   read_own_website: { title: "Look at your own website", does: "Reads the list of your website's pages, and some of the pages, for their titles, dates and length." },
   check_page_groups: { title: "Check of your page groups", does: "Asks Google which pages of your page groups are in its index. It changes nothing on your website or at Google." },
   start_backup: { title: "Weekly backup", does: "Starts a backup of everything on Sunday mornings." },
+  start_copy: { title: "Daily copy to BigQuery", does: "Starts the copy to your own BigQuery. Nothing happens unless an owner turned it on." },
   // Longer work, which a job or a person starts and which then runs by itself.
   backup: { title: "Backup", does: "Copies everything into one encrypted file, and keeps the newest eight." },
   export: { title: "Export of everything", does: "Puts all your data into one file for you to download." },
@@ -26,6 +27,7 @@ export const JOBS: Record<string, Words> = {
   leadership_summary: { title: "Leadership summary", does: "Drafts one page about last month for leaders. Only owners see it, until one of them approves and shares it." },
   read_calls: { title: "Reading new calls", does: "Looks for quotes in calls that came in. A person decides which may be used." },
   keep_current: { title: "Look for facts to update", does: "Compares what is new with your approved facts and suggests changes. It can't change a fact." },
+  copy_out: { title: "Copy to BigQuery", does: "Replaces Groundroot's own tables in your BigQuery, or deletes them once you turned it off." },
   cleanup: { title: "Clean-up", does: "Makes the changes in your CRM that a person approved." },
 };
 

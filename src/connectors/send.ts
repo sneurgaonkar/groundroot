@@ -2,7 +2,7 @@
 // in allowed.ts through, limits the time and the size, and never follows a
 // redirect, because the request carries a key.
 import { AppError } from "../core/errors.ts";
-import { checkAllowed, type Service } from "./allowed.ts";
+import { checkAllowed, checkCopy, type CopyTarget, type Service } from "./allowed.ts";
 import { TryAgain } from "./types.ts";
 
 const TIMEOUT_MS = 25_000;
@@ -42,20 +42,44 @@ export async function sendChecked(url: string, request: Request): Promise<Answer
   if (request.version) headers["anthropic-version"] = request.version;
   if (request.body) headers["content-type"] = "application/json";
   if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
+  return (await leave(url, { method: request.method, headers, body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body) }, request.timeoutMs)).answer;
+}
+
+export type CopyRequest = { method: "GET" | "POST" | "PUT" | "DELETE"; key: string; body?: object; /** A part of an upload, and which bytes it is. Without a part, it only asks how far the upload is. */ piece?: Uint8Array<ArrayBuffer>; range?: string };
+/** `location` is where an upload goes on, and `range` which bytes of it have arrived. */
+export type CopyAnswer = Answer & { location: string | null; range: string | null };
+/** A part of a few megabytes takes longer than a question. */
+const PIECE_TIMEOUT_MS = 90_000;
+
+/**
+ * For the copy to the company's own BigQuery, and nothing else. It has a list
+ * of its own, so a connector can't write through `send`, and the copy can't
+ * reach another tool. Only src/copy-out/bigquery.ts may call it. A test looks
+ * for any other caller.
+ */
+export async function sendCopy(target: CopyTarget, address: string, { method, key, body, piece, range }: CopyRequest): Promise<CopyAnswer> {
+  if (piece && method !== "PUT") throw new AppError("tool_action_refused");
+  const url = checkCopy(target, address, { method, ...(body && { body }), ...(range !== undefined && { range }) });
+  const headers: Record<string, string> = { accept: "application/json", authorization: `Bearer ${key}` };
+  if (body) headers["content-type"] = "application/json";
+  if (method === "PUT") headers["content-type"] = "application/octet-stream";
+  if (range !== undefined) headers["content-range"] = range;
+  const { answer, response } = await leave(url, { method, headers, body: piece ?? (body && JSON.stringify(body)) }, piece ? PIECE_TIMEOUT_MS : TIMEOUT_MS);
+  return { ...answer, location: response.headers.get("location"), range: response.headers.get("range") };
+}
+
+async function leave(url: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }, timeoutMs = TIMEOUT_MS): Promise<{ answer: Answer; response: Response }> {
   let response: Response;
   let text: string | null;
   try {
-    response = await fetch(url, {
-      method: request.method, headers, redirect: "manual", signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
-      body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body),
-    });
+    response = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
     text = await readText(response);
   } catch (error) {
     throw new TryAgain(error instanceof Error && error.name === "TimeoutError" ? "tool_timeout" : "tool_unavailable");
   }
   if (text === null) throw new AppError("tool_bad_answer");
   const body = parse(text);
-  return { status: response.status, body, text: body === undefined ? text.slice(0, MAX_TEXT) : "", waitSeconds: waitSeconds(response.headers.get("retry-after")) };
+  return { answer: { status: response.status, body, text: body === undefined ? text.slice(0, MAX_TEXT) : "", waitSeconds: waitSeconds(response.headers.get("retry-after")) }, response };
 }
 
 /** null when it is too large. */
