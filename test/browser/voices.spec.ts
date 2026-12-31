@@ -144,6 +144,8 @@ test("filters by theme, job, kind of customer and strength, and keeps them in th
   await expect(page.getByText("Older ones have none.")).toBeVisible();
   await page.getByRole("link", { name: "Show everything" }).click();
   await expect(page).toHaveURL("/m/voices");
+  // The address changes a moment before the page does, and the old filters go with the old page.
+  await expect(page.getByLabel("Theme")).toHaveValue("");
   // Promises are your own side's words, so none of this fits them.
   await page.getByLabel("Topic").selectOption("promise");
   await expect(page.getByLabel("Theme")).toHaveCount(0);
