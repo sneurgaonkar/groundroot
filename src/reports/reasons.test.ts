@@ -71,6 +71,11 @@ test("a plain sentence passes for every article that needs work", async () => {
   expect(wrong).toEqual([]);
 });
 
+test("a polite order is no name", async () => {
+  const wrong = (await readArticles(ctx)).filter((one) => DO[one.verdict.action]).flatMap((one) => problems(`This stands out: ${Object.keys(one.verdict.facts).map((id) => `{{${id}}}`).join(" , ")} . Please ${DO[one.verdict.action]![0]!.toLowerCase()}${DO[one.verdict.action]!.slice(1)}`, one));
+  expect(wrong).toEqual([]);
+});
+
 describe("what a reason may not say", () => {
   let article: JudgedArticle;
   beforeEach(async () => { article = (await readArticles(ctx)).find((one) => one.path === "/guides/shift-handover")!; });

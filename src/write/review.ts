@@ -142,11 +142,13 @@ export async function reviewDraft(ctx: DraftContext, id: string, mark: string): 
   // What someone set aside stays aside, also when the AI words it another way. A topic stays until its sentence is gone.
   const kept = old.filter((one) => text.includes(one.quote) && (one.status === "dismissed" || areaOf(one.id) !== null));
   const byAi: New[] = [];
-  for (const one of [...language.comments, ...buyer.comments]) {
-    const known = [...byCode, ...byAi, ...kept].some((other) => other.pass === one.pass && other.quote === one.quote);
+  for (const { area, quote } of language.topics) if (![...byCode, ...kept].some((other) => areaOf(other.id) === area && other.quote.includes(quote))) byAi.push(await topicStop(id, area, quote));
+  // One thing to do for each sentence: a stop says it all, and of two comments the graver one stays.
+  const stopped = [...byCode, ...byAi, ...kept].filter((one) => one.pass === "stop").map((one) => one.quote);
+  for (const one of [...language.comments, ...buyer.comments].sort((a, b) => rank(a) - rank(b))) {
+    const known = [...byCode, ...kept].some((other) => other.pass === one.pass && other.quote === one.quote) || byAi.some((other) => other.quote === one.quote) || stopped.some((quote) => quote.includes(one.quote));
     if (!known) byAi.push({ id: await idFrom("ai_", id, one.pass, one.quote), ...one });
   }
-  for (const { area, quote } of language.topics) if (![...byCode, ...kept].some((other) => areaOf(other.id) === area && other.quote.includes(quote))) byAi.push(await topicStop(id, area, quote));
 
   const found = [...new Map([...byCode, ...byAi].filter((one) => !kept.some((other) => other.id === one.id)).map((one) => [one.id, one])).values()].sort((a, b) => rank(a) - rank(b));
   const shown = found.slice(0, MOST);

@@ -120,6 +120,16 @@ describe("the quality check", () => {
     expect(body.review.ai).toEqual({ language: "ran", buyer: "failed" });
   });
 
+  test("one sentence gets one comment, the graver one, and none beside a stop", async () => {
+    const draft = await withText(PLANTED_DRAFT);
+    const vague = "It makes everything easier for everyone.", law = "Under state overtime laws, you must pay each extra hour.";
+    const { AI } = reader([{ comments: [{ pass: "machine", grade: "should", quote: vague, note: "Nobody can see or count this." }, { pass: "filler", grade: "must", quote: law, note: "Say it once." }], topics: [] }], [{ comments: [{ grade: "must", quote: vague, note: "How?" }, { grade: "must", quote: law, note: "Is that so?" }] }]);
+    const { body } = await review(draft, { AI });
+    const about = (words: string) => body.review.comments.filter((comment: any) => words.includes(comment.quote) || comment.quote.includes(words)).map((comment: any) => [comment.pass, comment.grade]);
+    expect(about(vague)).toEqual([["buyer", "must"]]);
+    expect(about(law)).toEqual([["stop", "must"]]);
+  });
+
   test("when one part of the AI fails, the other and the code still count", async () => {
     const draft = await withText(PLANTED_DRAFT);
     const { AI } = reader([new Error("down")], [{ comments: [] }]);

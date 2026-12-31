@@ -12,15 +12,17 @@ import type { Item, Known, Ref, Speaker } from "./gather.ts";
 // What counts as a lead, the targets and how we write aren't learned from what someone says.
 export const TYPES = ["company", "product", "ideal_customer", "persona", "positioning", "price", "competitor", "proof", "feature", "buyer_question"] as const;
 type Type = (typeof TYPES)[number];
+/** An empty text where there is nothing to say means the same as null. It must not cost the whole answer. */
+const orNothing = (longest: number) => z.string().trim().max(longest).nullable().transform((text) => text || null);
 export const currentSchema = z.object({
   changes: z.array(z.object({
     kind: z.enum(["new", "edit", "retire", "conflict"]),
-    fact: z.string().max(10).nullable().describe("The id of the fact it is about, such as \"f3\". Null for a new one."),
+    fact: orNothing(10).describe("The id of the fact it is about, such as \"f3\". Null for a new one."),
     type: z.enum(TYPES),
-    name: z.string().trim().min(1).max(60).describe("Two to four plain words that name the fact."),
+    name: z.string().trim().max(60).describe("Two to four plain words that name the fact."),
     statement: z.string().trim().min(1).max(400).describe("The fact as it would read now, in one plain sentence."),
     state: z.enum(FEATURE_STATES).nullable().describe("Only for a feature."),
-    question: z.string().trim().min(1).max(300).nullable().describe("Only for a buyer question: the question as a buyer asks it."),
+    question: orNothing(300).describe("Only for a buyer question: the question as a buyer asks it."),
     lines: z.array(z.object({ n: z.number().int(), quote: z.string().min(1).max(600) })).min(1).max(3),
   })).max(20),
 });
@@ -30,15 +32,27 @@ export const CURRENT_RULES = `You help a small company keep its list of facts up
 
 You get "facts", which a company holds to be true about itself, and "lines", which are new: what was said on calls, notes, and changes on the company's own website. Return a list "changes" of what a person should look at, because a fact may need to change.
 
-- "new": the lines state something lasting that no fact says. "edit": they add to a fact or bring it up to date. "retire": they say that a fact is over. "conflict": a fact and a line can't both be right.
+- "new": the lines state something lasting that no fact says. "edit": they add to a fact or bring it up to date. "retire": they say that a fact is over. "conflict": a fact and a line can't both be right. When "sales", "team" or a "customer" says something that a fact rules out, it is always a "conflict", also when it is newer.
+- Edit a fact only if the line is about the very same thing. Otherwise the change is "new".
 - Give each change the exact words that say it, copied letter by letter from the line, at least four words, with the line's number "n".
 - "statement" says only what those words say, together with what the fact said before. Add no number, name or claim of your own.
-- "who" says who spoke. A "customer" can tell what they ask, need or hear from a competitor, and not what the company sells or charges. "sales" and "team" can't say that a feature is ready. "product" can.
+- "who" says who spoke. A "customer" can tell what they ask, need, or were told or offered by a competitor, and not what the company sells or charges. "sales" and "team" can't say that a feature is ready. "product" can.
+- What sales or the team see again and again counts as lasting: who joins the calls, who decides, what buyers keep asking.
 - Leave out rumors, guesses, wishes, jokes, plans that nobody decided, promises to one customer, and what one customer's own company does.
 - Leave out what a fact already says, also in other words.
-- A buyer question is one that any buyer could ask, not one about their own order.
+- A buyer question is one that any buyer could ask, not one about their own order. Notes and the website don't ask questions, so nothing from there belongs to a buyer_question.
 - Never write a person's name or a customer's name.
-- Most days nothing changes. An empty list is a good and common answer.`;
+- Most days nothing changes. An empty list is a good and common answer.
+- Go through the lines one time, decide about each, and answer.
+
+Each change has all of these fields:
+"kind": one of the four above. "fact": the id of the fact it is about, or null for "new". "type": the type of that fact, or for "new" the one that fits: ${TYPES.join(", ")}.
+"name": two to four plain words that name the fact. "statement": the whole fact as it should read from now on, in one plain sentence, without saying what it was before.
+"state": for a feature one of ${FEATURE_STATES.join(", ")}, otherwise null. "question": for a buyer_question the question as a buyer asks it, otherwise null.
+"lines": a list of {"n": the line's number, "quote": the exact words}.
+
+An example from a bakery. A fact {"id": "f2", "type": "product", "says": "We bake six kinds of bread."} and the lines {"n": 1, "who": "product", "text": "From today we also bake rye, so that makes seven kinds."} and {"n": 2, "who": "customer", "text": "Could you deliver before the shop opens?"} give:
+{"changes": [{"kind": "edit", "fact": "f2", "type": "product", "name": "kinds of bread", "statement": "We bake seven kinds of bread, and rye is one of them.", "state": null, "question": null, "lines": [{"n": 1, "quote": "From today we also bake rye, so that makes seven kinds"}]}, {"kind": "new", "fact": null, "type": "buyer_question", "name": "early delivery", "statement": "Buyers ask for a delivery before they open.", "state": null, "question": "Do you deliver before opening time?", "lines": [{"n": 2, "quote": "Could you deliver before the shop opens?"}]}]}`;
 
 /** What someone in this place can know. Anything else they say is hearsay. */
 const CAN_SAY: Record<Speaker, readonly Type[]> = {

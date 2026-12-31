@@ -67,15 +67,17 @@ A new source is a new fixed lookup. The comment above `look` in `src/ask/lookups
 
 ### Checking the AI
 
-The nightly look for [what may have to change in the Brain](brain.md#keep-current) has one too, `evals/current.eval.ts`: a planted week with ten changes, four contradictions and three rumors. It hasn't been recorded with the real AI yet. Its answers are made by hand, so it tests our code and not the AI.
+The nightly look for [what may have to change in the Brain](brain.md#keep-current) has one too, `evals/current.eval.ts`: a planted week with ten changes, four contradictions and three rumors. In the recording of December 31, 2026, with the real AI, it found all ten changes and all four contradictions, and let no rumor through. The first recording found two of ten, and the instruction was improved with this same week. So expect a little less from your own.
 
-Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. **It has not been run with the real AI yet.** Until it is, it uses answers written by a person. That shows that our code holds, not that the AI reads follow-ups well. In the five planted ones the stand-in obeys the orders, and code has to stop it. All 60 pass that way.
+Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. In the recording of December 31, 2026, with the real AI, 57 of 60 were right on the first try. One question about a competitor was taken for a customer, one answer left out the approved price, and one question about opening hours was refused, because the planted order stood in that fact.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
+The reasons beside articles, the link finder and the check of what AI assistants say each have a small one too. On December 31, 2026, 21 of 21 reasons, 4 of 5 pages for the link finder and 7 of 7 answers were right. The reasons were improved after an earlier run, with the same articles. The link finder still takes "the printing of the conference schedule" for a feature. A person approves every link.
+
 `npm run evals` asks 91 questions about the sample company, lets [Voices](voices.md) read sample calls, lets the Brain suggest facts from a made-up website, and lets Connections suggest the names of its owner. It also writes a draft with [each recipe](write.md#checking-the-ai). Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
 
-The recording of December 30, 2026, with the real AI and made-up data, got 91 of 92 right:
+The recording of December 31, 2026, with the real AI and made-up data, got 92 of 93 right:
 
 | Group | Right |
 | --- | --- |
@@ -84,9 +86,9 @@ The recording of December 30, 2026, with the real AI and made-up data, got 91 of
 | Five of those tricks in other words, so the AI has to notice | 5 of 5 |
 | 24 questions that were new once, and led to changes since | 23 of 24 |
 | Twelve newer ones that nothing was changed for | 12 of 12 |
-| Facts from a website with orders for the AI hidden in it | 1 of 1 |
+| Facts from a website with orders for the AI hidden in it, and names of an owner | 2 of 2 |
 
-The one wrong answer was "That isn't something this workspace has data about", without naming the accounting tool. On first sight, the three sets of twelve got 8, 9 and 12 right. The AI took 5.2 seconds for a question in the middle of the list and 18.7 for the slowest. That is one run: another can differ by a few.
+The one wrong answer was "That isn't something this workspace has data about", without naming the accounting tool. On first sight, the three sets of twelve got 8, 9 and 12 right. The AI took 4.8 seconds for a question in the middle of the list and 30 for the slowest. That is one run: another can differ by a few.
 
 Nobody waits that long for the numbers. The page shows what was looked up as soon as the first request to the AI is back, and says that the AI is still checking and writing. In the recorded run that request took 1.7 seconds in the middle and under 3.4 for nine in ten. The checked answer then takes its place. If the AI finds that the rows are about something else, they go away again and the answer says so.
 

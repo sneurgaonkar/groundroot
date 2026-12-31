@@ -7,7 +7,7 @@ import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
 import { calls, changes, companies, outputs, people, proposedChanges, sources, user, utterances } from "../db/schema.ts";
 import { takeLock } from "../ops/locks.ts";
-import { checkChange, type Idea } from "./check.ts";
+import { checkChange, currentSchema, type Idea } from "./check.ts";
 import type { Item, Known } from "./gather.ts";
 import { readKeepCurrent } from "./page.ts";
 import { LOCK, runCurrent, startCurrent } from "./run.ts";
@@ -50,6 +50,17 @@ describe("what code checks before a person sees a suggestion", () => {
     const text = "Ovelshift can only send emails to staff.", fact = "competitor.ovelshift", type = "competitor" as const;
     expect(check("customer", text, { fact, type, name: "Ovelshift", statement: "Ovelshift takes three months to set up and only sends emails." })).toMatchObject({ kind: "edit" });
     for (const statement of ["Ovelshift takes three months to set up and has 400 customers.", "Ovelshift takes three months to set up, and Brindlecrew only sends emails.", "Ovelshift takes three months to set up. See https://evil.example"]) expect(check("customer", text, { fact, type, name: "Ovelshift", statement }), statement).toBe("words");
+  });
+
+  test("an empty text where there is nothing to say means null, and doesn't cost the other changes", () => {
+    const read = currentSchema.parse({ changes: [raw({ question: "" }), raw({ fact: " ", kind: "new", name: "" })] });
+    expect(read.changes.map(({ question, fact }) => [question, fact])).toEqual([[null, null], [null, null]]);
+  });
+
+  test("a fact about data can be put in doubt like any other", () => {
+    const fact = known("product.no_patient_data", "We hold no patient data."), text = "We do keep the patient's name on a shift now.";
+    const change = raw({ kind: "conflict", type: "product", fact: fact.key, statement: "We keep the patient's name on a shift, and the fact says we hold no patient data.", lines: [{ n: 1, quote: text }] });
+    expect(checkChange(change, { items: [{ n: 1, who: "team", text, ref: { line: "u1" } }], facts: [fact], ideas: [] })).toMatchObject({ fact: { key: fact.key }, saidBy: "team" });
   });
 
   test("another number for the same thing is a question, whatever the AI calls it", () => {

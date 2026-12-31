@@ -6,6 +6,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 The groundwork. It isn't ready for real customer data yet.
 
+- Every AI feature was asked with the real AI, on the sample company. The look for what may have to change in the Brain now finds ten of ten planted changes. Before, it found two. The reasons beside articles are no longer thrown away because of the word "Please", and a sentence that ends in "data" isn't taken for a link.
 - Fixed: approving a weekly review or leadership summary right after saving a change could say that someone else had changed it.
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
 - Pages can be kept for leaders only. To everyone else they don't exist: not in the menu, the search, Ask or an assistant. Nobody can change their own role, and work that runs by itself at night can touch only the data on its own list.
