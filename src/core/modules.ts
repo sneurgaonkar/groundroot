@@ -48,13 +48,15 @@ export async function listModules(db: Db, role: Role, list: readonly Listed[] = 
   return [...list]
     .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
     .map(({ manifest }) => {
-      const { order: _order, enabledByDefault, menu, showsWith = [], pages = [], reads = [], ...shown } = manifest;
+      const { order: _order, enabledByDefault, menu, showsWith = [], pages = [], reads = [], actions = [], ...shown } = manifest;
       const has = (needs: DataKind[]) => needs.every((kind) => ready.has(kind));
       const dataReady = has(shown.needs);
       // A new install shows release 1, plus later modules once their data is there.
       const early = shown.release === 1 || (shown.needs.length > 0 && dataReady) || (dataReady && showsWith.some((kind) => ready.has(kind)));
+      const open = pages.filter((page) => reaches(role, page) && (!page.only_if || on.has(page.only_if)));
       return {
-        ...shown, reads, pages: pages.filter((page) => reaches(role, page) && (!page.only_if || on.has(page.only_if))).map(({ needs = shown.needs, reads = [], min_role: _min, only_if: _if, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
+        ...shown, reads, actions: actions.filter((one) => reaches(role, one) && (!one.page || open.some((page) => page.name === one.page))).map(({ min_role: _min, ...one }) => one),
+        pages: open.map(({ needs = shown.needs, reads = [], min_role: _min, only_if: _if, ...page }: SubPage) => ({ ...page, needs, reads, dataReady: has(needs) })),
         menu: { group: groupOf(manifest), note: menu?.note ?? null }, dataReady, enabled: chosen.get(shown.name) ?? (enabledByDefault && early),
       };
     })

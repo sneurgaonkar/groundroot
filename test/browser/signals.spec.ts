@@ -5,7 +5,7 @@ import type { ChangesBody as Body } from "../../src/modules/signals/output.ts";
 import { looksRight } from "./looks.ts";
 import { type Answers, expect, HOME, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
 
-const about: Returns<"module">["module"] = { name: "signals", title: "Signals", description: "What changed on the web pages you watch, and which companies suddenly got active.", menu: { group: "work", note: null }, release: 4, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
+const about: Returns<"module">["module"] = { name: "signals", title: "Signals", description: "What changed on the web pages you watch, and which companies suddenly got active.", menu: { group: "work", note: null }, release: 4, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], actions: [], pages: [] };
 const owner = { ...OWNER, modules: [OWNER.modules[0]!, about] }, reader = { ...READER, modules: [READER.modules[0]!, about] };
 const PRICES: Body["changes"][number] = {
   id: "c1", pageId: "p1", url: "https://brindlecrew.example/pricing", title: "Brindlecrew pricing", kind: "competitor", at: "2027-03-01T11:45:00.000Z", status: "draft", sharedBy: null, sample: false,

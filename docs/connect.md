@@ -386,4 +386,4 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |
 | "This was connected through a sign-in service that Groundroot no longer uses" | An early version of Groundroot connected it through another service. Connect it again with a key. Everything that came in before is still here. Also remove the old sign-in from the list of connected apps in the tool |
 | "Some of the last update is missing" | The note says what. Press **Sync now**. If the same part is missing again, check that the key may read it |
-| Something else | Open **Health** and note the error code. Then see [what to do when it's broken](runbook.md) |
+| Something else | Open **Settings**, then **Health**, and note the error code. Then see [what to do when it's broken](runbook.md) |

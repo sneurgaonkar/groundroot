@@ -8,5 +8,9 @@
   "showsWith": ["campaigns"],
   "enabledByDefault": true,
   "order": 40,
-  "menu": { "group": "work", "note": "Plans, links and results" }
+  "menu": { "group": "work", "note": "Plans, links and results" },
+  "actions": [
+    { "title": "Add a campaign", "words": "new, launch, plan", "min_role": "editor" },
+    { "title": "Note a change", "words": "log what changed, website, price", "min_role": "editor" }
+  ]
 }

@@ -6,7 +6,7 @@ import { Field, Form, SelectField } from "../../web/form.tsx";
 import { bytes, number, plural } from "../../web/format.ts";
 import { Button, LateNote, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
-import { Step } from "./connect.tsx";
+import { Shares, Step } from "./connect.tsx";
 import type { ToolShown } from "./output.ts";
 import { RejectedRows } from "./rejected.tsx";
 
@@ -71,6 +71,7 @@ function Pick({ tool, kind, setKind, onFile, onClose }: { tool: ToolShown; kind:
         </div>
         <p>It needs {needed.length === 1 ? "a column" : "columns"} for {new Intl.ListFormat("en-US").format(needed.map((label) => label.toLowerCase()))}. The names can differ. You check that next.</p>
       </Form>
+      <Shares tool={tool} route="csv" />
     </Step>
   );
 }

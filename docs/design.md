@@ -12,6 +12,23 @@ A marketer opens Groundroot between two meetings. In five seconds they should kn
 4. **Calm until it matters.** Gray and white by default. Color only means something: green for where you are and what you can do, amber for late or unsure, red for broken.
 5. **Same thing, same place.** Whoever knows one report can read all of them.
 
+## Rules for using it
+
+From the [Laws of UX](https://lawsofux.com/), the ones that decide something here. Check each new page against them.
+
+| Law | What we do |
+|---|---|
+| [Occam's razor](https://lawsofux.com/occams-razor/) | Take away each part and ask what someone would miss. If the answer is nothing, it stays away. The same fact stands in one place: Home says what stands out, Numbers looks up |
+| [Hick's law](https://lawsofux.com/hicks-law/) and [choice overload](https://lawsofux.com/choice-overload/) | One main button on a page. What few people need waits behind Manage or Settings |
+| [Miller's law](https://lawsofux.com/millers-law/) and [chunking](https://lawsofux.com/chunking/) | At most five entries in a group of the menu, and a heading for each group |
+| [Jakob's law](https://lawsofux.com/jakobs-law/) | Things are where other apps have them: your account on the top right, search with Command and K, the menu on the left |
+| [Tesler's law](https://lawsofux.com/teslers-law/) | The app does the hard part. It picks the week, the usual level and the likely website, and people only check |
+| [Paradox of the active user](https://lawsofux.com/paradox-of-the-active-user/) | Nobody reads first. An explanation stands where the decision is made, such as what a tool shares in the dialog that connects it, and not on every line of a list |
+| [Von Restorff effect](https://lawsofux.com/von-restorff-effect/) | Only one thing on a page is large or green |
+| [Fitts's law](https://lawsofux.com/fittss-law/) | A button is at least 24 pixels high, 36 on a phone, and stands next to what it changes |
+| [Doherty threshold](https://lawsofux.com/doherty-threshold/) | Something moves within 400 milliseconds: the frame of the page, then its data |
+| [Goal-gradient effect](https://lawsofux.com/goal-gradient-effect/) | Setting up shows which steps are done and how many are left |
+
 ## One sheet, no boxes
 
 A page is one white sheet. Nothing on it sits in a box, floats on a shadow or stands on a tinted square. What belongs together is held together by order, space and one hairline.
@@ -25,7 +42,7 @@ A page is one white sheet. Nothing on it sits in a box, floats on a shadow or st
 
 ## Light and dark
 
-Light is the standard for everyone, whatever their computer is set to. The switch in the menu turns on dark, and this browser remembers it. Dark has colors picked for it and isn't an inverted copy. `public/theme.js` sets it before the first paint.
+Light is the standard for everyone, whatever their computer is set to. The switch behind your initials, on the top right, turns on dark, and this browser remembers it. Dark has colors picked for it and isn't an inverted copy. `public/theme.js` sets it before the first paint.
 
 ## Color
 
@@ -66,7 +83,9 @@ Steps of 4: 4, 8, 12, 16, 24, 36. A page is at most 80 rem wide, and starts righ
 
 ## The parts
 
-- **Menu.** A small icon and one or two words, close together. Where you are has a gray background. The switch for dark and the person are at the bottom.
+- **Menu.** A small icon and one or two words, close together. Where you are has a gray background. Four short groups: what happened, customers, marketing, set up. No group has more than five. What owners seldom open, such as People and Runs, stands under Settings.
+- **Top bar.** Ask AI, and your initials with everything about you: settings, dark mode, signing out. Ask opens at the right of the page, so that you can read the page while you ask. On a phone it is a page.
+- **One box for everything.** Command and K, or Control and K, finds a page, presses any button of the page you're on, starts what another page does and takes a question. Before you type it shows only a few things, and never a copy of the menu.
 - **Buttons.** One main button for each page or dialog. The others have a thin edge. Quiet ones are only words. A button says what happens: "Connect HubSpot", never "OK".
 - **Strip of numbers.** Side by side, with a hairline between them: name, number, one sentence against the usual level, and a thin line for the last weeks. An arrow stands only before what is unusual.
 - **States.** A small sign and a word, without a background.

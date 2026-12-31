@@ -1,7 +1,7 @@
 // A chat with your own data. Every answer is looked up anew, its values open
 // their sources, and the address says which chat is open.
-import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { Icon } from "../../web/icons.tsx";
@@ -9,7 +9,7 @@ import { Button, Empty, ErrorNote, LateNote, Section, Skeleton } from "../../web
 import { useSignedIn } from "../../web/session.tsx";
 import { asFailure, useAction, useLoad } from "../../web/use.ts";
 import { AnswerBody, Copy, DraftLinks, Looked, type Answer, type Turn } from "./answer.tsx";
-import { Chats } from "./chats.tsx";
+import { Chats, ToChat } from "./chats.tsx";
 import type { Body } from "./output.ts";
 import { Saved } from "./saved.tsx";
 
@@ -27,7 +27,30 @@ const HOW = {
   limit: ["This month's AI limit is used up.", "Typed questions work again next month, or when an owner raises the limit. The questions below are free."],
 } as const;
 
+/** Ask as a page. Its address says which chat is open. */
 export default function Screen({ body }: ScreenProps<Body>) {
+  const [params] = useSearchParams();
+  const { state } = useLocation() as { state: { question?: string } | null };
+  const navigate = useNavigate();
+  const go = useCallback((id: string | null, { replace = false } = {}) => void navigate(id ? `/m/ask?${new URLSearchParams({ chat: id })}` : "/m/ask", { replace, preventScrollReset: true }), [navigate]);
+  const question = state?.question;
+  // Taken out of the browser's history at once, so that it isn't asked again when the page is loaded again.
+  const taken = useCallback(() => void navigate(".", { replace: true, state: null }), [navigate]);
+  return <Conversation body={body} wanted={params.get("chat")} go={go} first={question ? { question, time: 0 } : null} onAsked={taken} />;
+}
+
+type ConversationProps = {
+  body: Body;
+  /** The chat to show. null is a new one. */
+  wanted: string | null;
+  go: (chat: string | null, how?: { replace?: boolean }) => void;
+  /** Asked by itself, once for each `time`. */
+  first: { question: string; time: number } | null;
+  onAsked?: () => void;
+  /** Beside another page. The list of chats takes the place of the chat while it is open. */
+  panel?: { listing: boolean; onListed: () => void; time: number };
+};
+export function Conversation({ body, wanted, go, first: asked, onAsked, panel }: ConversationProps) {
   const [ai, setAi] = useState(body.ai);
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -37,8 +60,6 @@ export default function Screen({ body }: ScreenProps<Body>) {
   /** An older chat that is still coming, or couldn't be opened. */
   const [opening, setOpening] = useState<ApiFailure | "busy" | null>(null);
   const [tries, setTries] = useState(0);
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
   const saved = useLoad("answers");
   const chats = useLoad("chats");
   const { isOwner, modules, sampleLoaded } = useSignedIn();
@@ -50,9 +71,10 @@ export default function Screen({ body }: ScreenProps<Body>) {
   /** The same question sent again after a lost connection keeps its ID, so that it is answered and kept once. */
   const sent = useRef({ key: "", turn: "" });
   const id = useId();
-  const wanted = params.get("chat");
 
   useEffect(() => () => current.current?.abort(), []);
+  const opened = panel?.time;
+  useEffect(() => { if (opened !== undefined) box.current?.focus(); }, [opened]);
   useEffect(() => { if (failure) problem.current?.querySelector<HTMLElement>("[role=alert]")?.focus(); }, [failure]);
 
   useEffect(() => {
@@ -100,7 +122,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
       sent.current = { key: "", turn: "" };
       shown.current = chatId;
       setChat((old) => ({ id: chatId, title, turns: [...(old?.turns ?? []), turn], fresh: turn.id }));
-      if (wanted !== chatId) void navigate(`/m/ask?${new URLSearchParams({ chat: chatId })}`, { replace: true, preventScrollReset: true });
+      if (wanted !== chatId) go(chatId, { replace: true });
       if (!ready) setText("");
       void chats.reload();
     } catch (error) {
@@ -120,6 +142,16 @@ export default function Screen({ body }: ScreenProps<Body>) {
     }
   }
 
+  // Asked from the box that opens with Command and K. What can't be asked now waits in the field, and is never lost.
+  const lastTime = useRef(-1);
+  useEffect(() => {
+    if (!asked || asked.time === lastTime.current) return;
+    lastTime.current = asked.time;
+    if (ai !== "on" || current.current) setText(asked.question);
+    else void ask(asked.question);
+    onAsked?.();
+  });
+
   const connections = modules.find((module) => module.name === "connections" && module.enabled);
   const nothingHere = body.ready.length === 0;
   const free = body.ready.map(({ id: ready, label }): Question => ({ label, free: true, ask: () => void ask(label, ready) }));
@@ -129,6 +161,8 @@ export default function Screen({ body }: ScreenProps<Body>) {
   const first = [...free.slice(0, FIRST_QUESTIONS - typed), ...examples.slice(0, typed)];
   const rest = [...free, ...examples].filter((item) => !first.includes(item));
   const talking = chat !== null || asking !== null || opening !== null;
+  const chatList = <Chats from={chats} open={chat?.id ?? null} go={(one) => { go(one); panel?.onListed(); }} linked={!panel} onGone={(gone) => { if (gone === chat?.id) go(null, { replace: true }); }} onNamed={(which, title) => setChat((old) => (old?.id === which ? { ...old, title } : old))} />;
+  if (panel?.listing) return <div className="ask-side">{chatList}</div>;
   return (
     <div className="ask-page">
       <div className={talking ? "ask-main" : "ask-main start"}>
@@ -143,12 +177,12 @@ export default function Screen({ body }: ScreenProps<Body>) {
         {opening instanceof ApiFailure && (
           <div className="stack">
             <ErrorNote failure={opening.code === "not_found" ? new ApiFailure("not_found", "This chat isn't here.", "It may have been deleted, or it's someone else's.") : opening} retry={opening.code === "not_found" ? undefined : () => setTries((n) => n + 1)} />
-            <div className="actions"><Link className="button" to="/m/ask">New chat</Link></div>
+            <div className="actions"><ToChat id={null} go={go} linked={!panel} className="button">New chat</ToChat></div>
           </div>
         )}
-        {chat && <div className="chat-bar"><p ref={bar} tabIndex={-1}><span className="hidden">Chat: </span><strong>{chat.title}</strong></p><Link className="button" to="/m/ask"><Icon name="add" size={16} />New chat</Link></div>}
+        {chat && !panel && <div className="chat-bar"><p ref={bar} tabIndex={-1}><span className="hidden">Chat: </span><strong>{chat.title}</strong></p><Link className="button" to="/m/ask"><Icon name="add" size={16} />New chat</Link></div>}
         {chat?.turns.length === 0 && <p className="muted">Nothing is left in this chat. Ask something new, or delete it under Your chats.</p>}
-        {chat?.turns.map((turn) => <Shown key={turn.id} turn={turn} fresh={turn.id === chat.fresh} onSaved={() => void saved.reload()} />)}
+        {chat?.turns.map((turn) => <Shown key={turn.id} turn={turn} fresh={turn.id === chat.fresh} listed={!panel} onSaved={() => void saved.reload()} />)}
 
         <div role="status">
           {asking && (
@@ -179,7 +213,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
               <button type="submit" className="button main send" aria-label={asking ? "Looking it up…" : "Ask"} aria-disabled={asking !== null || undefined}><Icon name="send" size={20} /></button>
             </div>
             {fieldError && <p id={`${id}-error`} className="field-error">{fieldError}</p>}
-            <p id={`${id}-hint`} className="hint">{chat ? "Press Enter to ask. Short works too, such as “and the month before?”. Every answer is looked up again." : "Press Enter to ask. You can follow up on the answer afterwards."}</p>
+            <p id={`${id}-hint`} className="hint">{panel ? "Press Enter to ask." : chat ? "Press Enter to ask. Short works too, such as “and the month before?”. Every answer is looked up again." : "Press Enter to ask. You can follow up on the answer afterwards."}</p>
           </form>
         )}
 
@@ -194,11 +228,9 @@ export default function Screen({ body }: ScreenProps<Body>) {
             )}
           </Section>
         )}
-        <Saved from={saved} />
+        {!panel && <Saved from={saved} />}
       </div>
-      <div className="ask-side">
-        <Chats from={chats} open={chat?.id ?? null} onGone={(gone) => { if (gone === chat?.id) void navigate("/m/ask", { replace: true }); }} onNamed={(which, title) => setChat((old) => (old?.id === which ? { ...old, title } : old))} />
-      </div>
+      {!panel && <div className="ask-side">{chatList}</div>}
     </div>
   );
 }
@@ -209,7 +241,7 @@ const Questions = ({ items, mark }: { items: Question[]; mark: boolean }) => (
 );
 
 /** One question and its answer. When it just came, focus moves to its question, so a screen reader starts reading there. */
-function Shown({ turn: { id, answer, sealed, reading, looked }, fresh, onSaved }: { turn: Turn; fresh: boolean; onSaved: () => void }) {
+function Shown({ turn: { id, answer, sealed, reading, looked }, fresh, listed, onSaved }: { turn: Turn; fresh: boolean; /** The saved answers stand under the chat. */ listed: boolean; onSaved: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [saved, setSaved] = useState(false);
   const { busy, failure, run } = useAction();
@@ -229,7 +261,7 @@ function Shown({ turn: { id, answer, sealed, reading, looked }, fresh, onSaved }
             <DraftLinks id={id} answer={answer} />
             <div className="actions">
               {saved
-                ? <p className="muted" role="status">Saved. It's in the list below.</p>
+                ? <p className="muted" role="status">{listed ? "Saved. It's in the list below." : "Saved. You find it when you open Ask as a page."}</p>
                 : <Button kind="quiet" busy={busy} busyLabel="Saving…" onClick={() => void run(() => call("saveAnswer", { body: { sealed } })).then((ok) => { if (ok) { setSaved(true); onSaved(); } })}><Icon name="keep" size={16} />Save</Button>}
               <Copy answer={answer} />
             </div>

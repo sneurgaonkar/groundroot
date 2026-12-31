@@ -11,7 +11,7 @@ export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", 
 // The same lists as src/core/module.ts and src/db/schema.ts, checked by the test.
 export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "campaigns", "facts"];
 export const ROLES = ["owner", "editor", "reader"];
-export const MENU_GROUPS = ["main", "work", "setup"];
+export const MENU_GROUPS = ["main", "customers", "work", "setup"];
 export const ONLY_IF = ["sells_by_usage"];
 const LONGEST_NOTE = 30;
 
@@ -36,9 +36,24 @@ function checkPage(page, i, all) {
   ];
 }
 
+const ACTION_KEYS = ["title", "button", "page", "words", "min_role"];
+function checkAction(action, i, pages) {
+  if (!isPart(action)) return [`action ${i + 1} in "actions" must have a "title".`];
+  const at = `action ${isText(action.title) ? `"${action.title}"` : i + 1} in "actions"`;
+  const unknown = Object.keys(action).filter((key) => !ACTION_KEYS.includes(key));
+  return [
+    !isText(action.title) && `${at}: "title" must be what it does, in the words on the button.`,
+    action.button !== undefined && action.button !== null && !isText(action.button) && `${at}: "button" must be the exact words on the button. Leave it out if they are the title, or use null to only open the page.`,
+    action.page !== undefined && !(Array.isArray(pages) && pages.some((page) => page?.name === action.page)) && `${at}: "page" must be the "name" of one of "pages". Leave it out for the module's own page.`,
+    action.words !== undefined && !isText(action.words) && `${at}: "words" must be other words for it. Leave it out if there are none.`,
+    action.min_role !== undefined && !ROLES.includes(action.min_role) && `${at}: "min_role" must be one of: ${ROLES.join(", ")}.`,
+    unknown.length > 0 && `${at}: "${unknown.join('", "')}" isn't a setting. Use only: ${ACTION_KEYS.join(", ")}.`,
+  ];
+}
+
 /** Says what is wrong with a module.json, in words that say how to fix it. */
 export function checkManifest(manifest, name) {
-  const { menu = {}, pages = [] } = manifest;
+  const { menu = {}, pages = [], actions = [] } = manifest;
   const isMenu = isPart(menu) && Object.keys(menu).every((key) => ["group", "note"].includes(key));
   return [
     manifest.name !== name && `"name" must be "${name}", the same as its folder.`,
@@ -55,6 +70,7 @@ export function checkManifest(manifest, name) {
     isMenu && menu.group !== undefined && !MENU_GROUPS.includes(menu.group) && `"group" in "menu" must be one of: ${MENU_GROUPS.join(", ")}. Without it, the page is in "main".`,
     isMenu && menu.note !== undefined && !(isText(menu.note) && menu.note.length <= LONGEST_NOTE) && `"note" in "menu" must be ${LONGEST_NOTE} characters or fewer.`,
     ...(Array.isArray(pages) ? pages.flatMap(checkPage) : [`"pages" must be a list. Leave it out if the module has one page.`]),
+    ...(Array.isArray(actions) ? actions.flatMap((action, i) => checkAction(action, i, pages)) : [`"actions" must be a list. Leave it out if there are none.`]),
   ].filter(Boolean);
 }
 

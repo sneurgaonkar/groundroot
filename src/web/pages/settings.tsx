@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { call, checkFields, download } from "../api.ts";
 import { CallSettings } from "../calls/settings.tsx";
@@ -21,9 +20,9 @@ type Group = { title: string; parts: readonly (readonly [id: string, title: stri
 const FOR_ALL: readonly Group[] = [
   { title: "Workspace", parts: [["workspace", "Workspace"], ["modules", "Modules"], ["page-groups", "Page groups"], ["sample", "Sample company"]] },
   { title: "AI and calls", parts: [["calls", "Calls"], ["chats", "Chats with Ask"], ["morning", "Morning message"]] },
-  { title: "Data", parts: [["backups", "Backups"], ["your-data", "Your data"]] },
+  { title: "Data", parts: [["backups", "Backups"]] },
 ];
-const FOR_YOU: Group = { title: "You", parts: [["assistant", "Your AI assistant"], ["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] };
+const FOR_YOU: Group = { title: "You", parts: [["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] };
 
 /** The part that is being read: the last one that starts in the upper third of the window. At the very end, the one that was asked for. */
 function useHere(ids: readonly string[]): string {
@@ -66,10 +65,9 @@ export default function Settings() {
             <>
               <Workspace /><Modules /><PageGroups /><Sample />
               <CallSettings /><ChatSettings /><MorningSettings />
-              <Backups /><YourData />
+              <Backups />
             </>
           )}
-          <Assistant />
           <Password onChanged={() => setChanges((n) => n + 1)} />
           <TwoStepSettings />
           <Devices again={`${changes} ${person.twoStep}`} />
@@ -217,18 +215,6 @@ function Backup({ backup }: { backup: Returns<"backups">["backups"][number] }) {
       <div className="row-aside"><Button kind="quiet" busy={busy} busyLabel="Downloading…" label={`Download the backup from ${made}`} onClick={() => void run(() => download("downloadBackup", backup.key.split("/").at(-1)!, { key: backup.key }))}>Download</Button></div>
       {failure && <ErrorNote failure={failure} />}
     </li>
-  );
-}
-
-function YourData() {
-  return (
-    <Section title="Your data" id="your-data" note="Take all of it with you, forget a person who asks for it, or delete everything." aside={<Link className="button plain" to="/your-data">Open Your data</Link>}>{null}</Section>
-  );
-}
-
-function Assistant() {
-  return (
-    <Section title="Your AI assistant" id="assistant" note="Let Claude, Cursor or another assistant of your own read what you can read here." aside={<Link className="button plain" to="/assistant">Open Your AI assistant</Link>}>{null}</Section>
   );
 }
 

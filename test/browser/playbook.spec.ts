@@ -8,7 +8,7 @@ import { dark } from "./looks.ts";
 
 const PAGES = [["message-guide", "Message guide"], ["product-tour", "Product tour"], ["buyer-questions", "Buyer questions"], ["competitors", "Competitor cards"]] as const;
 const about: Returns<"module">["module"] = {
-  name: "brain", title: "Brain", description: "Your approved company facts.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [],
+  name: "brain", title: "Brain", description: "Your approved company facts.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], actions: [],
   pages: PAGES.map(([name, title]) => ({ name, title, section: "Playbook", description: `What the ${title.toLowerCase()} is for.`, needs: [], reads: [], dataReady: true })),
 };
 const [home, review] = OWNER.modules;

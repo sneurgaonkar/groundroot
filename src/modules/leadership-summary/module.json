@@ -8,5 +8,8 @@
   "reads": ["daily_metrics"],
   "enabledByDefault": true,
   "order": 9,
-  "menu": { "group": "main", "note": "One page a month" }
+  "menu": { "group": "main", "note": "One page a month" },
+  "actions": [
+    { "title": "Print or save the leadership summary", "button": "Print or save as PDF", "words": "export, board" }
+  ]
 }

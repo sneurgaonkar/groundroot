@@ -125,17 +125,19 @@ test("Home opens with what stands out, and says so when nothing does or the data
   await expect(standouts.getByRole("img")).toHaveAccessibleName(/^Leads/);
   await expect(standouts).toContainText("Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer.");
   await expect(standouts).toContainText("Not judged, because the data is late or not complete yet: Search clicks with your name and Search clicks without your name.");
+  // Numbers is for looking one up. It doesn't say the same again.
   await page.goto("/m/numbers?period=last_4_weeks");
-  await standouts.getByRole("link", { name: "Leads", exact: true }).click();
+  await page.getByRole("article").getByRole("link", { name: "Leads", exact: true }).click();
   await expect(page).toHaveURL("/m/numbers?period=last_4_weeks&metric=leads"); // The period stays.
+  await expect(standouts).toHaveCount(0);
 
   const none = { state: "none" as const, say: "Nothing is out of the ordinary. All 13 numbers we could compare are close to the usual level.", found: [], held: [] };
   server.now({ module: homePage({ body: { ...HOME, standouts: none } }) });
   await page.goto("/");
   await expect(standouts).toContainText(none.say);
   await expect(standouts.getByRole("listitem")).toHaveCount(0);
-  server.now({ module: numbersPage(LATE) });
-  await page.goto("/m/numbers");
+  server.now({ module: homePage({ body: { ...HOME, standouts: LATE.standouts } }) });
+  await page.reload();
   await expect(standouts).toContainText("We can't say yet what stands out");
   await expect(standouts.getByRole("link")).toHaveCount(0);
 });
@@ -173,17 +175,19 @@ test("a first tool next to the sample is told apart, calmly", async ({ page, api
   await expect(card("Leads").getByText("Sample", { exact: true })).toHaveCount(0);
   await expect(card("Leads")).toContainText("Not enough to compare yet.");
   await expect(card("Open pipeline").getByText("Sample", { exact: true })).toBeVisible();
-  const standouts = page.getByRole("region", { name: "What stands out" });
-  await expect(standouts).toContainText("HubSpot has 2 contacts so far.");
-  await expect(standouts.getByRole("listitem")).toHaveCount(0);
   await card("Open pipeline").getByRole("link").click();
   await expect(page.locator(".detail").getByText("Sample", { exact: true })).toBeVisible();
   await banner.getByRole("link", { name: "Remove the sample" }).click();
   await expect(page).toHaveURL("/settings#sample");
   await expect(page.getByText("Numbers never add the two together")).toBeVisible();
+  server.now({ module: homePage({ body: { ...HOME, standouts: MIXED.standouts } }) });
+  await page.goto("/");
+  const standouts = page.getByRole("region", { name: "What stands out" });
+  await expect(standouts).toContainText("HubSpot has 2 contacts so far.");
+  await expect(standouts.getByRole("listitem")).toHaveCount(0);
 
   // A reader can't remove it, so the link isn't offered.
-  server.now({ session: { ...withNumbers(READER), sampleMixed: true } });
+  server.now({ session: { ...withNumbers(READER), sampleMixed: true }, module: numbersPage(MIXED) });
   await page.goto("/m/numbers");
   await expect(banner).toContainText("Some numbers are your own now.");
   await expect(banner.getByRole("link")).toHaveCount(0);

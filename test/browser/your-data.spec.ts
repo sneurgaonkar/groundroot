@@ -5,7 +5,7 @@ test("make an export, wait for it, download it", async ({ page, api }) => {
   const running = { ...YOUR_DATA, export: { ...YOUR_DATA.export, state: "running" as const } };
   const server = await api({ startExport: () => { server.now({ yourData: running }); return { ok: true }; }, downloadExport: file("groundroot-export-2027-03-01.zip", "PK") });
   await page.goto("/settings");
-  await page.getByRole("link", { name: "Open Your data" }).click();
+  await page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your data" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your data" })).toBeFocused();
   await page.getByRole("button", { name: "Make an export" }).click();
   await expect(page.getByRole("button", { name: "Making the export…" })).toHaveAttribute("aria-disabled", "true");
@@ -112,8 +112,8 @@ test("others see whom to ask, and no link to it in Settings", async ({ page, api
   await expect(page.getByRole("heading", { name: "Only owners can use this page" })).toBeVisible();
   expect(server.sent.some(({ key }) => key === "yourData")).toBe(false);
   await page.goto("/settings");
-  await expect(page.getByRole("link", { name: "Open Your data" })).toBeHidden();
+  await expect(page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your data" })).toBeHidden();
   server.now({ session: OWNER });
   await page.reload();
-  await expect(page.getByRole("link", { name: "Open Your data" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your data" })).toBeVisible();
 });

@@ -121,7 +121,8 @@ test("the sample's page group says what its rule found, and one that is added in
 });
 
 test("an invited reader joins, and sees only what a reader may", async () => {
-  await owner.getByRole("link", { name: "People" }).click();
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "People" }).click();
   await owner.getByRole("button", { name: "Invite someone" }).click();
   await owner.getByLabel("Their work email").fill(READER.email);
   await owner.getByRole("button", { name: "Make the link" }).click();
@@ -165,7 +166,7 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
   await reader.goto(`${HUB}/assistant`);
   await expect(reader.getByText("An owner of this workspace can turn them on.")).toBeVisible();
   await owner.goto(`${HUB}/settings`);
-  await owner.getByRole("link", { name: "Open Your AI assistant" }).click();
+  await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Your AI assistant" }).click();
   await owner.getByRole("button", { name: "Turn on AI assistants" }).click();
   await owner.getByRole("button", { name: "Turn them on" }).click();
   ownerKey = await makeKey(owner, OWNER);
@@ -202,6 +203,7 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
 });
 
 test("signing out and in again works, and a wrong password doesn't", async () => {
+  await reader.getByRole("button", { name: /^Your account/ }).click();
   await reader.getByRole("button", { name: "Sign out" }).click();
   await expect(reader.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await signIn(reader, { ...READER, password: "not the password" });
@@ -328,6 +330,26 @@ test("a leadership summary without AI: made, finished, approved and opened by pr
   await expect(reader.getByRole("navigation").getByRole("link", { name: /Leadership summary/ })).toHaveCount(0);
 });
 
+// After the summary above: before there is one, it can't be printed.
+test("everything the box with Command and K can start on another page is really there", async () => {
+  type Action = { title: string; button?: string | null; page?: string };
+  const { modules } = await owner.evaluate(async () => (await fetch("/api/session")).json()) as { modules: { name: string; enabled: boolean; actions: Action[] }[] };
+  const all = modules.filter((module) => module.enabled).flatMap((module) => module.actions.map((action) => ({ ...action, at: `/m/${module.name}${action.page ? `/${action.page}` : ""}` })));
+  expect(all.length).toBeGreaterThan(15);
+  let at = "";
+  for (const { title, button = title, at: path } of all) {
+    if (path !== at) await owner.goto(HUB + (at = path));
+    if (!button) continue;
+    const main = owner.locator("#main");
+    // Nobody confirmed here that the people on calls agree. Until then, the page asks for that in place of the button.
+    // The box presses links too, and recipes are links.
+    const named = { name: button, exact: true };
+    const there = button === "Upload transcripts" ? main.locator("#consent") : main.getByRole("button", named).or(main.getByRole("link", named)).first();
+    await expect.soft(there, `${title} on ${path}`).toBeVisible();
+  }
+  await owner.goto(HUB);
+});
+
 test("a backup is made and downloaded, and it can't be read", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("button", { name: "Back up now" }).click();
@@ -344,18 +366,21 @@ test("a backup is made and downloaded, and it can't be read", async () => {
 });
 
 test("the activity log tells the story, and Health is well", async () => {
-  await owner.getByRole("link", { name: "Activity log" }).click();
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Activity log" }).click();
   for (const line of ["Set up the workspace", "Turned on two-step sign-in", "Loaded the sample company", "Made an invite link", "Joined with an invite", "Tried to sign in", "Started a backup", "Finished a backup"]) {
     await expect(owner.getByText(line).first()).toBeVisible();
   }
   const saved = owner.waitForEvent("download");
   await owner.getByRole("button", { name: "Export all" }).click();
   expect(readFileSync(await (await saved).path(), "utf8")).toContain("invite.accept");
-  await owner.getByRole("link", { name: "Health" }).click();
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Health" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
   await expect(owner.getByRole("region", { name: "What is stored" })).toContainText(/Deals\s*160/);
   await expect(owner.getByRole("alert")).toHaveCount(0);
-  await owner.getByRole("link", { name: "Runs" }).click();
+  await owner.goto(`${HUB}/settings`);
+  await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Runs" }).click();
   await expect(owner.getByRole("heading", { name: "Nightly work" })).toBeVisible();
   // On your own computer Slack isn't connected.
   await owner.goto(`${HUB}/settings#morning`);

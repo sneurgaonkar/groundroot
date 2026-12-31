@@ -11,7 +11,7 @@ const stem = (word: string) => word.replace(/(?<=.{4})(?:ies|ing|es|ed|s|y)$/, "
  * The best match first. Every word counts by its start, so half a word finds a
  * page too. `part` is the share of the words that a page must have.
  */
-export function findPages(pages: readonly Page[], text: string, { most = 8, part = 1 }: { most?: number; part?: number } = {}): Page[] {
+export function findPages<T extends Page>(pages: readonly T[], text: string, { most = 8, part = 1 }: { most?: number; part?: number } = {}): T[] {
   const typed = [...new Set(wordsOf(text))];
   const useful = typed.filter((word) => !SMALL.has(word));
   const wanted = (useful.length > 0 ? useful : typed).map(stem);

@@ -226,7 +226,7 @@ test("a new password needs the current one", async ({ page, api }) => {
   const server = await api({ session: READER, changePassword: DONE });
   await page.goto("/settings");
   // A reader gets only what is theirs.
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your AI assistant", "Your password", "Two-step sign-in", "Signed-in devices"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your password", "Two-step sign-in", "Signed-in devices"]);
   await page.getByLabel("New password", { exact: true }).fill("tangerine bicycle parade");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByLabel("Current password", { exact: true })).toBeFocused();
@@ -242,6 +242,7 @@ test("signing out here and everywhere", async ({ page, api }) => {
   const out = () => { server.now({ session: VISITOR }); return DONE; };
   const server = await api({ signOut: out, signOutEverywhere: out });
   await page.goto("/");
+  await page.getByRole("button", { name: /^Your account/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
   server.now({ session: READER });
@@ -324,9 +325,14 @@ test("the menu keeps pages to read apart from pages to set up, and says what an 
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText(["Home", "Brain"]);
   const setUp = page.getByRole("navigation", { name: "Set up" });
-  await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health", "Runs"]);
+  await expect(setUp.getByRole("link")).toHaveText(["Connections", "Settings"]);
   await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
   await expect(page.getByRole("link", { name: "Brain", exact: true })).toHaveAccessibleDescription("Your approved facts");
+  // What few people open stands under Settings.
+  await setUp.getByRole("link", { name: "Settings" }).click();
+  await expect(setUp.getByRole("group", { name: "Settings" }).getByRole("link")).toHaveText(["People", "Your AI assistant", "Your data", "Activity log", "Health", "Runs"]);
+  await setUp.getByRole("link", { name: "Health" }).click();
+  await expect(setUp.getByRole("link", { name: "Health" })).toHaveAttribute("aria-current", "page");
 });
 
 test("the menu lists a module's other pages by section while it is open, and they open by keyboard", async ({ page, api }) => {
@@ -354,7 +360,7 @@ test("Settings: each link at the top leads to a part that is there, in the same 
   await api();
   await page.goto("/settings");
   const links = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
-  await expect(links).toHaveCount(13);
+  await expect(links).toHaveCount(11);
   await expect(page.locator("main h2")).toHaveText(await links.allTextContents());
   await links.filter({ hasText: "Backups" }).press("Enter");
   await expect(page).toHaveURL(/#backups$/);

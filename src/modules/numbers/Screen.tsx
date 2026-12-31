@@ -14,7 +14,6 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { BridgeTable, NumberCard, shown, Verdict, WeekColumns } from "./charts.tsx";
 import type { Body } from "./output.ts";
-import { Standouts } from "./standouts.tsx";
 
 type Card = Body["cards"][number];
 type Id = Card["definition"]["id"];
@@ -121,7 +120,6 @@ function View({ board }: { board: Omit<Body, "preset"> }) {
   return (
     <>
       <h2 className="period-title">{days(board.period)}</h2>
-      <Standouts of={board.standouts} to={(id) => address({ metric: id })} />
       {GROUPS.map(({ title, ids }) => {
         const cards = ids.map((id) => board.cards.find((one) => one.definition.id === id)!);
         return (
