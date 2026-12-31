@@ -7,6 +7,7 @@ import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -100,7 +101,8 @@ for (const [name, path, answers, open] of pages) {
     await settled(page);
     await open?.(page);
     await check(page, "light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check(page, "dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check(page, "phone");
@@ -162,4 +164,42 @@ test("the content rules really block a script written into the page", async ({ p
   });
   expect(ran).toBe(false);
   expect(blocked).toContain("script-src");
+});
+
+test("light is the standard, and the switch in the menu turns on dark and is remembered", async ({ page, api }) => {
+  const server = await api({ session: withNumbers() });
+  await page.emulateMedia({ colorScheme: "dark" }); // What the computer prefers doesn't matter.
+  await page.goto("/");
+  const back = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  const turn = page.getByRole("switch", { name: "Dark mode" });
+  await expect(turn).not.toBeChecked();
+  const light = await back();
+  await turn.press("Space");
+  await expect(turn).toBeChecked();
+  expect(await back()).not.toBe(light);
+  // It is there before anything is drawn, also on a page without a menu.
+  server.now({ session: VISITOR });
+  await page.goto("/sign-in");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  server.now({ session: withNumbers() });
+  await page.goto("/");
+  await expect(turn).toBeChecked();
+  await turn.click();
+  await page.reload();
+  await expect(turn).not.toBeChecked();
+  expect(await back()).toBe(light);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await turn.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("a browser that keeps nothing still opens in light, and can change to dark", async ({ page, api }) => {
+  await api({ session: withNumbers() });
+  await page.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new DOMException("No", "SecurityError"); } }); });
+  await page.goto("/");
+  const turn = page.getByRole("switch", { name: "Dark mode" });
+  await expect(turn).not.toBeChecked();
+  await turn.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

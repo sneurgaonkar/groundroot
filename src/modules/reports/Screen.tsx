@@ -10,7 +10,7 @@ import { days, number, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
-import { Verdict, WeekColumns } from "../numbers/charts.tsx";
+import { Against, WeekColumns } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
 import { GroupsPage } from "./Groups.tsx";
 import type { Body } from "./output.ts";
@@ -121,9 +121,8 @@ function Headline({ one, before, to }: { one: Report["numbers"][number]; before:
     <article className={unusual ? "card unusual" : "card"}>
       <h2 className="card-title">{one.value === null ? one.title : <Link to={to}>{one.title}</Link>}</h2>
       {one.value === null ? <p className="card-none">Not known</p> : <p className="card-value">{write(one.value, one.unit, one.currency)}</p>}
-      {one.value !== null && <Verdict state={one.state} />}
+      <Against state={one.value === null ? "unknown" : one.state}>{one.value === null ? one.notes[0] ?? one.say : one.say}</Against>
       <p className="muted">{one.before === null ? `Not known for ${before}.` : `${write(one.before, one.unit, one.currency)} in ${before}.`}</p>
-      <p className="muted">{one.value === null ? one.notes[0] ?? one.say : one.say}</p>
       {(one.sample || one.late || (!one.complete && one.value !== null)) && <p className="actions">{one.sample && <Tag>Sample</Tag>}{one.late && <Tag tone="warn">Late</Tag>}{!one.complete && one.value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
   );
@@ -139,7 +138,7 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
           {rows.map((row) => (
             <tr key={`${row.label} ${row.note ?? ""} ${row.link ?? ""}`} className={row.total ? "sum" : undefined}>
               <th scope="row">{row.link ? <a href={row.link} target="_blank" rel="noreferrer">{row.label}<span className="hidden"> (opens in a new tab)</span></a> : row.label}{row.note && <span className="muted under">{row.note}</span>}</th>
-              {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="4" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
+              {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="1" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
               {row.values.map((value, i) => {
                 const { unit, title: column } = columns[i]!, opens = row.opens[i];
                 const text = write(value, unit, currency);

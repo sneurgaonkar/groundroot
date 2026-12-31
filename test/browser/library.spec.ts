@@ -4,6 +4,7 @@ import type { Returns } from "../../src/core/contract.ts";
 import type { Library } from "../../src/modules/write/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, Refusal, REFUSED, test } from "./mock.ts";
 import { asEditor, asReader, withWrite, writeModule } from "./write-answers.ts";
+import { dark } from "./looks.ts";
 
 type File = Returns<"libraryFile">;
 const about = { ...writeModule, pages: [{ name: "library", title: "Library", section: "Shared with the team", description: "What your team shares.", needs: [], reads: [], dataReady: true }] };
@@ -118,7 +119,7 @@ for (const [name, path] of [["list", PATH], ["file", `${PATH}?file=file-0002`], 
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/library-${name}-${how}.png`, fullPage: true });
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");

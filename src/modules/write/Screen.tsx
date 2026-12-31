@@ -6,7 +6,7 @@ import type { ScreenProps } from "../../core/module.ts";
 import { GROUPS } from "../../recipes/format.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { when } from "../../web/format.ts";
-import { Icon, type IconName } from "../../web/icons.tsx";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Empty, focusTitle, LateNote, type Row, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { DraftPage } from "./draft.tsx";
@@ -20,7 +20,6 @@ import { TopicsPage } from "./topics.tsx";
 import { VoicePage } from "./voice.tsx";
 
 const FIRST_DRAFTS = 3;
-const GROUP_ICONS: Record<(typeof GROUPS)[number], IconName> = { Selling: "accounts", Email: "follow-ups", "Posts and pages": "page", "Launches and events": "campaigns", "Customer proof": "quote" };
 
 export default function Screen({ body }: ScreenProps<Body | Library | LinksBody | Topics | VoiceBody>) {
   if (!("page" in body)) return <Drafting body={body} />;
@@ -114,7 +113,6 @@ function Pick({ answer, topic, missing }: { answer: string | null; topic: string
             <ul>
               {items.map(({ name, origin, recipe }) => (
                 <li key={name} className="recipe-card">
-                  <span className="tile small"><Icon name={GROUP_ICONS[group]} size={16} /></span>
                   <Link to={`/m/write?${new URLSearchParams({ recipe: name, ...(answer && { answer }), ...(topic && { topic }) })}`}>{recipe.title}</Link>
                   <span className="muted">{recipe.about}{origin !== "ours" && ` (${origin === "own" ? "yours" : "in your words"})`}</span>
                 </li>

@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, file, homePage, NEVER, OWNER, READER, Refusal, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const at = (day: string) => `${day}T14:05:00.000Z`;
 const about: Returns<"module">["module"] = { name: "brain", title: "Brain", description: "Your approved company facts: what you sell, what counts as a lead, what you charge.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [], pages: [] };
@@ -371,7 +372,7 @@ for (const [name, body, open] of looks) {
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
     await shoot("light");
-    await page.emulateMedia({ colorScheme: "dark" });
+    await dark(page);
     await shoot("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await shoot("phone");

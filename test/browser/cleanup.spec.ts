@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { AS_EDITOR, AS_OWNER, AUTOMATION, cleanUpPage, EMPTY, FINISHED, FULL, READ_ONLY, RUNNING, UNDONE, WRITES } from "./cleanup-answers.ts";
 import { type Answers, expect, NEVER, REFUSED, Refusal, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const PATH = "/m/clean-up";
 const session = AS_OWNER;
@@ -248,7 +249,8 @@ for (const [name, answers, then] of looks) {
     await then?.(page);
     for (const [how, width, colorScheme] of [["wide", 1280, "light"], ["dark", 1280, "dark"], ["phone", 390, "light"]] as const) {
       await page.setViewportSize({ width, height: 844 });
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await dark(page, colorScheme === "dark");
       const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage: !(await page.getByRole("dialog").count()) });

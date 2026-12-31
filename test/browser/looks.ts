@@ -4,6 +4,9 @@ import type { Page } from "@playwright/test";
 import { expect } from "./mock.ts";
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
+/** The switch in the menu does the same. */
+export const dark = (page: Page, on = true): Promise<void> => page.evaluate((yes) => { if (yes) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme; }, on);
+
 /** With SHOTS=<folder> it also leaves pictures there, to look at. */
 export async function looksRight(page: Page, name: string, fullPage: boolean): Promise<void> {
   const shoot = async (how: string) => {
@@ -13,7 +16,7 @@ export async function looksRight(page: Page, name: string, fullPage: boolean): P
   };
   await page.emulateMedia({ reducedMotion: "reduce" });
   await shoot("light");
-  await page.emulateMedia({ colorScheme: "dark" });
+  await dark(page);
   await shoot("dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await shoot("phone");

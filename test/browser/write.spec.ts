@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { ANSWER } from "./answers.ts";
 import { askPage, expect, NEVER, OWNER, Refusal, REFUSED, test, type Answers } from "./mock.ts";
 import { asEditor, asReader, claimsIn, DRAFT, DRAFTS, QUOTE, READY, readerPage, RECIPES, TEXT, withWrite, writePage, writing } from "./write-answers.ts";
+import { dark } from "./looks.ts";
 
 const OPEN = "/m/write?draft=draft-000001";
 const box = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -318,12 +319,13 @@ for (const [name, path, answers, open] of looks) {
     const shot = async (how: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/write-${name.replace(/\W+/g, "-")}-${how}.png`, fullPage: true }); };
     await check(page, "light");
     await shot("wide");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check(page, "dark");
     await shot("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check(page, "phone");
-    await page.emulateMedia({ colorScheme: "light" });
+    await dark(page, false);
     await shot("phone");
     // The marks sit exactly behind their words: both layers break their lines in the same places.
     if (await box(page).isVisible()) expect(await page.locator(".write-paper").evaluate((paper) => { const [layer, area] = [...paper.children] as [HTMLElement, HTMLTextAreaElement]; return [layer.clientWidth - area.clientWidth, area.scrollHeight <= area.clientHeight, getComputedStyle(layer).fontSize === getComputedStyle(area).fontSize]; })).toEqual([0, true, true]);
