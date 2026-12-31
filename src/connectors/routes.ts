@@ -493,7 +493,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (routeOf(source) !== "direct" || source.status === "disconnected") throw new AppError("not_connected");
         const kinds = ACTIVITY_KINDS.filter((kind) => ctx.body.kinds.includes(kind));
         await saveSource(ctx, source, { values: { activityKinds: kinds.length > 0 ? kinds : null }, settings: await openSettings(env, source), checks: byOwner(ctx), alongside: [audit(ctx, "connection.activity", source.id)] });
-        // It brings what was picked, and removes what wasn't. If a sync is running already, tonight's does it.
+        // It brings what was picked, and removes what wasn't. If a sync is running already, it starts one for this as soon as it ends.
         try {
           await helpers.startSync(env, db, source.id, new Date(), "activity");
         } catch (error) {

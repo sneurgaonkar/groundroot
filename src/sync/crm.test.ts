@@ -210,6 +210,29 @@ describe("activity", () => {
     expect(second).toMatchObject({ row: { kind: "note", subject: null }, owner: null, company: null, deal: null, person: null });
   });
 
+  test("what is picked while a sync runs comes in right after it, and nothing starts without a change", async () => {
+    await addSource();
+    const { env: using, started } = noted();
+    const script = crm({ activity: [activity(1), activity(2, { externalId: "call:2", kind: "call" })] });
+    /** An owner saves other ticks while the deals are read. */
+    const during = (kinds: string): Script => ({ ...script, before: async ({ action }) => { if (action === "deals.page") await env.DB.prepare("UPDATE sources SET activity_kinds = ?1").bind(kinds).run(); } });
+    const next = (now: Date) => runSync(using, started.at(-1)!, { run: async (_name, work) => work(), sleep: async () => {} }, fakeConnector(script).open, () => now);
+    await sync(script, { using });
+    expect(started).toEqual([]);
+    await sync(during('["call"]'), { using, now: later(1), twice: true });
+    expect(started).toMatchObject([{ sourceId: "s1", work: "sync", only: "activity" }]);
+    expect(await count("activities")).toBe(0);
+    await next(later(1));
+    expect(await count("activities", "kind = 'call'")).toBe(1);
+    // It read what was picked, so it starts no other one.
+    expect(started).toHaveLength(1);
+    // A tick that was taken away while it ran deletes at once too.
+    await sync(during("[]"), { using, now: later(2) });
+    expect(started).toHaveLength(2);
+    await next(later(2));
+    expect([await count("activities"), started.length]).toEqual([0, 2]);
+  });
+
   test("goes back 26 weeks once, then brings only what changed, and looks for deleted ones on Mondays", async () => {
     await addSource("s1", { activityKinds: ["email"] });
     const at = "2027-01-04T10:00:00.000Z";
