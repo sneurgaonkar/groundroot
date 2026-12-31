@@ -16,6 +16,7 @@ const STEPS: [name: string, step: string][] = [
   ["Night: finished weeks, any other night", "weeks"],
   ["Night: the search index, with nothing new", "search"],
   ["Night: the search index, with a day's calls", "search"],
+  ["Night: the search index, made again", "search"],
   ["Night: the look for links, 100 pages", "links"],
   ["Night: suggestions for clean-up", "cleanup"],
   ["Night: check of the approved facts", "facts"],
@@ -49,11 +50,11 @@ export async function measureNight(files: { main: string; search: string }, only
     for (const [name, step] of STEPS) {
       if (only && !only.some((part) => name.includes(part))) continue;
       if (name.endsWith("the first time")) await change((db) => db.exec("DELETE FROM metric_snapshots"));
-      // 3,000 lines of 50 calls, as if those calls had come in today and older ones had gone.
-      if (name.endsWith("a day's calls")) {
-        await change((db) => db.exec(`PRAGMA foreign_keys = OFF; CREATE TEMP TABLE moved AS SELECT id FROM utterances ORDER BY rowid DESC LIMIT 3000;
-          UPDATE quotes SET utterance_id = utterance_id || 'x' WHERE utterance_id IN moved; UPDATE utterances SET id = id || 'x', created_at = ${Date.now()} WHERE id IN moved;`));
-      }
+      // The lines of 50 calls once more, under new names, as if those calls came in today.
+      if (name.endsWith("a day's calls")) await change((db) => db.exec(`INSERT INTO utterances (id, call_id, position, speaker_ref, is_customer, start_second, text, created_at)
+        SELECT id || 'x', call_id, position + 1000, speaker_ref, is_customer, start_second, text, ${Date.now()} FROM utterances ORDER BY rowid DESC LIMIT 3000`));
+      // The index starts over when the last line it knows has gone.
+      if (name.endsWith("made again")) await change((db) => db.exec(`UPDATE utterances SET created_at = created_at + 1 WHERE rowid = (SELECT max(rowid) FROM utterances WHERE is_customer = 1)`));
       const memory = await openMemory();
       await memory.clear();
       const answer = await fetch(`${HUB}/?step=${step}`);
