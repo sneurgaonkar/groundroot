@@ -107,10 +107,10 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
 | Slack channels, with the token of an app you make | That Groundroot reads the channels you picked, and one fixed notice in each. It has the messages already. The token could read every channel the app is in, so invite it only where you want it |
 | PostHog, with your personal key | That Groundroot asks who signed up and when, and with daily totals on, how often each event happened. It has the events already |
-| Google BigQuery, with the key of a service account | Which columns of which tables Groundroot reads. It has the data already |
+| Google BigQuery, with the key of a service account | Which columns of which tables Groundroot reads. It has the data already. If an owner turns on [the daily copy](connect.md#copy-to-your-bigquery), also Groundroot's own tables, in your company's project there |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
-No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. There are two exceptions: the notice in a Slack channel that is read, and the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
+No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. There are three exceptions: the notice in a Slack channel that is read, the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates, and the key of its own that the daily copy to your BigQuery needs. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
@@ -225,6 +225,8 @@ What still holds them:
 | Your weekly backups | About eight weeks, until newer ones have replaced them |
 | Cloudflare's undo for the databases | 30 days, or 7 on the free plan |
 | Backups and exports that someone downloaded | Until you delete them |
+| The copy in your BigQuery, if you have one | Until the next copy, which starts at once. Then Google keeps the old version for 2 days, and its support can bring it back for 7 more |
+| What your analysts copied from there, or an old copy you kept after turning it off | Until you delete them there |
 | The connected tool itself | Until you delete them there |
 
 [Putting back an older backup](restore.md#people-you-had-forgotten) brings them back.
@@ -238,6 +240,7 @@ What stays:
 - The **activity log**, because nobody can change or delete its rows. It holds codes, IDs and times, and no names.
 - **Cloudflare's undo** for the databases, for 30 days, or 7 on the free plan.
 - **Downloaded** backups and exports.
+- **The copy in your BigQuery**, if Google refuses to delete it or Groundroot has no key to it any more. The page says so. If it was deleted, Google can still bring it back for up to 9 days.
 - **Groundroot itself**, empty. The [runbook](runbook.md#i-want-to-stop-using-groundroot) says how to delete that too.
 
 ## Your duties

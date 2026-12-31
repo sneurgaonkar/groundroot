@@ -34,4 +34,6 @@ In Cloudflare, open your Worker, then **Deployments**, and choose **Rollback** o
 
 **If you copy what was written in your CRM** and go back to a version without that: the texts stay stored, nothing searches them, and they aren't deleted by themselves until you are on the newer version again. Forgetting a person takes their name out of them. To delete them all, untick those kinds of activity under Connections before you go back.
 
+**If you copy to your BigQuery** and go back to a version without that: the tables there stay as they are. Nothing updates or deletes them, and forgetting a person doesn't reach them, until you are on the newer version again. Before you go back, open Connections, press **Turn off the copy** and let Groundroot delete them.
+
 To go back to older data, see [Restore](restore.md).

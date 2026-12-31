@@ -295,7 +295,7 @@ Only PostHog's own two addresses work, in the US and the EU. If your company run
 Only if your company keeps its customers in a data warehouse and wants Groundroot to read them there. Everything works without one. It is a job for whoever looks after the warehouse.
 
 **Brings:** companies, contacts and deals from the tables you name, each night. They are used like those of a CRM. If a CRM is connected too, its numbers come first.
-**Leaves out:** every table that isn't on your list. Groundroot refuses it itself, before a request leaves. It never writes there.
+**Leaves out:** every table that isn't on your list. Groundroot refuses it itself, before a request leaves. This key never writes there.
 
 1. In Google Cloud, pick the project that should pay for the questions, and turn on the **BigQuery API**.
 2. Under **Service accounts**, make a new one named Groundroot, with one role on the project: **BigQuery Job User**. Use one of its own, not the one for Google Analytics.
@@ -311,6 +311,32 @@ Each table needs one row for each company, contact or deal, with an ID that stay
 You can add a table or change the columns at any time. To swap a table that was already read, disconnect, delete the data, and connect again. Records of two tables can't be told apart later.
 
 Other warehouses, such as Snowflake, don't work yet. Save the records as files there, and upload them at **Another CRM**.
+
+## Copy to your BigQuery
+
+Only if your analysts want Groundroot's data next to everything else. Once a day, after the nightly sync, Groundroot copies its own tables into one new dataset. It is off until an owner turns it on. **It hasn't been tried against a real BigQuery yet,** so look at the first copy before anyone builds on it.
+
+**Always goes:** companies, deals and their history, stages, campaigns, daily numbers, searches, and leads and signups without who they are. A deal that is named after a person keeps its name.
+**Only if you tick it:** contacts with names and emails, and customer quotes that someone marked safe to use.
+**Never goes:** who owns a deal, facts, drafts, transcripts, notes from your CRM, chats with Ask, accounts, keys and the sample company.
+
+1. In Google Cloud, pick the project that should hold the copy, and turn on the **BigQuery API**.
+2. Under **Service accounts**, make a new one named Groundroot copy, with one role on the project: **BigQuery User**. It can then make a dataset of its own and fill it. It sees none of your others. Never use an account that Groundroot reads with. It refuses that.
+3. Make a key for it, as [above](#1-make-the-service-account-and-its-key).
+4. In Groundroot, open **Connections**, go to **Copy to your BigQuery**, and press **Set up the copy**. Choose the file.
+5. Name the new dataset, and pick where Google keeps it: the United States or the European Union. Take the place of your other datasets, because Google can't join data across places. It can't be changed later.
+6. Tick what else should go, type your password, and press **Turn on the copy**. The first one starts right away.
+7. In BigQuery, give your analysts the role **BigQuery Data Viewer** on that dataset. Whoever has it sees all of it, whatever their role is in Groundroot.
+
+Each table is replaced whole, so don't change them there. Your own tables in the same dataset are left alone, but a table of yours with the name of one of ours stops the copy. A table without rows isn't there. Amounts of money are in cents.
+
+**What it costs:** Google doesn't charge for loading. It may charge for storage and for what your analysts ask.
+
+**When you forget a person,** a new copy starts at once. Google keeps old versions of a table for 2 days, the shortest it allows, and its support can bring them back for 7 more. Copies that your analysts made are out of our reach. Ask them.
+
+**If a copy fails,** the last good one stays. Groundroot tries again after 15 minutes, then waits longer each time. Owners see an alert on Home, and the reason under Connections.
+
+**To stop,** press **Turn off the copy**. Groundroot deletes its tables there and then forgets the key. If you choose to keep them, it forgets the key at once, and nobody updates them any more. That includes people who ask to be forgotten. The empty dataset stays, so delete it in BigQuery if you like.
 
 ## OpenAI, Anthropic and Perplexity
 
@@ -375,6 +401,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
 - **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
+- **Copy to your BigQuery:** the same place. It is another account than the one that reads.
 - **OpenAI, Anthropic, Perplexity:** where you made it, under API keys.
 
 ## Replace a key
