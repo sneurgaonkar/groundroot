@@ -32,6 +32,8 @@ const LISTED = 50;
 const PAGE = 1_000;
 /** For rows with more text, such as saved answers. */
 const TEXT_PAGE = 250;
+/** Never more in a row than a line of a call or a few short fields, so as many as usual are read at once: each question waits its turn behind everyone else's. */
+const SHORT_ROWS = new Set(["quotes", "proposals", "link_suggestions", "chats", "site_pages"]);
 /** Documents can be very long, so only a few are held at once. */
 const DOCUMENT_PAGE = 50;
 
@@ -280,8 +282,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
     // half of the work. A tool's own ID, external_id, can hold one and is searched.
     const wordy = texts.filter((column) => column !== "id" && !OUR_WORDS.get(table)?.has(column) && !parents.some((parent) => parent.column === column));
     if (!whole && wordy.length === 0) continue;
-    // A quote is no longer than a line of a call.
-    const size = table === "documents" ? DOCUMENT_PAGE : whole && table !== "quotes" ? TEXT_PAGE : PAGE;
+    const size = table === "documents" ? DOCUMENT_PAGE : whole && !SHORT_ROWS.has(table) ? TEXT_PAGE : PAGE;
     const select = `SELECT rowid AS "row number", ${texts.map(quote).join(", ")} FROM ${quote(table)} WHERE rowid > ?1 AND ${whole ? "1" : `(${wordy.map((column) => where(quote(column))).join(" OR ")})`} ORDER BY rowid LIMIT ?2`;
     for (let after = 0; ;) {
       const ready = table === "utterances" ? mentions : null;
