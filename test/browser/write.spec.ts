@@ -356,6 +356,7 @@ test("a saved answer becomes a draft: from Ask, by way of a recipe, for those wh
   await expect(page).toHaveURL(OPEN);
   expect(server.last("createDraft").body).toMatchObject({ recipe: "linkedin-post", answer: "o1" });
 
+  await page.goto("about:blank"); // the page still reads its list, and must not get the answer for Ask
   server.now({ session: asReader(), module: askPage() });
   await page.goto("/m/ask");
   await page.locator("summary").filter({ hasText: ANSWER.question }).click();
