@@ -4,7 +4,7 @@
 import { sleep, type Answer, type Person, type Role } from "./app.ts";
 import { DAY, dayOf, idOf, personEmail } from "./made-up.ts";
 import { REPORTS } from "./reads.ts";
-import { errorLine, timed, type Line } from "./report.ts";
+import { errorLine, seconds, timed, type Line } from "./report.ts";
 
 export const CROWD: Role[] = [...Array<Role>(3).fill("owner"), ...Array<Role>(8).fill("editor"), ...Array<Role>(14).fill("reader")];
 
@@ -23,6 +23,8 @@ const nextOf = ({ body }: Answer) => (body as { next?: string | null }).next;
 export async function measureCrowd(people: readonly Person[], ms: number): Promise<Line[]> {
   const requests = { all: 0, writes: 0 };
   const wrong = new Map<string, number>();
+  /** The longest wait for each address. */
+  const waits = new Map<string, number>();
   const pageTimes: number[] = [], readTimes: number[] = [], writeTimes: number[] = [];
   const last = dayOf(Date.now() - DAY);
   const days = (back: number) => `from=${dayOf(Date.now() - back * DAY)}&to=${last}`;
@@ -96,9 +98,11 @@ export async function measureCrowd(people: readonly Person[], ms: number): Promi
     const one: Worker = { person, roll, saved: [], ask: async (method, path, body) => {
       const answer = await person.send(method, path, body);
       requests.all++;
+      const address = `${method} ${path.split("?")[0]!.replace(/[0-9a-f]{32}/i, ":id")}`;
+      waits.set(address, Math.max(waits.get(address) ?? 0, answer.ms));
       if (answer.status !== 200) {
         const code = (answer.body as { error?: { code?: string } } | null)?.error?.code ?? "";
-        const what = `${answer.status || "no answer"} ${code} ${method} ${path.split("?")[0]!.replace(/[0-9a-f]{32}/i, ":id")}`;
+        const what = `${answer.status || "no answer"} ${code} ${address}`;
         wrong.set(what, (wrong.get(what) ?? 0) + 1);
       }
       return answer;
@@ -116,8 +120,9 @@ export async function measureCrowd(people: readonly Person[], ms: number): Promi
 
   const errors = [...wrong.values()].reduce((sum, count) => sum + count, 0);
   const refused = [...wrong].filter(([what]) => what.startsWith("429")).reduce((sum, [, count]) => sum + count, 0);
+  const slowest = [...waits].sort(([, a], [, b]) => b - a).slice(0, 3).map(([address, ms]) => `${address} ${seconds(ms)}`);
   return [
-    { ...errorLine(`${people.length} people at once for ${(ms / 60_000).toFixed(ms < 60_000 ? 1 : 0)} minutes`, requests.all, errors), note: [`${requests.writes} of them writes`, `${refused} refused by a limit`, ...[...wrong].map(([what, count]) => `${count} x ${what}`)].join("; ") },
+    { ...errorLine(`${people.length} people at once for ${(ms / 60_000).toFixed(ms < 60_000 ? 1 : 0)} minutes`, requests.all, errors), note: [`${requests.writes} of them writes`, `${refused} refused by a limit`, ...[...wrong].map(([what, count]) => `${count} x ${what}`), `longest waits: ${slowest.join(", ")}`].join("; ") },
     // The plan sets no time for this. It is here so that a slow crowd can't go unseen.
     ...[["What a page asks for, while all of them work", pageTimes], ["Filters, rows and searches, while all of them work", readTimes], ["Writes, while all of them work", writeTimes]].flatMap(([what, times]) => (times!.length > 0 ? [timed(what as string, [times as number[]], null)] : [])),
   ];
