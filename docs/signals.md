@@ -1,6 +1,6 @@
 # Signals
 
-What changed on the web pages you watch, and which companies suddenly got active.
+What changed on the web pages you watch, which companies suddenly got active, and what AI models answer when your buyers ask them.
 
 ## Watch a page
 
@@ -42,3 +42,21 @@ Groundroot counts the leads, calls, meetings and deal updates of each company in
 A deal counts once a day, however often it was changed. Contacts that you imported don't count. A kind that you have had for less than nine weeks is left out, because nobody can say yet what is usual. The page tells you which.
 
 **Hide for 30 days** takes a company off the list. It comes back after that if it is still active, or when you press **Show again**.
+
+## AI answers
+
+A page under Signals. It shows who AI models name when a buyer asks, and what they get wrong about you.
+
+1. An owner connects [OpenAI, Anthropic or Perplexity](connect.md#openai-anthropic-and-perplexity) with a key.
+2. An owner or editor presses **Add questions**: 20 to 30 that your buyers ask before they know you, one on each line. Leave out your own name. The point is who comes up by itself.
+3. An owner presses **Switch on**, after seeing the likely cost.
+
+Each question is asked once a month, in the mornings. If a company doesn't answer, we try again the next morning. After 40 tries in a month we stop until the next one, and the page says so. Wrong keys and used-up credit stop it at once.
+
+**Read the counts as a trend.** Models answer differently each time, and the app that people use can answer in another way than the paid service we ask. We never open those apps ourselves.
+
+**Who is named** is found by code: your company's name, your brand search words, and the competitors approved in Brain. Add a competitor there and it counts from the next month. A page counts as yours if its address is your name, or if you watch a page of that website as "Our own page".
+
+**Sentences that don't fit your facts.** The AI compares what the answers say about you with your approved public facts, and only points. You decide: **It's wrong** or **It's fine**. A model can't be corrected directly. Say the right thing clearly on your own website, and ask the pages it cites to fix theirs.
+
+**Pause** keeps a question's answers. **Delete** deletes them too.

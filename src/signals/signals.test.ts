@@ -8,7 +8,7 @@ import type { Role } from "../core/http.ts";
 import { getWorkspace } from "../core/settings.ts";
 import { appErrors, companies, facts, factSources, outputs, sources, user, watchedPages } from "../db/schema.ts";
 import { job } from "../modules/signals/job.ts";
-import { output } from "../modules/signals/output.ts";
+import { changes as output } from "../modules/signals/output.ts";
 import { db, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { factKeyOf } from "./settle.ts";
 import { fileOf } from "./store.ts";

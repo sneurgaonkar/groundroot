@@ -277,7 +277,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   try {
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
-    page = object === "days" ? await connector.read("days.page", range) : object === "searches" ? await connector.read("searches.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
+    page = object === "days" ? await connector.read("days.page", { ...range, ...(source.kind === "google_analytics" && !upload && { assistantsFrom: await assistantsFrom(env, source.id, here.from, localDay(now, zone), weekStartsOn) }) }) : object === "searches" ? await connector.read("searches.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
       : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
@@ -347,6 +347,21 @@ const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams):
 /** Was this website read before we kept its visitors, pages and devices? Then its first weeks are read again, once. */
 const visitorsAreNew = async ({ DB }: Env, { id, kind }: SourceRow): Promise<boolean> =>
   kind === "google_analytics" && (await DB.prepare("SELECT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'sessions') AND NOT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'device_sessions') AS yes").bind(id).first<number>("yes")) === 1;
+
+/**
+ * The first day on which visits from AI assistants have a channel of their own. A website that is
+ * new here has it from its first day. One that was read before gets it with the first whole week from
+ * now on, so that its old weeks stay as they were. Once a day has it, that day is found again here.
+ */
+async function assistantsFrom({ DB }: Env, sourceId: string, from: string, today: string, weekStartsOn: number): Promise<string> {
+  const days = await DB.prepare("SELECT (SELECT min(day) FROM daily_metrics WHERE source_id = ?1 AND metric = 'ai_sessions') AS split, EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'sessions') AS known")
+    .bind(sourceId).first<{ split: string | null; known: number }>();
+  if (days?.split) return days.split;
+  if (!days?.known) return from;
+  const earliest = [from, addDays(today, -6)].sort()[1]!;
+  const start = weekStart(earliest, weekStartsOn);
+  return start === earliest ? start : addDays(start, 7);
+}
 
 /** Does a saved week start on another day than weeks do now? Then none of them fits, and all are read again. */
 const weeksMoved = async ({ DB }: Env, sourceId: string, weekStartsOn: number): Promise<boolean> =>

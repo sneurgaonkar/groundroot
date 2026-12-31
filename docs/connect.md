@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
+| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
 | **A file** (every tool but Slack) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -295,6 +295,23 @@ You can add a table or change the columns at any time. To swap a table that was 
 
 Other warehouses, such as Snowflake, don't work yet. Save the records as files there, and upload them at **Another CRM**.
 
+## OpenAI, Anthropic and Perplexity
+
+**Brings:** what their AI models answer to your buyers' questions, once a month. [AI answers](signals.md#ai-answers) says how that works.
+**Shares:** the questions on your list, word for word, and nothing else.
+
+You pay the company directly for each question, so use a key with a monthly limit of its own. Connecting asks nothing yet.
+
+1. Make a key:
+   - **OpenAI:** on the [OpenAI platform](https://platform.openai.com/api-keys), which is separate from ChatGPT. Make a project named Groundroot, add credit, set a monthly limit, and make a key in that project.
+   - **Anthropic:** in the [Claude Console](https://platform.claude.com/settings/keys), which is separate from a Claude subscription. Make a workspace named Groundroot, add credit, set a spend limit, and make a key in it. An admin also has to allow web search in the privacy settings.
+   - **Perplexity:** on its [API platform](https://console.perplexity.ai). Add credit, make an API group named Groundroot, and make a key in it.
+2. In Groundroot, press **Connect** beside the company, paste the key and press **Connect**.
+3. For OpenAI and Anthropic, pick the model. It has to be made for text and able to search the web. Small ones cost much less.
+4. Open **Signals, AI answers**, add your questions, and press **Switch on**. You see the likely cost first.
+
+Google isn't offered. Its [terms](https://ai.google.dev/gemini-api/terms) forbid storing and analyzing answers that rest on its search.
+
 ## Upload a file
 
 A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
@@ -341,6 +358,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
 - **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
+- **OpenAI, Anthropic, Perplexity:** where you made it, under API keys.
 
 ## Replace a key
 

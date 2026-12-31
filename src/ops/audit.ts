@@ -48,7 +48,7 @@ const list = route({
 
 /** Quoted, and with a leading ' where a spreadsheet would otherwise run the cell as a formula. */
 export const csvCell = (value: string | null): string => `"${(value ?? "").replace(/^(?=[\s]*[=+\-@\t\r\n])/, "'").replaceAll('"', '""')}"`;
-const csvLine = (cells: (string | null)[]): string => `${cells.map(csvCell).join(",")}\r\n`;
+export const csvLine = (cells: (string | null)[]): string => `${cells.map(csvCell).join(",")}\r\n`;
 
 const exportCsv = route({
   ...API.exportAudit,

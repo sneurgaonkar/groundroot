@@ -37,11 +37,15 @@ export const JOBS: Record<AiJob, JobSettings> = {
   // These run at night, or while someone watches a page that says it takes a moment.
   "voices.read": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
   "voices.against": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  // One answer at a time, at night.
+  "answers.against": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 4_000, timeoutMs: 60_000 },
   // Five findings in one answer, with nobody waiting for it on a screen.
   "review.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 12_000, timeoutMs: 180_000 },
   "accounts.brief": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 4_000, timeoutMs: 45_000 },
   // Left alone, it wrote each draft several times in its head and ran out of room for one in three.
   "write.draft": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000, effort: "low" },
+  // One page at a time, and all it does is point.
+  "links.pick": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000, effort: "low" },
   "signals.tell": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
   "reports.reason": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
 };

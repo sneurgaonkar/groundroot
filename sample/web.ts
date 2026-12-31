@@ -1,6 +1,7 @@
 // Landing pages, devices and visitors of the sample company's website. They are
 // other ways to look at the visits and key actions that generate.ts made, so
 // each split adds up to them, day by day.
+import { AI_CHANNEL } from "../src/connectors/assistants.ts";
 import { REST } from "../src/connectors/tools.ts";
 
 type Split = (total: number, weights: readonly number[]) => number[];
@@ -16,9 +17,12 @@ const PAGES: Record<string, Record<string, number>> = {
   "Google Ads": { "/scheduling": 57, "/": 33, "/pricing": 7 },
   "Organic search": { "/": 24, "/guides/covering-sick-days": 27, "/guides/shift-planner-template": 21, "/scheduling": 9, "/pricing": 7 },
   Referral: { "/": 52, "/customers": 24, "/pricing": 9 },
+  "AI assistants": { "/pricing": 31, "/scheduling": 24, "/guides/covering-sick-days": 18, "/": 15 },
   Email: { "/whats-new": 64, "/pricing": 14, "/": 8 },
   Direct: { "/": 71, "/pricing": 13, "/customers": 5 },
 };
+const ASSISTANTS = ["ChatGPT", "Perplexity", "Gemini", "Copilot", REST];
+const ASSISTANT_WEIGHTS = [61, 18, 11, 6, 4];
 /** The same person comes back, so a week and four weeks have fewer visitors than visits. */
 const WEEK_SHARE = 0.79, MONTH_SHARE = 0.66;
 
@@ -34,7 +38,9 @@ export function addWeb(days: readonly WebDay[], lastDay: number, measure: Measur
     split(value, order.map((i) => weights[i]!)).forEach((part, n) => {
       const key = JSON.stringify([day, metric === "sessions" ? "page_sessions" : "page_key_events", named[order[n]!]?.[0] ?? REST]);
       pages.set(key, (pages.get(key) ?? 0) + part);
+      if (channel === AI_CHANNEL) measure(day, "google_analytics", metric === "sessions" ? "ai_page_sessions" : "ai_page_key_events", { page: named[order[n]!]?.[0] ?? REST }, part);
     });
+    if (channel === AI_CHANNEL) split(value, ASSISTANT_WEIGHTS).forEach((part, i) => measure(day, "google_analytics", metric === "sessions" ? "ai_sessions" : "ai_key_events", { assistant: ASSISTANTS[i]! }, part));
     if (metric === "sessions") visits[day]! += value;
   }
   for (const [key, value] of pages) {

@@ -12,7 +12,7 @@ import { costOf, JOBS, type Model } from "./models.ts";
 export { aiState } from "./limit.ts";
 
 /** Which model does a job is decided in models.ts, never where it is used. */
-export type AiJob = "ask.plan" | "ask.write" | "brain.suggest" | "brain.current" | "connections.names" | "voices.read" | "voices.against" | "review.write" | "accounts.brief" | "write.draft" | "signals.tell" | "reports.reason";
+export type AiJob = "ask.plan" | "ask.write" | "brain.suggest" | "brain.current" | "connections.names" | "voices.read" | "voices.against" | "answers.against" | "review.write" | "accounts.brief" | "write.draft" | "signals.tell" | "reports.reason" | "links.pick";
 export type AiRequest<S extends z.ZodType> = {
   job: AiJob;
   /** The module it is counted under, for the spending limit. */

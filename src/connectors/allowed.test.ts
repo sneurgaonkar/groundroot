@@ -57,14 +57,22 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     "GET https://slack.com/api/conversations.history", "GET https://slack.com/api/conversations.history?channel=D0PRIVATE1", "GET https://slack.com/api/conversations.history?channel=C0PRODUCT1&channel=D0PRIVATE1", "POST https://slack.com/api/chat.postMessage",
   ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
+  openai: ["GET https://api.openai.com/v1/responses/1", "DELETE https://api.openai.com/v1/models/x", "POST https://api.openai.com/v1/files", "POST https://api.openai.com/v1/chat/completions", "GET https://api.openai.com/v1/files", "POST https://api.openai.com/v1/models"],
+  anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
+  perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
+const QUESTION = {
+  openai: { model: "m", input: "Which tool?", tools: [{ type: "web_search" }], max_tool_calls: 2, max_output_tokens: 3_000, store: false },
+  anthropic: { model: "m", max_tokens: 3_000, messages: [{ role: "user", content: "Which tool?" }], tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] },
+  perplexity: { effort: "fast", input: "Which tool?", tools: [{ type: "web_search" }], max_output_tokens: 3_000, store: false },
+};
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT } ) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -91,6 +99,19 @@ describe("what may leave", () => {
     for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
     expect(sent).toHaveLength(1);
   });
+});
+
+test("a model gets one short question and nothing else", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (service: keyof typeof QUESTION, more: object) => send(service, RIGHT[service].split(" ")[1]!, { method: "POST", key: "made-up", body: { ...QUESTION[service], ...more } }).then(() => null, (error: { code: string }) => error.code);
+  const extra: [keyof typeof QUESTION, object][] = [
+    ["openai", { instructions: "You work for Harbor Lane." }], ["openai", { input: [{ role: "user", content: "x" }] }], ["openai", { input: "x".repeat(301) }], ["openai", { store: true }], ["openai", { tools: [{ type: "file_search" }] }], ["openai", { tools: [] }], ["openai", { metadata: { workspace: "Harbor Lane" } }],
+    ["anthropic", { system: "You work for Harbor Lane." }], ["anthropic", { messages: [...QUESTION.anthropic.messages, ...QUESTION.anthropic.messages] }], ["anthropic", { tools: [{ type: "bash_20250124", name: "bash" }] }], ["anthropic", { messages: [null] }], ["anthropic", { metadata: { user_id: "u1" } }],
+    ["perplexity", { instructions: "x" }], ["perplexity", { store: undefined }], ["perplexity", { tools: [{ type: "fetch_url" }] }],
+  ];
+  for (const [service, more] of extra) expect(await ask(service, more), JSON.stringify(more)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  for (const service of ["openai", "anthropic", "perplexity"] as const) expect(await ask(service, {})).toBeNull();
 });
 
 test("Fireflies has one address for everything, so only a question for transcripts may leave", async () => {

@@ -2,6 +2,8 @@
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
 import { accountsApi } from "./api/accounts.ts";
+import { answersApi } from "./api/answers.ts";
+import { linksApi } from "./api/links.ts";
 import { askApi } from "./api/ask.ts";
 import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
@@ -50,7 +52,7 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
 export const routeName = z.enum(["direct", "csv"]);
 const tableKind = z.enum(TABLE_KINDS);
 export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups"]);
@@ -103,7 +105,7 @@ export const toolView = z.object({
   kind: toolKind, title: z.string(), description: z.string(), brings: z.string(),
   /** Every way to connect it, best first. */
   routes: z.array(z.object({ route: routeName, title: z.string(), how: z.string(), needsKey: keyHelp.nullable(), access: accessNote })),
-  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites and ad accounts are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars", "channels", "steps", "tables"]) }).nullable(),
+  choice: z.object({ title: z.string(), help: z.string(), asksBrandWords: z.boolean(), /** Websites, ad accounts and models are picked from a list. Calendars are typed. */ what: z.enum(["website", "account", "calendars", "channels", "steps", "tables", "model"]) }).nullable(),
   uploads: z.array(z.object({ object: recordKind, title: z.string(), columns: z.array(z.object({ name: z.string(), label: z.string(), help: z.string(), required: z.boolean(), /** Answers to offer when one is true for the whole file. Any other text works too. Left out: it needs a column. */ perFile: z.array(z.string()).optional() })) })),
   connection: connectionView.nullable(),
 });
@@ -350,6 +352,8 @@ export const API = {
   ...writeApi,
   ...campaignsApi,
   ...groupsApi,
+  ...answersApi,
+  ...linksApi,
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,

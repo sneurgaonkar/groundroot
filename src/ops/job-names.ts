@@ -11,6 +11,7 @@ export const JOBS: Record<string, Words> = {
   save_weeks: { title: "Saving the finished weeks", does: "Counts the numbers of each week that is over, and keeps them." },
   search_by_meaning: { title: "Search by meaning", does: "Reads new quotes, so that a search also finds other words for the same thing." },
   check_facts: { title: "Nightly check of the facts", does: "Looks for facts that are due for a review or don't agree, and opens a question for each." },
+  links_between_pages: { title: "Places for internal links", does: "Once someone has looked for them, opens your own pages again every four weeks and lists new places for a link. A person approves each." },
   morning_briefs: { title: "Morning meeting briefs", does: "Writes a brief for today's meetings with companies you know." },
   sync_calendars: { title: "Afternoon calendar sync", does: "Reads your calendar again, so that tomorrow's meetings are there." },
   sync_activity_07: ACTIVITY, sync_activity_11: ACTIVITY, sync_activity_15: ACTIVITY, sync_activity_19: ACTIVITY,
@@ -35,7 +36,7 @@ export const MODULE_JOBS: Record<string, string> = {
   "clean-up": "Looks for deals and contacts to tidy up, and lists what it would change. A person approves each change.",
   "leadership-summary": "Starts the draft of last month's summary.",
   reports: "Makes the content report again after the look at your website, and words the reasons in it.",
-  signals: "Looks at each page you watch and notes what changed.",
+  signals: "Looks at each page you watch and notes what changed. If you switched it on, it also asks AI models the questions on your list that this month still lacks.",
   voices: "Starts reading the calls that are new.",
   "weekly-review": "Starts the draft of last week's review.",
 };

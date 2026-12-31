@@ -1,13 +1,17 @@
 // One page of the company's own website: its title, its dates, how long it is
 // and what it says, without the menus around it.
-import { gate, KEEP_OUT, LIMITS, open, publicAddress, readHtml, site, takeBytes, type Fetch } from "../brain/website.ts";
+import { BLOCKS, gate, HIDDEN, KEEP_OUT, LIMITS, open, plain, publicAddress, readHtml, site, takeBytes, type Fetch } from "../brain/website.ts";
 import { dayOf } from "./sitemap.ts";
 
+/** A paragraph or list item, word for word, and which of its letters are part of a link already: from and up to. */
+export type Prose = { text: string; linked: [from: number, to: number][] };
 export type SiteText = {
   /** Where it was read, after any redirect within the website. */
   url: string; title: string | null; kind: "article" | "page"; publishedOn: string | null; changedOn: string | null; words: number;
   /** One for each paragraph, heading or list item, word for word, without menus, header and footer. */
   lines: string[];
+  /** The same without headings, buttons and captions, for whoever looks for a place in a sentence. */
+  prose: Prose[];
   /** The addresses its text links to already. */
   links: string[];
   /** Longer than we read, so its end is missing. */
@@ -37,13 +41,14 @@ export async function readSitePage(fetcher: Fetch, address: string, { own, allMs
   try {
     const bytes = await takeBytes(response, LIMITS.pageBytes);
     const [about, whole] = await Promise.all([aboutOf(bytes), readHtml(bytes, LETTERS)]);
-    const inside = await readHtml(await without(bytes, AROUND), LETTERS);
+    const middle = await without(bytes, AROUND), inside = await readHtml(middle, LETTERS);
     // Some pages put everything into what is called a header.
-    const { text, links } = inside.text.length >= 40 ? inside : whole;
+    const useWhole = inside.text.length < 40;
+    const { text, links } = useWhole ? whole : inside;
     if (text.length < 40) return { state: "failed" };
     const lines = text.split("\n").filter((line) => line !== whole.title);
     return { state: "ok", page: {
-      url: url.href, title: whole.title || null, lines, links, cut: bytes.length >= LIMITS.pageBytes || text.length >= LETTERS,
+      url: url.href, title: whole.title || null, lines, prose: await proseOf(useWhole ? bytes : middle), links, cut: bytes.length >= LIMITS.pageBytes || text.length >= LETTERS,
       words: lines.reduce((sum, line) => sum + (line.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu)?.length ?? 0), 0),
       kind: about.article || ARTICLE_PATH.test(url.pathname) ? "article" : "page", publishedOn: about.publishedOn, changedOn: about.changedOn ?? about.publishedOn,
     } };
@@ -54,6 +59,41 @@ export async function readSitePage(fetcher: Fetch, address: string, { own, allMs
 
 const htmlOf = (bytes: Uint8Array<ArrayBuffer>) => new Response(bytes, { headers: { "content-type": "text/html; charset=utf-8" } });
 const without = async (bytes: Uint8Array<ArrayBuffer>, what: string) => new Uint8Array(await new HTMLRewriter().on(what, { element: (element) => { element.remove(); } }).transform(htmlOf(bytes)).arrayBuffer());
+
+const NO_PROSE = "title, h1, h2, h3, h4, h5, h6, [role=heading], button, [role=button], label, code, pre, figcaption, option";
+/** Three characters that mean nothing in any text, for a break and for both ends of a link. */
+const [BREAK, OPEN, CLOSE] = ["\ue000", "\ue001", "\ue002"];
+async function proseOf(bytes: Uint8Array<ArrayBuffer>): Promise<Prose[]> {
+  const parted = new HTMLRewriter()
+    .on(HIDDEN, { element: (element) => { element.remove(); } })
+    .on(NO_PROSE, { element: (element) => { element.before(BREAK); element.remove(); } })
+    .on(BLOCKS, { element: (element) => { element.before(BREAK); element.after(BREAK); } })
+    .transform(htmlOf(bytes));
+  let all = "", inLinks = 0;
+  await new HTMLRewriter()
+    // One that is never closed counts to the end of the page: a place too few is better than a link within a link.
+    .on("a", { element: (element) => { inLinks++; element.onEndTag((end) => { if (end.name.toLowerCase() === "a") inLinks--; }); } })
+    .onDocument({ text: (piece) => { if (all.length < LETTERS * 4) all += inLinks > 0 ? piece.text.split(BREAK).map((part) => OPEN + part + CLOSE).join(BREAK) : piece.text; } })
+    .transform(parted).arrayBuffer();
+  let left = LETTERS;
+  return all.split(BREAK).flatMap((block) => {
+    const one: Prose = { text: "", linked: [] };
+    for (const part of block.replaceAll(CLOSE + OPEN, "").split(CLOSE)) {
+      const [before = "", inside = ""] = part.split(OPEN);
+      add(one, before);
+      const from = one.text.length;
+      add(one, inside);
+      if (one.text.length > from) one.linked.push([from, one.text.length]);
+    }
+    one.text = one.text.trimEnd();
+    left -= one.text.length;
+    return one.text && left >= 0 ? [one] : [];
+  });
+}
+const add = (to: Prose, raw: string) => {
+  const words = plain(raw).replace(/[\ue000-\uf8ff]/g, "").replace(/\s+/g, " ");
+  to.text += to.text === "" || to.text.endsWith(" ") ? words.trimStart() : words;
+};
 
 /** What the page tells search engines about itself. Its own dates are better than those of the list, which often holds the day the website was built. */
 async function aboutOf(bytes: Uint8Array<ArrayBuffer>): Promise<{ article: boolean; publishedOn: string | null; changedOn: string | null }> {

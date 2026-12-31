@@ -10,15 +10,17 @@ import { Button, Empty, focusTitle, LateNote, Rows, Section, Tag } from "../../w
 import { useSignedIn } from "../../web/session.tsx";
 import { DraftPage } from "./draft.tsx";
 import { LibraryPage } from "./library.tsx";
-import { type Body, type Library, main } from "./output.ts";
+import { LinksPage } from "./links.tsx";
+import { type Body, type Library, type LinksBody, main } from "./output.ts";
 import { EditRecipe } from "./recipe.tsx";
 import { type Shared, useWrite, WriteContext } from "./shared.tsx";
 import { Start } from "./start.tsx";
 
 const FIRST_DRAFTS = 3;
 
-export default function Screen({ body }: ScreenProps<Body | Library>) {
-  return "page" in body ? <LibraryPage body={body} /> : <Drafting body={body} />;
+export default function Screen({ body }: ScreenProps<Body | Library | LinksBody>) {
+  if (!("page" in body)) return <Drafting body={body} />;
+  return body.page === "links" ? <LinksPage body={body} /> : <LibraryPage body={body} />;
 }
 
 function Drafting({ body: first }: { body: Body }) {

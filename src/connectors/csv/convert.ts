@@ -2,6 +2,7 @@
 import { AppError } from "../../core/errors.ts";
 import { z } from "zod";
 import { addDays, weekStart } from "../../core/dates.ts";
+import { AI_CHANNEL, isAssistantChannel } from "../assistants.ts";
 import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
 import { isKept, pageAddress, type SearchPart } from "../searches.ts";
 import type { Upload } from "../tools.ts";
@@ -151,7 +152,8 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
   };
   const count = (name: string, whole = true) => (isNoNumber(cells.text(name)) ? null : cells.maybe(name, (value) => readCount(value, whole)));
   if (kind === "google_analytics") {
-    const channel = channelOf(cells.need("channel", text))!;
+    const name = cells.need("channel", text);
+    const channel = isAssistantChannel(name) ? AI_CHANNEL : channelOf(name)!;
     add(kind, "sessions", { channel }, count("sessions") ?? cells.stop("sessions", EMPTY));
     add(kind, "key_events", { channel }, count("keyEvents", false)); // Google splits one key event between channels
   } else if (kind === "search_console") {

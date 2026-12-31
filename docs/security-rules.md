@@ -105,6 +105,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
 | The library under Write | Yes, and approve, refuse, take out of use, change or delete any file | Yes, add files, and change or delete their own | Only approved files, to read and copy |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |
+| Internal links: look for them, decide, download | Yes | Yes | Read the approved ones |
+| AI answers: the questions, and deciding about a sentence | Yes, and switch each AI company on or off | Yes, and change them | Read |
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |
 | Which tools are connected | Yes, and change them | Yes | No |
@@ -178,6 +180,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `googleads.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
 | Fireflies: `api.fireflies.ai` | Connecting and syncing | The same. Only questions that read transcripts |
 | Fathom: `api.fathom.ai` | Connecting and syncing | The same |
+| OpenAI, Anthropic and Perplexity: `api.openai.com`, `api.anthropic.com`, `api.perplexity.ai` | Connecting, and once a month for each question after an owner switched it on. At most 40 questions a month to each | The same. Only the list of models, and one question of 300 letters with nothing beside it: `onlyAsks` in `src/connectors/allowed.ts` |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
 | Slack: `slack.com` | Reading the channels an owner picked, and one fixed notice in each | Fixed in the code. Never a direct message |
 | PostHog: `us.posthog.com`, `eu.posthog.com` | Connecting, and reading signups every few hours | Fixed in the code. An owner picks the project and which of the two. Only one question that starts with SELECT, put together by our code |

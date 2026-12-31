@@ -15,7 +15,7 @@ export type Tool = {
   /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
-  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" | "tables" } | null;
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" | "tables" | "model" } | null;
   uploads: readonly Upload[];
   /**
    * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
@@ -71,6 +71,9 @@ const CRM_UPLOADS: readonly Upload[] = [
 const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
 
 const STEPS: Tool["choice"] = { title: "Your steps, and who doesn't count", help: "Say what a signup and real use are, name the setup steps in between, and leave out your own team and testers.", asksBrandWords: false, what: "steps" };
+
+const ANSWERS = "Once a month, its answers to your buyers' questions: who is named, which pages it cites, and what it says about you. Nothing is asked until an owner has seen the likely cost and switched it on.";
+const MODEL: Tool["choice"] = { title: "Which model?", help: "These are the models your key can use, newest first. Pick one that is made for text and can search the web. Small ones cost much less, and large ones are closer to what people pay for.", asksBrandWords: false, what: "model" };
 
 export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
@@ -205,11 +208,23 @@ export const TOOLS: Record<ToolKind, Tool> = {
     routes: ["direct"], objects: ["companies", "contacts", "deals"], uploads: CRM_UPLOADS,
     choice: { title: "Which tables?", help: "Only the tables you name here can be read. Everything else in your warehouse is refused.", asksBrandWords: false, what: "tables" },
   },
+  openai: {
+    kind: "openai", title: "OpenAI", description: "The company behind ChatGPT. Its model is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: MODEL, uploads: [],
+  },
+  anthropic: {
+    kind: "anthropic", title: "Anthropic", description: "The company behind Claude. Its model is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: MODEL, uploads: [],
+  },
+  perplexity: {
+    kind: "perplexity", title: "Perplexity", description: "An assistant that answers from the web. It is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: null, uploads: [],
+  },
 };
 
 export const ACTIVITY_WORDS: Record<ActivityKind, string> = { email: "Emails", call: "Calls", meeting: "Meetings", note: "Notes", task: "Tasks" };
 
-/** False for Slack and uploaded calls: nothing is read from them. */
+/** False for Slack, uploaded calls and AI models: nothing is copied from them. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
 
 /**
@@ -227,11 +242,18 @@ export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TO
  * `visitors_28_days` count different people over the days that end on that day.
  * They are never added up over days. `signups_28_days` is a product tool's own
  * count of new people over the 28 days that end on that day.
+ *
+ * `ai_sessions` and `ai_key_events` are the visits of the channel "AI
+ * assistants" by `assistant`, and `ai_page_sessions` and `ai_page_key_events`
+ * by `page`. Every day on which that channel stands on its own has a row of
+ * `ai_sessions`, even if it is zero. Before the first one, those visits are
+ * still in the channel the analytics tool gave them.
  */
 export const DAY_METRICS = [
   "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",
   "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
   "ad_keyword_spend", "ad_keyword_clicks", "ad_keyword_leads", "ad_term_spend", "ad_term_clicks", "ad_term_leads", "ad_page_spend", "ad_page_clicks", "ad_page_leads",
+  "ai_sessions", "ai_key_events", "ai_page_sessions", "ai_page_key_events",
 ] as const;
 /** The part of a day that belongs to none of the named pages or devices. */
 export const REST = "All others";

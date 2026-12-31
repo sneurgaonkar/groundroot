@@ -18,6 +18,10 @@ export type Request = {
   key?: string;
   /** For a tool that wants the key alone in a header of its own. */
   keyHeader?: "x-api-key";
+  /** Anthropic wants to know for which version of its API a question was written. */
+  version?: "2023-06-01";
+  /** For an answer that takes longer than a tool usually may. */
+  timeoutMs?: number;
   body?: object;
   form?: Record<string, string>;
 };
@@ -35,13 +39,14 @@ export async function send(service: Service, address: string, request: Request):
 export async function sendChecked(url: string, request: Request): Promise<Answer> {
   const headers: Record<string, string> = { accept: "application/json" };
   if (request.key !== undefined) headers[request.keyHeader ?? "authorization"] = request.keyHeader ? request.key : `Bearer ${request.key}`;
+  if (request.version) headers["anthropic-version"] = request.version;
   if (request.body) headers["content-type"] = "application/json";
   if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
   let response: Response;
   let text: string | null;
   try {
     response = await fetch(url, {
-      method: request.method, headers, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
+      method: request.method, headers, redirect: "manual", signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
       body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body),
     });
     text = await readText(response);

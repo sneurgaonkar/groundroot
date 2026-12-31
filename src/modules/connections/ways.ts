@@ -252,6 +252,27 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "I already have a Groundroot app for notes", text: "Leave it as it is. This one is a second app, so you can delete one without the other.", links: [] },
     ],
   },
+  openai: {
+    label: "OpenAI API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks OpenAI's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to the OpenAI platform. It is a different account from ChatGPT, with its own billing.", "Make a project named Groundroot, add credit, and set a monthly limit for the project.", "Under API keys, make a new secret key for that project. If you limit its rights, allow Models and Responses.", "Copy it and paste it below."],
+    links: [{ title: "Open API keys", url: "https://platform.openai.com/api-keys" }, { title: "See what it costs", url: "https://platform.openai.com/docs/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
+  anthropic: {
+    label: "Anthropic API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks Anthropic's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to the Claude Console. It is separate from a Claude subscription, with its own billing.", "Make a workspace named Groundroot, add credit, and set a monthly spend limit for it.", "An admin also has to allow web search in the Console's privacy settings.", "Under API keys, make a key for that workspace, copy it, and paste it below."],
+    links: [{ title: "Open API keys", url: "https://platform.claude.com/settings/keys" }, { title: "See what it costs", url: "https://platform.claude.com/docs/en/about-claude/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
+  perplexity: {
+    label: "Perplexity API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks Perplexity's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to Perplexity's API platform and add credit.", "Make an API group named Groundroot, and make a key in it.", "Copy the key and paste it below."],
+    links: [{ title: "Open the API platform", url: "https://console.perplexity.ai" }, { title: "See what it costs", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
 };
 
 /** `sharedBy` is the title of another Google tool, if one is connected with a key. */

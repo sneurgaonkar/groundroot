@@ -700,3 +700,21 @@ test("the ad account of Google Ads is picked like a website, and a new key that 
   outside.choices = [SITES[1]!];
   expect(await connect("google_ads", "direct", FILE)).toMatchObject({ status: 200, body: { next: "choose" } });
 });
+
+test("an AI company: the key, then the model, and nothing is loaded or asked. Disconnecting switches the questions off", async () => {
+  outside.choices = [{ id: "model-a", label: "Model A" }, { id: "model-b", label: "Model B" }];
+  outside.status = { state: "connected" };
+  const { status, body } = await connect("openai", "direct", ["made", "up", "key", "1234567890"].join("-"));
+  expect([status, body.next]).toEqual([200, "choose"]);
+  const { row } = await only();
+  expect((await choose(row.id, "model-c")).body.error.code).toBe("choice_gone");
+  expect((await choose(row.id, "model-a")).status).toBe(200);
+  expect(startSync).not.toHaveBeenCalled();
+  expect(await only()).toMatchObject({ row: { status: "connected", allowedActions: ["choices"] }, settings: { choice: { id: "model-a" } } });
+  await db.update(sources).set({ allowedActions: ["choices", "ask"] });
+  expect((await choose(row.id, "model-b")).status).toBe(200);
+  expect((await only()).row.allowedActions).toEqual(["choices", "ask"]);
+  expect(await codeOf(send("POST", `/api/connections/${row.id}/sync`))).toBe("nothing_to_sync");
+  expect((await send("DELETE", `/api/connections/${row.id}?data=keep`)).status).toBe(200);
+  expect((await db.select().from(sources))[0]).toMatchObject({ status: "disconnected", allowedActions: ["choices"] });
+});

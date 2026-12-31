@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, BEHIND, CONTENT, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
+import { allReports, ASSISTANTS, BEHIND, CONTENT, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -165,6 +165,14 @@ test("the old copy stays while a new one is made, and also when that fails", asy
   await expect(page.getByText("This copy is less than two minutes old, so it stays.")).toBeVisible();
 });
 
+test("the AI assistants report says from which week it counts", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(ASSISTANTS), reportRows: BEHIND });
+  await page.goto("/m/reports/assistants");
+  await expect(page.getByRole("heading", { level: 1, name: "AI assistants" })).toBeVisible();
+  await expect(page.getByText("counted on their own from the week of Feb 1, 2027").first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Which assistant" }).getByRole("row", { name: /ChatGPT/ })).toContainText("160");
+});
+
 test("loading, error, late, and nothing to report", async ({ page, api }) => {
   const server = await api({ session, subPage: NEVER });
   await page.goto("/m/reports/website");
@@ -193,6 +201,7 @@ for (const [name, path, answers] of [
   ["content", "/m/reports/content", { subPage: reportPage(CONTENT) }],
   ["groups", "/m/reports/groups", { subPage: groupsPage() }],
   ["group", "/m/reports/groups?group=g1", { subPage: groupsPage(GROUP) }],
+  ["assistants", "/m/reports/assistants", { subPage: reportPage(ASSISTANTS) }],
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],

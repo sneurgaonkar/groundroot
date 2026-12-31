@@ -184,3 +184,16 @@ export function totalsBetween(rows: SampleRows, timeZone: string): (start: strin
     };
   };
 }
+
+/** The page "AI answers" for the newest month of the sample, counted by hand from the table in answers.ts. */
+export const AI_KEY = {
+  counts: [
+    { provider: "openai", answers: 6, namesUs: 3, firstUs: 1, citesUs: 0, before: { answers: 6, namesUs: 1 } },
+    { provider: "perplexity", answers: 6, namesUs: 3, firstUs: 1, citesUs: 3, before: { answers: 6, namesUs: 2 } },
+  ],
+  names: [["Brindlecrew", 9], ["Quillmere Shifts", 6], ["Ovelshift", 4], ["Pellorota", 2]],
+  falseClaim: { sentence: "Quillmere Shifts takes about three months to set up.", factKey: "proof.setup_time" },
+} as const;
+
+/** What the page "Internal links" shows of the sample. */
+export const LINKS_KEY = { open: ["on-call schedule", "small float pool", "overtime rules"], approved: ["let nurses pick their own shifts"], rejected: ["price of a second shift"] } as const;

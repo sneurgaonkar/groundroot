@@ -14,7 +14,7 @@ const day = z.iso.date("Pick a day.");
 const words = (most: number) => z.string().trim().max(most, `Use ${most} characters or fewer.`).transform((text) => text || null).nullable();
 
 /** "Import" is how contacts got in, not somewhere to run a campaign. */
-export const CAMPAIGN_CHANNELS = CHANNELS.filter((channel) => channel !== "Import" && channel !== "Direct");
+export const CAMPAIGN_CHANNELS = CHANNELS.filter((channel) => channel !== "Import" && channel !== "Direct" && channel !== "AI assistants");
 const channel = z.enum(CAMPAIGN_CHANNELS, "Pick a channel from the list.");
 /** What people may note by hand. The weekly review reads these to say what else happened that week. */
 export const CHANGE_KINDS = ["website", "price", "product", "sales", "email", "event", "campaign", "press", "other"] as const;

@@ -25,6 +25,8 @@ import { asJob } from "./identity.ts";
 import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { MORNING, MORNING_TABLES, sendMorning } from "./morning.ts";
 import { tidyUp } from "./tidy.ts";
+import { askModel } from "../ai/index.ts";
+import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
@@ -62,6 +64,8 @@ export const coreJobs: Job[] = [
   { name: "read_own_website", schedule: { at: "05:45" }, tables: SITE_TABLES, run: async ({ env, db, now }) => { await updateSitePages({ env, db, fetcher: (url, init) => fetch(url, init) }, now); } },
   // After the look at the website, so that new pages get their turn the same night.
   { name: "check_page_groups", schedule: { at: "06:00" }, tables: GROUP_TABLES, run: (context) => checkGroups(context) },
+  // Right after the list of pages, on which it looks.
+  { name: "links_between_pages", schedule: { at: "06:00" }, tables: LINK_TABLES, run: (context) => linksInTheMorning(context, askModel) },
   { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },

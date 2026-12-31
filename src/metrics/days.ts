@@ -54,7 +54,8 @@ const brandOf = (terms: readonly string[] | null): SQL => sql`case when d.metric
 /** A campaign shows by its name. The ad platform may only know the tag in its links. */
 const labelOf = sql`coalesce(case when d.metric in ('ad_spend', 'ad_clicks', 'ad_leads') then coalesce((select name from campaigns where link_tag = d.dimensions_json ->> 'campaign' order by id limit 1), d.dimensions_json ->> 'campaign')
     when d.metric = 'search_clicks' then d.dimensions_json ->> 'query' when d.metric in ('page_sessions', 'page_key_events') then d.dimensions_json ->> 'page' when d.metric = 'device_sessions' then d.dimensions_json ->> 'device'
-    when d.metric glob 'ad_*' then coalesce(d.dimensions_json ->> 'keyword', d.dimensions_json ->> 'search', d.dimensions_json ->> 'page') else d.dimensions_json ->> 'channel' end, '')`;
+    when d.metric glob 'ad_*' then coalesce(d.dimensions_json ->> 'keyword', d.dimensions_json ->> 'search', d.dimensions_json ->> 'page')
+    when d.metric in ('ai_sessions', 'ai_key_events') then d.dimensions_json ->> 'assistant' when d.metric in ('ai_page_sessions', 'ai_page_key_events') then d.dimensions_json ->> 'page' else d.dimensions_json ->> 'channel' end, '')`;
 
 /** `wanted` says for each metric which source it is read from, and which platform of it to skip. */
 export const daySums = ({ db }: Read, wanted: readonly { metric: string; sourceId: string; skips?: string }[], periods: readonly Period[], terms: readonly string[] | null): Promise<DaySum[]> =>

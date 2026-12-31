@@ -37,7 +37,7 @@ import { guessMatch } from "./csv/table.ts";
 import { bigquery } from "./warehouse/bigquery.ts";
 import { TABLE_KINDS, type ApprovedTables, type TableKind } from "./warehouse/names.ts";
 import { onlyTables, tablesChoice, type Warehouse } from "./warehouse/tables.ts";
-import { ACTIVITY_KINDS, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
+import { ACTIVITY_KINDS, isAnswerKind, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
 
 type Next = z.output<typeof nextStep>;
 type Known = SourceRow & { kind: ToolKind };
@@ -59,7 +59,7 @@ defineErrors({
   choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
   channel_gone: { status: 409, what: "One of those channels isn't in the list any more.", next: "Close this and open it again. If a channel is missing, invite the app to it in Slack first." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
-  nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update." },
+  nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update, and AI models are asked once a month." },
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
   signups_at_posthog: { status: 409, what: "PostHog is connected, and its signups are the ones that count here. So the steps are set there.", next: "Change them at PostHog under Connections, or disconnect PostHog first." },
   signups_not_read_again: { status: 503, what: "Your choice is saved, but your file couldn't be read again with it.", next: "Save once more in a minute, or upload the file again." },
@@ -140,8 +140,8 @@ async function sharedKey({ env, db }: Ctx, kind: ToolKind): Promise<string> {
   return key;
 }
 
-/** One website or one ad account from a list. Calendars, channels, steps and tables have routes of their own. */
-const picksOne = (kind: ToolKind): boolean => ["website", "account"].includes(TOOLS[kind].choice?.what ?? "");
+/** One website, ad account or model from a list. Calendars, channels, steps and tables have routes of their own. */
+const picksOne = (kind: ToolKind): boolean => ["website", "account", "model"].includes(TOOLS[kind].choice?.what ?? "");
 
 export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   const { openConnector } = helpers;
@@ -546,7 +546,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const remove = ctx.query.data === "delete";
         // First here, so that reading stops at once whatever happens to the file.
         const saved = await saveSource(ctx, source, {
-          values: { status: "disconnected", ...NO_WRITES }, settings: kept, checks: byOwner(ctx), evenWhileDeleting: true,
+          values: { status: "disconnected", ...NO_WRITES, ...(isAnswerKind(source.kind) && { allowedActions: source.allowedActions.filter((action) => action !== "ask") }) }, settings: kept, checks: byOwner(ctx), evenWhileDeleting: true,
           alongside: [audit(ctx, "connection.disconnect", source.id), ...(remove ? [audit(ctx, "connection.delete", source.id)] : [])],
         });
         // Deleting the data deletes the file too, and keeps trying by itself.

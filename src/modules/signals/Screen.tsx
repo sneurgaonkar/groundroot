@@ -8,7 +8,8 @@ import { Field, Form, SelectField, TextAreaField } from "../../web/form.tsx";
 import { day, days, plural, when } from "../../web/format.ts";
 import { Button, Confirm, Dialog, Empty, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
-import { type Body, output } from "./output.ts";
+import { AnswersPage } from "./answers.tsx";
+import { type Body as Any, changes, type ChangesBody as Body } from "./output.ts";
 
 type Change = Body["changes"][number];
 type Watched = Body["pages"][number];
@@ -23,7 +24,11 @@ function usePage(): Page {
   return page;
 }
 
-export default function Screen({ body: first }: ScreenProps<Body>) {
+export default function Screen({ body }: ScreenProps<Any>) {
+  return "page" in body ? <AnswersPage body={body} /> : <Signals body={body} />;
+}
+
+function Signals({ body: first }: { body: Body }) {
   const { say } = useSignedIn();
   const [body, setBody] = useState(first);
   const [old, setOld] = useState(false);
@@ -31,7 +36,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
   /** Whatever was changed is saved by now, so a failure here only means that the page is out of date. */
   const reread = useCallback(async () => {
     try {
-      setBody(output.parse((await call("module", { params: { name: "signals" } })).body));
+      setBody(changes.parse((await call("module", { params: { name: "signals" } })).body));
       setOld(false);
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;

@@ -1,6 +1,6 @@
 # The reports
 
-Website, Paid media, Search, Content, Pipeline and Funnel, Signups if people can start your product by themselves, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
 Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
@@ -84,6 +84,14 @@ Pages that you launch together, such as one for each kind of customer, and judge
 **By launch wave** puts the pages in rows by the week they went online. "The first week" is each page's first whole one, next to the first week of your other new pages, if there were at least five in the last 26 weeks.
 
 Visits are known only for days when a page was among the 25 where most visits start.
+
+## AI assistants
+
+Needs Google Analytics, connected directly. Visits that came from ChatGPT, Perplexity and other assistants: which one, where people started, and whether they did a key action.
+
+Google Analytics puts most of these visits under Referral. Groundroot takes them out and gives them a channel of their own, "AI assistants", everywhere: here, in Numbers, in Ask and in the weekly review. **That starts with the first whole week after the update.** Earlier weeks stay as they were, and the page names the week. So Referral can look lower from then on.
+
+Many visits from an assistant's phone app don't say where they came from and count as Direct. The real number is higher.
 
 ## Pipeline
 

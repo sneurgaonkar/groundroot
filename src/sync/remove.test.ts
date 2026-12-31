@@ -2,7 +2,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { aiAnswers, aiQuestions, alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
@@ -159,4 +159,14 @@ test("a draft that an automation started stays, without the name of the deleted 
   expect((await db.select().from(outputs).orderBy(outputs.id)).map((row) => row.bodyJson)).toEqual([
     { title: "Email", text: "Someone's own words", notes: ["An automation started this for a deal that was deleted since."] }, { title: "Email", text: "Someone's own words", notes: ["Something was left out."] },
   ]);
+});
+
+test("what an AI company answered goes with its connection. The questions, and what others answered, stay", async () => {
+  await addSource("a");
+  await db.update(sources).set({ kind: "openai" });
+  await db.insert(aiQuestions).values([{ id: "q1", question: "Which tool?" }, { id: "smp_q", question: "Which one?" }]);
+  await db.insert(aiAnswers).values([["mine", "q1", "openai"], ["other", "q1", "perplexity"], ["smp_a", "smp_q", "openai"]].map(([id, questionId, provider]) => ({ id: id!, questionId: questionId!, provider: provider!, month: "2027-03", askedAt: TUESDAY, answer: "Harbor Lane.", namedJson: [], citedJson: [], claimsJson: {} })));
+  await remove("a");
+  expect((await db.select().from(aiAnswers)).map(({ id }) => id).sort()).toEqual(["other", "smp_a"]);
+  expect(await db.select().from(aiQuestions)).toHaveLength(2);
 });

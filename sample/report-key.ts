@@ -40,6 +40,13 @@ export function paidKey(rows: SampleRows, timeZone: string, { from, to }: { from
   };
 }
 
+/** What the AI assistants report should show, from the parts by assistant and by page. The channel has to say the same. */
+export function assistantsKey(rows: SampleRows, { from, to }: { from: string; to: string }) {
+  const by = (metric: string, dimension: string) => { const table: Table = {}; for (const row of rows.dailyMetrics) if (row.day >= from && row.day <= to && row.metric === metric) add(table, row.dimensionsJson[dimension]!, row.value); return table; };
+  const { channels, actions } = websiteKey(rows, { from, to });
+  return { visits: channels["AI assistants"]!, actions: actions["AI assistants"] ?? 0, assistants: by("ai_sessions", "assistant"), assistantActions: by("ai_key_events", "assistant"), pages: by("ai_page_sessions", "page"), pageActions: by("ai_page_key_events", "page") };
+}
+
 /** Open deals at the end of a day: "pipeline: stage" to how many, what they are worth and the middle number of whole days in it. */
 export function stagesKey(rows: SampleRows, day: string, timeZone: string) {
   const end = rows.dealEvents.filter((event) => localDay(event.happenedAt, timeZone) <= day);

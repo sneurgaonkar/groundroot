@@ -93,7 +93,7 @@ describe("the list of pages", () => {
 describe("one page", () => {
   test("gives its title, its own dates, its length and its lines, without the menus", async () => {
     const read = await readSitePage(website({ [`${HOME}guides/sick`]: article("Covering sick days", `<meta property="og:type" content="article"><meta property="article:published_time" content="2026-05-04T10:00:00Z"><script type="application/ld+json">{"@type":"BlogPosting","dateModified":"2026-06-01"}</script>`) }), `${HOME}guides/sick`);
-    expect(read).toEqual({ state: "ok", page: { url: `${HOME}guides/sick`, title: "Covering sick days", kind: "article", publishedOn: "2026-05-04", changedOn: "2026-06-01", words: 25, lines: [TEXT, "Read about other guides."], links: ["/guides/other"], cut: false } });
+    expect(read).toEqual({ state: "ok", page: { url: `${HOME}guides/sick`, title: "Covering sick days", kind: "article", publishedOn: "2026-05-04", changedOn: "2026-06-01", words: 25, lines: [TEXT, "Read about other guides."], prose: [{ text: TEXT, linked: [] }, { text: "Read about other guides.", linked: [[11, 23]] }], links: ["/guides/other"], cut: false } });
   });
   test("a page without dates has none, and an ordinary page is no article", async () => {
     expect(await readSitePage(website({ [`${HOME}pricing`]: article("Pricing", `<meta property="article:published_time" content="soon">`) }), `${HOME}pricing`)).toMatchObject({ page: { kind: "page", publishedOn: null, changedOn: null } });

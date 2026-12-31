@@ -77,7 +77,7 @@ export const numbersPage = (body: Returns<"numbers"> = BOARD, more: Partial<Retu
 export const askPage = (body: Partial<typeof ASK> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: askModule, state: "ready", asOf: null, sample: true, body: { ...ASK, ...body }, ...more });
 // --- Connections ---
 
-const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "work" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
+export const connectionsModule = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as "main" | "work" | "setup", note: null }, description: "The tools your numbers come from, what each one shares, and how to stop it.", roles: ["owner", "editor"] as ("owner" | "editor" | "reader")[] };
 export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, connectionsModule, reviewModule] };
 export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
 type Kind = ToolShown["kind"];

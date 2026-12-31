@@ -1,3 +1,4 @@
+import { ownAi } from "../ai/limit.ts";
 import { and, asc, count, desc, gte, isNull, notLike, sql, sum } from "drizzle-orm";
 import journal from "../../migrations/meta/_journal.json";
 import { isLate, newestDays } from "../connectors/late.ts";
@@ -64,7 +65,7 @@ const health = route({
         db.select().from(jobs).where(and(notLike(jobs.name, "sync:%"), notLike(jobs.name, "delete:%"))).orderBy(asc(jobs.name)),
         db.select().from(sources).orderBy(asc(sources.label)),
         db.select().from(appErrors).orderBy(desc(appErrors.lastSeen)).limit(20),
-        db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart)),
+        db.select({ usd: sum(aiRuns.costEstimate).mapWith(Number) }).from(aiRuns).where(and(gte(aiRuns.createdAt, monthStart), ownAi)),
       ]),
       storedRows(db),
       newestDays(db),
