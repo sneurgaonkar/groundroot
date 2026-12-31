@@ -11,6 +11,7 @@ import { useAction } from "../../web/use.ts";
 import { Missing, PickActivity } from "./activity.tsx";
 import { Access, Connect, Shares, type Start } from "./connect.tsx";
 import { Notices } from "./channels.tsx";
+import { CopyOut, isInUse, useCopy } from "./copy-out.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
@@ -56,6 +57,8 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
   const [waiting, setWaiting] = useState(false);
   const { body, failure, busy, refresh } = useFresh(first, waiting);
 
+  const copy = useCopy();
+
   const { tools } = body;
   const opened = open && tools.find((tool) => tool.kind === open.kind);
   // What needs someone comes first. Within that, the order stays the same.
@@ -81,7 +84,9 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
           <ul className="tools-used">{used.map((tool) => <li key={tool.kind}><Used tool={tool} act={act(tool.kind)} refresh={refresh} /></li>)}</ul>
         </Section>
       )}
+      {isInUse(copy) && <CopyOut copy={copy} />}
       <Gallery tools={tools.filter((tool) => !tool.connection)} more={used.length > 0} act={act} refresh={refresh} />
+      {!isInUse(copy) && <CopyOut copy={copy} />}
       <WhoSees />
 
       {open && opened && (

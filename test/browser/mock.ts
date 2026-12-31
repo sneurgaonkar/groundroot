@@ -23,7 +23,7 @@ const file = (name: string, text: string) => ({ file: name, text });
 type File = ReturnType<typeof file>;
 export const NEVER = "never" as const;
 type Answer<K extends Key> = (Returns<K> extends Response ? File : Returns<K>) | Refusal | typeof NEVER;
-type Asked = { params: Record<string, string>; query: Record<string, string>; body: unknown; request: Request };
+export type Asked = { params: Record<string, string>; query: Record<string, string>; body: unknown; request: Request };
 export type Answers = { [K in Key]?: Answer<K> | ((asked: Asked) => Answer<K>) };
 
 // --- One made-up workspace ---
@@ -159,7 +159,7 @@ export const BACKUPS: Returns<"backups"> = { running: false, backups: [
   { key: "backups/2027-02-28.grb", createdAt: at("2027-02-28", "09:00"), bytes: 3_420_000 },
   { key: "backups/2027-02-21.grb", createdAt: at("2027-02-21", "09:00"), bytes: 3_180_000 },
 ] };
-export const YOUR_DATA: Returns<"yourData"> = { export: { state: "none", readyAt: null, expiresAt: null, bytes: null, problem: null }, backups: { count: 2, oldest: at("2027-02-21", "09:00") }, restored: null };
+export const YOUR_DATA: Returns<"yourData"> = { export: { state: "none", readyAt: null, expiresAt: null, bytes: null, problem: null }, backups: { count: 2, oldest: at("2027-02-21", "09:00") }, restored: null, copy: null };
 export const EXPORT_READY: Returns<"yourData"> = { ...YOUR_DATA, export: { state: "ready", readyAt: at("2027-03-01"), expiresAt: at("2027-03-02"), bytes: 47_200_000, problem: null } };
 export const NO_COUNTS: Returns<"forgetPerson">["counts"] = { records: 0, leads: 0, activities: 0, meetings: 0, lines: 0, quotes: 0, mentions: 0, answers: 0, uploads: 0 };
 export const FOUND: Returns<"lookUpPerson"> = {
@@ -173,11 +173,17 @@ export const FOUND: Returns<"lookUpPerson"> = {
 export const CALLS_STATE: Returns<"callsState"> = { consent: { at: at("2027-02-01"), by: "Maya Ortiz" }, keepDays: 180, stored: 3, questions: 1 };
 export const TOKEN = "made-up-token-made-up-token-made-up-token";
 
+/** Nobody has set up the copy to BigQuery. */
+export const NO_COPY: Returns<"copyOut"> = { state: "off", running: false, dataset: null, location: null, people: false, quotes: false, tables: 0, lastOkAt: null, late: false, problem: null };
+
+export const COPY_ON: Returns<"copyOut"> = { ...NO_COPY, state: "on", dataset: "harborlane-data.groundroot", location: "US", quotes: true, tables: 14, lastOkAt: at("2027-03-01", "11:42") };
+
 const DEFAULTS: Answers = {
   session: OWNER,
   module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : params.name === "ask" ? askPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   subPage: ({ params }) => homePage({ page: homeModule.pages.find((page) => page.name === params.page), body: null }),
   alerts: { alerts: [] },
+  copyOut: NO_COPY,
   numbers: BOARD,
   numberRows: LEAD_ROWS,
   bridgeRows: LOST_ROWS,

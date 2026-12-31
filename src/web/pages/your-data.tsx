@@ -1,5 +1,6 @@
 // Taking the company's data out, forgetting one person, and deleting all of it.
 import { useEffect, useRef, useState } from "react";
+import { FAIL_SAFE_DAYS, HISTORY_DAYS } from "../../copy-out/tables.ts";
 import type { Returns } from "../../core/contract.ts";
 import { call, download } from "../api.ts";
 import { Field, Form } from "../form.tsx";
@@ -17,28 +18,31 @@ type Who = { email: string; name: string; picked: string[] };
 const POLL_MS = 3000;
 const DAY = 86_400_000;
 /** A backup is made each week, and the eighth newer one pushes out the last that was made today. */
+type After = Returns<"deleteEverything">;
+/** Our tables in the company's BigQuery, if they may be there. */
+type CopyThere = Returns<"yourData">["copy"];
 const BACKUPS_GONE_DAYS = 56;
 const UNDO_DAYS = 30;
 
 export default function YourData() {
   const { isOwner } = useSignedIn();
-  const [left, setLeft] = useState<string[] | null>(null);
-  if (left) return <Goodbye left={left} />;
+  const [after, setAfter] = useState<After | null>(null);
+  if (after) return <Goodbye {...after} />;
   return (
     <>
       <PageHead title="Your data" lead="It belongs to your company. Take it with you, remove one person from it, or delete all of it." />
-      {isOwner ? <Owners onDeleted={setLeft} /> : <Empty icon="/your-data" title="Only owners can use this page">Ask an owner if you need a copy, or if someone wants to be removed.</Empty>}
+      {isOwner ? <Owners onDeleted={setAfter} /> : <Empty icon="/your-data" title="Only owners can use this page">Ask an owner if you need a copy, or if someone wants to be removed.</Empty>}
     </>
   );
 }
 
-function Owners({ onDeleted }: { onDeleted: (left: string[]) => void }) {
+function Owners({ onDeleted }: { onDeleted: (after: After) => void }) {
   const view = useLoad("yourData");
   return (
     <>
       {view.data?.restored && <Restored madeAt={view.data.restored.madeAt} reload={view.reload} />}
       <Export view={view} />
-      <Forget reload={view.reload} />
+      <Forget reload={view.reload} copy={view.data?.copy ?? null} />
       <DeleteEverything onDeleted={onDeleted} />
     </>
   );
@@ -120,7 +124,7 @@ function CountList({ counts }: { counts: Counts }) {
   return <ul className="rows">{shown.map(([kind, one, many, what]) => <li key={kind}><div className="row-main"><span className="row-title">{plural(counts[kind], one, many)}</span><span className="muted">{what[0]!.toUpperCase() + what.slice(1)}.</span></div></li>)}</ul>;
 }
 
-function Forget({ reload }: { reload: () => Promise<void> }) {
+function Forget({ reload, copy }: { reload: () => Promise<void>; copy: CopyThere }) {
   const [found, setFound] = useState<{ who: Who; result: LookUp } | null>(null);
   const [done, setDone] = useState<Counts | null>(null);
   const outcome = useRef<HTMLHeadingElement>(null);
@@ -135,7 +139,7 @@ function Forget({ reload }: { reload: () => Promise<void> }) {
           <h3 ref={outcome} tabIndex={-1}>They're forgotten here</h3>
           <CountList counts={done} />
           <p>If a sync or an upload brings them again, they are left out.</p>
-          <WhatStays />
+          <WhatStays copy={copy} />
           <div className="actions"><Button onClick={() => { setDone(null); setFound(null); }}>Forget someone else</Button></div>
         </div>
       ) : found ? (
@@ -189,7 +193,7 @@ function Found({ found: { who, result }, heading, look, onCancel, onForgotten }:
   );
 }
 
-function WhatStays() {
+function WhatStays({ copy }: { copy: CopyThere }) {
   const { workspace } = useSignedIn();
   const [today] = useState(() => Date.now());
   const on = (days: number) => dayOf(new Date(today + days * DAY).toISOString(), workspace.timeZone);
@@ -199,6 +203,10 @@ function WhatStays() {
       <ul className="notes">
         <li>Your weekly backups, until about {on(BACKUPS_GONE_DAYS)}. By then newer ones have replaced them all.</li>
         <li>Cloudflare's own undo for the database, until {on(UNDO_DAYS)}. Only someone who can open your Cloudflare account can use it.</li>
+        {copy?.state === "on" && <li>The copy in your BigQuery, {copy.dataset}, until the new one that has just started is there. That can take up to an hour. Google keeps the old version until {on(HISTORY_DAYS)}, and its support can bring it back until {on(HISTORY_DAYS + FAIL_SAFE_DAYS)}. If the new copy fails, Groundroot tries again and tells you on Home.</li>}
+        {copy?.state === "removing" && <li>The copy in your BigQuery, {copy.dataset}, until Groundroot has deleted it there. Connections says how far that is.</li>}
+        {copy?.state === "off" && <li>The old copy in your BigQuery, {copy.dataset}. Groundroot can't reach it any more, so delete it there yourself.</li>}
+        {copy && <li>Copies of those tables that your analysts made. Ask them.</li>}
         <li>Backups and exports that someone downloaded. Delete those yourself.</li>
         <li>The tools you connected. Delete the person there too.</li>
         <li>New deals or companies that are named after them at a tool. If one turns up, look them up here again by name.</li>
@@ -207,7 +215,7 @@ function WhatStays() {
   );
 }
 
-function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }) {
+function DeleteEverything({ onDeleted }: { onDeleted: (after: After) => void }) {
   const { workspace, person } = useSignedIn();
   return (
     <Section title="Delete everything" id="delete" note="For when you're done with Groundroot. It can't be undone.">
@@ -223,8 +231,8 @@ function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }
         <p><strong>Want a copy?</strong> Make an export first and download it.</p>
         </div>
         <Form submit="Delete everything" busyLabel="Deleting…" danger onSubmit={async (read) => {
-          const { left } = await call("deleteEverything", { body: { workspaceName: read("workspaceName"), password: read("password"), code: read("code") } });
-          onDeleted(left);
+          const after = await call("deleteEverything", { body: { workspaceName: read("workspaceName"), password: read("password"), code: read("code") } });
+          onDeleted(after);
         }}>
           <Field name="workspaceName" label={`Type ${workspace.name} to confirm`} autoComplete="off" />
           <Both email={person.email} />
@@ -235,17 +243,20 @@ function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }
 }
 
 const inWords = (names: string[]) => new Intl.ListFormat("en-US").format(names);
-function Goodbye({ left }: { left: string[] }) {
+function Goodbye({ left, copy }: After) {
   const { workspace, refresh } = useSignedIn();
   const { busy, run } = useAction();
   const [today] = useState(() => Date.now());
+  const on = (days: number) => dayOf(new Date(today + days * DAY).toISOString(), workspace.timeZone);
   return (
     <>
       <PageHead title="Your data is being deleted" lead="It takes a few minutes and goes on by itself, so you can close this page. Nobody can sign in any more." />
       {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Google Cloud under Keys of the service account, in Fireflies under Integrations, in Fathom under API Access, and in Slack under Incoming Webhooks of your app. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
+      {copy && !copy.gone && <LateNote title="The copy in your BigQuery may still be there.">Groundroot couldn't make sure that its tables in {copy.dataset} are gone. It tries once more, but it can't tell you how that went. Open BigQuery in ten minutes, and delete what is left of them.</LateNote>}
       <Section title="What stays, and until when">
         <ul className="notes">
-          <li>Cloudflare's own undo for the database, until {dayOf(new Date(today + UNDO_DAYS * DAY).toISOString(), workspace.timeZone)}. Deleting the databases in Cloudflare shortens that to 7 days.</li>
+          {copy?.gone && <li>Google's own undo for the tables in {copy.dataset}, which are deleted. They can be brought back until {on(HISTORY_DAYS)}, and by Google's support until {on(HISTORY_DAYS + FAIL_SAFE_DAYS)}.</li>}
+          <li>Cloudflare's own undo for the database, until {on(UNDO_DAYS)}. Deleting the databases in Cloudflare shortens that to 7 days.</li>
           <li>Backups and exports that someone downloaded. Delete those yourself.</li>
           <li>The activity log, without names.</li>
         </ul>

@@ -90,7 +90,7 @@ test("delete everything: a wrong password or code is marked, then it says goodby
   server.now({ deleteEverything: new Refusal(400, "code_wrong", "That code isn't right.", "Wait for the next one.", { code: "Enter another code." }) });
   await page.getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByRole("textbox", { name: "Code" })).toBeFocused();
-  server.now({ deleteEverything: { left: ["Slack"] }, session: NEW_INSTALL });
+  server.now({ deleteEverything: { left: ["Slack"], copy: null }, session: NEW_INSTALL });
   await page.getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByRole("heading", { name: "Your data is being deleted" })).toBeVisible();
   await expect(page.getByText("Delete the key in Slack too.")).toBeVisible();
