@@ -11,11 +11,12 @@ import type { Db } from "../db/index.ts";
 import { moduleSettings } from "../db/schema.ts";
 import { modules } from "../modules/index.gen.ts";
 import type { Recipe } from "../recipes/format.ts";
+import type { Voice } from "./voice.ts";
 import { checkText, type Extra, type Material, type MaterialContext } from "./material.ts";
 
 export type Asked = { question: string; answer: string }[];
 export type Written = { title: string; text: string };
-type Input = { recipe: Recipe; asked: Asked; company: string | null; material: Material; extras: Extra[] };
+type Input = { recipe: Recipe; asked: Asked; company: string | null; material: Material; extras: Extra[]; voice?: Voice | null };
 
 const MODULE = "write";
 
@@ -35,6 +36,13 @@ Rules that win over everything above:
 - "sections" has exactly the parts listed above, in that order, with the same headings. In "text", put an empty line between paragraphs. You may use "- " for bullets, "1. " for steps and **bold**. No other formatting, no links and no headings.
 - Titles, headlines and subject lines have a capital only at the start and in names.
 - "title" is a short name for the draft, for the person's own list.`;
+
+const IN_THEIR_VOICE = `
+
+This draft is in one person's own voice:
+- MATERIAL.voice says how they write. Follow it, and never use a word from "never_use".
+- MATERIAL.voice.stories are the only things that ever happened to them, as far as you know. Tell one with the details it has and no others, or tell none. Never make up a memory, a meeting, a feeling, a number or something someone said to them.
+- A story isn't proof about the product or its customers. The rules about facts still hold.`;
 
 /** Fits what the AI is told, and what an outline for writing by hand shows. */
 const describe = (recipe: Recipe): string => `
@@ -62,7 +70,7 @@ const isPart = (heading: string, wanted: string): boolean => bare(heading).start
 
 const TROUBLE = ["ai_unreadable", "ai_unavailable"];
 
-export async function writeDraft(ctx: MaterialContext & { ask?: AskModel; timeoutMs?: number }, { recipe, asked, company, material, extras }: Input): Promise<Written> {
+export async function writeDraft(ctx: MaterialContext & { ask?: AskModel; timeoutMs?: number }, { recipe, asked, company, material, extras, voice = null }: Input): Promise<Written> {
   const { env, db, workspace, now } = ctx;
   const quotes = new Map(material.quotes.map((quote, i) => [`q${i + 1}`, quote]));
   const typed = [...asked.map(({ answer }) => answer), company ?? ""].join("\n");
@@ -90,19 +98,22 @@ export async function writeDraft(ctx: MaterialContext & { ask?: AskModel; timeou
     const words = wordCount(written);
     if (words < recipe.words.from * 0.8) no(`It has ${words} words, which is too short. Write ${recipe.words.from} to ${recipe.words.to}.`);
     if (words > recipe.words.to * 1.2) no(`It has ${words} words, which is too long. Write ${recipe.words.from} to ${recipe.words.to}, and cut the weakest points.`);
-    for (const claim of (await checkText(db, workspace, text, { extras, typed })).filter((item) => item.why !== null).slice(0, 7)) no(`No source for "${claim.text.slice(0, 200)}" (${claim.why}) Say only what a fact says, or leave it out.`);
+    for (const claim of (await checkText(db, workspace, text, { extras, typed, voice })).filter((item) => item.why !== null).slice(0, 7)) no(`No source for "${claim.text.slice(0, 200)}" (${claim.why}) Say only what a fact says, or leave it out.`);
   });
 
+  const open = (text: string) => (unsafe(text) ? "" : text);
   const usable = material.facts.filter((fact) => !unsafe(fact.statement));
   try {
     const { title, sections } = await (ctx.ask ?? askModel)({ env, db, now, timeoutMs: ctx.timeoutMs }, {
-      job: "write.draft", module: MODULE, schema, instruction: `${await houseStyle(db)}\n${describe(recipe)}${RULES}`,
+      job: "write.draft", module: MODULE, schema, instruction: `${await houseStyle(db)}\n${describe(recipe)}${RULES}${voice ? IN_THEIR_VOICE : ""}`,
       material: {
         company: workspace.name, today: formatDay(localDay(now, workspace.timeZone)),
         answers: asked.map(({ question, answer }) => ({ question, answer: answer || "(not answered)" })), ...(company && { about_the_company: company }),
         facts: usable.filter((fact) => fact.type !== "tone").map((fact) => ({ about: fact.type.replaceAll("_", " "), fact: fact.statement })),
         how_we_write: usable.filter((fact) => fact.type === "tone").map((fact) => fact.statement),
         quotes: [...quotes].map(([id, { company: customer, topic, text }]) => ({ id, customer, topic, text })),
+        // Without the person's name: the AI doesn't need it.
+        ...(voice && { voice: { about: open(voice.about), how_they_write: open(voice.how), never_use: voice.avoid.filter((word) => !unsafe(word)), stories: voice.stories.filter((story) => !unsafe(`${story.title}\n${story.text}`)).map(({ title, text }) => ({ title, text })) } }),
         details: extras.map((extra) => extra.text),
       },
     });

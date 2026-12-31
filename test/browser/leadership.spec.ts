@@ -110,6 +110,18 @@ test("an owner writes the missing part by keyboard, and approving with an empty 
   await expect(page.getByRole("button", { name: /^(?:Edit|Write)/ })).toHaveCount(0);
 });
 
+test("after saving, the window stays until the new version is here, so that approving at once names that one", async ({ page, api }) => {
+  const server = await api(answers());
+  await page.goto(PAGE);
+  await press(page, "Write: What's needed");
+  await dialog(page).getByLabel("Text, one line for each point").fill("A yes or no on the trade show.");
+  server.now({ module: NEVER });
+  await press(dialog(page), "Save");
+  await expect(said(page)).toHaveText("Your wording is saved.");
+  await expect(dialog(page)).toBeVisible();
+  expect(server.last("editSummary").body).toMatchObject({ rev: 2 });
+});
+
 test("only an approved one can be shared, a link can be ended, and a correction is a new version", async ({ page, api }) => {
   const server = await api(answers());
   await open(page);

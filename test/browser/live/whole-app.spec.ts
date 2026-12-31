@@ -22,6 +22,8 @@ let backup: string;
 /** What the owner's phone and paper hold. */
 let key: string;
 let backupCodes: string[];
+/** A draft with every part of the quality check on its page. */
+let checkedDraft: string;
 /** Keys for the assistants of both, made on the page. */
 let ownerKey: string;
 let readerKey: string;
@@ -230,6 +232,40 @@ test("a draft without AI: an outline, a claim that is marked, and a reader who s
   await expect(reader.getByRole("article")).toContainText("The Standard plan is $9 per person per month.");
 });
 
+test("an idea becomes a topic and a draft, a legal line waits for a sign-off, and the file comes out clean", async () => {
+  await owner.goto(`${HUB}/m/write/topics`);
+  const questions = owner.getByRole("region", { name: "Questions buyers ask" });
+  const add = questions.getByRole("button", { name: /^Add / }).first();
+  const title = (await add.getAttribute("aria-label"))!.slice("Add ".length);
+  await add.click();
+  await owner.getByRole("link", { name: `Start a draft: ${title}` }).click();
+  await owner.getByRole("link", { name: "LinkedIn post" }).click();
+  await owner.getByRole("button", { name: /outline/ }).click();
+  const text = owner.getByRole("textbox", { name: "Text", exact: true });
+  await text.fill("In order to plan a week, ask your lawyer first.");
+  await owner.getByRole("button", { name: "Save and check" }).click();
+  await expect(owner.getByText("Only the rules in code ran")).toBeVisible();
+  await owner.getByRole("button", { name: "Mark it ready for readers" }).click();
+  await expect(owner.getByRole("alert")).toContainText("nobody has signed off");
+  await owner.getByRole("button", { name: "Sign off this text" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "I answer for it" }).click();
+  await expect(owner.getByRole("heading", { name: "Signed off" })).toBeVisible();
+  const [file] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Download as Markdown" }).click()]);
+  expect(readFileSync(await file.path(), "utf8")).toBe("In order to plan a week, ask your lawyer first.\n");
+  checkedDraft = new URL(owner.url()).searchParams.get("draft")!;
+});
+
+test("a person approves their own voice, and an editor can pick it", async () => {
+  await reader.goto(`${HUB}/m/write/voice`);
+  await reader.getByRole("textbox", { name: "How you write" }).fill("Short sentences.");
+  await reader.getByRole("button", { name: "Save and approve" }).click();
+  await expect(reader.getByText("Owners and editors can pick your name for a draft.")).toBeVisible();
+  await owner.goto(`${HUB}/m/write/voice`);
+  await expect(owner.getByRole("region", { name: "Others you can write for" }).getByRole("listitem")).toHaveCount(1);
+  await owner.goto(`${HUB}/m/write?recipe=linkedin-post`);
+  await expect(owner.getByRole("combobox", { name: "Whose voice is it in?" }).getByRole("option")).toHaveCount(2);
+});
+
 test("a chat without AI: it stays, and opens again for its person only", async () => {
   await owner.goto(`${HUB}/m/ask`);
   await owner.getByRole("button", { name: "How many new leads did we get last week?" }).click();
@@ -399,8 +435,8 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 });
 
 test("the real pages pass the accessibility check", async () => {
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
-    await owner.goto(`${HUB}${path}`);
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/ask", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/write/topics", "/m/write/voice", "/m/write?draft=@", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+    await owner.goto(`${HUB}${path.replace("@", checkedDraft)}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();
     expect(violations.map((violation) => `${path}: ${violation.id}`)).toEqual([]);

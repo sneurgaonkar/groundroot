@@ -27,11 +27,11 @@ export type ClaimSources = {
   /** Names from the database that turn up in the text. */
   knownNames: readonly string[];
 };
-export type ClaimKind = "number" | "quote" | "customer" | "competitor" | "comparison" | "proof" | "name";
+export type ClaimKind = "number" | "quote" | "customer" | "competitor" | "comparison" | "proof" | "name" | "story";
 /** `why` is null when it has a source. */
 export type Claim = { start: number; end: number; text: string; kind: ClaimKind; why: string | null; from: string[] };
 
-const WHY: Record<ClaimKind, string> = {
+export const WHY: Record<ClaimKind, string> = {
   number: "No approved fact has this number.",
   quote: "These aren't, word for word, the words of a quote marked safe to use.",
   customer: "It says something about customers that no approved fact or cleared quote says.",
@@ -39,6 +39,7 @@ const WHY: Record<ClaimKind, string> = {
   comparison: "It says you are better or the only one, and no approved fact backs that.",
   proof: "It promises a result or a feature that no approved fact backs.",
   name: "It names someone who isn't in your approved facts or cleared quotes.",
+  story: "It tells something that the person didn't approve as their story.",
 };
 const WAITING = "A draft in the Brain says this, but nobody has approved it yet.";
 const TYPED = "Only your own answer says this. No approved fact does.";
@@ -47,14 +48,14 @@ const TYPED = "Only your own answer says this. No approved fact does.";
 
 const FILLER = new Set("a an and are as at be been but by can could did do does for from get gets give go going had has have having here how if in into is it its just kind let like lot made make makes many may might more most much must my need needs next no not now of off on once one only or other our out over own per really s same see should so some still such t take takes than that the their them then there these they thing things this those through to too under until up us use used uses using very via want wants was way we well were what when where which while who whole why will with without won would yes yet you your also already always any anyone back because become before after about around both each either else enough even ever every everyone few first keep keeps know last least less look looks never nothing right say says show shows simply something sure tell tells think ask asks asked today together try turn while work works working find finds help helps people person team teams company companies business day days week weeks month months year years time times unlike versus vs compared against whereas".split(" "));
 /** "filled", "fills" and "filling" are one word here. */
-const stem = (word: string): string => {
+export const stem = (word: string): string => {
   let cut = word.replace(/'s$|'$/, "");
   if (cut.length > 4) cut = cut.replace(/ies$/, "y").replace(/(?:sses)$/, "ss").replace(/(?<=[^s])s$/, "").replace(/(?:ing|ed)$/, "").replace(/([b-df-hj-km-np-rtv-z])\1$/, "$1");
   else if (cut.length === 4) cut = cut.replace(/(?<=[^sui])s$/, ""); // "gaps", and not "plus"
   return cut.length > 3 ? cut.replace(/e$/, "") : cut;
 };
-const allWords = (text: string): string[] => plain(text).replace(/[_/–—-]/g, " ").match(/[a-z][a-z']*|\d[\d,.]*/g) ?? [];
-const stemsOf = (text: string): Set<string> => new Set(allWords(text).filter((word) => /^[a-z]/.test(word) && word.length > 1 && !FILLER.has(word)).map(stem));
+export const allWords = (text: string): string[] => plain(text).replace(/[_/–—-]/g, " ").match(/[a-z][a-z']*|\d[\d,.]*/g) ?? [];
+export const stemsOf = (text: string): Set<string> => new Set(allWords(text).filter((word) => /^[a-z]/.test(word) && word.length > 1 && !FILLER.has(word)).map(stem));
 
 // --- Numbers ---
 
@@ -67,7 +68,7 @@ const SPELLED = `(?:${Object.keys(SMALL).filter((word) => word !== "one" && word
 const NUMBER = new RegExp(`([$€£])?\\s?(\\d[\\d,]*(?:\\.\\d+)?|\\b${SPELLED}\\b)(?:[ -]?(k|m|hundred|thousand|million|billion)\\b)?(\\s?%|[ -]?percent\\b|[ -]?per cent\\b|x\\b| dollars?\\b| points?\\b)?`, "g");
 type Amount = { value: number; unit: string; start: number; end: number; before: string; after: string };
 
-function amountsIn(text: string): Amount[] {
+export function amountsIn(text: string): Amount[] {
   const lower = plain(text);
   return [...lower.matchAll(NUMBER)].flatMap((match) => {
     const [, sign, digits, times, mark] = match;
@@ -120,7 +121,7 @@ type Known = Evidence & { stems: Set<string>; amounts: Amount[] };
 const known = (item: Evidence): Known => { const whole = `${item.text} ${item.also ?? ""}`; return { ...item, stems: stemsOf(whole), amounts: amountsIn(item.text) }; };
 
 /** Every sentence of a text in light Markdown, with its place. Marks at the start of a line aren't part of it. */
-function* sentencesIn(text: string): Generator<{ start: number; text: string; heading: boolean }> {
+export function* sentencesIn(text: string): Generator<{ start: number; text: string; heading: boolean }> {
   let at = 0;
   for (const line of text.split("\n")) {
     const mark = /^\s*(?:(#{1,6})\s+|[-*+]\s+|\d{1,2}[.)]\s+|>\s?)*/.exec(line)![0];

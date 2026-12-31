@@ -116,6 +116,17 @@ test("a finding shows its number, where it sits, how sure each reason is, quotes
   await expect(page.getByRole("link", { name: "Answer these and more in Brain" })).toHaveAttribute("href", "/m/brain");
 });
 
+test("after saving, the window stays until the new version is here, so that approving at once names that one", async ({ page, api }) => {
+  const server = await api(answers());
+  await open(page);
+  await press(page, "Edit the wording of New leads");
+  server.now({ module: NEVER });
+  await press(dialog(page), "Save");
+  await expect(said(page)).toHaveText("Your wording is saved.");
+  await expect(dialog(page)).toBeVisible();
+  expect(server.last("editReview").body).toMatchObject({ rev: 3 });
+});
+
 test("wording is edited around numbers that stay placeholders, and a refusal marks the field", async ({ page, api }) => {
   const server = await api(answers(FULL, { editReview: new Refusal(400, "review_text", "That wording can't be saved.", "Look at the marked field and try again.", { text: "Use the number from the list." }) }));
   await open(page);

@@ -46,6 +46,8 @@ export const JOBS: Record<AiJob, JobSettings> = {
   "write.draft": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000, effort: "low" },
   // One page at a time, and all it does is point.
   "links.pick": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000, effort: "low" },
+  // Two of these run side by side, with a person waiting.
+  "write.review": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 5_000, timeoutMs: 45_000, effort: "low" },
   "signals.tell": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
   "reports.reason": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
 };

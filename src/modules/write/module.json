@@ -9,6 +9,8 @@
   "order": 200,
   "menu": { "group": "work", "note": "Drafts from your facts" },
   "pages": [
+    { "name": "topics", "title": "Topics", "section": "What to write", "min_role": "editor", "reads": ["search_rows", "facts"], "description": "What to write about next, from the searches that almost find you and the questions buyers ask." },
+    { "name": "voice", "title": "Your voice", "section": "How you write", "description": "How you write, and the stories that may be told in your name. Only you can change or approve it." },
     { "name": "library", "title": "Library", "section": "Shared with the team", "description": "AI skills, prompts and recipes that your team shares. An owner approves each one, and anyone can copy it." },
     { "name": "links", "title": "Internal links", "section": "Your website", "description": "Places on your own pages where a link to another of your pages would help, with the words that are already there.", "needs": [] }
   ]

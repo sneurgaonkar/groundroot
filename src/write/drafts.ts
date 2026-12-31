@@ -13,16 +13,25 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, user, type Json } from "../db/schema.ts";
 import { FACT_KINDS, QUOTE_TOPICS } from "../recipes/format.ts";
+import { toPlain } from "../modules/write/copy.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
+import { commentsOf, reviewOf, stopsIn, textHash } from "./comments.ts";
 import { outline, writeDraft } from "./draft.ts";
-import { checkText, factLabel, factLink, readCleared, readExtras, readMaterial, type MaterialContext } from "./material.ts";
+import { checkText, factLabel, factLink, readCleared, readExtras, readMaterial, sourcesNow, withoutTeamNotes, type Extra, type MaterialContext } from "./material.ts";
+import { blanksIn } from "./passes.ts";
 import { findRecipe } from "./recipes.ts";
+import { findLinked, isFree, linkTopic, topicFor } from "./topics.ts";
+import { isOpenVoice, readVoice } from "./voice.ts";
 
 defineErrors({
   drafts_full: { status: 409, what: "There are already 300 drafts, which is the most we keep.", next: "Delete some you don't need, then try again." },
   draft_changed: { status: 409, what: "Someone else changed this draft since you opened it, so yours wasn't saved.", next: "Copy your text, reload the page, and put in what is still missing." },
   draft_stopped: { status: 409, what: "Someone asked to be forgotten while this was being written, so we threw it away.", next: "Try again. The new draft leaves them out." },
-  draft_open_claims: { status: 409, what: "More of this draft has no source now than when you looked.", next: "Check the marked sentences again, then decide." },
+  draft_open_claims: { status: 409, what: "This draft says something that has no source, so it wasn't marked ready.", next: "Change or take out each marked sentence. Or add what is true to the Brain, and it counts once it's approved." },
+  draft_needs_sign_off: { status: 409, what: "This draft touches a legal, tax, medical or money topic, and nobody has signed off this version of the text.", next: "Read the marked sentences. If you take responsibility for them, sign off, then try again." },
+  draft_nothing_to_sign: { status: 409, what: "Nothing in this draft needs a sign-off now.", next: "Reload the page to see where it stands." },
+  draft_sources_changed: { status: 409, what: "A fact, a quote or a voice profile changed in the same moment, so nothing was done.", next: "Try again. The draft is then checked against what is approved now." },
+  draft_blanks: { status: 409, what: "This draft still has blanks in square brackets, so it wasn't downloaded.", next: "Fill them in or take them out, and save. For words that really belong in brackets, use round ones." },
 });
 
 type Row = typeof outputs.$inferSelect;
@@ -45,18 +54,22 @@ const stored = z.object({
   /** What the person typed at the start, for checking names and dates later. */
   typed: z.string(),
   reads: z.object({ facts: z.array(z.enum(FACT_KINDS)), quotes: z.array(z.enum(QUOTE_TOPICS)) }),
+  /** The person it is written for. */
+  voice: z.string().nullable().default(null),
+  /** The version of the text that someone signed off. It counts for no other. */
+  signed: z.string().nullable().default(null),
   savedAt: z.iso.datetime(), savedBy: z.string(),
   versions: z.array(z.object({ title: z.string(), text: z.string(), savedAt: z.iso.datetime(), savedBy: z.string() })),
 });
-type Stored = z.output<typeof stored>;
+export type Stored = z.output<typeof stored>;
 /** The text of the row as it is saved. Every change compares it, also one made by forgetting a person. */
 const raw = sql<string>`${outputs.bodyJson} || ${outputs.status}`;
 
 const isDraft = and(eq(outputs.module, MODULE), eq(outputs.kind, KIND));
-const oneOf = (id: string): SQL => and(isDraft, eq(outputs.id, id))!;
-const markOf = (env: Env, text: string) => fingerprint(env.ENCRYPTION_SECRET, "write.draft", text);
+export const oneOf = (id: string): SQL => and(isDraft, eq(outputs.id, id))!;
+export const markOf = (env: Env, text: string) => fingerprint(env.ENCRYPTION_SECRET, "write.draft", text);
 
-async function read({ db, actor }: Pick<DraftContext, "db" | "actor">, id: string): Promise<{ row: Row; body: Stored; from: z.output<typeof sourced>; raw: string }> {
+export async function read({ db, actor }: Pick<DraftContext, "db" | "actor">, id: string): Promise<{ row: Row; body: Stored; from: z.output<typeof sourced>; raw: string }> {
   const [found] = await db.select({ row: outputs, raw }).from(outputs).where(oneOf(id)).limit(1);
   // A draft that isn't ready doesn't exist for a reader, and the answer is the same.
   if (!found || (actor.role === "reader" && found.row.status !== "approved")) throw new AppError("not_found");
@@ -66,15 +79,27 @@ async function read({ db, actor }: Pick<DraftContext, "db" | "actor">, id: strin
 const quotesIn = async (db: Db, text: string) => (await readCleared(db, { inText: text })).map((quote) => quote.id);
 const names = async (db: Db): Promise<Map<string, string>> => new Map((await db.select({ id: user.id, name: user.name }).from(user)).map((row) => [row.id, row.name]));
 
+/** Everything the text states, with what backs it. Once a voice isn't approved any more, its stories back nothing. */
+async function claimsOf({ db, workspace }: Pick<DraftContext, "db" | "workspace">, { typed, voice }: Stored, extras: Extra[], text: string): Promise<DraftView["claims"]> {
+  const person = voice === null ? null : await readVoice(db, voice) ?? { stories: [] };
+  return (await checkText(db, workspace, text, { extras, typed, voice: person })).map(({ text: sentence, kind, why, sources }) => ({ text: sentence, kind, why, sources }));
+}
+
 async function show(ctx: DraftContext, { row, body, from: { extras }, raw: text }: Awaited<ReturnType<typeof read>>): Promise<DraftView> {
-  const { env, db, workspace, actor } = ctx;
+  const { env, db, actor } = ctx;
   const people = await names(db);
   const { title, recipe, savedAt, email, check } = body;
+  const hash = await textHash(env, body.text);
   const basic = { id: row.id, title, recipe, savedAt, email, check, text: body.text, mark: await markOf(env, text), status: row.status === "approved" ? "approved" as const : "draft" as const, by: people.get(body.savedBy) ?? null };
-  if (actor.role === "reader") return { ...basic, claims: [], notes: [], material: { facts: [], quotes: [] }, versions: [] };
-  const [material, claims] = await Promise.all([readMaterial(db, body.reads, `${title}\n${body.typed}`), checkText(db, workspace, body.text, { extras, typed: body.typed })]);
+  if (actor.role === "reader") return { ...basic, claims: [], notes: [], material: { facts: [], quotes: [] }, versions: [], stops: [], signedOff: null, review: null, voice: null, topic: null };
+  const [material, claims, comments, voice, topic] = await Promise.all([
+    readMaterial(db, body.reads, `${title}\n${body.typed}`), claimsOf(ctx, body, extras, body.text), commentsOf(db, row.id), body.voice ? readVoice(db, body.voice) : null, topicFor(db, row.id),
+  ]);
   return {
-    ...basic, notes: body.notes, claims: claims.map(({ text: sentence, kind, why, sources }) => ({ text: sentence, kind, why, sources })),
+    ...basic, notes: body.notes, claims, topic,
+    stops: stopsIn(body.text, comments), review: reviewOf(row, body.text, hash, comments, people),
+    signedOff: body.signed === hash && row.signedOffAt ? { by: people.get(row.signedOffBy ?? "") ?? null, at: row.signedOffAt.toISOString() } : null,
+    voice: body.voice ? { name: people.get(body.voice) ?? null, open: voice !== null } : null,
     material: { facts: [...extras, ...material.facts.map((fact) => ({ label: factLabel(fact.key), text: fact.statement, link: factLink(fact.key) }))], quotes: material.quotes.map(({ company, text: words }) => ({ company, text: words })) },
     versions: body.versions.map(({ savedBy, ...version }) => ({ ...version, by: people.get(savedBy) ?? null })),
   };
@@ -91,22 +116,31 @@ export async function listDrafts(db: Db, reader: boolean): Promise<DraftRow[]> {
 }
 
 type Create = z.output<typeof writeApi.createDraft.body>;
-export async function createDraft(ctx: DraftContext, { id, how, answers, campaign, company, answer, recipe: name }: Create): Promise<DraftView> {
+export async function createDraft(ctx: DraftContext, { id, how, answers, campaign, company, answer, recipe: name, voice: personId, topic: topicId }: Create): Promise<DraftView> {
   const { env, db, actor, ipHash, now } = ctx;
   const again = async () => (await db.select({ by: outputs.createdBy }).from(outputs).where(oneOf(id)).limit(1))[0]?.by === actor.id;
   if (await again()) return readDraft(ctx, id);
 
   const forgotten = await countForgotten(env);
   const { recipe } = await findRecipe(db, name);
-  const asked = recipe.ask.map((question, i) => ({ question: question.name, answer: answers[i] ?? "" }));
+  const voice = personId === null ? null : await readVoice(db, personId);
+  if (personId !== null && !voice) throw new AppError("voice_closed");
+  const topic = topicId === null ? null : await findLinked(ctx, topicId);
+  // Someone can paste a note that is for the team. It goes no further than their own keyboard.
+  let kept = false;
+  const clean = async (text: string) => { const { text: left, leftOut } = await withoutTeamNotes(db, text); kept ||= leftOut; return left.trim(); };
+  const asked: { question: string; answer: string }[] = topic ? [{ question: "What it is about", answer: await clean([topic.title, topic.brief ?? ""].join("\n")) }] : [];
+  for (const [i, question] of recipe.ask.entries()) asked.push({ question: question.name, answer: await clean(answers[i] ?? "") });
   const typed = [...asked.map((item) => item.answer), company ?? ""].filter(Boolean).join("\n");
+  const told = voice && { ...voice, about: await clean(voice.about), how: await clean(voice.how), stories: await Promise.all(voice.stories.map(async (story) => ({ ...story, text: await clean(story.text) }))) };
   const { extras, notes, quoted } = await readExtras(ctx, recipe, { campaign, company, answer });
   const material = await readMaterial(db, recipe, typed, quoted);
-  const { title, text } = how === "ai" ? await writeDraft(ctx, { recipe, asked, company, material, extras }) : outline(recipe);
+  const { title, text } = how === "ai" ? await writeDraft(ctx, { recipe, asked, company, material, extras, voice: told }) : outline(recipe);
   const questioned = material.facts.filter((fact) => fact.questioned).length;
   const body: Stored = {
     title, text, recipe: recipe.title, email: recipe.email, check: recipe.check, typed, reads: { facts: recipe.facts, quotes: recipe.quotes },
-    notes: [...notes, ...(questioned > 0 ? [`${questioned === 1 ? "A fact it could use is" : `${questioned} facts it could use are`} being questioned in the Brain.`] : [])],
+    notes: [...notes, ...(questioned > 0 ? [`${questioned === 1 ? "A fact it could use is" : `${questioned} facts it could use are`} being questioned in the Brain.`] : []), ...(kept ? ["Something you typed is marked as internal in the Brain, so it was left out."] : [])],
+    voice: personId, signed: null,
     savedAt: now.toISOString(), savedBy: actor.id, versions: [],
   };
   await changeIf(db, {
@@ -114,8 +148,11 @@ export async function createDraft(ctx: DraftContext, { id, how, answers, campaig
     // What was read before the AI started may quote someone who is gone by now.
     draft_stopped: sql`(select count(*) from forgotten) = ${forgotten}`,
     drafts_full: sql`(select count(*) from ${outputs} where ${isDraft}) < ${MOST}`,
+    ...(personId !== null && { voice_closed: isOpenVoice(personId) }),
+    ...(topicId !== null && { topic_taken: isFree(topicId) }),
   }, [
     db.insert(outputs).values({ id, module: MODULE, kind: KIND, subjectRef: `recipe:${name}`, bodyJson: body as Json, sourcesJson: { extras, quotes: await quotesIn(db, text) } as Json, status: "draft", createdBy: actor.id }).onConflictDoNothing(),
+    ...(topicId === null ? [] : [linkTopic(db, topicId, id, now)]),
     auditInsert(db, { actorId: actor.id, action: "draft.create", targetKind: "draft", targetId: id, result: "ok", ipHash }),
   ]);
   return readDraft(ctx, id);
@@ -126,7 +163,7 @@ export async function startDraft({ db, now }: { db: Db; now: Date }, { id, recip
   const { recipe } = await findRecipe(db, name);
   const body: Stored = {
     ...outline(recipe), recipe: recipe.title, email: recipe.email, check: recipe.check, typed: "", reads: { facts: recipe.facts, quotes: recipe.quotes },
-    notes: [note], savedAt: now.toISOString(), savedBy: "", versions: [],
+    notes: [note], voice: null, signed: null, savedAt: now.toISOString(), savedBy: "", versions: [],
   };
   await changeIf(db, { drafts_full: sql`(select count(*) from ${outputs} where ${isDraft}) < ${MOST}` }, [
     db.insert(outputs).values({ id, module: MODULE, kind: KIND, subjectRef: `recipe:${name}`, bodyJson: body as Json, sourcesJson: { extras: [], quotes: [] }, status: "draft" }).onConflictDoNothing(),
@@ -134,7 +171,7 @@ export async function startDraft({ db, now }: { db: Db; now: Date }, { id, recip
 }
 
 /** The row must still be what the person saw, checked in the same step as the change. */
-const unchanged = (db: Db, id: string, seen: string) => exists(db.select({ id: outputs.id }).from(outputs).where(and(oneOf(id), sql`${raw} = ${seen}`)));
+export const unchanged = (db: Db, id: string, seen: string) => exists(db.select({ id: outputs.id }).from(outputs).where(and(oneOf(id), sql`${raw} = ${seen}`)));
 
 export async function saveDraft(ctx: DraftContext, id: string, { title, text, mark }: { title: string; text: string; mark: string }): Promise<DraftView> {
   const { env, db, actor, ipHash, now } = ctx;
@@ -142,34 +179,78 @@ export async function saveDraft(ctx: DraftContext, id: string, { title, text, ma
   if (body.title === title && body.text === text) return readDraft(ctx, id); // Nothing new, or the same request again.
   if (mark !== await markOf(env, seen)) throw new AppError("draft_changed");
   const { savedAt, savedBy } = body;
-  const next: Stored = { ...body, title, text, savedAt: now.toISOString(), savedBy: actor.id, versions: [{ title: body.title, text: body.text, savedAt, savedBy }, ...body.versions].slice(0, MOST_VERSIONS) };
-  const sources = { ...from, quotes: [...new Set([...from.quotes, ...await quotesIn(db, text)])] };
+  const next: Stored = { ...body, title, text, savedAt: now.toISOString(), savedBy: actor.id, signed: null, versions: [{ title: body.title, text: body.text, savedAt, savedBy }, ...body.versions].slice(0, MOST_VERSIONS) };
+  const quoted = JSON.stringify([...new Set([...from.quotes, ...await quotesIn(db, text)])]);
   await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen) }, [
     // Readers were shown another text, so a new one waits until someone marks it ready again.
-    db.update(outputs).set({ bodyJson: next as Json, sourcesJson: sources as Json, status: "draft", approvedBy: null, approvedAt: null }).where(oneOf(id)),
+    db.update(outputs).set({ bodyJson: next as Json, sourcesJson: sql`json_set(${outputs.sourcesJson}, '$.quotes', json(${quoted}))`, status: "draft", approvedBy: null, approvedAt: null, signedOffBy: null, signedOffAt: null }).where(oneOf(id)),
     auditInsert(db, { actorId: actor.id, action: "draft.save", targetKind: "draft", targetId: id, result: "ok", ipHash }),
   ]);
   return readDraft(ctx, id);
 }
 
-export async function checkDraft(ctx: DraftContext, id: string, text: string): Promise<Pick<DraftView, "claims">> {
+export async function checkDraft(ctx: DraftContext, id: string, text: string): Promise<Pick<DraftView, "claims" | "stops">> {
   const { body, from: { extras } } = await read(ctx, id);
-  const claims = await checkText(ctx.db, ctx.workspace, text, { extras, typed: body.typed });
-  return { claims: claims.map(({ text: sentence, kind, why, sources }) => ({ text: sentence, kind, why, sources })) };
+  const [claims, comments] = await Promise.all([claimsOf(ctx, body, extras, text), commentsOf(ctx.db, id)]);
+  return { claims, stops: stopsIn(text, comments) };
 }
 
-/** Marking it ready is a person's yes, with the number of open claims they were shown. */
-export async function readyDraft(ctx: DraftContext, id: string, { ready, mark, open }: { ready: boolean; mark: string; open: number }): Promise<DraftView> {
+const signedFor = async (env: Env, row: Row, body: Stored) => row.signedOffAt !== null && body.signed === await textHash(env, body.text);
+/** What keeps a saved draft inside the team. No page decides this: every way out asks here. */
+async function refuseIfStopped(ctx: DraftContext, { row, body }: Awaited<ReturnType<typeof read>>): Promise<void> {
+  const { claims, stops } = await checkDraft(ctx, row.id, body.text);
+  // First, because a sign-off can't open it.
+  if (claims.some((claim) => claim.why !== null)) throw new AppError("draft_open_claims");
+  if (stops.length > 0 && !await signedFor(ctx.env, row, body)) throw new AppError("draft_needs_sign_off");
+}
+const readSources = async (db: Db): Promise<string> => (await db.all<{ now: string }>(sql`select ${sourcesNow} as now`))[0]!.now;
+
+export async function readyDraft(ctx: DraftContext, id: string, { ready, mark }: { ready: boolean; mark: string }): Promise<DraftView> {
   const { env, db, actor, ipHash, now } = ctx;
-  const { row, body, raw: seen } = await read(ctx, id);
+  const sources = await readSources(db);
+  const found = await read(ctx, id);
+  const { row, raw: seen } = found;
   if ((row.status === "approved") === ready) return readDraft(ctx, id);
   if (mark !== await markOf(env, seen)) throw new AppError("draft_changed");
-  if (ready && (await checkDraft(ctx, id, body.text)).claims.filter((claim) => claim.why !== null).length > open) throw new AppError("draft_open_claims");
-  await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen) }, [
+  if (ready) await refuseIfStopped(ctx, found);
+  await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen), ...(ready && { draft_sources_changed: sql`${sourcesNow} = ${sources}` }) }, [
     db.update(outputs).set(ready ? { status: "approved", approvedBy: actor.id, approvedAt: now } : { status: "draft", approvedBy: null, approvedAt: null }).where(oneOf(id)),
     auditInsert(db, { actorId: actor.id, action: ready ? "draft.ready" : "draft.unready", targetKind: "draft", targetId: id, result: "ok", ipHash }),
   ]);
   return readDraft(ctx, id);
+}
+
+/** One person answers for exactly this text. It opens no claim without a source. */
+export async function signOffDraft(ctx: DraftContext, id: string, mark: string): Promise<DraftView> {
+  const { env, db, actor, ipHash, now } = ctx;
+  const { row, body, raw: seen } = await read(ctx, id);
+  // The same request again, or a second person who was a moment later.
+  if (await signedFor(env, row, body)) return readDraft(ctx, id);
+  if (mark !== await markOf(env, seen)) throw new AppError("draft_changed");
+  if (stopsIn(body.text, await commentsOf(db, id)).length === 0) throw new AppError("draft_nothing_to_sign");
+  await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen) }, [
+    db.update(outputs).set({ bodyJson: { ...body, signed: await textHash(env, body.text) } as Json, signedOffBy: actor.id, signedOffAt: now }).where(oneOf(id)),
+    auditInsert(db, { actorId: actor.id, action: "draft.sign_off", targetKind: "draft", targetId: id, result: "ok", ipHash }),
+  ]);
+  return readDraft(ctx, id);
+}
+
+/** Invisible signs could carry a mark that nobody sees. A joiner inside an emoji or a script that needs it stays. */
+const HIDDEN = /[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu;
+/** The saved text and nothing else: no name of the draft, no marks, no comments, no sources. */
+export async function exportDraft(ctx: DraftContext, id: string, as: string): Promise<{ text: string; name: string; type: string }> {
+  const { db, actor, ipHash } = ctx;
+  if (as !== "md" && as !== "txt") throw new AppError("not_found");
+  const found = await read(ctx, id);
+  const { body, raw: seen } = found;
+  await refuseIfStopped(ctx, found);
+  if (blanksIn(body.text).length > 0) throw new AppError("draft_blanks");
+  await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen) }, [
+    auditInsert(db, { actorId: actor.id, action: "draft.export", targetKind: "draft", targetId: id, result: "ok", ipHash }),
+  ]);
+  const clean = body.text.replace(HIDDEN, "").trim();
+  const slug = body.title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return { text: `${as === "md" ? clean : toPlain(clean)}\n`, name: `${slug || "draft"}.${as}`, type: as === "md" ? "text/markdown" : "text/plain" };
 }
 
 /** Deleting twice changes nothing more and leaves one line in the activity log. */

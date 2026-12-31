@@ -252,15 +252,16 @@ describe("editing", () => {
     const list = async () => output.parse(await job.read({ db, env, now: NOW, workspace: space, role: "reader" }));
     expect(await list()).toMatchObject({ canEdit: false, recipes: [], drafts: [], campaigns: [] });
     expect((await send("reader", "GET", path(draft))).status).toBe(404);
-    // One sentence has no source. The person has to have seen that.
-    expect((await send("editor", "POST", path(draft, "/ready"), { ready: true, mark: draft.mark, open: 0 })).body.error.code).toBe("draft_open_claims");
-    const ready = (await send("editor", "POST", path(draft, "/ready"), { ready: true, mark: draft.mark, open: 1 })).body;
+    // The sentence has no source, so nobody but the team sees it.
+    expect((await send("editor", "POST", path(draft, "/ready"), { ready: true, mark: draft.mark })).body.error.code).toBe("draft_open_claims");
+    draft = (await send("editor", "POST", path(draft), { title: "One", text: "Staff get their shifts by text message.", mark: draft.mark })).body;
+    const ready = (await send("editor", "POST", path(draft, "/ready"), { ready: true, mark: draft.mark })).body;
     expect(ready.status).toBe("approved");
     expect((await list()).drafts).toHaveLength(1);
-    expect((await send("reader", "GET", path(draft))).body).toMatchObject({ text: "We save you 40 hours.", claims: [], versions: [], material: { facts: [], quotes: [] } });
+    expect((await send("reader", "GET", path(draft))).body).toMatchObject({ text: "Staff get their shifts by text message.", stops: [], review: null, claims: [], versions: [], material: { facts: [], quotes: [] } });
     await send("editor", "POST", path(draft), { title: "One", text: "Changed.", mark: ready.mark });
     expect((await send("reader", "GET", path(draft))).status).toBe(404);
-    expect(await actions()).toEqual(["draft.create", "draft.ready", "draft.save", "draft.save"]);
+    expect(await actions()).toEqual(["draft.create", "draft.ready", "draft.save", "draft.save", "draft.save"]);
   });
 
   test("deleting twice is one line in the log", async () => {
@@ -325,9 +326,9 @@ describe("recipes", () => {
 
 test("each route, for each role and for nobody", async () => {
   const draft = (await create("battlecard")).body;
-  const all = Object.values({ createDraft: API.createDraft, draft: API.draft, saveDraft: API.saveDraft, checkDraft: API.checkDraft, readyDraft: API.readyDraft, deleteDraft: API.deleteDraft, saveRecipe: API.saveRecipe, resetRecipe: API.resetRecipe });
+  const all = Object.values({ createDraft: API.createDraft, draft: API.draft, saveDraft: API.saveDraft, checkDraft: API.checkDraft, readyDraft: API.readyDraft, signOffDraft: API.signOffDraft, reviewDraft: API.reviewDraft, decideComment: API.decideComment, deleteDraft: API.deleteDraft, saveRecipe: API.saveRecipe, resetRecipe: API.resetRecipe });
   for (const { method, path, access } of all) {
-    const at = path.replace(":id", draft.id).replace(":name", "battlecard");
+    const at = path.replace(":id", draft.id).replace(":name", "battlecard").replace(":comment", "code_none");
     for (const role of ["owner", "editor", "reader", null] as const) {
       const { status } = await send(role, method, at, method === "POST" ? {} : undefined);
       if (role === null) expect(status, at).toBe(401);

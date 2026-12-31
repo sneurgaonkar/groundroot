@@ -23,8 +23,9 @@ export function EditWords({ review, work, finding, onClose, done }: { review: Re
       <div className="wide">
         <Form submit="Save" busyLabel="Saving…" onCancel={onClose} onSubmit={async (read) => {
           await call("editReview", { params: { id: review.id }, body: { rev: work.rev, finding: finding?.id ?? null, text: toStored(read("text"), parts.text), next: parts.next && toStored(read("next"), parts.next) } });
-          onClose();
+          // The window closes last: an approval right after this has to name the new version.
           await done("Your wording is saved.");
+          onClose();
         }}>
           <p>A part in curly brackets, such as <code>{parts.text.tokens[0]?.token ?? "{21}"}</code>, is filled in from your data. Move it or leave it out, but don't change it. That way no number in a review can be mistyped.</p>
           <TextAreaField name="text" label={finding ? "What happened" : "Summary"} rows={5} defaultValue={parts.text.text} />

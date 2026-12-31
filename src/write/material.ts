@@ -1,8 +1,9 @@
 // What a draft may be written from and checked against: approved facts, quotes
 // marked safe to use, and a few numbers from src/metrics. Code picks it. The
 // recipe says which kinds, and can't open anything else.
-import { and, desc, eq, gte, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
-import { findClaims, type Claim, type ClaimSources, type Evidence } from "../ai/claims.ts";
+import { and, desc, eq, gte, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
+import { findClaims, sentencesIn, type Claim, type ClaimSources, type Evidence } from "../ai/claims.ts";
+import { plain } from "../ai/verify.ts";
 import { namesIn } from "../ask/answer.ts";
 import { look, realDoors } from "../ask/lookups.ts";
 import { dates } from "../ask/periods.ts";
@@ -10,7 +11,7 @@ import { findTurn } from "../ask/chats.ts";
 import { listAnswers } from "../ask/saved.ts";
 import { unsafe } from "../ask/words.ts";
 import { readFacts, type Fact, type ReadFact } from "../brain/index.ts";
-import { mayBeWritten, outside } from "../brain/playbook.ts";
+import { mayBeWritten, outside, TEAM_DETAILS, textOf } from "../brain/playbook.ts";
 import { addDays, formatDay, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
@@ -19,6 +20,7 @@ import type { Db } from "../db/index.ts";
 import { calls, campaigns, changes, companies, facts, quotes, SAMPLE_PREFIX, utterances } from "../db/schema.ts";
 import { formatValue } from "../metrics/index.ts";
 import type { Recipe } from "../recipes/format.ts";
+import { withStories, type Voice } from "./voice.ts";
 
 /** A line of material that isn't in the Brain. It is saved with the draft, because a number is another one next month. */
 export type Extra = { label: string; text: string; link: string | null };
@@ -139,9 +141,33 @@ function rivalOf(fact: Pick<Fact, "type" | "key" | "statement" | "valueJson">): 
 }
 const evidence = (fact: Pick<Fact, "id" | "type" | "key" | "statement" | "valueJson">): Evidence => ({ id: fact.id, text: fact.statement, also: fact.key, about: rivalOf(fact) });
 
+const INTERNAL = "In the Brain, this is marked as internal, so it stays with your team.";
+const LEAST_WORDS = 4;
+const tidy = (text: string): string => plain(text).replace(/\s+/g, " ").replace(/[.!?"\s]+$/, "").trim();
+/**
+ * Sentences of a text that repeat, word for word, what the Brain keeps inside the
+ * team. Nothing of ours puts them there, but a person can type or paste one.
+ */
+export async function teamNotesIn(db: Db, text: string): Promise<{ start: number; text: string }[]> {
+  const rows = await db.select().from(facts).where(inArray(facts.status, ["approved", "draft"])).limit(2_000);
+  const open = rows.flatMap((fact) => outside(fact)?.statement ?? []).map(tidy).join("\n");
+  const notes = rows.flatMap((fact) => [
+    ...(outside(fact)?.statement === fact.statement ? [] : [fact.statement]), ...(fact.audience === "internal" ? [fact.sayLine ?? ""] : []),
+    ...TEAM_DETAILS.flatMap((name) => { const value = (fact.valueJson as Record<string, unknown> | null)?.[name]; return Array.isArray(value) ? value.filter((item) => typeof item === "string") : textOf(fact.valueJson, name) ?? []; }),
+  ]).flatMap((note) => [...sentencesIn(note)].map((sentence) => tidy(sentence.text))).filter((note) => note.split(" ").length >= LEAST_WORDS && !open.includes(note));
+  return [...sentencesIn(text)].filter((sentence) => { const said = tidy(sentence.text.replace(/[*_`]/g, "")); return notes.some((note) => said.includes(note)); }).map(({ start, text: words }) => ({ start, text: words }));
+}
+/** The text for an AI, without them. */
+export async function withoutTeamNotes(db: Db, text: string): Promise<{ text: string; leftOut: boolean }> {
+  const notes = await teamNotesIn(db, text);
+  return { text: notes.toReversed().reduce((left, note) => left.slice(0, note.start) + left.slice(note.start + note.text.length), text), leftOut: notes.length > 0 };
+}
+
+type Checked = Omit<Claim, "from"> & { sources: { label: string; link: string | null }[] };
 /** Every sentence that states something, with what backs it today: a fact that was retired since backs nothing. */
-export async function checkText(db: Db, workspace: Workspace, text: string, { extras, typed }: { extras: readonly Extra[]; typed: string }): Promise<(Omit<Claim, "from"> & { sources: { label: string; link: string | null }[] })[]> {
-  const [known, waiting, used, retold, knownNames] = await Promise.all([
+export async function checkText(db: Db, workspace: Workspace, text: string, { extras, typed, voice = null }: { extras: readonly Extra[]; typed: string; /** The person it is written for. Then each story in it has to be theirs. */ voice?: Pick<Voice, "stories"> | null }): Promise<Checked[]> {
+  const [notes, known, waiting, used, retold, knownNames] = await Promise.all([
+    teamNotesIn(db, text),
     readFacts(db, {}), db.select().from(facts).where(and(eq(facts.status, "draft"), eq(facts.audience, "public"))).limit(1000), readCleared(db, { inText: text }), readCleared(db, {}), namesIn(db, text),
   ]);
   // A feature that isn't live backs no sentence, whatever its fact says.
@@ -156,5 +182,11 @@ export async function checkText(db: Db, workspace: Workspace, text: string, { ex
     ...extras.map((extra, i) => [`extra-${i}`, { label: extra.label, link: extra.link }] as const),
     ...sources.quotes.map((quote) => [quote.id, { label: `Quote marked safe to use: ${quote.company}`, link: null }] as const),
   ]);
-  return findClaims(text, sources).map(({ from, ...claim }) => ({ ...claim, sources: from.map((id) => named.get(id)!) }));
+  const found = findClaims(text, sources).map(({ from, ...claim }): Checked => ({ ...claim, sources: from.map((id) => named.get(id)!) }));
+  const told = voice ? withStories(text, found, voice.stories, used.map((quote) => quote.text)) : found;
+  const inside = notes.map(({ start, text: words }): Checked => ({ start, end: start + words.length, text: words, kind: "proof", why: INTERNAL, sources: [] }));
+  return [...told.filter((claim) => !inside.some((note) => note.start === claim.start)), ...inside].sort((a, b) => a.start - b.start);
 }
+
+/** Facts, quotes and voices as they stood when a draft was looked through. If one changes in the same moment, the look counts for nothing. */
+export const sourcesNow = sql<string>`(select (select count(*) || ':' || coalesce(max(updated_at), 0) from facts) || '|' || (select count(*) || ':' || coalesce(max(updated_at), 0) from quotes) || '|' || (select count(*) || ':' || coalesce(max(updated_at), 0) from voice_profiles))`;

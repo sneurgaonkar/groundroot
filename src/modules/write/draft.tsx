@@ -4,13 +4,14 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { MOST_TEXT } from "../../core/api/write.ts";
 import { ApiFailure, call } from "../../web/api.ts";
-import { plural, when } from "../../web/format.ts";
+import { when } from "../../web/format.ts";
 import { Button, Confirm, ErrorNote, LateNote, Load, Tag } from "../../web/parts.tsx";
 import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { Text } from "../brain/Text.tsx";
 import { Claims } from "./claims.tsx";
 import { place, toHtml, toPlain, without } from "./copy.ts";
+import { Export, Review, type Stop } from "./review.tsx";
 import { type ClaimShown, type Draft, useWrite } from "./shared.tsx";
 
 const CHECK_AFTER_MS = 800;
@@ -47,12 +48,12 @@ function Editor({ first }: { first: Draft }) {
   const [text, setText] = useState(back.current?.text ?? first.text);
   // The version this text builds on. Someone may have saved another one since.
   const [mark, setMark] = useState(back.current?.mark ?? first.mark);
-  const [checked, setChecked] = useState<{ text: string; claims: ClaimShown[] }>({ text: first.text, claims: first.claims });
+  const [checked, setChecked] = useState<{ text: string; claims: ClaimShown[]; stops: Stop[] }>({ text: first.text, claims: first.claims, stops: first.stops });
   const [checkFailed, setCheckFailed] = useState<ApiFailure | null>(null);
   const [again, setAgain] = useState(0);
   const [undo, setUndo] = useState<string[]>([]);
   const [preview, setPreview] = useState(false);
-  const [open, setOpen] = useState<"ready" | "delete" | null>(null);
+  const [open, setOpen] = useState<"delete" | null>(null);
   const saving = useAction(), changing = useAction();
   const box = useRef<HTMLTextAreaElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -74,9 +75,9 @@ function Editor({ first }: { first: Draft }) {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const { claims } = await call("checkDraft", { params: { id: draft.id }, body: { text }, signal: stop.signal });
+        const { claims, stops } = await call("checkDraft", { params: { id: draft.id }, body: { text }, signal: stop.signal });
         if (stop.signal.aborted) return;
-        setChecked({ text, claims });
+        setChecked({ text, claims, stops });
         setCheckFailed(null);
       } catch (error) {
         if (!stop.signal.aborted) setCheckFailed(error instanceof ApiFailure ? error : new ApiFailure("page_error", "We couldn't check the claims.", "Try again."));
@@ -110,15 +111,16 @@ function Editor({ first }: { first: Draft }) {
   };
 
   /** What someone typed while the answer was on its way stays, and isn't saved yet. */
-  const take = (next: Draft) => { setDraft(next); setTitle((now) => (now === title ? next.title : now)); setText((now) => (now === text ? next.text : now)); setMark(next.mark); setChecked({ text: next.text, claims: next.claims }); void reread(); };
+  const take = (next: Draft) => { setDraft(next); setTitle((now) => (now === title ? next.title : now)); setText((now) => (now === text ? next.text : now)); setMark(next.mark); setChecked({ text: next.text, claims: next.claims, stops: next.stops }); void reread(); };
+  const saved = async (): Promise<Draft> => (changed ? await save() : draft);
   const save = async (): Promise<Draft> => {
     const next = await call("saveDraft", { params: { id: draft.id }, body: { title, text, mark } });
     take(next);
     return next;
   };
   const ready = async (is: boolean) => {
-    const now = changed ? await save() : draft;
-    take(await call("readyDraft", { params: { id: draft.id }, body: { ready: is, mark: now.mark, open: unsourced.length } }));
+    const now = await saved();
+    take(await call("readyDraft", { params: { id: draft.id }, body: { ready: is, mark: now.mark } }));
     say(is ? "Readers can see this draft now." : "Readers can't see this draft any more.");
   };
   const isReady = draft.status === "approved";
@@ -129,6 +131,12 @@ function Editor({ first }: { first: Draft }) {
     <div className="write-draft">
       <div className="write-main">
         {back.current && changed && <LateNote title="Your unsaved changes are back.">You left this page before you saved them. <Button onClick={() => { back.current = undefined; setTitle(draft.title); setText(draft.text); setMark(draft.mark); }}>Use the saved version</Button></LateNote>}
+        {(draft.topic || draft.voice) && (
+          <p className="muted">
+            {draft.topic && <>For the topic <Link to="/m/write/topics">{draft.topic.title}</Link>. </>}
+            {draft.voice && (draft.voice.open ? `In the voice of ${draft.voice.name ?? "someone who left"}.` : `It was written in the voice of ${draft.voice.name ?? "someone who left"}, whose profile isn't approved now. So no story in it counts as approved.`)}
+          </p>
+        )}
         {draft.notes.length > 0 && <ul className="notes">{draft.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
         <div className="field">
           <label htmlFor="draft-title">Name of this draft</label>
@@ -161,6 +169,7 @@ function Editor({ first }: { first: Draft }) {
       <aside className="write-side" aria-label="Help with this draft">
         <Claims placed={placed} blanks={blanksIn(text)} checking={checked.text !== text && !checkFailed} failure={checkFailed} retry={() => { setCheckFailed(null); setAgain(again + 1); }} onShow={show}
           onDelete={(start, end) => { change(without(text, start, end)); say("Sentence deleted. Undo is above the text."); }} onFact={() => { setChecked((old) => ({ ...old, text: "" })); }} />
+        <Review draft={draft} text={text} changed={changed} stops={checked.stops} claims={unsourced.length} checking={checked.text !== text && !checkFailed} saved={saved} take={take} onReview={(review) => setDraft((old) => ({ ...old, review }))} onShow={show} />
         <section>
           <h3>Before you use it</h3>
           <ul className="plain-list">
@@ -185,21 +194,18 @@ function Editor({ first }: { first: Draft }) {
             </ul>
           </details>
         )}
+        <Export draft={draft} saved={saved} />
         <section>
           <h3>Who can see it</h3>
           {isReady ? <p><Tag tone="good">Readers can see it</Tag></p> : <p className="muted">Owners and editors only.</p>}
           {isReady && changed && <p className="muted">When you save, readers stop seeing it until you mark it ready again.</p>}
+          {!isReady && unsourced.length > 0 && <p className="muted">You can mark it ready once every claim has a source.</p>}
           <div className="actions">
-            <Button busy={changing.busy} busyLabel="Changing…" onClick={() => { if (!isReady && unsourced.length > 0) setOpen("ready"); else void changing.run(() => ready(!isReady)); }}>{isReady ? "Hide it from readers" : "Mark it ready for readers"}</Button>
+            <Button busy={changing.busy} busyLabel="Changing…" onClick={() => void changing.run(() => ready(!isReady))}>{isReady ? "Hide it from readers" : "Mark it ready for readers"}</Button>
             <Button kind="quiet" onClick={() => setOpen("delete")}>Delete draft</Button>
           </div>
         </section>
       </aside>
-      {open === "ready" && (
-        <Confirm title={`Show it with ${plural(unsourced.length, "open claim")}?`} yes="Mark it ready" busyLabel="Changing…" onClose={() => setOpen(null)} onYes={() => ready(true)}>
-          <p>No approved fact backs {unsourced.length === 1 ? "one sentence" : `${unsourced.length} sentences`} in this draft. Readers won't see the marks.</p>
-        </Confirm>
-      )}
       {open === "delete" && (
         <Confirm title="Delete this draft?" yes="Delete it" busyLabel="Deleting…" danger onClose={() => setOpen(null)} onYes={async () => { await call("deleteDraft", { params: { id: draft.id } }); unsaved.delete(kept); await reread(); say("The draft is deleted."); void navigate("/m/write"); }}>
           <p>{draft.title}</p>

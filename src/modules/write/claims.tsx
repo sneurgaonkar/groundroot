@@ -34,7 +34,7 @@ export function Claims({ placed, blanks, checking, failure, retry, onShow, onDel
               <div className="actions">
                 <Button kind="quiet" label={`Show in the text: ${short(claim.text)}`} onClick={() => onShow(start, end)}>Show</Button>
                 <Button kind="quiet" label={`Delete the sentence: ${short(claim.text)}`} onClick={() => { onDelete(start, end); heading.current?.focus(); }}>Delete</Button>
-                {claim.kind !== "quote" && <Button kind="quiet" label={`Add as a fact: ${short(claim.text)}`} onClick={() => setAdding(claim)}>Add as a fact</Button>}
+                {claim.kind !== "quote" && claim.kind !== "story" && <Button kind="quiet" label={`Add as a fact: ${short(claim.text)}`} onClick={() => setAdding(claim)}>Add as a fact</Button>}
               </div>
             </li>
           ))}

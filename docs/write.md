@@ -2,6 +2,21 @@
 
 Get a first draft from what your company has approved. You edit it, copy it, and use it where you need it. Write never publishes or sends anything.
 
+## Find a topic
+
+**Topics**, under Write, is the list of what your team plans to write: a title, a brief, a status, who writes it and a due day. Owners and editors see it.
+
+Ideas come from two places:
+
+- **Search:** searches where your page sits just below the first page of results, or where people see it often and rarely click. They need Google Search Console, and follow the same rules as the [search report](reports.md).
+- **Questions buyers ask:** from the Playbook, once the answer is approved and may be said outside.
+
+Press **Add** to put one on your list, or **Drop**. A dropped idea doesn't come back, also not with its words in another order. Under "Dropped" you can edit one to pick it up again. If you delete it, it can return.
+
+"May repeat a page you have" is a guess: most words of the topic stand in the title or the address of one of your pages. It can miss a page that says the same in other words, and it reads no page's text.
+
+**Start a draft** takes you to the recipes. The title and the brief go in as material, and the topic and its draft are linked. A topic has one draft at a time.
+
 ## Make a draft
 
 1. Open **Write** and pick a recipe, such as "Battlecard" or "Cold email". A recipe says what to read, what to write and what to check.
@@ -27,11 +42,46 @@ Each sentence with a number, a customer, a result or a comparison is compared wi
 - **Delete** the sentence, or
 - **Add as a fact**, if you can prove it. It goes to the Brain as a draft. The sentence stays marked until someone approves it there.
 
-The check runs again as you edit, and uses no AI. It warns you, and you decide. It compares words, not meaning, so it can miss a claim in unusual words, and mark one that is fine. Read each draft before you use it.
+The check runs again as you edit, and uses no AI. A draft with such a sentence can't be marked ready and can't be downloaded, whoever asks. The check compares words, not meaning, so it can miss a claim in unusual words, and mark one that is fine. The name of a draft isn't checked, and it isn't in the downloaded file. Read each draft before you use it.
+
+A sentence that repeats, word for word, what the Brain keeps for your team is marked too. It never goes to the AI.
+
+## Topics that need a sign-off
+
+A sentence about law, tax, health or money can hurt a reader if it is wrong. A draft with one can't be marked ready or downloaded until an owner or editor presses **Sign off this text**. Their name and the time go into the activity log. It counts for that version only: an edit ends it. A sign-off never opens a claim without a source.
+
+Groundroot looks for typical words, and the quality check looks for quieter ones. Both can miss some, and mark a sentence that is harmless.
+
+## The quality check
+
+Press **Check this draft**. It has three parts:
+
+- **Filler:** words and sentences that carry nothing.
+- **Sounds like a machine:** phrases that readers have learned to skip.
+- **A doubtful buyer:** what a buyer would ask, made from your own approved facts about buyers and personas.
+
+Each comment quotes the draft and is a "must", a "should" or a "small". Press "Fixed" or "Leave it". What you leave stays set aside while those words are in the text. Comments are about one version, and the page says so when the text has changed since.
+
+Rules in code find set phrases, long sentences, open blanks, claims without a source and typical words of risky topics. The AI looks for the rest: repeated points, vague promises and the buyer's doubts. If the AI is off or fails, or no approved fact says who your buyers are, the page says what nobody looked for.
+
+## Write in a person's voice
+
+Under **Your voice**, anyone can say how they write, which words they avoid and which stories may be told, up to 20. Only you can see, change and approve your own. Once you approve it, owners and editors can pick your name for a draft. An edit needs a new yes. The profile goes when your account is removed.
+
+In such a draft, a sentence that tells what happened to "I" or "we" has to come from one of your approved stories: at least half of its words and all of its numbers. If not, it counts as a claim without a source. The check compares words, so know what it can't catch:
+
+- a story with one changed detail, such as another city,
+- a story told without "I", "we", "me" or "us",
+- an opinion or a feeling you never had,
+- whether an approved story is true.
+
+Read a draft in your name before it goes out.
 
 ## Save, copy and share
 
 "Copy" keeps headings, lists and bold words. "Copy as plain text" leaves them out. Each draft keeps its last ten versions.
+
+"Download as Markdown" and "As plain text" give you a clean file, without the draft's name, marks or comments. It is refused while a claim has no source, a sign-off is missing, or a blank in [square brackets] is left. For words that belong in brackets, use round ones. Groundroot doesn't publish.
 
 Owners and editors see all drafts. Readers see a draft only after someone presses "Mark it ready for readers". When you change it later, it's hidden from them again.
 
@@ -82,6 +132,8 @@ A changed file needs a new yes. An owner can take one out of use, and the author
 A file is only ever text. Groundroot doesn't run it, doesn't give it to its own AI, and doesn't let Ask or an assistant search it. The look for keys knows common forms and can miss an unusual one, so read a file before you approve it. If a contact in your CRM has a name that is also a common phrase, a file with that phrase is refused too: write it in small letters. If a key that it found was real, change it where it came from.
 
 ## Checking the AI
+
+The quality check has its own test, `npm run evals`. One made-up draft has ten planted problems: code finds seven of them alone, and three need the AI. This test has only run with answers made by hand so far. They test our code, not the AI.
 
 `npm run evals` checks a draft from each recipe, made with the sample company. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.
 

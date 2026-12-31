@@ -6,7 +6,7 @@ import { formatValue } from "../format.ts";
 import { prepare, readAll } from "../read.ts";
 import { least, readSearches, type Searches, type SearchSum } from "../search/read.ts";
 import { standoutsOf } from "../standouts.ts";
-import type { MetricsContext } from "../types.ts";
+import type { MetricsContext, Period } from "../types.ts";
 import { mainOf, notesOf, numberOf, oldest, trendOf, whole, windows, type Opens, type Report, type ReportCard, type ReportTable } from "./shape.ts";
 import { isoOf, searchPart, shortPage } from "./search-words.ts";
 
@@ -66,8 +66,7 @@ function listsOf(found: Searches): { tables: ReportTable[]; next: string | null 
   moves("moved_pages", "Pages that won or lost clicks", "Page", found.pages, (row) => shortPage(row.page));
   moves("moved_searches", "Searches that won or lost clicks", "Search", found.searches, (row) => row.query);
 
-  const near = others.filter((row) => row.place[0] !== null && row.place[0] >= NEXT_PAGE.from && row.place[0] < NEXT_PAGE.to && (!hasViews || row.views[0] >= SEEN))
-    .sort((a, b) => b.views[0] - a.views[0] || a.place[0]! - b.place[0]! || byName(a, b));
+  const near = belowFirstPage(others, hasViews);
   tables.push({
     id: "next_page", title: "Just below the first page", rowTitle: "Search", bars: hasViews,
     note: near.length === 0 ? "No search with enough views is on the second page of results." : `On the second page of results, where few people look. A link from your other pages, or a better answer, can be enough.${near.length > ROWS_SHOWN ? ` ${ROWS_SHOWN} of ${near.length} are shown.` : ""}`,
@@ -95,6 +94,21 @@ function listsOf(found: Searches): { tables: ReportTable[]; next: string | null 
 
   const [best] = near;
   return { tables, next: best && hasViews ? `The nearest win: "${best.query}" is at place ${formatValue(best.place[0]!, "count", null)} and was seen ${formatValue(best.views[0], "count", null)} times.` : null };
+}
+
+const belowFirstPage = (rows: readonly SearchSum[], hasViews: boolean): SearchSum[] =>
+  rows.filter((row) => row.place[0] !== null && row.place[0] >= NEXT_PAGE.from && row.place[0] < NEXT_PAGE.to && (!hasViews || row.views[0] >= SEEN))
+    .sort((a, b) => b.views[0] - a.views[0] || a.place[0]! - b.place[0]! || byName(a, b));
+
+export type SearchGap = { kind: "next_page" | "rarely_clicked"; query: string; page: string; /** null if the source doesn't say. */ seen: number | null; clicks: number; place: number };
+/** The two lists of the search report that can be worth a new text, in full. Null without any search numbers. */
+export async function readSearchGaps(ctx: MetricsContext): Promise<{ gaps: SearchGap[]; period: Period; sample: boolean; notes: string[] } | null> {
+  const found = await readSearches(ctx, windows(ctx), ["pairs"]);
+  if (!found) return null;
+  const { hasViews, period, source, notes } = found;
+  const others = found.pairs.filter((row) => !row.brand);
+  const gap = (kind: SearchGap["kind"]) => (row: SearchSum): SearchGap => ({ kind, query: row.query, page: shortPage(row.page), seen: hasViews ? row.views[0] : null, clicks: row.clicks[0], place: row.place[0]! });
+  return { gaps: [...belowFirstPage(others, hasViews).map(gap("next_page")), ...(hasViews ? rarelyClicked(others).map(({ row }) => gap("rarely_clicked")(row)) : [])], period, sample: source.sample, notes };
 }
 
 const sum = (rows: SearchSum[], field: "clicks" | "views") => rows.reduce((all, row) => all + row[field][0], 0);
