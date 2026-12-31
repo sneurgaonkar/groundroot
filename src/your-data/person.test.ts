@@ -204,7 +204,7 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(await whereIs([NAME])).toEqual([]);
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
-  expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
+  expect(empty.sort()).toEqual(["deal_histories", "deal_steps", "documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
 });
 
 test("a daily number under their name loses it in both places, and keeps its value", async () => {

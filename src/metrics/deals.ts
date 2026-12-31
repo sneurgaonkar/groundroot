@@ -13,7 +13,12 @@
 //   "lowered". It wasn't lost to anyone.
 // - A deal both created and deleted within the period is left out of it.
 // - An amount changed after a deal closed changes nothing.
+//
+// Putting the ledger together takes longer than all the rest, so its steps are
+// kept in the database (history.ts). Every read below decides inside its own
+// statement: the kept steps if nothing has changed since, else the live ones.
 import { sql, type SQL } from "drizzle-orm";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import type { Span } from "./periods.ts";
 import type { MetricsContext, SplitKind } from "./types.ts";
 
@@ -25,23 +30,39 @@ const raw = (value: number) => sql.raw(String(value));
 /** A value glued behind its time, so that max() finds the newest one. Times are padded to compare as text. */
 const stamp = (time: string) => `printf('%015d', ${time})`;
 
+/** The columns of `steps`, as they are kept in deal_steps. */
+const KEPT = "id, at, close_before, close_after, s0, a0, s1, a1";
+
+/**
+ * Whether the kept steps of a source hold. The triggers of migration 0008 take away `is_fresh` with every change to what the
+ * ledger reads. The rest is what they can't see: another currency, other rules in a newer version, and deals that got other
+ * row numbers because someone copied the database.
+ */
+export const holds = ({ workspace }: Read, sourceId: string): SQL =>
+  sql`select without_history from deal_histories where id = ${sourceId} and is_fresh = 1 and currency = ${workspace.currency} and rules = ${rules()} and last_deal is (select max(rowid) from deals)`;
+
 /** Common table expressions up to `steps`: one row per deal and moment. `channel` holds the company's segment when asked to split by that. */
-function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
+export const ledger = (ctx: Read, sourceId: string, by?: SplitKind): SQL => sql`kept as materialized (${holds(ctx, sourceId)}), ${counted(ctx, sourceId, sql`not exists (select 1 from kept)`, by)},
+  steps as (select ${sql.raw(KEPT)} from made
+    union all select ${sql.raw(KEPT)} from deal_steps where +source_id = ${sourceId} and exists (select 1 from kept))`;
+
+/** The same steps up to `made`, counted from the deals and their changes. With `when` false, it reads next to nothing and `made` is empty. */
+export function counted({ workspace }: Read, sourceId: string, when: SQL, by?: SplitKind): SQL {
   const state = sql.raw(`case when is_open then ${OPEN} when is_won then ${WON} else ${LOST} end`);
   return sql`
   -- What a stage means comes from the CRM's own list for the deal's pipeline. A deal from a file has no pipeline, and
   -- one that moved can name a stage of another pipeline: then it is read from that name everywhere, deals included.
   known as materialized (
     select pipeline_id as pipeline, name, case when avg(is_open) >= 0.5 then ${raw(OPEN)} when max(is_won) then ${raw(WON)} else ${raw(LOST)} end as state
-    from stages where source_id = ${sourceId} group by pipeline_id, name),
+    from stages where source_id = ${sourceId} and ${when} group by pipeline_id, name),
   meanings as materialized (
     select stage, case when avg(is_open) >= 0.5 then ${raw(OPEN)} when sum(is_won) * 2 >= sum(not is_open) then ${raw(WON)} else ${raw(LOST)} end as state
-    from (select stage, is_open, is_won from deals where source_id = ${sourceId} union all select name, is_open, is_won from stages where source_id = ${sourceId}) group by stage),
+    from (select stage, is_open, is_won from deals where source_id = ${sourceId} and ${when} union all select name, is_open, is_won from stages where source_id = ${sourceId} and ${when}) group by stage),
   -- Deals go by their row number in here, because a number sorts and joins faster than an id.
   mine as materialized (
-    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, pipeline_id as pipeline, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state,
-      (select origin from deal_events e where e.deal_id = deals.id order by happened_at limit 1) as origin
+    select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, pipeline_id as pipeline, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state
     from deals where source_id = ${sourceId} and currency = ${workspace.currency}),
+  traced as materialized (select *, (select origin from deal_events e where e.deal_id = mine.deal order by happened_at limit 1) as origin from mine where ${when}),
   changes as (
     -- An upload only sees that something changed since the last one. The tool's own close date is closer to the truth.
     select d.id, max(d.created_on, case
@@ -52,12 +73,12 @@ function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
         when lower(e.new_value) glob 'closed*won*' then ${raw(WON)} when lower(e.new_value) glob 'closed*' then ${raw(LOST)} else ${raw(OPEN)} end) end as state,
       case when e.field = 'amount' then ${sql.raw(stamp("e.happened_at"))} || coalesce(e.new_value, '0') end as amount,
       case when e.field = 'close_date' then e.old_value end as close_before, case when e.field = 'close_date' then e.new_value end as close_after
-    from mine d cross join deal_events e on e.deal_id = d.deal left join meanings s on e.field = 'stage' and s.stage = e.new_value
+    from traced d cross join deal_events e on e.deal_id = d.deal left join meanings s on e.field = 'stage' and s.stage = e.new_value
       left join known k on e.field = 'stage' and k.pipeline = d.pipeline and k.name = e.new_value
     where e.field in ('stage', 'amount', 'close_date')
-    union all select id, created_on, ${raw(BORN)}, case when origin is null then ${sql.raw(stamp("created_on"))} || amount end, null, null from mine
-    union all select id, max(created_on, coalesce(closed_at, created_on)), state, null, null, null from mine where origin is null and state <> ${raw(OPEN)}
-    union all select id, max(created_on, deleted_at), ${raw(DELETED)}, null, null, null from mine where deleted_at is not null),
+    union all select id, created_on, ${raw(BORN)}, case when origin is null then ${sql.raw(stamp("created_on"))} || amount end, null, null from traced
+    union all select id, max(created_on, coalesce(closed_at, created_on)), state, null, null, null from traced where origin is null and state <> ${raw(OPEN)}
+    union all select id, max(created_on, deleted_at), ${raw(DELETED)}, null, null, null from traced where deleted_at is not null),
   moments as (select id, at, max(state) as state, max(amount) as amount, min(close_before) as close_before, max(close_after) as close_after from changes group by id, at),
   -- What held just before each moment. "earlier" is empty on the first one.
   before as (
@@ -66,11 +87,24 @@ function ledger({ workspace }: Read, sourceId: string, by?: SplitKind): SQL {
     from moments window w as (partition by id order by at rows between unbounded preceding and 1 preceding)),
   -- s0 and a0 are the state and amount before. No s0: the deal starts here. No amount: nobody has set one yet.
   -- Nothing brings a deleted deal back. If the tool restores it, the sync clears deleted_at.
-  steps as materialized (
+  made as materialized (
     select id, at, close_before, close_after,
       case when earlier is null then null when top = ${raw(DELETED)} then ${raw(DELETED)} else coalesce(was, ${raw(OPEN)}) end as s0, had as a0,
       case when ${raw(DELETED)} in (state, top) then ${raw(DELETED)} when state > 0 then state else coalesce(was, ${raw(OPEN)}) end as s1, coalesce(cast(substr(amount, 16) as integer), had) as a1
     from before)`;
+}
+/** Deals of which we don't know how they got to where they are. */
+export const WITHOUT_HISTORY = sql.raw("select count(*) from traced where origin is null or origin = 'upload'");
+
+let known: string | null = null;
+/** A fingerprint of the rules above. It is made from their own text, so nobody has to remember to raise a number. */
+export function rules(): string {
+  if (known) return known;
+  const { sql: text } = new SQLiteSyncDialect().sqlToQuery(sql`${counted({ workspace: { currency: "" } } as Read, "", sql`1`)} ${WITHOUT_HISTORY}`);
+  // FNV-1a, 64 bits. It only has to differ when the text does.
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(text)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  return (known = hash.toString(16));
 }
 
 const first = "(a0 is null and a1 is not null)";
@@ -166,7 +200,7 @@ export async function dealTotals(ctx: Read, sourceId: string, spans: readonly Sp
   select 'closed', i, '', sum(state = ${raw(WON)}), sum(state = ${raw(LOST)}), 0, 0, 0, 0, 0, 0, 0, 0 from closings group by i
   union all
   select 'about', 0, '', (select min(created_on) from mine), (select count(*) from deals where source_id = ${sourceId} and currency <> ${ctx.workspace.currency} and deleted_at is null),
-    (select count(*) from mine where origin is null or origin = 'upload'), 0, 0, 0, 0, 0, 0, 0`);
+    coalesce((select without_history from kept), (${WITHOUT_HISTORY})), 0, 0, 0, 0, 0, 0, 0`);
 
   const totals: DealTotals = { flows: spans.map(() => []), open: [], closed: windows.map(() => ({ won: 0, lost: 0 })), firstAt: null, otherCurrency: 0, withoutHistory: 0 };
   const steps = new Map<number, DealStock[]>();

@@ -22,6 +22,7 @@ The groundwork. It isn't ready for real customer data yet.
 - HubSpot now brings the owner, pipeline and stage of each deal, and the names of your forms. Rename a stage or move a deal to another pipeline, and nothing breaks. If you like, it also notes when your team wrote, called or met, and never what was said. A key you made before keeps working, and Connections says which boxes to tick for the rest.
 - Contacts that you merge in HubSpot count as one lead, and merging can't bring back a person who was forgotten.
 - Tested at the size of two years and 50,000 contacts, with every report, page and nightly job. Numbers, Home, the pipeline report, page groups and the team's activity open faster at that size.
+- Numbers, Home and the pipeline report open faster with many deals. The history of your deals is now kept ready, and made again after each change.
 - Numbers: leads, pipeline, visits, search and spend, each with its usual level, its last weeks and the rows behind it. Unusual ones are marked, and show each channel next to its usual level. A bridge shows why the open pipeline changed.
 - Groundroot knows the public pages of your own website. It reads the website's list of pages each night, and says what it left out.
 - Reports: website, pipeline and funnel on one page each, to read in a minute. Each starts with its main point, shows at most five numbers next to the 28 days before, and opens to what each number means and the rows behind it. Google Analytics now also brings visitors, landing pages and devices.

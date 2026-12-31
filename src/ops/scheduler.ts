@@ -28,6 +28,7 @@ import { tidyUp } from "./tidy.ts";
 import { askModel } from "../ai/index.ts";
 import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
+import { keepHistories } from "../metrics/history.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
 import { tidyExports } from "../your-data/export.ts";
@@ -49,7 +50,7 @@ const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => we
 
 const SYNC = ["sources", "jobs", "sync_runs", "sync_cursors"];
 /** What the Numbers page counts from. */
-const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "stages", "deals", "deal_events", "daily_metrics", "campaigns", "changes", "facts", "metric_snapshots"];
+const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "stages", "deals", "deal_events", "deal_histories", "deal_steps", "daily_metrics", "campaigns", "changes", "facts", "metric_snapshots"];
 
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
@@ -84,6 +85,8 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
   { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },
   { name: "send_alerts", tables: ["alerts", "sources", "workspace"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
+  // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.
+  { name: "deal_history", tables: ["workspace", "sources", "deals", "deal_events", "stages", "deal_histories", "deal_steps"], run: async (context) => { await keepHistories(context); } },
   // After the alerts, because a tool that stopped syncing can set one off.
   { name: "automations", module: "clean-up", tables: [...NUMBERS, "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten"], run: (context) => runAutomations(context) },
   // Last, so that it knows all of this morning's news.
