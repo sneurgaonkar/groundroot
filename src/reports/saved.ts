@@ -10,6 +10,7 @@ import type { Db } from "../db/index.ts";
 import { facts, reportCache, workspace as workspaces } from "../db/schema.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import type { ToolKind } from "../connectors/types.ts";
+import { keepHistories } from "../metrics/history.ts";
 import { buildReport, feeding, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
 import { withReasons } from "./reasons.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
@@ -88,6 +89,8 @@ export async function reportsAfterSync(db: Db, kind: string, now: Date, runId: s
   const [found] = await db.select({ workspace: workspaces, ads: sql<number>`exists(select 1 from daily_metrics where metric = 'ad_spend')`, signups: sql<number>`exists(select 1 from signups)` }).from(workspaces);
   if (!found) return true;
   const { workspace } = found;
+  // First, because the reports count from it. Without it they count from the deals themselves, which takes longer.
+  try { await keepHistories({ db, workspace, now }); } catch (error) { await recordError(db, codeOf(error), "job:deal_history", runId); }
   // Without any ad spend or signups, a CRM's sync has nothing to add to those pages. A visit still makes them.
   const empty: ReportId[] = [...(found.ads ? [] : ["paid" as const]), ...(found.signups || TOOLS[kind as ToolKind]?.objects.includes("signups") ? [] : ["signups" as const])];
   for (const id of fedBy(kind).filter((one) => !empty.includes(one))) {

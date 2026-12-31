@@ -318,6 +318,7 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `changes` | happened_on, kind, title, channel, link, origin |
 | `watched_pages` | url, kind, last_hash, last_seen_at |
 | `metric_snapshots` | week_start, metric, dimensions_json, value, definition_version, complete |
+| `deal_histories`, `deal_steps` | The history of each source's deals, put together: is_fresh, currency, rules, and for each change of a deal the state, amount and close date before and after |
 | `report_cache` | report, built_at, data_through, body_json |
 | `followup_marks` | item, action (done, snooze), until, user_id |
 | `chats`, `chat_turns` | user_id, title, last_at. A turn has position, question, answer_json, looked_at_json |

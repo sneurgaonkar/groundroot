@@ -197,6 +197,34 @@ export const forgotten = sqliteTable("forgotten", {
   fingerprint: text("fingerprint").notNull().unique(),
 });
 
+/**
+ * The history of each source's deals, put together. It can always be made again from the deals, so it is in no backup and
+ * no export. Triggers in migration 0008 end `is_fresh` whenever a deal, a change or a stage does change: src/metrics/history.ts.
+ */
+export const dealHistories = sqliteTable("deal_histories", {
+  ...base(),
+  id: text("id").primaryKey().references(() => sources.id, { onDelete: "cascade" }),
+  isFresh: flag("is_fresh").notNull(),
+  currency: text("currency").notNull(),
+  /** A fingerprint of the rules it was made by. */
+  rules: text("rules").notNull(),
+  /** The highest row number of any deal then. */
+  lastDeal: integer("last_deal"),
+  withoutHistory: integer("without_history").notNull(),
+});
+/** One row for each moment a deal changed. States are those of src/metrics/deals.ts: s0 and a0 are the state and amount before, s1 and a1 after. */
+export const dealSteps = sqliteTable("deal_steps", {
+  /** The deal's row number. It takes far less room than its ID, and sorts faster. */
+  id: integer("id").notNull(),
+  sourceId: text("source_id").notNull().references(() => sources.id, { onDelete: "cascade" }),
+  at: integer("at").notNull(),
+  closeBefore: text("close_before"),
+  closeAfter: text("close_after"),
+  s0: integer("s0"),
+  a0: integer("a0"),
+  s1: integer("s1").notNull(),
+  a1: integer("a1"),
+}, (t) => [uniqueIndex("deal_steps_once").on(t.id, t.at)]);
 export const leads = sqliteTable("leads", {
   ...synced(),
   companyId: text("company_id").references(() => companies.id),

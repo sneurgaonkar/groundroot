@@ -185,7 +185,12 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   await run(byIds("DELETE FROM activities WHERE id IN (SELECT value FROM json_each(?1))", activities));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
   // A copy of a report holds no name, but it was counted with them in it.
-  await run([DB.prepare("DELETE FROM report_cache")]);
+  await run([
+    DB.prepare("DELETE FROM report_cache"),
+    // The kept history of deals holds only numbers and days. If a tool sent words in place of a day, those rows go, and it is made again.
+    DB.prepare("DELETE FROM deal_histories"),
+    DB.prepare("DELETE FROM deal_steps WHERE coalesce(close_before, '') GLOB '*[^-0-9]*' OR coalesce(close_after, '') GLOB '*[^-0-9]*'"),
+  ]);
   return counts;
 }
 

@@ -23,7 +23,7 @@ const rowsOf = (frames: Frame[], table: string) => frames.flatMap((frame) => (fr
 test("a backup covers every table except the ones left out on purpose, parents first and the workspace last", async () => {
   const names = (await readTables(env.DB)).map((table) => table.name);
   const inSchema = allTables.map((table) => (table as any)[Symbol.for("drizzle:Name")] as string);
-  expect([...names, "session", "verification", "attempts"].sort()).toEqual(inSchema.sort());
+  expect([...names, "session", "verification", "attempts", "deal_histories", "deal_steps"].sort()).toEqual(inSchema.sort());
   expect(names.at(-1)).toBe("workspace");
   for (const [child, parent] of [["deals", "companies"], ["companies", "sources"], ["quotes", "utterances"], ["account", "user"]]) expect(names.indexOf(child!)).toBeGreaterThan(names.indexOf(parent!));
 });
@@ -44,7 +44,7 @@ test("sign-ins, short-lived codes and locks stay out of the file", async () => {
   await fillEveryTable();
   const [start] = await framesOf(await makeBackup());
   const tables = (start!.head as any).tables as { name: string; columns: string[] }[];
-  for (const name of ["session", "verification", "attempts"]) expect(tables.map((table) => table.name)).not.toContain(name);
+  for (const name of ["session", "verification", "attempts", "deal_histories", "deal_steps"]) expect(tables.map((table) => table.name)).not.toContain(name);
   expect(tables.find((table) => table.name === "jobs")!.columns).not.toContain("lock_token");
 });
 

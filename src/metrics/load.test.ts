@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { openDb } from "../db/index.ts";
 import { sources, workspace } from "../db/schema.ts";
 import { buildReport, METRICS, presetPeriod, readBoard, readBridgeRows, readRows, REPORTS, type MetricsContext } from "./index.ts";
+import { keepHistories } from "./history.ts";
 import { saveWeeks } from "./snapshots.ts";
 
 const NOW = new Date("2027-03-16T15:00:00Z");
@@ -72,12 +73,12 @@ async function fill() {
 test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }, async () => {
   await fill();
   const [settings] = await openDb(env).select().from(workspace);
-  const report: Record<string, { ms: number; rowsRead: number; queries: number; /** How often the whole history of deals was put together. */ histories: number }> = {};
+  const report: Record<string, { ms: number; rowsRead: number; queries: number; /** How often the whole history of deals was read. */ histories: number }> = {};
   const timed = async <T>(name: string, work: (ctx: MetricsContext) => Promise<T>): Promise<T> => {
     const { db, seen, rows } = counted();
     const started = performance.now();
     const result = await work({ db, workspace: settings!, now: NOW });
-    report[name] = { ms: Math.round(performance.now() - started), rowsRead: rows(), queries: seen.length, histories: seen.filter(({ sql }) => sql.includes("steps as materialized")).length };
+    report[name] = { ms: Math.round(performance.now() - started), rowsRead: rows(), queries: seen.length, histories: seen.filter(({ sql }) => sql.includes("kept as materialized")).length };
     if (name === "page, nothing saved yet") {
       for (const { sql, params } of seen) {
         const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
@@ -94,6 +95,7 @@ test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }
   const quarter = presetPeriod({ now: NOW, workspace: settings! }, "quarter_to_date");
   const live = await timed("page, nothing saved yet", (ctx) => readBoard(ctx, METRICS, week));
   expect(live.cards.filter((card) => card.value === null).map((card) => [card.definition.id, card.notes])).toEqual([]);
+  expect(await timed("nightly job, history of deals", keepHistories)).toBe(1);
   await timed("nightly job, 26 weeks", saveWeeks);
   const after = await timed("page", (ctx) => readBoard(ctx, METRICS, week));
   expect(after.cards.map((card) => card.value)).toEqual(live.cards.map((card) => card.value));
@@ -105,7 +107,7 @@ test("the Numbers page stays fast at the plan's full size", { timeout: 120_000 }
   // Made after a sync, and shown from the saved copy.
   for (const id of REPORTS) await timed(`${id} report, made anew`, (ctx) => buildReport(ctx, id));
   console.info(JSON.stringify(report, null, 1));
-  // Half a second each on a slow computer, so a page does it once, and the pipeline report once more for its stages.
+  // A page goes through it once, and the pipeline report once more for its stages.
   expect(["page, nothing saved yet", "page", "page, quarter to date", "Home's numbers", "pipeline report, made anew"].map((name) => report[name]!.histories)).toEqual([1, 1, 1, 1, 2]);
   // The page has 1.5 seconds in all. These leave room for a slow shared machine.
   for (const [name, { ms }] of Object.entries(report)) if (!name.startsWith("nightly") && !name.includes("nothing saved") && !name.endsWith("anew")) expect(ms, name).toBeLessThan(1500);

@@ -73,5 +73,5 @@ export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
   workspace: table("name currency time_zone week_starts_on fiscal_year_start_month readers_see_transcripts calls_consent_at calls_consent_by transcript_days review_to_slack chat_days morning_note sells_by_usage signup_rules_json"),
 };
 
-/** Tables that stay out as a whole: passwords, sign-ins, second steps, codes, counters and fingerprints, chats that only the person who had them may read, and reports that can be made again. */
-export const REFUSED_TABLES = ["account", "session", "two_factor", "verification", "attempts", "forgotten", "chats", "chat_turns", "report_cache"];
+/** Tables that stay out as a whole: passwords, sign-ins, second steps, codes, counters and fingerprints, chats that only the person who had them may read, and reports and a history of deals that can be made again. */
+export const REFUSED_TABLES = ["account", "session", "two_factor", "verification", "attempts", "forgotten", "chats", "chat_turns", "report_cache", "deal_histories", "deal_steps"];
