@@ -25,6 +25,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
 import { reportsAfterSync } from "../reports/saved.ts";
 import { closeCursor, countSaved, findGone, forgetUnchosen, hasUnchosen, removeGone, removeUnchosen, routeRow } from "./gone.ts";
+import { startSync } from "./index.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
 import { savePage } from "./save.ts";
@@ -168,7 +169,25 @@ async function readAll(job: Job): Promise<SyncResult> {
   await steps.run("finish", () => finish(job, { status, outcomes, attention, planCode: plan.code, gap }));
   // Activity is in no report.
   if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
+  // A run that failed would only fail again.
+  if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity)));
   return { status };
+}
+
+/**
+ * An owner can pick other activity while a sync runs, and it can't start another one then. The lock is free by now:
+ * whoever picks from here on starts a sync, and whoever picked before is seen here. So no choice waits for the night.
+ */
+async function readPickedSince({ env, db, params: { sourceId }, now }: Job, planned: readonly ObjectName[]): Promise<boolean> {
+  const [source] = await db.select().from(sources).where(and(eq(sources.id, sourceId), ne(sources.status, "disconnected")));
+  if (!source || chosenKinds(source).map((kind) => `activity_${kind}`).join() === planned.join()) return false;
+  try {
+    return await startSync(env, db, sourceId, now(), "activity");
+  } catch (error) {
+    // startSync wrote it down. This sync itself is fine, and tonight's brings the choice.
+    if (codeOf(error) !== "sync_not_started" && codeOf(error) !== "not_found") throw error;
+    return false;
+  }
 }
 
 /** Every step starts here, so a sync stops as soon as the tool is disconnected or its lock is gone. */
@@ -186,17 +205,17 @@ async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone
 /** Only kinds that this version knows. */
 const chosenKinds = (source: SourceRow) => ACTIVITY_KINDS.filter((kind) => TOOLS[kindOf(source)].activity && source.activityKinds?.includes(kind));
 
-async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; code: string | null }> {
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
   const { source, zone } = await load(job);
   const upload = routeOf(source) === "csv";
   const { only } = job.params;
-  const plan = { listsEverything: !upload, unchosen: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  const plan = { listsEverything: !upload, unchosen: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
   if (!upload) {
     const { objects, activity } = TOOLS[kindOf(source)];
     const chosen = chosenKinds(source);
     if (activity) await forgetUnchosen(job.env, source.id, chosen).run();
-    return { ...plan, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
+    return { ...plan, picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
   }
   try {
     const { file } = await openSettings(job.env, source);

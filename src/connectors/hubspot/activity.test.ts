@@ -22,7 +22,9 @@ function hubspot(all: Found[], links: Partial<Record<"companies" | "deals" | "co
       return json({ total: rest.length, results: rest.slice(0, body.limit) });
     }
     const [, , , , , to] = sent.path.split("/") as [string, string, string, string, string, "companies" | "deals" | "contacts"];
-    return json({ status: "COMPLETE", results: (links[to] ?? []).map((one) => ({ from: { id: one.from }, to: one.to.map(([toObjectId, label]) => ({ toObjectId, associationTypes: [{ category: "HUBSPOT_DEFINED", typeId: 1, label: label ?? null }] })) })) });
+    const without = (body as unknown as { inputs: { id: string }[] }).inputs.filter(({ id }) => !links[to]?.some(({ from }) => from === id));
+    const errors = without.map(({ id }) => ({ status: "error", category: "OBJECT_NOT_FOUND", subCategory: "crm.associations.NO_ASSOCIATIONS_FOUND", message: `No ${to} is associated with ${id}.` }));
+    return json({ status: "COMPLETE", ...(errors.length > 0 && { errors, numErrors: errors.length }), results: (links[to] ?? []).map((one) => ({ from: { id: one.from }, to: one.to.map(([toObjectId, label]) => ({ toObjectId, associationTypes: [{ category: "HUBSPOT_DEFINED", typeId: 1, label: label ?? null }] })) })) }, errors.length > 0 ? 207 : 200);
   });
 }
 const read = async (kind: ActivityKind, position: string | null = null, since: string | null = null) => (await open()).read(`activity_${kind}.page`, { position, from: FROM, since });
@@ -59,6 +61,17 @@ describe("activity from HubSpot", () => {
     expect(await one("meeting", { hs_meeting_title: "Demo", hs_meeting_outcome: "NO_SHOW" })).toMatchObject({ direction: null, outcome: "No show", subject: "Demo" });
     expect(await one("note", {})).toMatchObject({ direction: null, outcome: null, subject: null });
     expect(await one("task", { hs_task_subject: "Send the offer", hs_task_status: "COMPLETED" })).toMatchObject({ outcome: "Completed", subject: "Send the offer" });
+  });
+
+  test("some without a deal keep the links of the others, and any other error stops the read", async () => {
+    hubspot([{ id: "5", properties: { hs_timestamp: AT } }, { id: "6", properties: { hs_timestamp: AT } }], { companies: [{ from: "6", to: [[31]] }] });
+    expect((await read("call")).records.map((one) => [one.externalId, one.companyExternalId, one.dealExternalId, one.contactExternalIds])).toEqual([["call:5", null, null, []], ["call:6", "31", null, []]]);
+    const partly = { results: [{ id: "5", properties: { hs_timestamp: AT } }], errors: [{ subCategory: null, message: "PLANTED" }] };
+    answerWith((sent) => (sent.path.endsWith("/search") ? json(partly) : json({ status: "COMPLETE", results: [], errors: partly.errors }, 207)));
+    await expect(read("call")).rejects.toMatchObject({ code: "tool_bad_answer" });
+    // Everywhere else such an answer is still a refusal.
+    answerWith(() => json(partly, 207));
+    await expect(read("call")).rejects.toMatchObject({ code: "tool_refused" });
   });
 
   test("goes on by ID, so there is no end at 10,000, and asks only for what changed", async () => {

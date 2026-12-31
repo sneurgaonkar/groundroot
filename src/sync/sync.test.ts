@@ -75,9 +75,10 @@ test("a repeated step doesn't count its page twice", async () => {
 });
 
 test("a sync that is stopped anywhere continues from the same place, with the right counts", async () => {
-  const whole = await (async () => { await addSource("whole"); await sync(crm(), { id: "whole" }); return (await sync(crm(), { id: "whole" })).steps.length; })();
-  // The last step makes the reports, and by then the sync itself is done.
-  for (let stop = 1; stop < whole - 1; stop++) {
+  const finish = await (async () => { await addSource("whole"); await sync(crm(), { id: "whole" }); return (await sync(crm(), { id: "whole" })).steps.indexOf("finish"); })();
+  expect(finish).toBeGreaterThan(5);
+  // What comes after it makes the reports and looks for new choices, and by then the sync itself is done.
+  for (let stop = 1; stop <= finish; stop++) {
     const id = `s${stop}`;
     await addSource(id);
     const tool = fakeConnector(crm());
