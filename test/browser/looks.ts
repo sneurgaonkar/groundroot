@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect } from "./mock.ts";
+import { squeezed } from "./squeezed.ts";
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 /** The switch behind your initials does the same. */
@@ -19,6 +20,7 @@ export async function looksRight(page: Page, name: string, fullPage: boolean): P
   const shoot = async (how: string) => {
     const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
     expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
+    expect(await squeezed(page), how).toEqual([]);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage });
   };
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -29,4 +31,5 @@ export async function looksRight(page: Page, name: string, fullPage: boolean): P
   await shoot("phone");
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await sticksOut(page)).toEqual([]);
+  expect(await squeezed(page), "320 pixels").toEqual([]);
 }

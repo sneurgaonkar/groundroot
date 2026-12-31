@@ -1,5 +1,6 @@
 // Made-up answers for the screens. Each one is typed by src/core/contract.ts
 // and checked against it, so a test can't pass on an answer the Worker can't give.
+import { squeezed } from "./squeezed.ts";
 import { test as base, expect, type Page, type Request } from "@playwright/test";
 import type { z } from "zod";
 import { API, errorBody, type Api, type Returns } from "../../src/core/contract.ts";
@@ -277,6 +278,8 @@ export const test = base.extend<{ api: (answers?: Answers) => Promise<Api_> }>({
     });
     await page.clock.setFixedTime(NOW);
     await use(page);
+    // Wherever the test ended, which for the looks of a page is a small phone.
+    if (!page.isClosed() && page.url().startsWith("http")) problems.push(...(await squeezed(page)).map((text) => `squeezed: ${text}`));
     expect(problems).toEqual([]);
   },
   api: async ({ page }, use) => { await use((answers = {}) => answerWith(page, answers)); },
