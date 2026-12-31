@@ -4,6 +4,8 @@
 // It goes through the tables as the database lists them, not as this file knows
 // them, so a new table is covered by itself. docs/privacy.md says, table by
 // table, what goes, what loses its link and what stays.
+import { is } from "drizzle-orm";
+import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { matchText } from "../ask/match.ts";
 import { dropFromIndex, FORGET_WORDS } from "../ask/words.ts";
 import { cleanUploads } from "../connectors/csv/forget.ts";
@@ -11,6 +13,7 @@ import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
+import * as schema from "../db/schema.ts";
 import { signupsOf } from "../signups/save.ts";
 import { messagesOf } from "../current/messages.ts";
 import { quote, readTables } from "../ops/tables.ts";
@@ -92,9 +95,17 @@ const NOT_SEARCHED = new Set([
   "forgotten", "audit_events", "attempts", // only fingerprints, codes and IDs
 ]);
 /** No sentence can end up here, so these are not read for copied words. A table that isn't named is. */
-const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "module_settings", "ai_runs", "app_errors", "jobs", "alerts", "sources"]);
+const NO_SENTENCES = new Set(["utterances", "metric_snapshots", "module_runs", "module_settings", "automation_runs", "ai_runs", "app_errors", "jobs", "alerts", "sources"]);
 /** Rows that make no sense without the words they quote, or say them again in other words. So does a question that the nightly look opened. */
 const GOES_WITH_QUOTE = new Set(["outputs", "chat_turns", "reasons", "quotes", "fact_sources", "proposals", "proposed_changes"]);
+/**
+ * What can't hold a name, so that a look through a large table is shorter: a column that takes only words from our own
+ * list, and what a daily number says twice. src/sync/save.ts makes its external_id from its other columns.
+ */
+const OUR_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map((Object.values(schema) as unknown[]).filter((one) => is(one, SQLiteTable)).map((one) => {
+  const { name, columns } = getTableConfig(one);
+  return [name, new Set([...columns.filter(({ enumValues }) => enumValues && enumValues.length > 0).map((column) => column.name), ...(name === "daily_metrics" ? ["external_id", "day", "metric"] : [])])];
+}));
 /** A row whose short name is the person is about the person. */
 const SHORT_NAMES: Record<string, string> = { facts: "key", documents: "slug", watched_pages: "url", site_pages: "url", search_rows: "query" };
 
@@ -253,6 +264,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
   const counts = { mentions: 0, quotes: quotes.size, answers: 0 };
   const tools = new Map((await DB.prepare("SELECT id, kind FROM sources").all<{ id: string; kind: string }>()).results.map(({ id, kind }) => [id, kind]));
   const { where, values } = mayHold(names, emails, 3);
+  const gone = goneOf(goneIds);
   const onlyNames = cleaner({ names, emails });
   for (const { name: table, columns, texts, parents } of (await readTables(DB)).filter(({ name }) => !NOT_SEARCHED.has(name))) {
     const synced = columns.includes("source_id");
@@ -261,7 +273,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
     if (!whole && names.length + emails.length === 0) continue;
     // Our own IDs are random or a one-way hash, so no name is ever in one, and looking through them all would be
     // half of the work. A tool's own ID, external_id, can hold one and is searched.
-    const wordy = texts.filter((column) => column !== "id" && !parents.some((parent) => parent.column === column));
+    const wordy = texts.filter((column) => column !== "id" && !OUR_WORDS.get(table)?.has(column) && !parents.some((parent) => parent.column === column));
     if (!whole && wordy.length === 0) continue;
     // A quote is no longer than a line of a call.
     const size = table === "documents" ? DOCUMENT_PAGE : whole && table !== "quotes" ? TEXT_PAGE : PAGE;
@@ -276,7 +288,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
         // Two customers can say the same thing. A quote that knows its line belongs to whoever said that one.
         const looking = table === "quotes" && row.utterance_id ? onlyNames : clean;
         const cleaned = Object.entries(row).flatMap(([column, value]) => (value === null ? [] : [{ column, before: value, ...cleanColumn(looking, value) }])).filter((one) => one.named || one.quoted);
-        if ((GOES_WITH_QUOTE.has(table) || (table === "decisions" && row.kind === "current")) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, goneIds)))) {
+        if ((GOES_WITH_QUOTE.has(table) || (table === "decisions" && row.kind === "current")) && (cleaned.some((one) => one.quoted) || (goneIds.size > 0 && pointsTo(row, gone)))) {
           if (table === "quotes") reworded.add(id);
           counts[table === "quotes" ? "quotes" : ["outputs", "chat_turns"].includes(table) ? "answers" : "mentions"]++;
           if (table === "quotes") dropped.add(id);
@@ -312,8 +324,26 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
 }
 
 /** True if the row names one of these rows, alone in a column, in a list or in a link. */
-const pointsTo = (row: Record<string, string | null>, ids: ReadonlySet<string>): boolean =>
-  Object.values(row).some((value) => value !== null && (ids.has(value) || (value.match(/[\w-]{8,64}/g) ?? []).some((word) => ids.has(word))));
+const pointsTo = (row: Record<string, string | null>, { ids, starts }: Gone): boolean =>
+  Object.values(row).some((value) => value !== null && (ids.has(value) || (mayHoldId(value, starts) && (value.match(/[\w-]{8,64}/g) ?? []).some((word) => ids.has(word)))));
+
+/** `starts` is the first four letters of each, as a number. */
+type Gone = { ids: ReadonlySet<string>; starts: ReadonlySet<number> };
+const startOf = (text: string, at: number) => ((text.charCodeAt(at) * 31 + text.charCodeAt(at + 1)) * 31 + text.charCodeAt(at + 2)) * 31 + text.charCodeAt(at + 3);
+const goneOf = (ids: ReadonlySet<string>): Gone => ({ ids, starts: new Set([...ids].filter((id) => id.length >= 8).map((id) => startOf(id, 0))) });
+const inWord = (code: number) => (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || code === 95 || code === 45;
+/** Is there a word that begins like one of them? Taking every word out of a long text to look it up takes many times as long. */
+function mayHoldId(text: string, starts: ReadonlySet<number>): boolean {
+  for (let i = 0; i + 8 <= text.length; i++) {
+    if (!inWord(text.charCodeAt(i))) continue;
+    if (starts.has(startOf(text, i))) return true;
+    const from = i;
+    while (i < text.length && inWord(text.charCodeAt(i))) i++;
+    // Past 64 letters the next word begins within the same run, so the slow way has to look.
+    if (i - from > 64) return true;
+  }
+  return false;
+}
 
 /** The word search holds copies of lines and quotes. They go at once, not with the next tidy-up. */
 async function cleanSearch(env: Env, { names, emails, clean, goneIds }: Search): Promise<void> {
