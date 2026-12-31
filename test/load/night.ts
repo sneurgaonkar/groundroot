@@ -31,7 +31,7 @@ async function openMemory(): Promise<{ clear(): Promise<void>; most(): number; c
   await new Promise((open, failed) => { socket.onopen = open; socket.onerror = failed; });
   const waiting = new Map<number, (result: Record<string, number>) => void>();
   let id = 0, most = 0, running = true;
-  socket.onmessage = ({ data }) => { const { id: answered, result } = JSON.parse(String(data)); waiting.get(answered)?.(result ?? {}); waiting.delete(answered); };
+  socket.onmessage = ({ data }) => { const { id: answered, result } = JSON.parse(String(data)); const done = waiting.get(answered); waiting.delete(answered); if (typeof done === "function") done(result ?? {}); };
   const send = (method: string) => new Promise<Record<string, number>>((done) => { waiting.set(++id, done); socket.send(JSON.stringify({ id, method })); setTimeout(done, 5_000, {}); });
   // What is asked before the door is quite open gets no answer.
   for (let tries = 0; !(await send("Runtime.getHeapUsage")).usedSize; tries++) if (tries > 5) throw new Error("The Worker doesn't say how much memory it uses.");
