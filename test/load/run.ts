@@ -85,8 +85,14 @@ async function writeForReaders(owner: Person): Promise<void> {
   }
 }
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { void stopApp().then(() => process.exit(130)); });
 const lines: Line[] = [];
+let stopped = false;
+// Two hours of measuring shouldn't be lost because someone stops it near the end.
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
+  stopped = true;
+  if (lines.length > 0) console.log(`\nMeasured before it was stopped:\n${table(lines)}\n`);
+  void stopApp().then(() => process.exit(130));
+});
 try {
   await measure(lines);
   say("Done.");
@@ -95,7 +101,7 @@ try {
   if (short) console.log("This was the short try, at a tenth of the size. Its times prove nothing.");
   if (slow.length > 0) { console.error(`${slow.length} missed: ${slow.map(({ what }) => what).join("; ")}.`); process.exitCode = 1; }
 } catch (error) {
-  if (lines.length > 0) console.log(`\nMeasured before it stopped:\n${table(lines)}\n`);
+  if (lines.length > 0 && !stopped) console.log(`\nMeasured before it stopped:\n${table(lines)}\n`);
   console.error(error);
   process.exitCode = 1;
 } finally {
