@@ -101,7 +101,7 @@ function Match({ kind, file, back, onImport }: { kind: Kind; file: Read; back: (
   const shown = kind.columns.filter((column) => column.required || file.match[column.name] || file.fixed[column.name]);
   const rest = kind.columns.filter((column) => !shown.includes(column));
   return (
-    <Step title="Check the columns">
+    <Step title="Check the columns" at={1}>
       <p>Your file has {plural(file.rows, "row")}. This is how we read it. Fix any line that is wrong.</p>
       <Form submit={`Import ${kind.title.toLowerCase()}`} busyLabel="Importing…" onCancel={back} onSubmit={async (read) => {
         const fixed: Record<string, string> = {};
@@ -159,14 +159,14 @@ function Result({ tool, kind, before, wait, onClose, again }: { tool: ToolShown;
   }, [done, wait]);
   if (!done) {
     return (
-      <Step title="Reading your file">
+      <Step title="Reading your file" at={2}>
         <p role="status">This takes a few seconds to a few minutes. You can close this and carry on. It finishes by itself.</p>
         <div className="actions"><Button onClick={() => { say("Your file is being read. You can use Groundroot meanwhile."); onClose(); }}>Close</Button></div>
       </Step>
     );
   }
   return (
-    <Step key="done" title={sync.status === "failed" ? "The file didn't come in" : sync.rowsSkipped > 0 ? sync.rowsIn === 0 ? "No row could be used" : "Part of it came in" : "Everything came in"}>
+    <Step key="done" at={2} title={sync.status === "failed" ? "The file didn't come in" : sync.rowsSkipped > 0 ? sync.rowsIn === 0 ? "No row could be used" : "Part of it came in" : "Everything came in"}>
       {sync.status === "failed"
         ? <LateNote title="Nothing you had before is lost.">{sync.missing ?? "Upload the file again. If it keeps happening, open Health and note the error code."}</LateNote>
         : <p className="tool-state"><Tag tone="good">{kind.title}: {number(sync.rowsIn)} in</Tag>{sync.rowsSkipped > 0 && <Tag tone="warn">{number(sync.rowsSkipped)} left out</Tag>}</p>}

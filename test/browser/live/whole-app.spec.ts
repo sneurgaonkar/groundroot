@@ -89,7 +89,7 @@ test("the sample company loads and fills Home", async () => {
 
 test("the reports open with the sample: a main point, tables, and the rows behind a number", async () => {
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".standouts .standout")).toHaveCount(7);
+  await expect(owner.locator(".cards .standout")).toHaveCount(7);
   for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["paid", "Paid media", "Platforms", "Leads from ads"], ["search", "Search", "Just below the first page", "Other search clicks"], ["content", "Content", "Refresh: 6", "Clicks on articles"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
     await owner.goto(`${HUB}/m/reports/${name}`);
     await expect(owner.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -419,6 +419,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
   await owner.getByRole("button", { name: "Import signups" }).click();
   await expect(owner.getByText("Everything came in")).toBeVisible({ timeout: 45_000 });
   await owner.getByRole("button", { name: "Done" }).click();
+  await owner.getByRole("button", { name: "Manage: Another product tool" }).click();
   await owner.getByRole("button", { name: /^(Set the steps|Change the steps, or who counts)/ }).click();
   await owner.getByLabel("Name of step 1").fill("Added staff");
   await owner.getByLabel("Testers to leave out").fill("tess@quillmere.example");
@@ -431,7 +432,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
   }).toPass({ timeout: 60_000 });
   await expect(owner.getByRole("group", { name: "How far they got" }).getByRole("row", { name: /Added staff/ })).toContainText("4");
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".standouts .standout").filter({ hasText: "Signups" })).toHaveCount(1);
+  await expect(owner.locator(".cards .standout").filter({ hasText: "Signups" })).toHaveCount(1);
 });
 
 test("the real pages pass the accessibility check", async () => {
@@ -508,6 +509,7 @@ test("the backup opens in a second, empty install, with the old passwords and co
 test("removing the reader signs them out at once", async () => {
   expect((await tell(readerKey, { id: 5, method: "ping" })).status).toBe(200);
   await owner.goto(`${HUB}/people`);
+  await owner.getByRole("button", { name: `Manage ${READER.name}` }).click();
   await owner.getByRole("button", { name: `Remove ${READER.name}` }).click();
   await owner.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(owner.getByText(`${READER.name} was removed.`)).toBeVisible();

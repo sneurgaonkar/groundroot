@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Batch, Shown } from "../../cleanup/shapes.ts";
 import { call } from "../../web/api.ts";
 import { day, plural, when } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Confirm, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
@@ -54,7 +55,7 @@ function One({ batch }: { batch: Batch }) {
             <li key={row.id}>
               <div className="row-main">
                 <span className="row-title"><RecordName record={row.records[0]!} /></span>
-                <span>{row.old ? day(row.old) : "No date"} <span aria-hidden="true">→</span><span className="hidden">to</span> {row.next ? day(row.next) : "no date"}</span>
+                <span className="old-new"><span className="old">{row.old ? day(row.old) : "No date"}</span><Icon name="to" size={14} /><span className="hidden"> to </span><span className="new">{row.next ? day(row.next) : "no date"}</span></span>
                 {row.problem && <span className="muted">{row.problem.what} {row.problem.next}</span>}
               </div>
               <div className="row-aside">

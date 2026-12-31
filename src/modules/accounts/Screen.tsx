@@ -4,12 +4,14 @@ import { useId, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import type { ScreenProps } from "../../core/module.ts";
-import { dayOf, when } from "../../web/format.ts";
-import { Empty, LateNote, Load, Section } from "../../web/parts.tsx";
+import { dayOf, plural, when } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
+import { Empty, LateNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { Account } from "./account.tsx";
 import { Briefs } from "./briefs.tsx";
+import { Initial } from "./initial.tsx";
 import type { Body } from "./output.ts";
 import { longDay } from "./words.ts";
 
@@ -21,7 +23,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   const company = query.get("company"), day = query.get("day");
   if (company) return <Account key={company} id={company} calendar={body.calendar} />;
   if (day) {
-    if (person.role === "reader") return <Empty title="Briefs are for owners and editors" action={<Link className="button plain" to="/m/accounts">See all accounts</Link>}>They name the guests and quote calls. Everything else about a company is on its page.</Empty>;
+    if (person.role === "reader") return <Empty icon="calendar" title="Briefs are for owners and editors" action={<Link className="button plain" to="/m/accounts">See all accounts</Link>}>They name the guests and quote calls. Everything else about a company is on its page.</Empty>;
     return <Briefs key={day} day={day} calendar={body.calendar} />;
   }
   const search = query.get("search")?.trim() ?? "", page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
@@ -29,8 +31,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
     <>
       {body.briefs && <Next briefs={body.briefs} />}
       <CalendarNote state={body.calendar} />
-      <Section title="Companies" note="A meeting coming up is first, then open deals, then recent calls.">
-        <Search now={search} />
+      <Section title="Companies" note="A meeting coming up is first, then open deals, then recent calls." aside={<Search now={search} />}>
         {body.list && search === "" && page === 1 ? <List found={body.list} search="" /> : <Found search={search} page={page} />}
       </Section>
     </>
@@ -41,11 +42,18 @@ export default function Screen({ body }: ScreenProps<Body>) {
 function Next({ briefs: { today, tomorrow, next } }: { briefs: NonNullable<Body["briefs"]> }) {
   const main = tomorrow.meetings > 0 ? { day: tomorrow.day, text: "Open tomorrow's briefs" } : today.meetings > 0 ? { day: today.day, text: "Open today's briefs" } : next ? { day: next, text: `Open the briefs for ${longDay(next)}` } : null;
   if (!main) return null;
+  const [soon, on] = tomorrow.meetings > 0 ? [tomorrow.meetings, "tomorrow"] : [today.meetings, "today"];
   return (
-    <div className="actions next-briefs">
-      <Link className="button main" to={`/m/accounts?day=${main.day}`}>{main.text}</Link>
-      {tomorrow.meetings > 0 && today.meetings > 0 && <Link to={`/m/accounts?day=${today.day}`}>Today's briefs</Link>}
-      <p className="muted">{tomorrow.meetings > 0 ? "They're written at 6 PM the day before, and checked again in the morning." : "Nothing tomorrow with a company we know."}</p>
+    <div className="strip next-briefs">
+      <span className="tile"><Icon name="calendar" size={20} /></span>
+      <div className="strip-text">
+        <p className="row-title">{soon > 0 ? `${plural(soon, "meeting")} ${on}` : "Your next meetings"}</p>
+        <p className="muted">{tomorrow.meetings > 0 ? "Briefs are written at 6 PM the day before, and checked again in the morning." : "Nothing tomorrow with a company we know."}</p>
+      </div>
+      <div className="actions">
+        {tomorrow.meetings > 0 && today.meetings > 0 && <Link className="button plain" to={`/m/accounts?day=${today.day}`}>Today's briefs</Link>}
+        <Link className="button main" to={`/m/accounts?day=${main.day}`}>{main.text}</Link>
+      </div>
     </div>
   );
 }
@@ -69,11 +77,10 @@ function Search({ now }: { now: string }) {
     void navigate(typed ? `/m/accounts?${new URLSearchParams({ search: typed })}` : "/m/accounts");
   };
   return (
-    <form role="search" aria-label="Companies" key={now} onSubmit={submit} className="find">
-      <div className="field">
-        <label htmlFor={id}>Find a company</label>
-        <input id={id} name="search" type="search" defaultValue={now} maxLength={100} autoComplete="off" />
-      </div>
+    <form role="search" aria-label="Companies" key={now} onSubmit={submit} className="look-up">
+      <Icon name="search" size={16} />
+      <label className="hidden" htmlFor={id}>Find a company</label>
+      <input id={id} name="search" type="search" placeholder="Find a company" defaultValue={now} maxLength={100} autoComplete="off" />
       <button type="submit" className="button plain">Find</button>
     </form>
   );
@@ -92,29 +99,35 @@ function List({ found: { accounts, page, more }, search }: { found: Page; search
       {search && <p role="status" className="muted">{accounts.length === 0 ? `No company matches “${search}”.` : `Companies that match “${search}”.`} <Link to="/m/accounts">Show all</Link></p>}
       {accounts.length === 0 && !search && <p className="muted">There are no companies on this page. <Link to="/m/accounts">Go to the first one</Link></p>}
       {accounts.length > 0 && (
-        <ul className="rows">
-          {accounts.map((one) => (
-            <li key={one.id}>
-              <div className="row-main">
-                <Link className="row-title" to={`/m/accounts?${new URLSearchParams({ company: one.id })}`}>{one.name}</Link>
-                {one.domain && <span className="muted">{one.domain}</span>}
-              </div>
-              <div className="account-facts">
-                {one.nextMeeting && <span><strong>Meeting</strong> {when(one.nextMeeting, workspace.timeZone)}</span>}
-                {one.deal && <span>Open deal: {one.deal.stage}{one.deal.value && `, ${one.deal.value}`}{one.deal.others > 0 && ` and ${one.deal.others} more`}</span>}
-                {one.lastCall && <span>Last call: {dayOf(one.lastCall, workspace.timeZone)}</span>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="listing">
+          <div className="listing-head" aria-hidden="true"><span>Company</span><span>Next meeting</span><span>Open deal</span><span>Last call</span></div>
+          <ul>
+            {accounts.map((one) => (
+              <li key={one.id}>
+                <div className="listing-name">
+                  <Initial of={one.name} />
+                  <div>
+                    <Link className="row-title" to={`/m/accounts?${new URLSearchParams({ company: one.id })}`}>{one.name}</Link>
+                    {one.domain && <span className="muted under">{one.domain}</span>}
+                  </div>
+                </div>
+                {one.nextMeeting ? <p><span className="cell-label">Meeting </span>{when(one.nextMeeting, workspace.timeZone)}</p> : <None />}
+                {one.deal ? <p><span className="cell-label">Open deal: </span><Tag tone="strong">{one.deal.stage}</Tag>{one.deal.value && <><span className="hidden">, </span> <strong>{one.deal.value}</strong></>}{one.deal.others > 0 && <span className="muted"> and {one.deal.others} more</span>}</p> : <None />}
+                {one.lastCall ? <p><span className="cell-label">Last call: </span>{dayOf(one.lastCall, workspace.timeZone)}</p> : <None />}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {(page > 1 || more) && (
-        <nav className="actions" aria-label="Pages of companies">
-          {page > 1 && <Link to={to(page - 1)}>Previous page</Link>}
+        <nav className="pager" aria-label="Pages of companies">
+          {page > 1 && <Link className="button plain" to={to(page - 1)}>Previous page</Link>}
           <span className="muted">Page {page}</span>
-          {more && <Link to={to(page + 1)}>Next page</Link>}
+          {more && <Link className="button plain" to={to(page + 1)}>Next page</Link>}
         </nav>
       )}
     </>
   );
 }
+/** Nothing to say in this column. On a phone, where there are no columns, it isn't there. */
+const None = () => <p className="none" aria-hidden="true">–</p>;

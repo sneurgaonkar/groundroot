@@ -55,7 +55,7 @@ export function Reading({ reading: { ai, waiting, failed, calls }, onRead }: { r
   const why = stopped ?? (waiting + failed > 0 ? off : null);
   if (waiting + failed === 0 && !why && !failure) return null;
   return (
-    <div className="reading">
+    <div className="sheet reading">
       {why && <LateNote title={STOPPED[why][0]}>{STOPPED[why][1]}</LateNote>}
       {failure && <ErrorNote failure={failure} />}
       <div role="status">

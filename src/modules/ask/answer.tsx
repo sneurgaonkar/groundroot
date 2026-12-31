@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { ApiFailure } from "../../web/api.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, ErrorNote } from "../../web/parts.tsx";
 import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
@@ -76,7 +77,7 @@ export function Copy({ answer }: { answer: Answer }) {
   return (
     <>
       <Button
-        busy={busy} busyLabel="Copying…"
+        kind="quiet" busy={busy} busyLabel="Copying…"
         onClick={() => void run(async () => {
           try {
             await navigator.clipboard.writeText(asText(answer));
@@ -86,7 +87,7 @@ export function Copy({ answer }: { answer: Answer }) {
           say("Copied, with its sources.");
         })}
       >
-        Copy
+        <Icon name="copy" size={16} />Copy
       </Button>
       {failure && <ErrorNote failure={failure} />}
     </>

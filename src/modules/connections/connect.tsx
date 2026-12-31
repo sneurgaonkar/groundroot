@@ -4,6 +4,7 @@ import { ApiFailure, call, checkFields } from "../../web/api.ts";
 import { Field, Form, PasswordField } from "../../web/form.tsx";
 import { Button, Dialog, ErrorNote, LateNote, Load } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
+import { OnTrail, TrailHere } from "../../web/trail.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
@@ -12,7 +13,8 @@ import { Tables } from "./tables.tsx";
 import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
-import { bringsData, isAsked, isUploadedCalls, picksWhat, withArticle } from "./words.ts";
+import { Icon } from "../../web/icons.tsx";
+import { bringsData, isAsked, isUploadedCalls, picksWhat, trailOf, withArticle } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "file" };
 export type Next = Returns<"connect">;
@@ -31,27 +33,31 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
     onClose();
   }, [refresh, say, onClose, tool]);
 
+  // Someone who only changes what they picked has one thing to do, and no steps.
+  const trail = start.step === "choose" && tool.connection?.state === "connected" ? [] : trailOf(tool, at.step);
   return (
     <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
+      <OnTrail steps={trail} at={at.step === "choose" ? 1 : 0}>
       {at.step === "choose" && (tool.choice!.what === "tables" ? <Tables tool={tool} id={id} go={go} onClose={onClose} /> : tool.choice!.what === "steps" ? <SignupSteps id={id} go={go} onClose={onClose} /> : tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
       {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
+      </OnTrail>
     </Dialog>
   );
 }
 
 /** Each step starts with a heading that takes focus, so that a screen reader and the keyboard follow along. */
-export function Step({ title, children }: { title: string; children: ReactNode }) {
+export function Step({ title, at, children }: { title: string; /** For a tool that has several steps of one kind, which one this is. */ at?: number; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
     heading.current?.closest("dialog")?.scrollTo(0, 0);
   }, []);
-  return <div className="stack"><h3 ref={heading} tabIndex={-1}>{title}</h3>{children}</div>;
+  return <div className="stack step"><TrailHere at={at} /><h3 ref={heading} tabIndex={-1}>{title}</h3>{children}</div>;
 }
 export const Steps = ({ items }: { items: string[] }) => <ol className="steps">{items.map((item) => <li key={item}>{item}</li>)}</ol>;
 export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}<span className="hidden"> (opens a new tab)</span></a>;
-const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="notes">{items.map(({ title, url }) => <li key={url}><Out to={url}>{title}</Out></li>)}</ul>;
+const Links = ({ items }: { items: KeyHelp["links"] }) => items.length > 0 && <ul className="outs">{items.map(({ title, url }) => <li key={url}><Out to={url}><Icon name="up" size={16} />{title}</Out></li>)}</ul>;
 
 /** What a tool shares by one way of connecting, and every company that sees it. */
 export function Access({ tool, route }: { tool: ToolShown; route: string }) {
@@ -223,7 +229,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         <PasswordField name="key" label={help.label} isNew hint={`${help.isFile ? "Only if you'd rather paste it: open the file and copy everything in it. " : ""}It is encrypted before it is saved, and never shown again.`} />
         {help.address && <Field name="address" type="url" label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
       </Form>
-      {help.trouble.length > 0 && <div><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
+      {help.trouble.length > 0 && <div className="trouble"><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
       <details className="more"><summary>What it shares, and who sees it</summary><Access tool={tool} route="direct" /></details>
     </Step>
   );

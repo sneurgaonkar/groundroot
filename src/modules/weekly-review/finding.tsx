@@ -32,7 +32,7 @@ type Props = { finding: Shown; judge?: (reason: Reason) => ReactNode; children?:
 export function FindingView({ finding, judge, children }: Props) {
   const { kind, title, direction, number, usual, before, change, text, next, where, splits, reasons, unknown } = finding;
   return (
-    <li className="finding">
+    <li className="sheet finding">
       <h3>{title}</h3>
       {kind === "move" && number !== null && (
         <p className="finding-number">

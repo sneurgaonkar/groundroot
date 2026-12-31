@@ -2,12 +2,13 @@ import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "re
 import { Link, useSearchParams } from "react-router";
 import { call } from "../../web/api.ts";
 import { day, dayOf, plural } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Confirm, Dialog, LateNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { EditFact } from "./edit.tsx";
 import { Acts, Details, Internal, SayLine, useBrain } from "./shared.tsx";
-import { DEFINITIONS, type Fact, detailsOf, nameOf, TYPE_ORDER, TYPES } from "./words.ts";
+import { DEFINITIONS, type Fact, detailsOf, nameOf, TYPE_ICONS, TYPE_ORDER, TYPES } from "./words.ts";
 
 function Sources({ fact }: { fact: Fact }) {
   const { timeZone } = useSignedIn().workspace;
@@ -61,15 +62,16 @@ function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; ch
   ].filter(Boolean).join(" · ");
   return (
     <li id={fact.status === "approved" ? `fact-${fact.key}` : undefined} tabIndex={-1} className={`fact${marked ? " marked" : ""}`}>
-      <h3>{fact.status === "draft" && <span className="muted">{TYPES[fact.type].title}: </span>}{nameOf(fact.key)}</h3>
-      {fact.audience === "internal" && <Internal />}
+      <div className="fact-head">
+        <h3>{fact.status === "draft" && <span className="muted">{TYPES[fact.type].title}: </span>}{nameOf(fact.key)}</h3>
+        <div className="tags">{fact.audience === "internal" && <Internal />}{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}</div>
+      </div>
       <p className="says">{fact.statement}</p>
       {fact.sayLine && <SayLine line={fact.sayLine} about={nameOf(fact.key)} />}
       <Details of={fact.key} value={fact.value} />
-      {(fact.questioned || due) && <div className="tags">{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}</div>}
-      <details>
+      {about && <p className="muted">{about}</p>}
+      <details className="more">
         <summary>Where it comes from</summary>
-        {about && <p className="muted">{about}</p>}
         <Sources fact={fact} />
       </details>
       {children}
@@ -77,8 +79,12 @@ function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; ch
   );
 }
 
+/** What a closed group holds, by name. */
+const FIRST_NAMES = 3;
+const namesIn = (facts: readonly Fact[]): string => `${facts.slice(0, FIRST_NAMES).map((fact) => nameOf(fact.key)).join(", ")}${facts.length > FIRST_NAMES ? " and more" : ""}`;
+
 type Open = { kind: "edit" | "history" | "retire"; fact: Fact };
-export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
+export function Facts({ onAdd, children }: { onAdd: (key?: string) => void; /** Beside the approved facts. */ children: ReactNode }) {
   const { body, done } = useBrain();
   const [params] = useSearchParams();
   const wanted = params.get("fact");
@@ -119,6 +125,7 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
         </LateNote>
       )}
       {body.canEdit && <Drafts onEdit={(fact) => setOpen({ kind: "edit", fact })} />}
+      <div className="columns facts-and">
       <Section title="Approved facts" note="What Groundroot counts by, answers from and writes with.">
         {body.facts.length === 0 ? <p className="muted">Nothing is approved yet. {body.canEdit ? "Approve a draft, or add a fact and tick “I approve this”." : "An owner or editor can add facts and approve them."}</p> : (
           <>
@@ -130,7 +137,11 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
             <div>{TYPE_ORDER.filter((type) => found.some((fact) => fact.type === type)).map((type) => (
               // While someone searches, every match shows. After that, the groups are as they were.
               <details key={type} className="kind" open={search !== "" || opened.has(type)}>
-                <summary onClick={(event) => { event.preventDefault(); if (search === "") toggle(type); }}><h2>{TYPES[type].title}</h2><span>{plural(found.filter((fact) => fact.type === type).length, "fact")}</span></summary>
+                <summary onClick={(event) => { event.preventDefault(); if (search === "") toggle(type); }}>
+                  <span className="tile small"><Icon name={TYPE_ICONS[type]} size={16} /></span>
+                  <h2>{TYPES[type].title}</h2><span>{plural(found.filter((fact) => fact.type === type).length, "fact")}</span>
+                  <span className="kind-names">{namesIn(found.filter((fact) => fact.type === type))}</span>
+                </summary>
                 <ul className="fact-list">
                   {found.filter((fact) => fact.type === type).map((fact) => (
                     <FactCard key={fact.id} fact={fact} marked={fact.key === wanted}>
@@ -150,6 +161,8 @@ export function Facts({ onAdd }: { onAdd: (key?: string) => void }) {
           </>
         )}
       </Section>
+      {children}
+      </div>
       {open?.kind === "edit" && <EditFact from={open.fact} onClose={close} />}
       {open?.kind === "history" && <History fact={open.fact} onClose={close} />}
       {open?.kind === "retire" && (
@@ -169,8 +182,8 @@ function Drafts({ onEdit }: { onEdit: (fact: Fact) => void }) {
   const more = body.drafts.length - FIRST_DRAFTS;
   if (body.drafts.length === 0) return null;
   return (
-    <Section title="Drafts to approve" note="Nothing uses a draft until a person approves it.">
-      <ul className="fact-list">
+    <Section open title="Drafts to approve" note="Nothing uses a draft until a person approves it.">
+      <ul className="fact-list fact-cards">
         {body.drafts.slice(0, all ? undefined : FIRST_DRAFTS).map((draft) => {
           const now = body.facts.find((fact) => fact.key === draft.key);
           const name = nameOf(draft.key);

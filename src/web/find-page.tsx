@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { findPages } from "../core/find-pages.ts";
+import { Icon } from "./icons.tsx";
 import { usePages } from "./session.tsx";
 
 /** What it finds takes the place of the menu, given as `children`, until the box is empty again. */
@@ -35,6 +36,7 @@ export function FindPage({ onGone, children }: { /** Someone picked a page. */ o
     <div onKeyDown={onKeyDown}>
       <form className="find" role="search" aria-label="Pages" onSubmit={(event) => { event.preventDefault(); if (found[0]) { leave(); void go(found[0].to); } }}>
         <label className="hidden" htmlFor={id}>Find a page</label>
+        <Icon name="search" size={16} />
         <input ref={box} id={id} type="search" name="page" placeholder="Find a page" maxLength={100} autoComplete="off" value={text} aria-describedby={`${id}-said`} onChange={(event) => setText(event.target.value)} />
         <span id={`${id}-said`} role="status" className="hidden">{!searching ? "" : found.length === 0 ? "No page found" : `${found.length} ${found.length === 1 ? "page" : "pages"} found. Press Enter for ${found[0]!.title}.`}</span>
       </form>

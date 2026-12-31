@@ -326,7 +326,7 @@ for (const [name, path, answers, open] of looks) {
     await page.emulateMedia({ colorScheme: "light" });
     await shot("phone");
     // The marks sit exactly behind their words: both layers break their lines in the same places.
-    if (await box(page).isVisible()) expect(await page.locator(".write-paper").evaluate((paper) => { const [layer, area] = [...paper.children] as [HTMLElement, HTMLTextAreaElement]; return [layer.clientWidth - area.clientWidth, area.scrollHeight <= area.clientHeight]; })).toEqual([0, true]);
+    if (await box(page).isVisible()) expect(await page.locator(".write-paper").evaluate((paper) => { const [layer, area] = [...paper.children] as [HTMLElement, HTMLTextAreaElement]; return [layer.clientWidth - area.clientWidth, area.scrollHeight <= area.clientHeight, getComputedStyle(layer).fontSize === getComputedStyle(area).fontSize]; })).toEqual([0, true, true]);
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => {
       const sheet = document.styleSheets[0]!;

@@ -6,8 +6,10 @@ import { Act } from "../../web/act.tsx";
 import { ApiFailure, call } from "../../web/api.ts";
 import { Field, Form, SelectField, TextAreaField } from "../../web/form.tsx";
 import { day, days, plural, when } from "../../web/format.ts";
+import { Icon, type IconName } from "../../web/icons.tsx";
 import { Button, Confirm, Dialog, Empty, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
+import { Initial } from "../accounts/initial.tsx";
 import { AnswersPage } from "./answers.tsx";
 import { type Body as Any, changes, type ChangesBody as Body } from "./output.ts";
 
@@ -15,6 +17,7 @@ type Change = Body["changes"][number];
 type Watched = Body["pages"][number];
 type Kind = Watched["kind"];
 const KINDS: Record<Kind, string> = { competitor: "Competitor", partner: "Partner", own: "Our own page", other: "Something else" };
+const SIGNS: Record<Kind, IconName> = { competitor: "signals", partner: "crm", own: "home", other: "website" };
 
 type Page = { body: Body; done: (message: string) => Promise<void> };
 const PageContext = createContext<Page | null>(null);
@@ -53,13 +56,11 @@ function Signals({ body: first }: { body: Body }) {
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {canEdit && !nothing && <div className="actions tools">{add}</div>}
       {nothing && (
-        <Empty title="No signals yet" action={canEdit && add}>
+        <Empty icon="signals" title="No signals yet" action={canEdit && add}>
           {canEdit ? "Pick a public page, such as a competitor's prices. We look at it once a day and show you what changed." : "Once an owner or editor watches a web page and shares what changed, you'll find it here."}
         </Empty>
       )}
-      {pages.length > 0 && <Changes />}
-      <Accounts />
-      {pages.length > 0 && <Pages />}
+      {pages.length > 0 ? <div className="columns"><div><Changes /></div><div><Accounts /><div className="watched"><Pages /></div></div></div> : <Accounts />}
       {adding && <AddPage onClose={() => setAdding(false)} />}
     </PageContext>
   );
@@ -75,10 +76,10 @@ function Changes() {
   const open = changes.filter((change) => change.status !== "dismissed");
   const away = changes.filter((change) => change.status === "dismissed");
   return (
-    <Section title="What changed on the pages" note={canEdit ? "Only you and other editors see a change until someone shares it." : "Changes that someone on your team shared."}>
-      {open.length === 0 ? <p className="muted">{canEdit ? "Nothing new. We check the pages every morning." : "Nothing shared yet."}</p> : <ul className="signals">{open.map((change) => <li key={change.id}><ChangeCard change={change} /></li>)}</ul>}
+    <Section open title="What changed on the pages" note={canEdit ? "Only you and other editors see a change until someone shares it." : "Changes that someone on your team shared."}>
+      {open.length === 0 ? <p className="quiet-card">{canEdit ? "Nothing new. We check the pages every morning." : "Nothing shared yet."}</p> : <ul className="feed">{open.map((change) => <li key={change.id}><ChangeCard change={change} /></li>)}</ul>}
       {ai && ai !== "on" && <p className="muted">{AI_NOTE[ai]}</p>}
-      {away.length > 0 && <details className="more"><summary>Show {away.length} dismissed</summary><ul className="signals">{away.map((change) => <li key={change.id}><ChangeCard change={change} /></li>)}</ul></details>}
+      {away.length > 0 && <details className="more"><summary>Show {away.length} dismissed</summary><ul className="feed">{away.map((change) => <li key={change.id}><ChangeCard change={change} /></li>)}</ul></details>}
     </Section>
   );
 }
@@ -97,11 +98,20 @@ function ChangeCard({ change }: { change: Change }) {
   const settle = (to: Change["status"], said: string) => async () => { await call("settleSignal", { params: { id: change.id }, body: { to } }); await done(said); };
   return (
     <article className="signal">
-      <h3><Out of={change} /></h3>
-      <p className="muted">{KINDS[change.kind]}, seen {when(change.at, workspace.timeZone)}{change.status === "approved" && <> <Tag tone="good">{change.sharedBy ? `Shared by ${change.sharedBy}` : "Shared"}</Tag></>}</p>
-      {change.summary && <p className="told">{change.summary} <span className="muted">Written by AI from the lines below.</span></p>}
-      <Lines title="New on the page" lines={change.added} kind="ins" />
-      <Lines title="Gone from the page" lines={change.removed} kind="del" />
+      <header className="signal-head">
+        <span className="tile small"><Icon name={SIGNS[change.kind]} size={16} /></span>
+        <div>
+          <h3><Out of={change} /></h3>
+          <p className="muted">{KINDS[change.kind]}, seen {when(change.at, workspace.timeZone)}</p>
+        </div>
+        {change.status === "approved" && <Tag tone="good">{change.sharedBy ? `Shared by ${change.sharedBy}` : "Shared"}</Tag>}
+        {change.status === "draft" && canEdit && <Tag>Not shared</Tag>}
+      </header>
+      {change.summary && <div className="told"><p>{change.summary}</p><p className="muted">Written by AI from the lines below.</p></div>}
+      <div className="diff">
+        <Lines title="New on the page" lines={change.added} kind="ins" />
+        <Lines title="Gone from the page" lines={change.removed} kind="del" />
+      </div>
       {change.more > 0 && <p className="muted">{plural(change.more, "more line")} changed. Open the page to see all of it.</p>}
       {canEdit && (
         <div className="actions">
@@ -149,11 +159,11 @@ function Accounts() {
   return (
     <Section title="Companies that got active" note={<>{period && <>{days(period)}. </>}A company is listed with at least 5 leads, calls, meetings or deal updates in 7 days, 3 times its usual week, and more than in any of the 8 weeks before.</>}>
       {active.length > 0 ? (
-        <ul className="signals">
+        <ul className="active">
           {active.map((account) => (
             <li key={account.id}>
-              <article className="signal">
-                <h3>{canOpen("accounts") ? <Link to={`/m/accounts?${new URLSearchParams({ company: account.id })}`}>{account.name}</Link> : account.name}</h3>
+              <article>
+                <header className="signal-head"><Initial of={account.name} /><div><h3>{canOpen("accounts") ? <Link to={`/m/accounts?${new URLSearchParams({ company: account.id })}`}>{account.name}</Link> : account.name}</h3></div></header>
                 <p>{account.why}</p>
                 <details className="more"><summary>Show what's behind it<span className="hidden">: {account.name}</span></summary>
                   <Rows empty="" items={account.rows.map((row, i) => ({ id: String(i), title: row.title, detail: row.kind === "deal" ? ROW_NAMES.deal : undefined, aside: day(row.on) }))} />
@@ -193,7 +203,7 @@ function Pages() {
   return (
     <Section title="Pages you watch" note={`Up to ${MOST_PAGES} public pages, read once a day. We follow each website's rules for automated visits.`}>
       <Rows empty="" items={pages.map((page) => ({
-        id: page.id, title: <Out of={page} />, detail: <>{KINDS[page.kind]}{page.sample && ", from the sample"}. {state(page)}</>,
+        id: page.id, icon: SIGNS[page.kind], title: <Out of={page} />, detail: <>{KINDS[page.kind]}{page.sample && ", from the sample"}. {state(page)}</>,
         aside: <>
           {page.state === "refused" ? <Tag tone="warn">Left alone</Tag> : page.flagged ? <Tag tone="bad">Can't be read</Tag> : null}
           {canEdit && !page.sample && <Act name={page.state === "refused" ? "Ask again" : "Check now"} about={nameOf(page)} busy="Reading…" run={check(page)} />}

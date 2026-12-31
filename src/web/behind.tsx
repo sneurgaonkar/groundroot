@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { rowsView } from "../core/contract.ts";
 import { formatValue } from "../metrics/format.ts";
 import { day, number, plural } from "./format.ts";
+import { Icon } from "./icons.tsx";
 import { Button, ErrorNote } from "./parts.tsx";
 import { useAction } from "./use.ts";
 
@@ -18,7 +19,7 @@ export function Detail({ title, back, to, children }: { title: string; back: str
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [title]);
   return (
     <div className="stack detail">
-      <p><Link to={back}>Back to {to}</Link></p>
+      <p><Link className="back" to={back}><Icon name="back" size={16} />Back to {to}</Link></p>
       <h2 ref={heading} tabIndex={-1}>{title}</h2>
       {children}
     </div>

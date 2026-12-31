@@ -69,7 +69,9 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
       {old && <LateNote title="This may be out of date.">We couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {running && <p className="making" role="status">A review is being made. That takes up to a few minutes, and it shows up here by itself.</p>}
       {work?.making.error && <div className="note warn"><p><strong>{work.making.error.what}</strong></p><p>{work.making.error.next}</p></div>}
-      {shown ? <Reading body={body} review={shown} running={running} open={setOpen} done={done} go={(id) => void go(`${PAGE}?review=${id}`)} /> : <Nothing work={work} make={make} />}
+      <div className="review-page">
+      <div>{shown ? <Reading body={body} review={shown} running={running} open={setOpen} done={done} go={(id) => void go(`${PAGE}?review=${id}`)} /> : <Nothing work={work} make={make} />}</div>
+      <div className="review-side">
       {work && work.questions.length > 0 && (
         <Section title="Decisions still open" note="Questions from your calls and facts that wait for an answer.">
           <Rows empty="" items={work.questions.map(({ id, question }) => ({ id, title: question }))} />
@@ -87,6 +89,8 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
           }))} />
         </Section>
       )}
+      </div>
+      </div>
       {shown?.work && open?.kind === "summary" && <EditWords review={shown} work={shown.work} finding={null} onClose={close} done={done} />}
       {shown?.work && open?.kind === "edit" && <EditWords review={shown} work={shown.work} finding={open.finding} onClose={close} done={done} />}
       {shown?.work && open?.kind === "remove" && <RemoveFinding review={shown} work={shown.work} finding={open.finding} onClose={close} done={done} />}
@@ -141,8 +145,10 @@ function Reading({ body, review, running, open, done, go }: ReadingProps) {
         <p>{work.other.status === "draft" ? "A corrected version is waiting." : "Others still see the approved version."}{" "}
           <Link to={`${PAGE}?review=${work.other.id}`}>{work.other.status === "draft" ? "Open the draft" : "Open the approved one"}</Link></p>
       )}
-      <Summary notes={review.notes} summary={review.summary} />
-      {draft && <div><Button kind="quiet" onClick={() => open({ kind: "summary" })}>Edit the summary</Button></div>}
+      <div className="sheet review-lead">
+        <Summary notes={review.notes} summary={review.summary} />
+        {draft && <div className="actions"><Button kind="quiet" onClick={() => open({ kind: "summary" })}>Edit the summary</Button></div>}
+      </div>
       {review.findings.length > 0 && (
         <ol className="findings">
           {review.findings.map((finding) => (
@@ -169,7 +175,7 @@ function Nothing({ work, make }: { work: Work | null; make: (week: Week) => Prom
   return (
     <>
       {failure && <ErrorNote failure={failure} />}
-      <Empty title="No review yet" action={last && !work.making.running && <Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(() => make(last))}>Make last week's review now</Button>}>
+      <Empty icon="weekly-review" title="No review yet" action={last && !work.making.running && <Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(() => make(last))}>Make last week's review now</Button>}>
         {work ? "One is made every Monday at 6 AM. It says what moved, where it sits and what to decide. Others see it once you approve it." : "A review of the week shows up here as soon as an owner or editor has approved it."}
       </Empty>
     </>
@@ -186,7 +192,7 @@ function MakePart({ work, make, ask }: { work: Work; make: (week: Week) => Promi
       {work.ai !== "on" && <p className="muted">{work.ai === "off" ? "The AI is off." : "This month's AI limit is reached."} Reviews are complete without it, only plainer.</p>}
       {last.has === null && <div><Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(() => make(last))}>Make last week's review now</Button></div>}
       {failure && <ErrorNote failure={failure} />}
-      <Form submit="Make this review" busyLabel="Starting…" onSubmit={(read) => start(work.weeks.find((week) => week.from === read("week"))!)}>
+      <Form plain submit="Make this review" busyLabel="Starting…" onSubmit={(read) => start(work.weeks.find((week) => week.from === read("week"))!)}>
         <SelectField name="week" label="Week" value={last.from} options={work.weeks.map(({ from, label, has }) => ({ value: from, label: has ? `${label} (${has})` : label }))} hint="For an approved week, this starts a new version. The approved one stays until you approve the new one." />
       </Form>
     </Section>

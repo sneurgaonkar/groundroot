@@ -13,20 +13,22 @@ const Shown = ({ text, to, about }: { text: string; to: string | null; about?: s
 export function SummaryText({ of: { sample, period, notes, sections, numbers }, frozenOn, act }: Props) {
   return (
     <>
-      <p className="muted">The numbers are from {days(period)}. They were frozen on {day(frozenOn)} and don't change anymore. "Before" is the four weeks before those.</p>
+      <p className="muted frozen">The numbers are from {days(period)}. They were frozen on {day(frozenOn)} and don't change anymore. "Before" is the four weeks before those.</p>
       {sample && <p><strong>These are the numbers of the made-up sample company.</strong></p>}
       {notes.length > 0 && <ul className="notes review-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul>}
       {sections.map((section) => (
         <section key={section.id} aria-labelledby={`part-${section.id}`}>
           <h3 id={`part-${section.id}`}>{section.title}</h3>
+          <div>
           {section.lines.length === 0 ? <p className="muted">Nobody has written this yet.</p> : (
             <ul>{section.lines.map((line, i) => <li key={i}>{line.map((piece, n) => (piece.kind === "number" ? <Shown key={n} {...piece} /> : piece.text))}</li>)}</ul>
           )}
           {act?.(section)}
+          </div>
         </section>
       ))}
       {numbers.length > 0 && (
-        <section aria-labelledby="part-numbers">
+        <section className="all-numbers" aria-labelledby="part-numbers">
           <h3 id="part-numbers">The numbers</h3>
           <div className="scroll" tabIndex={0} role="group" aria-label="The numbers">
             <table className="table">

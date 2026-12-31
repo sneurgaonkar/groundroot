@@ -11,6 +11,8 @@ const tool = (page: Page, name: string) => page.getByRole("region", { name, exac
 const dialog = (page: Page) => page.getByRole("dialog");
 const button = (page: Page, name: string) => dialog(page).getByRole("button", { name, exact: true });
 const running = (done: string[] = []) => syncRun({ id: "run-2", status: "running", finished: null, rowsIn: 300, progress: (["companies", "contacts", "deals"] as const).map((object) => ({ object, label: object, done: done.includes(object) })) });
+/** What few people need waits behind Manage, at each tool in use. */
+const manage = (page: Page, name: string) => page.getByRole("button", { name: `Manage: ${name}`, exact: true }).click();
 const EMAIL = "groundroot@made-up-project.iam.gserviceaccount.com";
 const SITES = { choices: [{ id: "p1", label: "harborlane.example" }, { id: "p2", label: "docs.harborlane.example" }], email: EMAIL };
 const NO_SITES = { choices: [], email: EMAIL };
@@ -28,6 +30,8 @@ test("loading, error, nothing connected, and late", async ({ page, api }) => {
   serve(server, {});
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(tool(page, "HubSpot").getByText("Not connected")).toBeVisible();
+  await expect(tool(page, "HubSpot").getByText("Your CRM: companies, contacts and deals.")).toBeVisible();
+  await tool(page, "HubSpot").getByText("What it brings, and who sees it").click();
   await expect(tool(page, "HubSpot").getByText("Leads, qualified leads, pipeline")).toBeVisible();
   serve(server, { hubspot: connection("hubspot", { late: true, lastOkAt: "2027-02-26T08:10:00.000Z" }) });
   await page.reload();
@@ -45,9 +49,39 @@ test("with only the sample, tools show as not connected and the page says where 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
   await api({ session, module: connectionsPage({ slack: connection("slack") }) });
   await page.goto(PATH);
-  await expect(page.locator("main h2").first()).toHaveText("Slack");
-  await expect(page.getByText("More tools you can connect")).toBeVisible();
-  await expect(page.locator("main h2").nth(1)).toHaveText("HubSpot");
+  await expect(page.locator("main h2")).toHaveText(["Connected", "More tools you can connect", "Who sees your data"]);
+  await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("region")).toHaveCount(1);
+  await expect(tool(page, "Slack").getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "More tools you can connect" }).getByRole("region").first()).toHaveAccessibleName("HubSpot");
+});
+
+test("a tool that needs someone comes before the ones that work, and says so on top", async ({ page, api }) => {
+  await api({ session, module: connectionsPage({ hubspot: connection("hubspot"), fathom: connection("fathom", { late: true }), slack: connection("slack", { state: "needs_attention" }) }) });
+  await page.goto(PATH);
+  await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("heading", { level: 3 })).toHaveText(["Slack", "Fathom", "HubSpot"]);
+  await expect(page.getByText("3 tools. 2 need a look.")).toBeVisible();
+});
+
+test("a tool is found by its name or by what it brings, and nothing found says what to do", async ({ page, api }) => {
+  await api({ session, module: connectionsPage({ slack: connection("slack") }) });
+  await page.goto(PATH);
+  const search = page.getByRole("searchbox", { name: "Find a tool" }), found = page.getByRole("region", { name: "More tools you can connect" }).getByRole("region");
+  await search.fill("transcripts");
+  await expect(found).toHaveCount(2);
+  await expect(page.getByRole("status").filter({ hasText: "2 tools" })).toBeAttached();
+  // What is in use stays.
+  await expect(tool(page, "Slack")).toBeVisible();
+  await search.fill("zzz");
+  await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
+  await search.fill("");
+  await expect(found).toHaveCount(17);
+});
+
+test("a link to one tool leads to its name", async ({ page, api }) => {
+  await api({ session, module: connectionsPage() });
+  await page.goto(`${PATH}#fathom`);
+  await expect(page.getByRole("heading", { name: "Fathom" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Fathom" })).toBeInViewport();
 });
 
 test("Google: a key file, an address to let in, look again, and pick the website", async ({ page, api }) => {
@@ -135,7 +169,9 @@ test("a tool from an early version says that it has to be connected again, and k
 test("a key that works can be replaced, and says so in the tool's own words", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot"), slack: connection("slack") }), connect: { next: "done", id: "src-slack" } });
   await page.goto(PATH);
+  await manage(page, "HubSpot");
   await expect(page.getByRole("button", { name: "Replace the key: HubSpot" })).toBeVisible();
+  await manage(page, "Slack");
   await page.getByRole("button", { name: "Replace the address: Slack" }).click();
   await dialog(page).getByLabel("Slack webhook address", { exact: true }).fill("made-up-address");
   await button(page, "Connect and send a first note").click();
@@ -199,6 +235,7 @@ test("the names are filled in from the website, and never over what someone type
 test("names that are saved already are not looked up again", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ search_console: connection("search_console", { choice: "harborlane.example", email: EMAIL, brandWords: ["harbor lane"] }) }), connectionChoices: SITES });
   await page.goto(PATH);
+  await manage(page, "Google Search Console");
   await page.getByRole("button", { name: "Change website or names: Google Search Console" }).click();
   await expect(dialog(page).getByLabel("Your own names")).toHaveValue("harbor lane");
   await page.waitForTimeout(800);
@@ -208,6 +245,7 @@ test("names that are saved already are not looked up again", async ({ page, api 
 test("another website warns that the old numbers go", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ google_analytics: connection("google_analytics", { choice: "harborlane.example", email: EMAIL }) }), connectionChoices: SITES, choose: { next: "syncing", id: "src-google_analytics" } });
   await page.goto(PATH);
+  await manage(page, "Google Analytics");
   await page.getByRole("button", { name: "Change website: Google Analytics" }).click();
   await expect(dialog(page).getByRole("radio", { name: "harborlane.example", exact: true })).toBeChecked();
   await expect(dialog(page).getByText("This replaces the numbers")).toBeHidden();
@@ -225,6 +263,7 @@ test("an owner picks the activity to copy, by keyboard, and an editor only sees 
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
   await page.goto(PATH);
   await expect(tool(page, "HubSpot").getByText("None", { exact: true })).toBeVisible();
+  await manage(page, "HubSpot");
   await page.getByRole("button", { name: "Choose activity: HubSpot" }).press("Enter");
   await expect(dialog(page)).toContainText("never what was written or said");
   await dialog(page).getByLabel("Emails").press("Space");
@@ -423,6 +462,7 @@ test("a tool that brings no new days says so, and an owner has more days read ag
   await expect(area.getByText("Newest day", { exact: true })).toBeVisible();
   await expect(area.getByText("Feb 22, 2027", { exact: true })).toBeVisible();
 
+  await manage(page, "Google Analytics");
   await area.getByText("Data that arrives late: the last 5 days are read again").focus();
   await page.keyboard.press("Enter");
   const days = area.getByLabel("Days of Google Analytics to read again");
@@ -493,6 +533,7 @@ test("disconnecting keeps the data unless you choose and type otherwise", async 
   const queries: string[] = [];
   page.on("request", (request) => { if (request.method() === "DELETE") queries.push(new URL(request.url()).search); });
   await page.goto(PATH);
+  await manage(page, "HubSpot");
   await page.getByRole("button", { name: "Disconnect HubSpot" }).click();
   await expect(dialog(page).getByRole("radio", { name: "Keep it" })).toBeChecked();
   await dialog(page).getByRole("radio", { name: "Delete it" }).check();
@@ -519,6 +560,7 @@ test("disconnecting keeps the data unless you choose and type otherwise", async 
 test("if the stored file can't be deleted, the dialog says what is left to do", async ({ page, api }) => {
   await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "csv" }) }), disconnect: new Refusal(503, "file_not_deleted", "Groundroot has stopped using the file, but the copy it keeps couldn't be deleted just now.", "Press Delete its data to try again.") });
   await page.goto(PATH);
+  await manage(page, "HubSpot");
   await page.getByRole("button", { name: "Disconnect HubSpot" }).click();
   await button(page, "Disconnect").click();
   await expect(dialog(page).getByRole("alert")).toContainText("Press Delete its data to try again.");
@@ -564,6 +606,8 @@ test("with the keyboard alone: paste a key, then disconnect", async ({ page, api
   serve(server, { hubspot: connection("hubspot", { route: "direct" }) });
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeHidden();
+  await tabTo("button", "Manage: HubSpot");
+  await page.keyboard.press("Enter");
   await tabTo("button", "Disconnect HubSpot");
   await page.keyboard.press("Enter");
   await tabTo("radio", "Keep it");
@@ -595,7 +639,7 @@ const DEAL_COLUMNS: Returns<"tableColumns"> = { table: "harborlane-data.sales.de
 const STEPS: Returns<"signupRules"> = { rules: { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: null, domains: ["agency.example"], dailyTotals: false }, testers: 2, ownDomains: ["harborlane.example"], events: ["$pageview", "rota_shared", "staff_added", "signed_up"] };
 const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<void>][] = [
   ["nothing connected", {}],
-  ["many states", { module: busy }, async (page) => { await tool(page, "HubSpot").getByText("What is shared, and who sees it").click(); }],
+  ["many states", { module: busy }, async (page) => { await manage(page, "HubSpot"); await tool(page, "HubSpot").getByText("What is shared, and who sees it").click(); }],
   ["Google key", {}, async (page) => { await click("Connect: Google Analytics")(page); await dialog(page).getByText("key creation is disabled").click(); }],
   ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
   ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
@@ -619,8 +663,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
   ["what a key can't read", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email"), missing: missingHelp("hubspot", ["owners", "forms", "activity_email"]) }) }) }, async (page) => { await tool(page, "HubSpot").getByText("Your key can't read everything").click(); }],
-  ["picking activity", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("call") }) }) }, click("Choose activity: HubSpot")],
-  ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],
+  ["picking activity", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("call") }) }) }, async (page) => { await manage(page, "HubSpot"); await click("Choose activity: HubSpot")(page); }],
+  ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await manage(page, "HubSpot"); await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],
 ];
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 for (const [name, answers, open] of looks) {

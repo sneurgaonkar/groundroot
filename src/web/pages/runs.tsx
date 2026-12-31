@@ -3,26 +3,29 @@ import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { when } from "../format.ts";
+import type { IconName } from "../icons.tsx";
 import { Button, Empty, ErrorNote, Load, PageHead, Rows, Section, Tag } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 
 type Data = Returns<"runs">;
 type Run = Data["runs"][number];
+const SIGN: Record<Run["kind"], IconName> = { sync: "connections", automation: "steps", morning: "chat", page: "page" };
 const STATE: Record<Run["state"], [string, "good" | "warn" | "bad" | "plain"]> = { running: ["Running", "plain"], ok: ["Done", "good"], partial: ["Partly done", "warn"], failed: ["Failed", "bad"], waits: ["In the next morning message", "plain"] };
 const WHERE: Record<Run["kind"], [string, string] | null> = { sync: ["/m/connections", "Open Connections"], automation: ["/m/clean-up", "Open Clean-up"], morning: ["/settings#morning", "Open Settings"], page: null };
 
 export default function RunsPage() {
   const [only, setOnly] = useState(false);
   return (
-    <>
-      <PageHead title="Runs" lead="What Groundroot did by itself: what ran, how it went, and why something didn't." />
-      <div className="row-aside">
-        <button type="button" role="switch" className="switch" aria-checked={only} aria-labelledby="only-problems" onClick={() => setOnly(!only)}><span className="knob" aria-hidden="true" />{only ? "On" : "Off"}</button>
-        <span id="only-problems">Show only what went wrong</span>
-      </div>
+    <div className="logs">
+      <PageHead title="Runs" lead="What Groundroot did by itself: what ran, how it went, and why something didn't.">
+        <div className="row-aside">
+          <button type="button" role="switch" className="switch" aria-checked={only} aria-labelledby="only-problems" onClick={() => setOnly(!only)}><span className="knob" aria-hidden="true" />{only ? "On" : "Off"}</button>
+          <span id="only-problems">Show only what went wrong</span>
+        </div>
+      </PageHead>
       <List key={String(only)} only={only} />
-    </>
+    </div>
   );
 }
 
@@ -41,9 +44,9 @@ function List({ only }: { only: boolean }) {
           <Section title="Each run"><Runs key={data.runs[0]?.id ?? ""} first={data} only={only} /></Section>
           <Section title="Nightly work" note="Work that has no page of its own. This is how it went last time.">
             <Rows
-              empty="Nothing has run by itself yet. The first night does."
+              empty={only ? "All of it went well last time." : "Nothing has run by itself yet. The first night does."}
               items={data.nightly.filter((job) => !only || job.problem).map((job) => ({
-                id: job.id, title: job.title, detail: <>{job.does}{job.problem && <> <strong>{job.problem.what}</strong> {job.problem.next}</>}</>,
+                id: job.id, icon: "/runs" as const, title: job.title, detail: <>{job.does}{job.problem && <> <strong>{job.problem.what}</strong> {job.problem.next}</>}</>,
                 aside: <><span className="muted">{job.lastOkAt ? `Last finished ${when(job.lastOkAt, workspace.timeZone)}` : "Hasn't finished yet"}</span>{job.problem && <Tag tone="bad">Failed</Tag>}</>,
               }))}
             />
@@ -61,7 +64,7 @@ function Runs({ first, only }: { first: Data; only: boolean }) {
   useEffect(() => setPages([first]), [first]);
   const before = pages.at(-1)!.before;
   const runs = pages.flatMap((page) => page.runs);
-  if (runs.length === 0) return <Empty title={only ? "Nothing went wrong" : "Nothing has run yet"}>{only ? "Runs that fail or stop partway show up here." : "Runs show up here once a tool is connected, or after the first night."}</Empty>;
+  if (runs.length === 0) return <Empty icon="/runs" title={only ? "Nothing went wrong" : "Nothing has run yet"}>{only ? "Runs that fail or stop partway show up here." : "Runs show up here once a tool is connected, or after the first night."}</Empty>;
   return (
     <>
       <Rows
@@ -70,7 +73,7 @@ function Runs({ first, only }: { first: Data; only: boolean }) {
           const [word, tone] = STATE[one.state];
           const where = one.problem ? WHERE[one.kind] : null;
           return {
-            id: one.id, title: one.title,
+            id: one.id, icon: SIGN[one.kind], title: one.title,
             detail: <>{one.does}{one.counts && ` ${one.counts}.`}{one.problem && <> <strong>{one.problem}</strong></>}{where && <> <Link to={where[0]}>{where[1]}</Link></>}</>,
             aside: <><span className="muted">{when(one.startedAt, workspace.timeZone)}{one.finishedAt && `, ${took(one)}`}</span><Tag tone={tone}>{word}</Tag></>,
           };

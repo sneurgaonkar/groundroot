@@ -44,7 +44,7 @@ export function VoicePage({ body: first }: { body: VoiceBody }) {
   return (
     <>
       {old && <LateNote title="This page may be out of date.">Your change is saved, but we couldn't get the newest version. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
-      <p className="page-note">{mine?.approvedAt ? <><Tag tone="good">Approved</Tag> You approved this {when(mine.approvedAt, workspace.timeZone)}. Owners and editors can pick your name for a draft.</> : mine ? <><Tag tone="warn">Not approved</Tag> Nobody can use it until you approve it.</> : "Say how you write and which stories may be told. Only you see this page, and nothing is used until you approve it."}</p>
+      <p className="fixed voice-state">{mine?.approvedAt ? <><Tag tone="good">Approved</Tag> You approved this {when(mine.approvedAt, workspace.timeZone)}. Owners and editors can pick your name for a draft.</> : mine ? <><Tag tone="warn">Not approved</Tag> Nobody can use it until you approve it.</> : "Say how you write and which stories may be told. Only you see this page, and nothing is used until you approve it."}</p>
       <form ref={form} className="stack voice-form" noValidate onSubmit={(event) => { event.preventDefault(); save(true); }}>
         {failure && Object.keys(failure.fields).length === 0 && <ErrorNote failure={failure} />}
         <Section title="How you write">

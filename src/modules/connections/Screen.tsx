@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ScreenProps } from "../../core/module.ts";
 import { Link } from "react-router";
 import { call } from "../../web/api.ts";
 import { Form, SelectField } from "../../web/form.tsx";
 import { day, plural, when } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Confirm, ErrorNote, LateNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
@@ -13,7 +14,7 @@ import { Notices } from "./channels.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, choiceWords, bringsData, isAsked, isRunning, isUploadedCalls } from "./words.ts";
+import { asRunning, choiceWords, bringsData, GROUPS, isAsked, isRunning, isUploadedCalls, SIGN } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | Start };
@@ -57,9 +58,10 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
 
   const { tools } = body;
   const opened = open && tools.find((tool) => tool.kind === open.kind);
-  // What is in use comes first. One list, so a tool keeps its place in it, and an open dialog, when it moves up.
-  const used = tools.filter((tool) => tool.connection), off = tools.filter((tool) => !tool.connection);
-  const shown = [...used, ...off], firstOff = off[0];
+  // What needs someone comes first. Within that, the order stays the same.
+  const used = tools.filter((tool) => tool.connection).sort((a, b) => urgency(a) - urgency(b));
+  const waits = used.filter((tool) => urgency(tool) < 2).length;
+  const act = (kind: ToolShown["kind"]) => (what: Open["what"]) => setOpen({ kind, what });
   const close = () => { setOpen(null); setWaiting(false); };
   return (
     <>
@@ -74,10 +76,12 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
       {sample && tools.every((tool) => tool.connection === null) && (
         <p className="page-note">The numbers on other pages come from the sample company, which needs no tools. What you connect here is your own. You can remove the sample at any time.</p>
       )}
-      {shown.map((tool) => [
-        tool === firstOff && used.length > 0 && <p key="more" className="group-label">More tools you can connect</p>,
-        <Tool key={tool.kind} tool={tool} act={(what) => setOpen({ kind: tool.kind, what })} refresh={refresh} />,
-      ])}
+      {used.length > 0 && (
+        <Section title="Connected" note={`${plural(used.length, "tool")}.${waits > 0 ? ` ${waits === 1 ? "One needs" : `${waits} need`} a look.` : ""}`}>
+          <ul className="tools-used">{used.map((tool) => <li key={tool.kind}><Used tool={tool} act={act(tool.kind)} refresh={refresh} /></li>)}</ul>
+        </Section>
+      )}
+      <Gallery tools={tools.filter((tool) => !tool.connection)} more={used.length > 0} act={act} refresh={refresh} />
       <WhoSees />
 
       {open && opened && (
@@ -111,45 +115,111 @@ const STATE: Record<Connection["state"], readonly ["good" | "warn" | "bad" | "pl
   needs_file: ["warn", "Waiting for a file"], needs_attention: ["bad", "Needs attention"], disconnected: ["plain", "Disconnected"],
 };
 
+/** Lower comes first: broken, then waiting for a step or late, then all that is well. */
+function urgency({ connection }: ToolShown): number {
+  if (connection?.state === "needs_attention") return 0;
+  return connection?.state === "needs_choice" || connection?.state === "needs_file" || connection?.late ? 1 : 2;
+}
+
 type ToolProps = { tool: ToolShown; act: (what: Open["what"]) => void; refresh: () => Promise<void> };
-function Tool({ tool, act, refresh }: ToolProps) {
+
+/** The name of a tool. An address that ends in its kind, such as #hubspot, leads here. */
+function Name({ tool, id, as: As }: { tool: ToolShown; id: string; as: "h3" | "h4" }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (location.hash !== `#${tool.kind}`) return;
+    heading.current?.focus();
+    heading.current?.scrollIntoView({ block: "center" });
+  }, [tool.kind]);
+  return <As id={id} ref={heading} tabIndex={-1}>{tool.title}</As>;
+}
+
+/** Small groups share a line where there is room. */
+const WIDTH = ["", "one-tool", "two-tools", "more-tools"];
+/** Every tool that isn't connected, by what it is for. */
+function Gallery({ tools, more, act, refresh }: { tools: ToolShown[]; more: boolean; act: (kind: ToolShown["kind"]) => ToolProps["act"]; refresh: ToolProps["refresh"] }) {
+  const [search, setSearch] = useState("");
+  const looked = search.trim().toLowerCase();
+  const groups = GROUPS.map(({ title, kinds }) => ({
+    title, found: kinds.flatMap((kind) => tools.filter((tool) => tool.kind === kind)).filter((tool) => [title, tool.title, tool.description, tool.brings].some((text) => text.toLowerCase().includes(looked))),
+  })).filter(({ found }) => found.length > 0);
+  const count = groups.reduce((sum, { found }) => sum + found.length, 0);
+  if (tools.length === 0) return null;
+  return (
+    <Section open title={more ? "More tools you can connect" : "Tools you can connect"} note="Start with your CRM: most numbers come from it." aside={(
+      <div className="tool-search"><Icon name="search" size={16} /><input type="search" aria-label="Find a tool" placeholder="Find a tool" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+    )}>
+      <p role="status" className="hidden">{looked && plural(count, "tool")}</p>
+      {count === 0 && <p className="muted">No tool here matches “{search.trim()}”. A file from any tool works too: look for “file”.</p>}
+      <div className="tool-groups">
+        {groups.map(({ title, found }) => (
+          <div key={title} className={`tool-group ${WIDTH[Math.min(found.length, 3)]}`}>
+            <h3>{title}</h3>
+            <ul className="gallery">{found.map((tool) => <li key={tool.kind}><Offer tool={tool} act={act(tool.kind)} refresh={refresh} /></li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function Offer({ tool, act, refresh }: ToolProps) {
   const { isOwner } = useSignedIn();
-  const { connection } = tool;
-  const deleting = connection?.state === "disconnected" && isRunning(connection);
-  const [tone, word] = !connection ? ["plain", "Not connected"] as const : deleting ? ["warn", "Deleting its data"] as const
+  const id = useId();
+  return (
+    <section id={tool.kind} aria-labelledby={id} className="card offer">
+      <div className="offer-head">
+        <span className="tile"><Icon name={SIGN[tool.kind]} size={20} /></span>
+        <div><Name tool={tool} id={id} as="h4" /><p className="muted">Not connected</p></div>
+      </div>
+      <p>{tool.description}</p>
+      <details className="more">
+        <summary>What it brings, and who sees it</summary>
+        <div className="stack"><p>{tool.brings}</p><Access tool={tool} route={tool.routes[0]!.route} /></div>
+      </details>
+      {isOwner && <Actions tool={tool} act={act} refresh={refresh} />}
+    </section>
+  );
+}
+
+function Used({ tool, act, refresh }: ToolProps) {
+  const { isOwner } = useSignedIn();
+  const id = useId();
+  const [managing, setManaging] = useState(false);
+  const connection = tool.connection!;
+  const deleting = connection.state === "disconnected" && isRunning(connection);
+  const [tone, word] = deleting ? ["warn", "Deleting its data"] as const
     : connection.state === "connected" && connection.route === "csv" ? ["good", "Uses your file"] as const : STATE[connection.state];
+  const mayChange = isOwner && !deleting;
   const shared = (
     <details className="more">
       <summary>What is shared, and who sees it</summary>
-      <Access tool={tool} route={connection?.route ?? tool.routes[0]!.route} />
+      <Access tool={tool} route={connection.route} />
     </details>
   );
-  if (!connection) {
-    return (
-      <Section title={tool.title} id={tool.kind} note={tool.description}>
-        <div className="tool-off">
-          <div><p>{tool.brings}</p><Tag tone={tone}>{word}</Tag></div>
-          {isOwner && <Actions tool={tool} act={act} refresh={refresh} />}
-        </div>
-        {shared}
-      </Section>
-    );
-  }
   return (
-    <Section title={tool.title} id={tool.kind} note={tool.description}>
-      <div className="tool-state">
-        <Tag tone={tone}>{word}</Tag>
-        {connection.late && <Tag tone="warn">Late</Tag>}
+    <section id={tool.kind} aria-labelledby={id} className="tool">
+      <span className="tile"><Icon name={SIGN[tool.kind]} size={20} /></span>
+      <div className="tool-main">
+        <div className="tool-name">
+          <Name tool={tool} id={id} as="h3" />
+          <Tag tone={tone}>{word}</Tag>
+          {connection.late && <Tag tone="warn">Late</Tag>}
+        </div>
         <Updated tool={tool} />
+        <State tool={tool} connection={connection} deleting={deleting} act={act} />
+        {mayChange && connection.channels && <Notices id={connection.id} channels={connection.channels} refresh={refresh} />}
+        {!(mayChange && !isUploadedCalls(tool)) && shared}
       </div>
-      <State tool={tool} connection={connection} deleting={deleting} act={act} />
-      {isOwner && !deleting && (isUploadedCalls(tool)
+      {mayChange && (isUploadedCalls(tool)
         ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
-        : <Actions tool={tool} act={act} refresh={refresh} />)}
-      {isOwner && !deleting && connection.channels && <Notices id={connection.id} channels={connection.channels} refresh={refresh} />}
-      {isOwner && !deleting && connection.reloadDays !== null && <ReadAgain kind={tool.kind} title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
-      {shared}
-    </Section>
+        : (
+          <Actions tool={tool} act={act} refresh={refresh} managing={managing} manage={() => setManaging(!managing)}>
+            {connection.reloadDays !== null && <ReadAgain kind={tool.kind} title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
+            {shared}
+          </Actions>
+        ))}
+    </section>
   );
 }
 
@@ -170,7 +240,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
   return (
     <>
       {(connection.choice || connection.email || connection.newestDay || copied) && (
-        <dl className="facts">
+        <dl className="tool-facts">
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {copied && <div><dt>Activity it copies</dt><dd>{copied.length > 0 ? copied.join(", ") : "None"}</dd></div>}
@@ -236,7 +306,8 @@ function Loading({ sync, first }: { sync: NonNullable<Connection["sync"]>; first
 
 const INSTEAD = { direct: "Use a key instead", csv: "Use a file instead" } as const;
 
-function Actions({ tool, act, refresh }: ToolProps) {
+/** The one thing to do next. The rest, which few people need, waits behind Manage. */
+function Actions({ tool, act, refresh, managing = false, manage, children }: ToolProps & { managing?: boolean; manage?: () => void; children?: ReactNode }) {
   const { say } = useSignedIn();
   const { busy, failure, run } = useAction();
   const [stopping, setStopping] = useState(false);
@@ -248,7 +319,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
   const loading = isRunning(connection);
   const { change, pick } = choiceWords(tool);
 
-  const connect = (label: string) => <Button kind="main" label={`${label}: ${title}`} onClick={() => act(begin(route))}>{label}</Button>;
+  const connect = (label: string) => <Button kind={connection ? "main" : "plain"} label={`${label}: ${title}`} onClick={() => act(begin(route))}>{label}</Button>;
   const main = !connection ? connect(route === "csv" ? "Upload a file" : "Connect")
     : state === "needs_choice" ? <Button kind="main" label={`${pick}: ${title}`} onClick={() => act({ step: "choose" })}>{pick}</Button>
     : state === "needs_file" ? connect("Upload a file")
@@ -261,19 +332,25 @@ function Actions({ tool, act, refresh }: ToolProps) {
 
   // Nothing about where the data comes from may change while it is coming in.
   const others = loading ? [] : routes.filter((way) => way.route !== route || state === "needs_choice" && way.route === "csv");
+  const rest = (
+    <>
+      {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+      {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
+      {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
+      {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
+      {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
+      {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
+      {state === "disconnected" && bringsData(tool) && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}
+    </>
+  );
   return (
     <>
-      {failure && <ErrorNote failure={failure} />}
       <div className="actions">
         {main}
-        {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
-        {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
-        {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
-        {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
-        {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
-        {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
-        {state === "disconnected" && bringsData(tool) && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}
+        {manage ? <Button kind="quiet" label={`Manage: ${title}`} expanded={managing} onClick={manage}>Manage<Icon name="more" size={16} /></Button> : rest}
       </div>
+      {failure && <ErrorNote failure={failure} />}
+      {managing && <div className="tool-manage"><div className="actions">{rest}</div>{children}</div>}
       {stopping && (
         <Confirm title={`Stop connecting ${title}?`} yes="Stop" busyLabel="Stopping…" onClose={() => setStopping(false)} onYes={async () => {
           try { await call("disconnect", { params: id, query: { data: "keep" } }); } finally { await refresh(); }

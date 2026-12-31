@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { ApiFailure } from "./api.ts";
+import { Icon, type IconName } from "./icons.tsx";
 import { useAction, type Loaded } from "./use.ts";
 
 export function Mark() {
@@ -44,8 +45,8 @@ export function PageHead({ title, lead, children }: { title: string; lead?: Reac
   );
 }
 
-/** A titled part of a page. With an `id`, a link can point straight at it. */
-export function Section({ title, note, id, children }: { title: string; note?: ReactNode; id?: string; children: ReactNode }) {
+/** A titled part of a page, on a card. With an `id`, a link can point straight at it. `open` is for content that has cards of its own. */
+export function Section({ title, note, id, open = false, aside, children }: { title: string; note?: ReactNode; id?: string; open?: boolean; /** Beside the title, such as a link to more. */ aside?: ReactNode; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useEffect(() => {
@@ -55,23 +56,27 @@ export function Section({ title, note, id, children }: { title: string; note?: R
     }
   }, [id]);
   return (
-    <section id={id} aria-labelledby={headingId} className="section">
+    <section id={id} aria-labelledby={headingId} className={open ? "section open" : "section"}>
       <div className="section-head">
-        <h2 id={headingId} ref={heading} tabIndex={-1}>{title}</h2>
-        {note && <p className="muted">{note}</p>}
+        <div>
+          <h2 id={headingId} ref={heading} tabIndex={-1}>{title}</h2>
+          {note && <p className="muted">{note}</p>}
+        </div>
+        {aside && <div className="section-aside">{aside}</div>}
       </div>
       <div className="section-body">{children}</div>
     </section>
   );
 }
 
-export type Row = { id: string; title: ReactNode; detail?: ReactNode; aside?: ReactNode };
+export type Row = { id: string; title: ReactNode; detail?: ReactNode; aside?: ReactNode; icon?: IconName };
 export function Rows({ items, empty }: { items: Row[]; empty: string }) {
   if (items.length === 0) return <p className="muted">{empty}</p>;
   return (
     <ul className="rows">
       {items.map((item) => (
         <li key={item.id}>
+          {item.icon && <span className="tile small"><Icon name={item.icon} size={16} /></span>}
           <div className="row-main">
             <span className="row-title">{item.title}</span>
             {item.detail && <span className="muted">{item.detail}</span>}
@@ -110,9 +115,10 @@ export function Skeleton({ rows = 4, name = "this page" }: { rows?: number; name
   );
 }
 
-export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function Empty({ title, children, action, icon = "empty" }: { title: string; children: ReactNode; action?: ReactNode; icon?: IconName }) {
   return (
     <div className="empty">
+      <span className="tile"><Icon name={icon} size={22} /></span>
       <h2>{title}</h2>
       <p>{children}</p>
       {action}
@@ -125,6 +131,7 @@ const NO_POINT_IN_RETRYING = ["not_found", "no_access", "module_off"];
 export function ErrorNote({ failure, retry, busy }: { failure: ApiFailure; retry?: () => void; busy?: boolean }) {
   return (
     <div className="note bad" role="alert" tabIndex={-1}>
+      <Icon name="bad" />
       <p><strong>{failure.what}</strong></p>
       <p>{failure.next}</p>
       <p className="ref">Reference code: <code>{failure.ref ?? failure.code}</code></p>
@@ -137,6 +144,7 @@ export function ErrorNote({ failure, retry, busy }: { failure: ApiFailure; retry
 
 export const LateNote = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="note warn" role="note">
+    <Icon name="warn" />
     <p><strong>{title}</strong></p>
     <p>{children}</p>
   </div>

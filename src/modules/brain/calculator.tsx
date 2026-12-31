@@ -6,6 +6,7 @@ import { comparePlans, kindsOf, readVolume, type Cost, type Plan } from "../../m
 import { ApiFailure, call, checkFields } from "../../web/api.ts";
 import { Field, Form } from "../../web/form.tsx";
 import { number, plural } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Empty, ErrorNote, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
@@ -36,8 +37,8 @@ export function PriceCalculator({ body: first }: { body: Calculator }) {
   );
   return (
     <>
-      <Section title="How much will they use?" note="For a usual month. The year counts twelve of them.">
-        <p>{isPrivate ? <Internal /> : <Tag tone="good">May be shown to customers</Tag>}</p>
+      <div className="columns even">
+      <Section title="How much will they use?" note="For a usual month. The year counts twelve of them." aside={isPrivate ? <Internal /> : <Tag tone="good">May be shown to customers</Tag>}>
         <Form submit="Show the cost" busyLabel="Working it out…" onSubmit={async (read) => {
           const typed = kinds.map((kind, i) => [kind, `volume-${i}`, readVolume(read(`volume-${i}`))] as const);
           const wrong = typed.flatMap(([, field, found]) => ("problem" in found ? [[field, found.problem]] : []));
@@ -49,7 +50,11 @@ export function PriceCalculator({ body: first }: { body: Calculator }) {
           {kinds.map((kind, i) => <Field key={kind} name={`volume-${i}`} label={`${kind}, each month`} inputMode="numeric" autoComplete="off" hint={i === 0 ? "A whole number, such as 1,200." : undefined} />)}
         </Form>
       </Section>
-      <div role="status">{result && <Best offer={result[0]!} currency={currency} />}</div>
+      <div>
+        <div role="status">{result && <Best offer={result[0]!} currency={currency} />}</div>
+        {!result && <div className="to-come"><Icon name="file" size={22} /><p>The plan that fits best shows here, with what it costs in a year and why.</p></div>}
+      </div>
+      </div>
       {result && (
         <Section title="Every plan" note="Before tax and discounts.">
           <div className="scroll" role="region" aria-label="Table of plans" tabIndex={0}>
@@ -85,7 +90,7 @@ function Best({ offer: { plan, cost }, currency }: { offer: Offer & { cost: Cost
   if (!cost.can) return <LateNote title="None of the plans fits.">The table says why for each.</LateNote>;
   return (
     <Section title={`${plan.plan} costs the least`}>
-      <dl className="figures">
+      <dl className="figures price-figures">
         <div><dt>In a year</dt><dd>{formatExact(cost.yearly, currency)}</dd></div>
         {cost.each.map(({ work, per, cents }) => <div key={work}><dt>{per === 1 ? `For one: ${work}` : `For ${number(per)}: ${work}`}</dt><dd>{formatExact(cents, currency)}</dd></div>)}
       </dl>

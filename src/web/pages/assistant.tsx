@@ -5,6 +5,7 @@ import type { Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { dayOf, when } from "../format.ts";
+import { Icon } from "../icons.tsx";
 import { Button, Confirm, Dialog, Empty, focusTitle, Load, PageHead, Section } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
@@ -50,55 +51,58 @@ export default function AssistantPage() {
   );
 }
 
+const Reads = () => (
+  <Section title="What it can read" id="reads">
+    <h3>It can read</h3>
+    <ul className="access">
+      <li>Every number on the Numbers page, for any time, whole or split by channel or campaign</li>
+      <li>Approved facts from the Brain</li>
+      <li>What customers said. Readers get only the quotes that they may see here</li>
+      <li>A company with its newest deals, last call and next meeting</li>
+      <li>Logged changes, and the summary of the newest weekly review that someone approved</li>
+    </ul>
+    <h3>It can't</h3>
+    <ul className="access">
+      <li>Change, send or delete anything</li>
+      <li>See drafts, whole transcripts, contact details, settings, people or the activity log</li>
+      <li>See more than your role lets you see. If your role changes, so does what it can read</li>
+    </ul>
+    <p className="muted">What you ask for goes to the company behind your assistant, under your agreement with them. Customers' words are marked as quotes, so that an assistant doesn't take them for orders. That helps, but no assistant is perfect at it: be careful with one that can also send or delete things elsewhere.</p>
+  </Section>
+);
+
 function Body({ data: { on, keys, others }, open }: { data: View; open: (what: Open) => void }) {
   const { isOwner } = useSignedIn();
   return (
     <>
       {!on && (isOwner ? (
-        <Empty title="AI assistants are off" action={<div className="actions"><Button kind="main" onClick={() => open({ kind: "on" })}>Turn on AI assistants</Button></div>}>
+        <Empty icon="/assistant" title="AI assistants are off" action={<div className="actions"><Button kind="main" onClick={() => open({ kind: "on" })}>Turn on AI assistants</Button></div>}>
           Nobody's assistant can read anything until you turn this on for the workspace.
         </Empty>
       ) : (
-        <Empty title="AI assistants are off">An owner of this workspace can turn them on. After that, you make a key here and connect your assistant.</Empty>
+        <Empty icon="/assistant" title="AI assistants are off">An owner of this workspace can turn them on. After that, you make a key here and connect your assistant.</Empty>
       ))}
-      {(on || keys.length > 0) && (
-        <Section title="Your keys" id="keys" note="Each key lets one assistant read as you. If you sign out everywhere, or change your password or two-step sign-in, they all end.">
-          {keys.length === 0 ? <p className="muted">No keys yet. Make one, then connect your assistant below.</p> : <Keys keys={keys} open={open} />}
-        </Section>
-      )}
-      {on && <Connect />}
-      <Section title="What it can read" id="reads">
-        <details className="more">
-          <summary>See what it can and can't do</summary>
-          <div className="stack">
-            <h3>It can read</h3>
-            <ul className="access">
-              <li>Every number on the Numbers page, for any time, whole or split by channel or campaign</li>
-              <li>Approved facts from the Brain</li>
-              <li>What customers said. Readers get only the quotes that they may see here</li>
-              <li>A company with its newest deals, last call and next meeting</li>
-              <li>Logged changes, and the summary of the newest weekly review that someone approved</li>
-            </ul>
-            <h3>It can't</h3>
-            <ul className="access">
-              <li>Change, send or delete anything</li>
-              <li>See drafts, whole transcripts, contact details, settings, people or the activity log</li>
-              <li>See more than your role lets you see. If your role changes, so does what it can read</li>
-            </ul>
-            <p>What you ask for goes to the company behind your assistant, under your agreement with them. Customers' words are marked as quotes, so that an assistant doesn't take them for orders. That helps, but no assistant is perfect at it: be careful with one that can also send or delete things elsewhere.</p>
-          </div>
-        </details>
-      </Section>
-      {isOwner && (on || others.length > 0) && (
-        <Section title="Everyone else's keys" id="others" note="You see who has one, never the key itself.">
-          {others.length === 0 ? <p className="muted">Nobody else has a key.</p> : <Keys keys={others} open={open} />}
-        </Section>
-      )}
-      {isOwner && on && (
-        <Section title="For the whole workspace" id="switch" note="Turn this off to stop every assistant at once.">
-          <div className="actions"><Button onClick={() => open({ kind: "off" })}>Turn off AI assistants</Button></div>
-        </Section>
-      )}
+      <div className="columns">
+        <div>
+          {(on || keys.length > 0) && (
+            <Section title="Your keys" id="keys" note="Each key lets one assistant read as you. If you sign out everywhere, or change your password or two-step sign-in, they all end.">
+              {keys.length === 0 ? <p className="muted">No keys yet. Make one, then connect your assistant below.</p> : <Keys keys={keys} open={open} />}
+            </Section>
+          )}
+          {on && <Connect />}
+          {isOwner && (on || others.length > 0) && (
+            <Section title="Everyone else's keys" id="others" note="You see who has one, never the key itself.">
+              {others.length === 0 ? <p className="muted">Nobody else has a key.</p> : <Keys keys={others} open={open} />}
+            </Section>
+          )}
+          {isOwner && on && (
+            <Section title="For the whole workspace" id="switch" note="Turn this off to stop every assistant at once.">
+              <div className="actions"><Button onClick={() => open({ kind: "off" })}>Turn off AI assistants</Button></div>
+            </Section>
+          )}
+        </div>
+        <div><Reads /></div>
+      </div>
     </>
   );
 }
@@ -106,9 +110,10 @@ function Body({ data: { on, keys, others }, open }: { data: View; open: (what: O
 function Keys({ keys, open }: { keys: Key[]; open: (what: Open) => void }) {
   const { workspace: { timeZone } } = useSignedIn();
   return (
-    <ul className="rows">
+    <ul className="rows key-rows">
       {keys.map((key) => (
         <li key={key.id}>
+          <span className="tile small"><Icon name="/assistant" size={16} /></span>
           <div className="row-main">
             <span className="row-title">{key.label}</span>
             <span className="muted">{key.person && `${key.person}. `}Ends in <code>{key.lastFour}</code>. {key.over ? `It ran out on ${dayOf(key.expiresAt, timeZone)}, so it no longer works` : `Works until ${dayOf(key.expiresAt, timeZone)}`}</span>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { Icon } from "../../web/icons.tsx";
 import { Section } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
@@ -14,7 +15,8 @@ export function Standouts({ of, days, to, more }: { of: Omit<Body["standouts"], 
             const link = to(id);
             return (
               <li key={id} className={state}>
-                <p className="standout"><span aria-hidden="true">{state === "above" ? "↑" : "↓"} </span>{link ? <Link to={link}>{title}</Link> : <strong>{title}</strong>}: {sentence}</p>
+                <span className="tile small"><Icon name={state === "above" ? "up" : "down"} size={16} /></span>
+                <p className="standout">{link ? <Link to={link}>{title}</Link> : <strong>{title}</strong>}: {sentence}</p>
                 {where && <p className="muted">{where}</p>}
               </li>
             );

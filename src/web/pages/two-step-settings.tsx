@@ -16,8 +16,7 @@ export function TwoStepSettings() {
   const [open, setOpen] = useState<"codes" | "off" | null>(null);
   const close = () => setOpen(null);
   return (
-    <Section title="Two-step sign-in" id="two-step" note="A code from your phone after your password. Then a stolen password isn't enough to get in.">
-      <p>{person.twoStep ? <Tag tone="good">On</Tag> : <Tag>Off</Tag>}</p>
+    <Section title="Two-step sign-in" id="two-step" note="A code from your phone after your password. Then a stolen password isn't enough to get in." aside={person.twoStep ? <Tag tone="good">On</Tag> : <Tag>Off</Tag>}>
       {required && <p className="muted">Owners and editors need it, so it can't be turned off.</p>}
       <div className="actions">
         {person.twoStep ? (

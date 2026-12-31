@@ -4,6 +4,7 @@ import { type ReactNode, useDeferredValue, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CARD_LISTS, FEATURE_STATES, STATE_NAMES, subjectOf, textOf, type FeatureState } from "../../brain/playbook.ts";
 import { day, plural, words } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Empty, Section, Tag } from "../../web/parts.tsx";
 import type { Playbook } from "./output.ts";
 import { Internal, SayLine } from "./shared.tsx";
@@ -32,7 +33,7 @@ export function PlaybookPage({ body }: { body: Playbook }) {
   const search = useDeferredValue(typed).trim().toLowerCase();
   const searchId = useId();
   if (body.facts.length === 0) {
-    return <Empty title={empty} action={body.canEdit && <Link className="button main" to={`/m/brain?add=${add}`}>{adds}</Link>}>{body.canEdit ? about : "It fills in once an owner or editor approves facts for it."}</Empty>;
+    return <Empty icon="brain" title={empty} action={body.canEdit && <Link className="button main" to={`/m/brain?add=${add}`}>{adds}</Link>}>{body.canEdit ? about : "It fills in once an owner or editor approves facts for it."}</Empty>;
   }
   const groupOf = (fact: Told) => (group && textOf(fact.value, group)) || NONE;
   const found = body.facts.filter((fact) => {
@@ -53,7 +54,7 @@ export function PlaybookPage({ body }: { body: Playbook }) {
           <label htmlFor={searchId}>{find}</label>
           <input id={searchId} type="search" value={typed} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
         </div>
-        {body.canEdit && <Link className="button" to={`/m/brain?add=${add}`}>{adds}</Link>}
+        {body.canEdit && <Link className="button" to={`/m/brain?add=${add}`}><Icon name="add" size={16} />{adds}</Link>}
       </div>
       <p role="status" className="muted">{search !== "" && (shown.length === 0 ? "Nothing here has all of these words. Try fewer of them." : `${plural(shown.length, "match", "matches")}${picked ? ", from every tab" : ""}`)}</p>
       {body.more && <p className="muted">There is more than one page can hold. Export the Brain to see all of it.</p>}
@@ -65,8 +66,8 @@ export function PlaybookPage({ body }: { body: Playbook }) {
       )}
       {body.page === "message-guide" ? <MessageGuide facts={shown} searching={search !== ""} />
         : body.page === "product-tour" ? <ProductTour facts={shown} />
-        : body.page === "buyer-questions" ? <ul className="fact-list">{shown.map((fact) => <Question key={fact.id} fact={fact} />)}</ul>
-        : <ul className="fact-list">{cardsOf(shown).map((card) => <Competitor key={card.about} card={card} />)}</ul>}
+        : body.page === "buyer-questions" ? <ul className="fact-list fact-cards wide">{shown.map((fact) => <Question key={fact.id} fact={fact} />)}</ul>
+        : <ul className="fact-list fact-cards wide">{cardsOf(shown).map((card) => <Competitor key={card.about} card={card} />)}</ul>}
     </>
   );
 }
@@ -98,14 +99,14 @@ function MessageGuide({ facts, searching }: { facts: Told[]; searching: boolean 
   return (
     <>
       {shown.length > 1 && <nav className="jumps" aria-label="On this page">{shown.map(({ id, name }) => <a key={id} href={`#${id}`}>{name}</a>)}</nav>}
-      {shown.map(({ id, name, facts: some, none, ordered }) => {
+      <div className="guide">{shown.map(({ id, name, facts: some, none, ordered }) => {
         const List = ordered ? "ol" : "ul";
         return (
           <Section key={id} id={id} title={name} note={id === "undecided" ? "Don't say any of this to a buyer yet. Drafts leave it out." : undefined}>
             {some.length === 0 ? <p className="muted">{none}</p> : <List className={ordered ? "steps" : "fact-list"}>{some.map((fact) => <Message key={fact.id} fact={fact} plain={ordered} />)}</List>}
           </Section>
         );
-      })}
+      })}</div>
     </>
   );
 }
@@ -126,7 +127,7 @@ function ProductTour({ facts }: { facts: Told[] }) {
   return (
     <>
       <details className="more"><summary>What the states mean</summary><dl className="details">{FEATURE_STATES.map((state) => <div key={state}><dt>{STATE_NAMES[state]}</dt><dd>{MEANS[state]}</dd></div>)}</dl></details>
-      <ul className="fact-list">{cardsOf(facts).map(({ about, facts: some }) => <Feature key={about} facts={some} />)}</ul>
+      <ul className="fact-list fact-cards">{cardsOf(facts).map(({ about, facts: some }) => <Feature key={about} facts={some} />)}</ul>
     </>
   );
 }
@@ -138,8 +139,7 @@ function Feature({ facts }: { facts: Told[] }) {
   const first = facts[0]!, state = first.state ?? "not_sure";
   return (
     <li className="fact">
-      <h2 className="fact-name">{words(title(first))}</h2>
-      <div className="tags"><Tag tone={TONES[state]}>{STATE_NAMES[state]}</Tag></div>
+      <div className="fact-head"><h2 className="fact-name">{words(title(first))}</h2><div className="tags"><Tag tone={TONES[state]}>{STATE_NAMES[state]}</Tag></div></div>
       {first.disagrees && <p>Your facts don't agree about this one, so the most cautious state shows. An owner or editor can settle it in the Brain.</p>}
       {facts.map((fact) => {
         const demo = textOf(fact.value, "demo"), expected = textOf(fact.value, "expected");

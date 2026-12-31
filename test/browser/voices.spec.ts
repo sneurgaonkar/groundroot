@@ -71,8 +71,8 @@ test("leads with one thing, counts companies, and never lets the AI's words pass
   await api(answers());
   await page.goto("/m/voices");
   await expect(page.locator("main h2").first()).toHaveText("More companies talk about price: 9 companies in the last 4 weeks.");
-  await expect(page.locator(".topics > li").first()).toContainText("9 companies");
-  await expect(page.locator(".topics > li").first()).toContainText("More than before");
+  await expect(page.locator(".heard > li").first()).toContainText("9 companies");
+  await expect(page.locator(".heard > li").first()).toContainText("More than before");
   await expect(page.getByText("Nobody talked about: competitor, missing feature, or praise.")).toBeVisible();
   await expect(page.getByText("2 calls aren't counted")).toBeVisible();
   await expect(page.locator("blockquote").first()).toHaveText(QUOTES[0]!.text);
@@ -129,6 +129,7 @@ test("filters by theme, job, kind of customer and strength, and keeps them in th
   const asked: Record<string, string>[] = [];
   await api(answers({}, { voices: ({ query }) => { asked.push(query); return { ...FULL, quotes: query.role === "finance" ? [] : [QUOTES[1]!], more: false }; } }));
   await page.goto("/m/voices");
+  await page.getByText("More filters").click();
   await page.getByLabel("Theme").selectOption("cost of the problem");
   await page.getByLabel("Job of the speaker").selectOption("operations");
   await page.getByLabel("Said by").selectOption("sales");
@@ -149,6 +150,7 @@ test("filters by theme, job, kind of customer and strength, and keeps them in th
   // Promises are your own side's words, so none of this fits them.
   await page.getByLabel("Topic").selectOption("promise");
   await expect(page.getByLabel("Theme")).toHaveCount(0);
+  await expect(page.getByText("More filters")).toHaveCount(0);
 });
 
 test("lists the calls that were left out, and why", async ({ page, api }) => {

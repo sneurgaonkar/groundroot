@@ -185,7 +185,7 @@ for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup"
   test(`${name} is accessible in light and dark, and fits a phone`, async ({ page, api }) => {
     await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: TEAM });
     await page.goto(path);
-    await expect(page.locator(".rows > li, .card").first()).toBeVisible();
+    await expect(page.locator(".inbox > li, .rows > li, .card").first()).toBeVisible();
     await looksRight(page, name, true);
   });
 }

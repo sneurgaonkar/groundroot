@@ -27,9 +27,10 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
       <Batches running />
       <Suggestions />
       <Batches running={false} />
-      <Permission />
-      <Automations />
-      <Sorted />
+      <div className="columns">
+        <div><Automations /></div>
+        <div><Permission /><Sorted /></div>
+      </div>
     </CleanUpContext>
   );
 }

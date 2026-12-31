@@ -32,17 +32,18 @@ export function TopicsPage({ body: first }: { body: Topics }) {
   };
   const { search, questions, pages } = body;
   const list = (...states: Topic["status"][]) => body.topics.filter((topic) => states.includes(topic.status));
-  const rows = (items: Topic[]) => <ul className="rows topics">{items.map((topic) => <TopicRow key={topic.id} topic={topic} people={body.people} reread={reread} />)}</ul>;
+  const rows = (items: Topic[]) => <ul className="rows topic-list">{items.map((topic) => <TopicRow key={topic.id} topic={topic} people={body.people} reread={reread} />)}</ul>;
   const open = list("writing", "planned", "idea"), done = list("done"), dropped = list("dropped");
   const add = <Button kind="main" onClick={() => setAdding(true)}>Add a topic</Button>;
   return (
     <>
       {old && <LateNote title="This list may be out of date.">Your change is saved, but we couldn't get the newest list. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
-      <Section title="Your topics" note="What the team plans to write, with the next due day first.">
-        {open.length > 0 ? <>{rows(open)}<div className="actions">{add}</div></> : <Empty title="No topics yet" action={add}>Take one of the ideas below, or add your own.</Empty>}
+      <Section title="Your topics" note="What the team plans to write, with the next due day first." aside={open.length > 0 && add}>
+        {open.length > 0 ? rows(open) : <Empty icon="write" title="No topics yet" action={add}>Take one of the ideas below, or add your own.</Empty>}
         {done.length > 0 && <details className="more"><summary>Done ({done.length})</summary>{rows(done)}</details>}
         {dropped.length > 0 && <details className="more"><summary>Dropped ({dropped.length})</summary><p className="muted">These ideas don't come back by themselves. Edit one to pick it up again.</p>{rows(dropped)}</details>}
       </Section>
+      <div className="columns even">
       <Section title="Ideas from search" note={search ? `Searches where you almost show up, or show up and aren't picked. ${days(search.period)}.` : "Searches where you almost show up, or show up and aren't picked."}>
         {search ? <Ideas ideas={search.ideas} more={search.more} none="Nothing new stands out. Every idea is on your list, was dropped, or has too few views to tell." reread={reread} /> : <p className="muted">No search numbers yet. <Link to="/m/connections">Connect Google Search Console</Link>, and ideas appear here.</p>}
         {search && search.notes.length > 0 && <ul className="notes">{search.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
@@ -50,6 +51,7 @@ export function TopicsPage({ body: first }: { body: Topics }) {
       <Section title="Questions buyers ask" note="From the Playbook. Only the ones with an approved answer that you can say outside.">
         <Ideas ideas={questions.ideas} more={questions.more} none="No new question. Answer one in the Playbook, and it appears here." reread={reread} />
       </Section>
+      </div>
       <p className="muted">{pages > 0 ? `We compared each topic with the titles and addresses of ${plural(pages, "page")} on your website. That is a guess by words: it can miss a page that says the same in other words.` : "We don't have a list of your website's pages, so nobody checked whether a topic repeats one."}</p>
       {adding && <Edit topic={null} people={body.people} onClose={() => setAdding(false)} reread={reread} />}
     </>
@@ -70,7 +72,7 @@ function TopicRow({ topic, people, reread }: { topic: Topic; people: Topics["peo
         {brief && <span className="topic-brief">{brief}</span>}
         <Repeats page={repeats} />
         <div className="actions">
-          {draft ? <Link to={`/m/write?draft=${draft.id}`}>Open the draft</Link> : status !== "dropped" && status !== "done" && <Link to={`/m/write?topic=${id}`} aria-label={`Start a draft: ${title}`}>Start a draft</Link>}
+          {draft ? <Link className="button" to={`/m/write?draft=${draft.id}`}>Open the draft</Link> : status !== "dropped" && status !== "done" && <Link className="button" to={`/m/write?topic=${id}`} aria-label={`Start a draft: ${title}`}>Start a draft</Link>}
           <Button kind="quiet" label={`Edit ${title}`} onClick={() => setOpen("edit")}>Edit</Button>
           <Button kind="quiet" label={`Delete ${title}`} onClick={() => setOpen("delete")}>Delete</Button>
         </div>

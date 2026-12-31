@@ -12,7 +12,7 @@ import { Empty, ErrorNote, LateNote, Load, Section, Tag } from "../../web/parts.
 import { Behinds, Detail, List } from "../../web/behind.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
-import { BridgeTable, NumberCard, shown, WeekColumns } from "./charts.tsx";
+import { BridgeTable, NumberCard, shown, Verdict, WeekColumns } from "./charts.tsx";
 import type { Body } from "./output.ts";
 import { Standouts } from "./standouts.tsx";
 
@@ -113,7 +113,7 @@ function View({ board }: { board: Omit<Body, "preset"> }) {
   if (board.cards.every((one) => one.asOf === null && one.value === null)) {
     const connections = modules.find((module) => module.name === "connections" && module.enabled);
     return (
-      <Empty title="No numbers yet" action={isOwner && <div className="actions">{connections && <Link className="button main" to="/m/connections">Connect a tool</Link>}{!sampleLoaded && <Link className={`button ${connections ? "" : "main"}`} to="/settings#sample">Look at it with sample data</Link>}</div>}>
+      <Empty icon="numbers" title="No numbers yet" action={isOwner && <div className="actions">{connections && <Link className="button main" to="/m/connections">Connect a tool</Link>}{!sampleLoaded && <Link className={`button ${connections ? "" : "main"}`} to="/settings#sample">Look at it with sample data</Link>}</div>}>
         This page counts leads, pipeline, visits and spend once a tool brings them. {isOwner ? "Connect your CRM first: most of the numbers come from it." : "Ask an owner to connect your CRM."}
       </Empty>
     );
@@ -125,7 +125,7 @@ function View({ board }: { board: Omit<Body, "preset"> }) {
       {GROUPS.map(({ title, ids }) => {
         const cards = ids.map((id) => board.cards.find((one) => one.definition.id === id)!);
         return (
-          <Section key={title} title={title}>
+          <Section key={title} open title={title}>
             <ul className="cards">{cards.map((one) => <li key={one.definition.id}><NumberCard card={one} to={address({ metric: one.definition.id })} /></li>)}</ul>
             <Notes cards={cards} />
           </Section>
@@ -166,8 +166,9 @@ function Behind({ card, back }: { card: Card; back: string }) {
   const way = (difference: number) => (difference === 0 ? "None" : `${difference > 0 ? "+" : "−"}${shown(card, Math.abs(difference))}`);
   return (
     <Detail title={definition.title} back={back} to="all numbers">
-      <div>
+      <div className="figure">
         <p className="card-value">{shown(card, value)}</p>
+        {value !== null && <Verdict state={comparison.state} />}
         <p className="muted">{days(period)}. {comparison.say}</p>
         <p className="muted">{asOf ? `As of ${when(asOf, workspace.timeZone)}.` : "Nothing has been loaded yet."}</p>
         <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && <Tag>Not complete</Tag>}</p>
@@ -183,7 +184,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
               {split.map((one) => (
                 <tr key={one.label}>
                   <th scope="row"><button type="button" className="as-link" aria-pressed={part === one.label} onClick={() => setPart(part === one.label ? null : one.label)}>{one.label}</button></th>
-                  <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="4" height="16" rx="3" width={`${(one.value / top) * 100}%`} /></svg></td>
+                  <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="4" width={`${(one.value / top) * 100}%`} /></svg></td>
                   <td className="num">{shown(card, one.value)}</td>
                   {one.usual !== null && <><td className="num">{shown(card, one.usual)}</td><td className="num">{way(one.difference)}</td></>}
                 </tr>
@@ -210,7 +211,7 @@ function BehindBridge({ part, bridge, back }: { part: keyof typeof PARTS; bridge
   const value = part === "pushed" ? bridge.pushedValue : bridge[part];
   return (
     <Detail title={PARTS[part]} back={`${back}#bridge`} to="all numbers">
-      <div><p className="card-value">{formatValue(value, "money", bridge.currency)}</p><p className="muted">{days(bridge.period)}</p></div>
+      <div className="figure"><p className="card-value">{formatValue(value, "money", bridge.currency)}</p><p className="muted">{days(bridge.period)}</p></div>
       <List notes={bridge.notes} />
       <Section title="Deals behind it"><Behinds from={(after) => call("bridgeRows", { params: { part }, query: { ...bridge.period, after } })} unit="money" /></Section>
     </Detail>

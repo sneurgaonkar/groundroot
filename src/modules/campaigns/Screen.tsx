@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { Act } from "../../web/act.tsx";
 import { ApiFailure, call } from "../../web/api.ts";
 import { day, number, plural, words } from "../../web/format.ts";
-import { Button, Confirm, Empty, LateNote, Rows, Section, Tag, type Row } from "../../web/parts.tsx";
+import { Icon } from "../../web/icons.tsx";
+import { Button, Confirm, Empty, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { Calendar } from "./calendar.tsx";
 import { Detail } from "./detail.tsx";
@@ -12,7 +13,7 @@ import { ChangeForm, kindName, PlanForm } from "./forms.tsx";
 import { type Body, output } from "./output.ts";
 import { Report } from "./report.tsx";
 import { PageContext, usePage } from "./shared.tsx";
-import { type Campaign, isDue, money, type Status, when } from "./words.ts";
+import { type Campaign, isDue, money, signOf, type Status, when } from "./words.ts";
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
   const { say } = useSignedIn();
@@ -41,16 +42,19 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
     <PageContext value={page}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {picked && query.get("view") === "report" ? <Report key={picked.id} campaign={picked} /> : picked ? <Detail key={picked.id} campaign={picked} /> : asked !== null ? (
-        <Empty title="That campaign isn't here any more" action={<Link className="button main" to="/m/campaigns">See all campaigns</Link>}>Someone may have deleted it, or the address is wrong.</Empty>
+        <Empty icon="campaigns" title="That campaign isn't here any more" action={<Link className="button main" to="/m/campaigns">See all campaigns</Link>}>Someone may have deleted it, or the address is wrong.</Empty>
       ) : (
         <>
           {body.canEdit && !empty && <div className="actions tools">{add}<Button onClick={() => setOpen("change")}>Note a change</Button></div>}
           {empty ? (
-            <Empty title="No campaigns yet" action={body.canEdit && <div className="actions">{add}<Button onClick={() => setOpen("change")}>Note a change</Button></div>}>
+            <Empty icon="campaigns" title="No campaigns yet" action={body.canEdit && <div className="actions">{add}<Button onClick={() => setOpen("change")}>Note a change</Button></div>}>
               {body.canEdit ? "Plan one here to get tagged links, a launch list and, once it runs, what it brought in." : "Once an owner or editor plans one, you'll find it here."}
             </Empty>
           ) : <Lists />}
-          <Changes />
+          <div className="columns pair">
+            <div>{!empty && <><Unplanned /><Ended /></>}</div>
+            <div><Changes /></div>
+          </div>
         </>
       )}
       {open === "campaign" && <PlanForm onClose={() => setOpen(null)} onAdded={(id) => void navigate(`/m/campaigns?campaign=${id}`)} />}
@@ -62,30 +66,49 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
 const GROUPS: { status: Status; title: string }[] = [{ status: "running", title: "Running now" }, { status: "planned", title: "Coming up" }, { status: "paused", title: "Paused" }];
 
 function Lists() {
-  const { body: { campaigns, today, currency, leftOut } } = usePage();
-  const row = (campaign: Campaign): Row => {
-    const { result: { leads, spend, costPerQualified }, steps } = campaign;
-    const numbers = [leads !== null && plural(leads, "lead"), spend !== null && `${money(spend, currency)} spent`, costPerQualified !== null && `${money(costPerQualified, currency)} per qualified lead`].filter(Boolean).join(", ");
-    const left = (steps ?? []).filter((step) => !step.done).length;
-    return {
-      id: campaign.id, title: <Link to={`?campaign=${campaign.id}`}>{campaign.name}</Link>, detail: [campaign.channel, when(campaign), campaign.owner].filter(Boolean).join(" · "),
-      aside: campaign.status === "planned" ? <>{isDue(campaign, today) ? <Tag tone="warn">Due to start</Tag> : null}{left > 0 ? `${plural(left, "thing")} left on its list` : null}</> : numbers || "No numbers yet",
-    };
-  };
-  const ended = campaigns.filter((campaign) => campaign.status === "ended");
+  const { body: { campaigns } } = usePage();
   return (
     <>
       {GROUPS.map(({ status, title }) => {
         const own = campaigns.filter((campaign) => campaign.status === status);
         // What comes next is read from the nearest day on.
         if (status === "planned") own.sort((a, b) => ((a.startsOn ?? "9999") < (b.startsOn ?? "9999") ? -1 : 1));
-        return own.length > 0 && <Section key={status} title={title}><Rows empty="" items={own.map(row)} /></Section>;
+        return own.length > 0 && <Section key={status} title={title}><ul className="campaigns">{own.map((campaign) => <One key={campaign.id} campaign={campaign} />)}</ul></Section>;
       })}
       <Calendar />
-      <Unplanned />
-      {ended.length > 0 && <Section title="Ended"><details className="more"><summary>Show {plural(ended.length, "campaign")} that ended</summary><Rows empty="" items={ended.map(row)} /></details>{leftOut > 0 && <p className="muted">{number(leftOut)} older ones aren't shown.</p>}</Section>}
     </>
   );
+}
+
+function One({ campaign }: { campaign: Campaign }) {
+  const { body: { today, currency } } = usePage();
+  const { id, name, channel, owner, status, budget, currency: own, steps, result: { leads, spend, costPerQualified } } = campaign;
+  const left = (steps ?? []).filter((step) => !step.done).length;
+  const results: [value: string, what: string][] = [];
+  if (leads !== null) results.push([number(leads), leads === 1 ? "lead" : "leads"]);
+  if (spend !== null) results.push([money(spend, currency), "spent"]);
+  if (costPerQualified !== null) results.push([money(costPerQualified, currency), "per qualified lead"]);
+  return (
+    <li>
+      <span className="tile small"><Icon name={signOf(channel)} size={16} /></span>
+      <div className="campaign-name">
+        <Link className="row-title" to={`?campaign=${id}`}>{name}</Link>
+        <span className="muted under">{[channel, when(campaign), budget !== null && `Budget ${money(budget, own)}`, owner].filter(Boolean).join(" · ")}</span>
+      </div>
+      {status === "planned" ? (
+        <div className="row-aside">{isDue(campaign, today) && <Tag tone="warn">Due to start</Tag>}{left > 0 && `${plural(left, "thing")} left on its list`}</div>
+      ) : results.length === 0 ? <div className="row-aside">No numbers yet</div> : (
+        <div className="results">{results.map(([value, what], i) => <Fragment key={what}>{i > 0 && <span className="hidden">, </span>}<p><strong>{value}</strong> {what}</p></Fragment>)}</div>
+      )}
+    </li>
+  );
+}
+
+function Ended() {
+  const { body: { campaigns, leftOut } } = usePage();
+  const ended = campaigns.filter((campaign) => campaign.status === "ended");
+  if (ended.length === 0) return null;
+  return <Section title="Ended"><details className="more"><summary>Show {plural(ended.length, "campaign")} that ended</summary><ul className="campaigns narrow-list">{ended.map((campaign) => <One key={campaign.id} campaign={campaign} />)}</ul></details>{leftOut > 0 && <p className="muted">{number(leftOut)} older ones aren't shown.</p>}</Section>;
 }
 
 function Unplanned() {

@@ -7,9 +7,11 @@ import { Act } from "../../web/act.tsx";
 import { call } from "../../web/api.ts";
 import { Field, Form, SelectField } from "../../web/form.tsx";
 import { day, plural, when } from "../../web/format.ts";
-import { Button, Dialog, Empty, LateNote, Load, Rows, Section, type Row } from "../../web/parts.tsx";
+import { Icon } from "../../web/icons.tsx";
+import { Button, Dialog, Empty, LateNote, Load, Section } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
+import { Initial } from "../accounts/initial.tsx";
 import { detailOf, KIND_ORDER, KINDS, kindsInWords, nameOf, type Item, type List } from "./words.ts";
 
 const REFRESH_MS = 30 * 60_000;
@@ -41,7 +43,8 @@ function Undo({ cleared, onBack }: { cleared: Cleared; onBack: () => Promise<voi
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (
-    <div ref={box} tabIndex={-1} className="actions tools" role="group" aria-label={`${cleared.name}: ${cleared.said}`}>
+    <div ref={box} tabIndex={-1} className="undo-bar" role="group" aria-label={`${cleared.name}: ${cleared.said}`}>
+      <Icon name="good" />
       <span><strong>{cleared.name}:</strong> {cleared.said}</span>
       <Act name="Put it back" about={cleared.name} busy="Putting it back…" run={async () => { await call("unmarkFollowup", { body: { item: cleared.item } }); say("It's back on the list."); await onBack(); }} />
     </div>
@@ -54,7 +57,7 @@ function Shown({ list, onCleared }: { list: List; onCleared: (one: Cleared) => P
   if (state !== "ok") return <CantKnow list={list} />;
   if (who === "mine" && !linked) {
     return (
-      <Empty title="We don't know yet who you are in the CRM" action={isOwner && <div className="actions"><Link className="button main" to="/m/follow-ups/setup">Say who is who</Link><Link className="button plain" to="?who=all">See everyone's</Link></div>}>
+      <Empty icon="crm" title="We don't know yet who you are in the CRM" action={isOwner && <div className="actions"><Link className="button main" to="/m/follow-ups/setup">Say who is who</Link><Link className="button plain" to="?who=all">See everyone's</Link></div>}>
         Your list has the customers of the CRM owner with your email address, and there is none. {isOwner ? "You can pick who you are." : "Ask an owner of this workspace to link you to your name in the CRM, under Follow-ups, Who is who."}
       </Empty>
     );
@@ -63,11 +66,19 @@ function Shown({ list, onCleared }: { list: List; onCleared: (one: Cleared) => P
     <>
       {list.late && list.through && <LateNote title="Some of this may be out of date.">Your tools last told us everything on {when(list.through, workspace.timeZone)}. What happened after that isn't counted, so nobody is on the list because of it.</LateNote>}
       {list.rulesFrom === "unreadable" && <LateNote title="The numbers in your rules can't be used.">So the list follows the standard ones. {isOwner ? <Link to="/m/follow-ups/setup">Set them again</Link> : "An owner can set them again."}</LateNote>}
-      {people && <Whose people={people} who={who} linked={linked} />}
-      {items.length === 0 ? (
-        <Empty title="Nobody is waiting">Everyone who wrote has an answer, each meeting has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
-      ) : (
-        <p className="muted tools">{plural(total, "customer")} to get back to.{total > items.length && ` The first ${items.length} are shown.`}{!list.canMark && " To mark one as done, you need the editor role. An owner can change that."}</p>
+      {(items.length > 0 || people) && (
+        <div className="inbox-head">
+          {items.length > 0 && (
+            <div>
+              <p className="report-main">{plural(total, "customer")} to get back to.</p>
+              {(total > items.length || !list.canMark) && <p className="muted">{total > items.length && `The first ${items.length} are shown.`}{!list.canMark && " To mark one as done, you need the editor role. An owner can change that."}</p>}
+            </div>
+          )}
+          {people && <Whose people={people} who={who} linked={linked} />}
+        </div>
+      )}
+      {items.length === 0 && (
+        <Empty icon="good" title="Nobody is waiting">Everyone who wrote has an answer, each meeting has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
       )}
       {KIND_ORDER.map((kind) => {
         const own = items.filter((one) => one.kind === kind);
@@ -82,16 +93,16 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
   const { isOwner } = useSignedIn();
   const canOpen = useCanOpen();
   const fix = (words: string) => isOwner && canOpen("connections") && <Link className="button main" to="/m/connections">{words}</Link>;
-  if (state === "reading") return <Empty title="Your CRM's activity is still coming in">The first time can take a few hours. Until all of it is here, we can't know who got an answer, so nobody is listed.</Empty>;
+  if (state === "reading") return <Empty icon="later" title="Your CRM's activity is still coming in">The first time can take a few hours. Until all of it is here, we can't know who got an answer, so nobody is listed.</Empty>;
   if (state === "none") {
     return (
-      <Empty title="We can't tell who is waiting" action={fix("Open Connections")}>
+      <Empty icon="connections" title="We can't tell who is waiting" action={fix("Open Connections")}>
         For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot, connected with a key, tells us that. Uploaded files don't.
       </Empty>
     );
   }
   return (
-    <Empty title="We can't tell who is waiting" action={fix("Choose what to copy")}>
+    <Empty icon="connections" title="We can't tell who is waiting" action={fix("Choose what to copy")}>
       Your CRM doesn't share {kindsInWords(missing)} with Groundroot. Someone may well have answered, so nobody is listed here. {isOwner ? "In Connections, under HubSpot, choose which activity to copy." : "An owner can choose to copy them in Connections, under HubSpot."} We copy that something took place, who it was with and its title, and never what was written or said.
     </Empty>
   );
@@ -100,7 +111,7 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
 function Whose({ people, who, linked }: { people: NonNullable<List["people"]>; who: string; linked: boolean }) {
   const navigate = useNavigate();
   const options = [...(linked ? [{ value: "mine", label: "Mine" }] : []), { value: "all", label: "Everyone's" }, ...people.map(({ id, name }) => ({ value: id, label: name }))];
-  return <div className="tools"><SelectField name="who" label="Whose list" options={options} value={who} onChange={(next) => void navigate(`?${new URLSearchParams({ who: next })}`)} /></div>;
+  return <div className="whose"><SelectField name="who" label="Whose list" options={options} value={who} onChange={(next) => void navigate(`?${new URLSearchParams({ who: next })}`)} /></div>;
 }
 
 function Items({ items, list, onCleared }: { items: Item[]; list: List; onCleared: (one: Cleared) => Promise<void> }) {
@@ -115,12 +126,19 @@ function Items({ items, list, onCleared }: { items: Item[]; list: List; onCleare
   };
   return (
     <>
-      <Rows empty="" items={items.map((one): Row => ({
-        id: one.item,
-        title: one.company && canOpen("accounts") ? <Link to={`/m/accounts?${new URLSearchParams({ company: one.company.id })}`}>{one.company.name}</Link> : nameOf(one),
-        detail: <>{detailOf(one)}{one.owners && ` · ${one.owners.length > 0 ? one.owners.join(", ") : "Nobody owns it in the CRM"}`}</>,
-        aside: list.canMark && <><Act name="Done" about={nameOf(one)} kind="plain" busy="Saving…" run={() => settle(one, null)} /><Button kind="quiet" label={`Later: ${nameOf(one)}`} onClick={() => setLater(one)}>Later</Button></>,
-      }))} />
+      <ul className="inbox">
+        {items.map((one) => (
+          <li key={one.item}>
+            <Initial of={nameOf(one)} />
+            <div className="inbox-text">
+              <span className="row-title">{one.company && canOpen("accounts") ? <Link to={`/m/accounts?${new URLSearchParams({ company: one.company.id })}`}>{one.company.name}</Link> : nameOf(one)}</span>
+              <span className="muted">{detailOf(one)}</span>
+              {one.owners && <span className="muted owner"><Icon name="crm" size={14} />{one.owners.length > 0 ? one.owners.join(", ") : "Nobody owns it in the CRM"}</span>}
+            </div>
+            {list.canMark && <div className="actions"><Act name="Done" about={nameOf(one)} kind="plain" busy="Saving…" run={() => settle(one, null)} /><Button kind="quiet" label={`Later: ${nameOf(one)}`} onClick={() => setLater(one)}><Icon name="later" size={15} />Later</Button></div>}
+          </li>
+        ))}
+      </ul>
       {later && (
         <Dialog title={`Remind me later: ${nameOf(later)}`} onClose={() => setLater(null)}>
           <Form submit="Take it off until then" busyLabel="Saving…" onCancel={() => setLater(null)} onSubmit={async (read) => { await settle(later, read("until")); setLater(null); }}>

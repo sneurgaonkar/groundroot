@@ -4,7 +4,8 @@ import { call } from "../api.ts";
 import { ROLE_CHOICES, roleName } from "../choices.ts";
 import { Field, Form, RadioField } from "../form.tsx";
 import { when } from "../format.ts";
-import { Button, Confirm, Dialog, focusTitle, Load, PageHead, Section } from "../parts.tsx";
+import { Icon } from "../icons.tsx";
+import { Button, Confirm, Dialog, focusTitle, Load, PageHead, Section, Tag } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
 
@@ -31,31 +32,14 @@ export default function PeoplePage() {
         {({ people, invites }) => (
           <>
             <ul className="rows people">
-              {people.map((person) => (
-                <li key={person.id}>
-                  <div className="row-main">
-                    <span className="row-title">{person.name}{person.id === me.id && " (you)"}</span>
-                    <span className="muted">{person.email}</span>
-                    <span className="muted">{roleName(person.role)}. {person.lastSeenAt ? `Last here ${when(person.lastSeenAt, workspace.timeZone)}` : "Hasn't signed in yet"}</span>
-                    <span className="muted">Two-step sign-in is {person.twoStep ? "on" : TWO_STEP_ROLES.includes(person.role) ? "off, so they can't use Groundroot yet" : "off"}</span>
-                  </div>
-                  {person.id !== me.id && (
-                    <div className="row-aside">
-                      <Button kind="quiet" label={`Change role of ${person.name}`} onClick={() => setOpen({ kind: "role", person })}>Change role</Button>
-                      <Button kind="quiet" label={`Reset password of ${person.name}`} onClick={() => setOpen({ kind: "reset", person })}>Reset password</Button>
-                      {person.twoStep && <Button kind="quiet" label={`Reset two-step sign-in of ${person.name}`} onClick={() => setOpen({ kind: "twoStep", person })}>Reset two-step sign-in</Button>}
-                      <Button kind="quiet" label={`Sign out ${person.name} everywhere`} onClick={() => setOpen({ kind: "signOut", person })}>Sign out</Button>
-                      <Button kind="quiet" label={`Remove ${person.name}`} onClick={() => setOpen({ kind: "remove", person })}>Remove</Button>
-                    </div>
-                  )}
-                </li>
-              ))}
+              {people.map((person) => <OnePerson key={person.id} person={person} me={person.id === me.id} setOpen={setOpen} />)}
             </ul>
             <Section title="Waiting links" note="Each link works once. Groundroot shows it only when you make it.">
               {invites.length === 0 ? <p className="muted">No links are waiting to be used.</p> : (
-                <ul className="rows">
+                <ul className="rows key-rows">
                   {invites.map((invite) => (
                     <li key={invite.id}>
+                      <span className="tile small"><Icon name="page" size={16} /></span>
                       <div className="row-main">
                         <span className="row-title">{invite.email}</span>
                         <span className="muted">{invite.purpose === "invite" ? `Invite as ${roleName(invite.role).toLowerCase()}` : "New password"}. Works until {when(invite.expiresAt, workspace.timeZone)}</span>
@@ -117,6 +101,43 @@ export default function PeoplePage() {
         </Confirm>
       )}
     </>
+  );
+}
+
+const initials = (name: string): string => name.trim().split(/\s+/).filter((_, i, all) => i === 0 || i === all.length - 1).map((word) => [...word][0]?.toUpperCase() ?? "").join("");
+
+/** Who it is and what they may do. What changes an account is behind Manage, because few people need it. */
+function OnePerson({ person, me, setOpen }: { person: Person; me: boolean; setOpen: (open: Open) => void }) {
+  const { workspace } = useSignedIn();
+  const [managing, setManaging] = useState(false);
+  const cannotStart = !person.twoStep && TWO_STEP_ROLES.includes(person.role);
+  return (
+    <li className="person">
+      <span className="face" aria-hidden="true">{initials(person.name)}</span>
+      <div className="row-main">
+        <span className="row-title">{person.name}{me && " (you)"}</span>
+        <span className="muted">{person.email}</span>
+      </div>
+      <div className="person-role"><Tag tone={person.role === "owner" ? "strong" : "plain"}>{roleName(person.role)}</Tag></div>
+      <div className="person-state">
+        <span>{person.lastSeenAt ? `Last here ${when(person.lastSeenAt, workspace.timeZone)}` : "Hasn't signed in yet"}</span>
+        <span className={cannotStart ? "person-stuck" : undefined}>{cannotStart && <Icon name="warn" size={14} />}Two-step sign-in is {person.twoStep ? "on" : cannotStart ? "off, so they can't use Groundroot yet" : "off"}</span>
+      </div>
+      {!me && (
+        <>
+          <Button kind="quiet" label={`Manage ${person.name}`} expanded={managing} onClick={() => setManaging(!managing)}>Manage<Icon name="more" size={16} /></Button>
+          {managing && (
+            <div className="person-manage">
+              <Button kind="quiet" label={`Change role of ${person.name}`} onClick={() => setOpen({ kind: "role", person })}>Change role</Button>
+              <Button kind="quiet" label={`Reset password of ${person.name}`} onClick={() => setOpen({ kind: "reset", person })}>Reset password</Button>
+              {person.twoStep && <Button kind="quiet" label={`Reset two-step sign-in of ${person.name}`} onClick={() => setOpen({ kind: "twoStep", person })}>Reset two-step sign-in</Button>}
+              <Button kind="quiet" label={`Sign out ${person.name} everywhere`} onClick={() => setOpen({ kind: "signOut", person })}>Sign out</Button>
+              <Button kind="quiet" label={`Remove ${person.name}`} onClick={() => setOpen({ kind: "remove", person })}>Remove</Button>
+            </div>
+          )}
+        </>
+      )}
+    </li>
   );
 }
 

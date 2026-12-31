@@ -2,12 +2,17 @@
 import { addDays, weekStart } from "../../core/dates.ts";
 import { formatValue } from "../../metrics/format.ts";
 import { day } from "../../web/format.ts";
+import type { IconName } from "../../web/icons.tsx";
 import type { Body } from "./output.ts";
 
 export type Campaign = Body["campaigns"][number];
 export type Status = Campaign["status"];
 
 export const STATUS = { planned: ["plain", "Planned"], running: ["good", "Running"], paused: ["warn", "Paused"], ended: ["strong", "Ended"] } as const;
+
+/** A sign for the kind of channel. Its name always stands beside it. */
+const SIGNS: Record<string, IconName> = { LinkedIn: "ads", "Google Ads": "ads", "Other ads": "ads", "Organic social": "chat", Email: "email", Referral: "crm", Events: "calendar" };
+export const signOf = (channel: string): IconName => SIGNS[channel] ?? "campaigns";
 
 /** "Mar 1, 2027 to Mar 12, 2027", or as much of it as is known. */
 export function when({ startsOn, endsOn, status }: Pick<Campaign, "startsOn" | "endsOn" | "status">): string {

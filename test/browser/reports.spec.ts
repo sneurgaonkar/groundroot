@@ -20,8 +20,8 @@ test("a report starts with its main point, and a chart has a table", async ({ pa
   await expect(page.locator(".report-main")).toHaveText(/^Key actions: 96, which is 41 \(30%\) below/);
   const actions = page.getByRole("article").filter({ hasText: "Key actions" });
   await expect(actions).toContainText("134 in the 28 days before.");
-  await expect(actions.getByText("Unusual")).toBeVisible();
-  await expect(page.getByRole("article").filter({ hasText: "Visitors" }).getByText("Unusual")).toHaveCount(0);
+  await expect(actions.getByText("Below usual", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: "Visitors" }).getByText("As usual", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: /^Visitors, week by week/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Every week in a table" }).getByRole("cell")).toHaveText(["1,900", "1,940", "1,980", "2,020"]);
   // A page without a row of its own before isn't a page with no visits.

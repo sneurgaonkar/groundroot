@@ -1,6 +1,7 @@
 // How many follow-ups wait, for Home and the page of briefs.
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
+import { Icon } from "../../web/icons.tsx";
 import { plural } from "../../web/format.ts";
 import { useCanOpen } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
@@ -17,5 +18,5 @@ function Note() {
   const { data, failure } = useLoad("followupCount");
   if (failure) return <p className="muted">We couldn't count the follow-ups just now. <Link to={FOLLOWUPS}>Open the list</Link></p>;
   const words = data && countInWords(data);
-  return words && <p><Link to={FOLLOWUPS}>{words}</Link></p>;
+  return words && <p className="count-line"><Icon name="follow-ups" size={16} /><Link to={FOLLOWUPS}>{words}</Link></p>;
 }

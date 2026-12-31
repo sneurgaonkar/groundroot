@@ -25,9 +25,9 @@ function Mine({ data }: { data: Own }) {
   const { linked, kinds, weeks, late, through } = data;
   if (linked !== "yes") {
     return linked === "chosen" ? (
-      <Empty title="Your email in the CRM is a different one">An owner's own activity shows only when the email in the CRM is the one you sign in with. Otherwise an owner could pick a colleague's name and see their weeks. Change the email in your CRM, and this fills in after the next sync.</Empty>
+      <Empty icon="crm" title="Your email in the CRM is a different one">An owner's own activity shows only when the email in the CRM is the one you sign in with. Otherwise an owner could pick a colleague's name and see their weeks. Change the email in your CRM, and this fills in after the next sync.</Empty>
     ) : (
-      <Empty title="We don't know yet who you are in the CRM">
+      <Empty icon="crm" title="We don't know yet who you are in the CRM">
         Your activity is what the CRM owner with your email address did, and there is none. {isOwner ? "Check that the email in your CRM is the one you sign in with." : "Ask an owner of this workspace to link you to your name in the CRM, under Follow-ups, Who is who."}
       </Empty>
     );
@@ -40,7 +40,7 @@ function Mine({ data }: { data: Own }) {
     <>
       {late && through && <LateNote title="Some of this may be out of date.">Your CRM last told us everything on {when(through, workspace.timeZone)}.</LateNote>}
       <Missing kinds={kinds} />
-      <Section title="Last week" note={`The week of ${day(last.weekStart)}, and the weeks before it. Only you can see this page's numbers about you.`}>
+      <Section open title="Last week" note={`The week of ${day(last.weekStart)}, and the weeks before it. Only you can see this page's numbers about you.`}>
         <div className="cards">
           {shown.map((kind) => (
             <article key={kind} className="card">

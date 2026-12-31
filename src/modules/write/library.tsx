@@ -6,7 +6,8 @@ import type { Returns } from "../../core/contract.ts";
 import { ApiFailure, call, checkFields } from "../../web/api.ts";
 import { Field, Form, SelectField, TextAreaField } from "../../web/form.tsx";
 import { when } from "../../web/format.ts";
-import { Button, Dialog, Empty, ErrorNote, focusTitle, LateNote, Rows, Section, Skeleton, Tag } from "../../web/parts.tsx";
+import { Icon, type IconName } from "../../web/icons.tsx";
+import { Button, Dialog, Empty, ErrorNote, focusTitle, LateNote, type Row, Rows, Section, Skeleton, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { type Library, library } from "./output.ts";
@@ -15,6 +16,7 @@ type File = Returns<"libraryFile">;
 type Status = File["status"];
 const PATH = "/m/write/library";
 const KINDS: Record<File["kind"], string> = { skill: "AI skill", prompt: "Prompt", recipe: "Recipe" };
+const ICONS: Record<File["kind"], IconName> = { skill: "ask", prompt: "chat", recipe: "write" };
 const STATUS: Record<Status, { title: string; tone: "good" | "warn" | "plain" }> = {
   waiting: { title: "Waiting for an owner", tone: "warn" }, approved: { title: "Approved", tone: "good" }, refused: { title: "Refused", tone: "plain" }, retired: { title: "Out of use", tone: "plain" },
 };
@@ -60,8 +62,8 @@ function List({ body: { canEdit, files, ours }, reread }: { body: Library; rerea
   const has = (...texts: string[]) => words.every((word) => texts.join(" ").toLowerCase().includes(word));
   const found = files.filter((file) => has(file.title, file.purpose, KINDS[file.kind], file.author ?? "", ...file.worksWith));
   const shipped = ours.filter((file) => has(file.title, file.purpose, "recipe"));
-  const row = (file: Item) => ({
-    id: file.id, title: <Link to={linkTo(file.id)}>{file.title}</Link>,
+  const row = (file: Item): Row => ({
+    id: file.id, icon: ICONS[file.kind], title: <Link to={linkTo(file.id)}>{file.title}</Link>,
     detail: <>{file.purpose}<br />{[KINDS[file.kind], file.worksWith.length > 0 && `for ${file.worksWith.join(", ")}`, `by ${file.author ?? "someone who left"}`, file.savedAt && when(file.savedAt, workspace.timeZone)].filter(Boolean).join(", ")}</>,
     aside: file.status === "approved" ? <Copy id={file.id} title={file.title} /> : <Tag tone={STATUS[file.status].tone}>{STATUS[file.status].title}</Tag>,
   });
@@ -69,9 +71,10 @@ function List({ body: { canEdit, files, ours }, reread }: { body: Library; rerea
   const add = canEdit && <Button kind="main" onClick={() => setAdding(true)}>Add a file</Button>;
   return (
     <>
-      <div className="field finder page-note">
-        <label htmlFor="library-search">Find a file</label>
-        <input id="library-search" type="search" value={search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
+      <div className="searcher library-find">
+        <label htmlFor="library-search" className="hidden">Find a file</label>
+        <Icon name="search" size={16} />
+        <input id="library-search" type="search" placeholder="Find a file" value={search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
       </div>
       <p role="status" className={found.length + shipped.length === 0 ? "muted" : "hidden"}>{found.length + shipped.length === 0 ? "Nothing matches. Try another word." : `${found.length + shipped.length} files`}</p>
       {waiting.length > 0 && (
@@ -80,14 +83,14 @@ function List({ body: { canEdit, files, ours }, reread }: { body: Library; rerea
         </Section>
       )}
       {(approved.length > 0 || !search) && (
-        <Section title="From your team" note="Approved by an owner. Groundroot never runs a file. Copy it into the tool it is for.">
-          {approved.length > 0 ? <><Rows items={approved.map(row)} empty="" />{add && <div className="actions">{add}</div>}</>
+        <Section title="From your team" note="Approved by an owner. Groundroot never runs a file. Copy it into the tool it is for." aside={approved.length > 0 && add}>
+          {approved.length > 0 ? <Rows items={approved.map(row)} empty="" />
             : <Empty title="Nothing shared yet" action={add}>{canEdit ? "Add an AI skill or a prompt that works for you. Once an owner approves it, everyone here can copy it." : "When an owner approves a file, you'll find it here."}</Empty>}
         </Section>
       )}
       {shipped.length > 0 && (
         <Section title="Comes with Groundroot" note="The recipes behind Write, as text.">
-          <Rows items={shipped.map(({ id, title, purpose }) => ({ id, title: <Link to={linkTo(id)}>{title}</Link>, detail: purpose, aside: <Copy id={id} title={title} /> }))} empty="" />
+          <Rows items={shipped.map(({ id, title, purpose }) => ({ id, icon: "write" as const, title: <Link to={linkTo(id)}>{title}</Link>, detail: purpose, aside: <Copy id={id} title={title} /> }))} empty="" />
         </Section>
       )}
       {rest.length > 0 && <details className="more"><summary>Refused or out of use ({rest.length})</summary><Rows items={rest.map(row)} empty="" /></details>}
@@ -113,7 +116,7 @@ function Copy({ id, title, body, main }: { id: string; title: string; body?: str
   });
   return (
     <>
-      <Button kind={main ? "main" : "plain"} label={main ? undefined : `Copy ${title}`} busy={busy} busyLabel="Copying…" onClick={copy}>Copy</Button>
+      <Button kind={main ? "main" : "plain"} label={main ? undefined : `Copy ${title}`} busy={busy} busyLabel="Copying…" onClick={copy}><Icon name="copy" size={16} />Copy</Button>
       {failure && <ErrorNote failure={failure} />}
     </>
   );
@@ -121,7 +124,7 @@ function Copy({ id, title, body, main }: { id: string; title: string; body?: str
 
 function OpenFile({ id, canEdit, reread }: { id: string; canEdit: boolean; reread: () => Promise<void> }) {
   const { data, failure, busy, reload } = useLoad("libraryFile", { params: { id } });
-  const back = <p><Link to={PATH}>Back to the library</Link></p>;
+  const back = <p className="file-back"><Link className="back" to={PATH}><Icon name="back" size={16} />Back to the library</Link></p>;
   if (data) return <>{back}<FileView file={data} canEdit={canEdit} onChange={async () => { await Promise.all([reload(), reread()]); }} reread={reread} />{failure && <ErrorNote failure={failure} retry={() => void reload()} busy={busy} />}</>;
   return <>{back}{failure ? <ErrorNote failure={failure} retry={() => void reload()} busy={busy} /> : <Skeleton name="the file" />}</>;
 }
@@ -143,26 +146,28 @@ function FileView({ file, canEdit, onChange, reread }: { file: File; canEdit: bo
   const mayChange = !isOurs && (isOwner || (canEdit && file.isMine));
   return (
     <section aria-labelledby="file-title" className="stack">
-      <h2 id="file-title" ref={heading} tabIndex={-1}>{title}</h2>
-      <p>{purpose}</p>
-      <dl className="facts">
+      <div className="file-head">
+        <h2 id="file-title" ref={heading} tabIndex={-1}>{title}</h2>
+        {!isOurs && <Tag tone={STATUS[status].tone}>{STATUS[status].title}</Tag>}
+        <p className="lead">{purpose}</p>
+      </div>
+      <dl className="sheet facts file-facts">
         <div><dt>Kind</dt><dd>{KINDS[file.kind]}</dd></div>
         <div><dt>By</dt><dd>{isOurs ? "Groundroot" : author ?? "Someone who left"}{savedAt && `, ${when(savedAt, workspace.timeZone)}`}</dd></div>
         <div><dt>Works with</dt><dd>{worksWith.join(", ") || (isOurs ? "Write, and any AI tool as a brief" : "Not written down")}</dd></div>
         <div><dt>What it needs</dt><dd>{needs ?? "Nothing written down"}</dd></div>
-        {!isOurs && <div><dt>State</dt><dd><Tag tone={STATUS[status].tone}>{STATUS[status].title}</Tag></dd></div>}
       </dl>
       {status === "waiting" && isOwner && <LateNote title="Read all of it before you approve.">It is for an AI tool, so it can hold orders to one. We looked for keys and personal data, and can't find every kind.</LateNote>}
       {failure && <ErrorNote failure={failure} />}
       <div className="actions">
-        <Copy id={id} title={title} body={body} main />
-        {isOwner && !isOurs && status !== "approved" && <Button busy={busy} onClick={() => decide("approved", `Approved: ${title}.`)}>{status === "waiting" ? "Approve" : "Approve after all"}</Button>}
+        <Copy id={id} title={title} body={body} main={!(isOwner && status === "waiting")} />
+        {isOwner && !isOurs && status !== "approved" && <Button kind={status === "waiting" ? "main" : "plain"} busy={busy} onClick={() => decide("approved", `Approved: ${title}.`)}>{status === "waiting" ? "Approve" : "Approve after all"}</Button>}
         {isOwner && status === "waiting" && <Button busy={busy} onClick={() => decide("refused", `Refused: ${title}.`)}>Refuse</Button>}
         {isOwner && !isOurs && status === "approved" && <Button busy={busy} onClick={() => decide("retired", `Out of use: ${title}.`)}>Take out of use</Button>}
         {mayChange && <Button onClick={() => setOpen("edit")}>Edit</Button>}
         {mayChange && <Button kind="quiet" onClick={() => setOpen("delete")}>Delete</Button>}
       </div>
-      <pre className="snippet" role="region" aria-label="Text of the file" tabIndex={0}>{body}</pre>
+      <pre className="snippet file-text" role="region" aria-label="Text of the file" tabIndex={0}>{body}</pre>
       {open === "edit" && <Edit file={file} onClose={() => setOpen(null)} onSaved={onChange} />}
       {open === "delete" && (
         <Dialog title={`Delete ${title}?`} onClose={() => setOpen(null)}>

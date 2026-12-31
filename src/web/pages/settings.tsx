@@ -10,28 +10,71 @@ import { currencyChoices, MONTHS, WEEKDAYS, zoneChoices } from "../choices.ts";
 import { CheckField, Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { bytes, clock, when } from "../format.ts";
 import { Button, Confirm, Dialog, ErrorNote, Load, PageHead, Section } from "../parts.tsx";
+import { Icon, iconFor } from "../icons.tsx";
 import { PageGroups } from "../page-groups.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 import { TwoStepSettings } from "./two-step-settings.tsx";
 
 /** The parts of this page, in its order. */
-const FOR_ALL = [["workspace", "Workspace"], ["calls", "Calls"], ["chats", "Chats with Ask"], ["morning", "Morning message"], ["page-groups", "Page groups"], ["modules", "Modules"], ["sample", "Sample company"], ["backups", "Backups"], ["your-data", "Your data"]] as const;
-const FOR_YOU = [["assistant", "Your AI assistant"], ["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] as const;
+type Group = { title: string; parts: readonly (readonly [id: string, title: string])[] };
+const FOR_ALL: readonly Group[] = [
+  { title: "Workspace", parts: [["workspace", "Workspace"], ["modules", "Modules"], ["page-groups", "Page groups"], ["sample", "Sample company"]] },
+  { title: "AI and calls", parts: [["calls", "Calls"], ["chats", "Chats with Ask"], ["morning", "Morning message"]] },
+  { title: "Data", parts: [["backups", "Backups"], ["your-data", "Your data"]] },
+];
+const FOR_YOU: Group = { title: "You", parts: [["assistant", "Your AI assistant"], ["password", "Your password"], ["two-step", "Two-step sign-in"], ["devices", "Signed-in devices"]] };
+
+/** The part that is being read: the last one that starts in the upper third of the window. At the very end, the one that was asked for. */
+function useHere(ids: readonly string[]): string {
+  const [here, setHere] = useState(ids[0]!);
+  const list = ids.join(" ");
+  useEffect(() => {
+    const look = () => {
+      const all = list.split(" "), top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity;
+      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2, asked = location.hash.slice(1);
+      setHere(atEnd && window.scrollY > 0 ? (all.includes(asked) && top(asked) >= 0 ? asked : all.at(-1)!) : all.findLast((id) => top(id) < window.innerHeight / 3) ?? all[0]!);
+    };
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    window.addEventListener("hashchange", look);
+    return () => { window.removeEventListener("scroll", look); window.removeEventListener("hashchange", look); };
+  }, [list]);
+  return here;
+}
 
 export default function Settings() {
   const { isOwner, person } = useSignedIn();
   /** A new password, or a change to two-step sign-in, signs out the other devices. */
   const [changes, setChanges] = useState(0);
+  const groups = isOwner ? [...FOR_ALL, FOR_YOU] : [FOR_YOU];
+  const here = useHere(groups.flatMap(({ parts }) => parts.map(([id]) => id)));
   return (
     <>
       <PageHead title="Settings" lead={isOwner ? "For the whole workspace, and for you." : "For you. An owner looks after the rest."} />
-      <nav aria-label="On this page"><ul className="jumps">{(isOwner ? [...FOR_ALL, ...FOR_YOU] : FOR_YOU).map(([id, title]) => <li key={id}><a href={`#${id}`}>{title}</a></li>)}</ul></nav>
-      {isOwner && <><Workspace /><CallSettings /><ChatSettings /><MorningSettings /><PageGroups /><Modules /><Sample /><Backups /><YourData /></>}
-      <Assistant />
-      <Password onChanged={() => setChanges((n) => n + 1)} />
-      <TwoStepSettings />
-      <Devices again={`${changes} ${person.twoStep}`} />
+      <div className="settings">
+        <nav aria-label="On this page" className="contents">
+          {groups.map(({ title, parts }) => (
+            <div key={title} role="group" aria-label={title}>
+              <span className="nav-section" aria-hidden="true">{title}</span>
+              <ul>{parts.map(([id, name]) => <li key={id}><a href={`#${id}`} aria-current={here === id ? "location" : undefined}>{name}</a></li>)}</ul>
+            </div>
+          ))}
+        </nav>
+        <div>
+          {isOwner && (
+            <>
+              <Workspace /><Modules /><PageGroups /><Sample />
+              <CallSettings /><ChatSettings /><MorningSettings />
+              <Backups /><YourData />
+            </>
+          )}
+          <Assistant />
+          <Password onChanged={() => setChanges((n) => n + 1)} />
+          <TwoStepSettings />
+          <Devices again={`${changes} ${person.twoStep}`} />
+        </div>
+      </div>
     </>
   );
 }
@@ -74,6 +117,7 @@ function Modules() {
       <ul className="rows">
         {modules.map((module) => (
           <li key={module.name}>
+            <span className="tile small"><Icon name={iconFor(module.name)} size={16} /></span>
             <div className="row-main">
               <span className="row-title" id={`module-${module.name}`}>{module.title}</span>
               <span className="muted">{module.description}{!module.dataReady && ` Waiting for ${kindsInWords(module.needs)}.`}</span>
@@ -178,17 +222,13 @@ function Backup({ backup }: { backup: Returns<"backups">["backups"][number] }) {
 
 function YourData() {
   return (
-    <Section title="Your data" id="your-data" note="Take all of it with you, forget a person who asks for it, or delete everything.">
-      <div className="actions"><Link className="button plain" to="/your-data">Open Your data</Link></div>
-    </Section>
+    <Section title="Your data" id="your-data" note="Take all of it with you, forget a person who asks for it, or delete everything." aside={<Link className="button plain" to="/your-data">Open Your data</Link>}>{null}</Section>
   );
 }
 
 function Assistant() {
   return (
-    <Section title="Your AI assistant" id="assistant" note="Let Claude, Cursor or another assistant of your own read what you can read here.">
-      <div className="actions"><Link className="button plain" to="/assistant">Open Your AI assistant</Link></div>
-    </Section>
+    <Section title="Your AI assistant" id="assistant" note="Let Claude, Cursor or another assistant of your own read what you can read here." aside={<Link className="button plain" to="/assistant">Open Your AI assistant</Link>}>{null}</Section>
   );
 }
 

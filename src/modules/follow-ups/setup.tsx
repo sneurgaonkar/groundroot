@@ -17,7 +17,7 @@ const BY_EMAIL = "";
 
 export function Setup() {
   const loaded = useLoad("followupSetup");
-  return <Load from={loaded} name="who is who">{(data) => <><People data={data} reload={loaded.reload} /><Rules key={data.ruleFact} data={data} reload={loaded.reload} /></>}</Load>;
+  return <Load from={loaded} name="who is who">{(data) => <div className="columns"><People data={data} reload={loaded.reload} /><Rules key={data.ruleFact} data={data} reload={loaded.reload} /></div>}</Load>;
 }
 
 function People({ data: { owners, people }, reload }: { data: Data; reload: () => Promise<void> }) {

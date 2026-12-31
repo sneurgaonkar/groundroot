@@ -54,7 +54,7 @@ function Main({ body: first }: { body: Body }) {
     <BrainContext value={brain}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {body.canEdit && (
-        <div className="actions tools">
+        <div className="actions tools bar-tools">
           {!empty && add}
           <Button onClick={() => setOpen({ kind: "website" })}>Suggest from your website</Button>
           <Button onClick={() => setOpen({ kind: "import" })}>Import</Button>
@@ -66,14 +66,13 @@ function Main({ body: first }: { body: Body }) {
       )}
       {saving.failure && <ErrorNote failure={saving.failure} />}
       {empty ? (
-        <Empty title="Nothing here yet" action={body.canEdit && add}>
+        <Empty icon="brain" title="Nothing here yet" action={body.canEdit && add}>
           {body.canEdit ? "The brain holds what your company says is true: what it sells, what a lead is, how it writes. Start with one fact." : "Once an owner or editor approves a fact, you'll find it here."}
         </Empty>
       ) : (
         <>
           <Questions />
-          <Facts onAdd={(key) => setOpen({ kind: "add", key })} />
-          <Documents />
+          <Facts onAdd={(key) => setOpen({ kind: "add", key })}><Documents /></Facts>
         </>
       )}
       {open?.kind === "add" && <EditFact from={null} suggest={open.key} onClose={close} />}
