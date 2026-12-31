@@ -20,11 +20,11 @@ export type Shown = { report: z.output<typeof reportView>; builtAt: string; /** 
 
 /** Everything that changes what a report says besides new records. A copy made under another one is never shown. */
 async function madeFrom(ctx: MetricsContext, id: ReportId): Promise<{ stamp: string; lastOkAt: number | null }> {
-  const { timeZone, currency, weekStartsOn, fiscalYearStartMonth } = ctx.workspace;
+  const { timeZone, currency, weekStartsOn, fiscalYearStartMonth, signupRulesJson } = ctx.workspace;
   const [{ ids, lastOkAt }, words] = await Promise.all([
     feeding(ctx, id), ctx.db.get<{ stamp: string }>(sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(status = 'approved'), 0) as stamp from ${facts} where key glob 'definition.*'`),
   ]);
-  return { stamp: JSON.stringify([REPORT_VERSION, timeZone, currency, weekStartsOn, fiscalYearStartMonth, ids, words?.stamp]), lastOkAt };
+  return { stamp: JSON.stringify([REPORT_VERSION, timeZone, currency, weekStartsOn, fiscalYearStartMonth, ids, words?.stamp, ...(id === "signups" ? [signupRulesJson] : [])]), lastOkAt };
 }
 
 type Copy = Shown & { at: Date };
@@ -72,16 +72,16 @@ export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<
 /** Which reports a tool's records are in. */
 const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
-  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : id === "paid" && ["google_ads", "ad_spend"].includes(kind) ? true : objects.includes("deals") || objects.includes("contacts")));
+  return REPORTS.filter((id) => (id === "website" ? kind === "google_analytics" : id === "paid" && ["google_ads", "ad_spend"].includes(kind) ? true : id === "signups" && objects.includes("signups") || objects.includes("deals") || objects.includes("contacts")));
 };
 
 /** After a sync. A report that can't be made is noted, and never makes the sync look failed: its records are all here. */
 export async function reportsAfterSync(db: Db, kind: string, now: Date, runId: string): Promise<true> {
-  const [found] = await db.select({ workspace: workspaces, ads: sql<number>`exists(select 1 from daily_metrics where metric = 'ad_spend')` }).from(workspaces);
+  const [found] = await db.select({ workspace: workspaces, ads: sql<number>`exists(select 1 from daily_metrics where metric = 'ad_spend')`, signups: sql<number>`exists(select 1 from signups)` }).from(workspaces);
   if (!found) return true;
   const { workspace } = found;
-  // Without any ad spend, a CRM's sync has nothing to add to that page. A visit still makes it.
-  const empty: ReportId[] = found.ads ? [] : ["paid"];
+  // Without any ad spend or signups, a CRM's sync has nothing to add to those pages. A visit still makes them.
+  const empty: ReportId[] = [...(found.ads ? [] : ["paid" as const]), ...(found.signups || TOOLS[kind as ToolKind]?.objects.includes("signups") ? [] : ["signups" as const])];
   for (const id of fedBy(kind).filter((one) => !empty.includes(one))) {
     try {
       await make({ db, workspace, now }, id);

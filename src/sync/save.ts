@@ -1,14 +1,16 @@
 // Turns the records a connector gives into rows. Saving the same page twice
 // leaves the same rows. sample/generate.ts writes deal history in the same way,
 // because the Numbers page reads both.
+import { saveMessages } from "../current/messages.ts";
 import { matchCompanies, outsiders } from "../connectors/company-match.ts";
-import { isActivity, type ActivityRecord, type CompanyRecord, type ContactRecord, type DayRecord, type DealRecord, type FormRecord, type MeetingRecord, type ObjectName, type OwnerRecord, type PipelineRecord, type SettingRecord } from "../connectors/types.ts";
+import { isActivity, type ActivityRecord, type CompanyRecord, type ContactRecord, type DayRecord, type DealRecord, type FormRecord, type MeetingRecord, type MessageRecord, type ObjectName, type OwnerRecord, type Page, type PipelineRecord, type SettingRecord, type SignupRecord } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
 import { activities, companies, dailyMetrics, dealEvents, deals, forms, leads, meetings, owners, people, pipelines, settingsSnapshots, stages } from "../db/schema.ts";
+import { saveSignups } from "../signups/save.ts";
 import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners } from "../your-data/forgotten.ts";
 import { newNames, renameStages } from "./rename.ts";
 
@@ -18,8 +20,8 @@ export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId
 const once = <T>(records: readonly T[], idOf: (record: T) => string): T[] => [...new Map(records.map((record) => [idOf(record), record])).values()];
 
 /** The statements that save a page. They run in one batch with the new position. */
-export async function savePage(context: SaveContext, object: ObjectName, records: readonly unknown[], settings: readonly SettingRecord[] = []): Promise<D1PreparedStatement[]> {
-  if (records.length === 0) return saveSettings(context, settings);
+export async function savePage(context: SaveContext, object: ObjectName, records: readonly unknown[], { settings = [], days = [] }: Pick<Page<unknown>, "settings" | "days"> = {}): Promise<D1PreparedStatement[]> {
+  if (records.length === 0) return [...saveSettings(context, settings), ...saveDays(context, days)];
   if (isActivity(object)) return saveActivity(context, records as ActivityRecord[]);
   switch (object) {
     case "pipelines": return savePipelines(context, records as PipelineRecord[]);
@@ -30,6 +32,8 @@ export async function savePage(context: SaveContext, object: ObjectName, records
     case "deals": return saveDeals(context, records as DealRecord[]);
     case "days": return [...saveDays(context, records as DayRecord[]), ...saveSettings(context, settings)];
     case "meetings": return saveMeetings(context, records as MeetingRecord[]);
+    case "messages": return saveMessages(context.env, context.sourceId, records as MessageRecord[], context.now);
+    case "signups": return [...await saveSignups(context, records as SignupRecord[]), ...saveDays(context, days)];
     // A call can still turn out to be nobody's customer, so run.ts saves calls with src/calls/save.ts.
     case "calls": throw new AppError("internal");
   }
@@ -214,7 +218,7 @@ function fromComparing(deal: DealRecord, saved: SavedDeal | undefined, now: Date
   return currentValues(deal).filter(([field, value]) => value !== before[field] && isNews(field)).map(([field, value]) => ({ field, oldValue: before[field], newValue: value, happenedAt: now, origin: "upload" }));
 }
 
-function saveDays(context: SaveContext, records: DayRecord[]): D1PreparedStatement[] {
+function saveDays(context: SaveContext, records: readonly DayRecord[]): D1PreparedStatement[] {
   const rows = once(records.map((one) => {
     const dimensions = Object.entries(one.dimensions).sort(([a], [b]) => (a < b ? -1 : 1));
     return {

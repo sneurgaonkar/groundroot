@@ -20,7 +20,7 @@ type Opens = Report["numbers"][number]["opens"];
 type Table = Report["tables"][number];
 type Unit = Table["columns"][number]["unit"];
 
-const TITLES = { website: "Website", paid: "Paid media", pipeline: "Pipeline", funnel: "Funnel" } as const;
+const TITLES = { website: "Website", paid: "Paid media", pipeline: "Pipeline", funnel: "Funnel", signups: "Signups" } as const;
 /** For numbers that the rows don't simply add up to. */
 const ABOUT_ROWS: Record<string, string> = { win_rate: "Every deal won or lost in the 90 days.", paid_cost: "The ad spend. The people it is divided by are behind Leads from ads." };
 /** Someone else may be making the new copy. After this many looks the button is there for it. */

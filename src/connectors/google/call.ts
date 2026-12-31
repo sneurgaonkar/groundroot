@@ -6,21 +6,25 @@ import { TryAgain, type ConnectionSettings } from "../types.ts";
 import { getToken } from "./key.ts";
 
 export type GoogleKind = "google_analytics" | "search_console" | "google_calendar" | "google_ads";
+/** The warehouse asks the same way, with a key of its own. */
+type Asks = GoogleKind | "bigquery";
 /** Reading only. Google itself refuses anything else that comes with such a token, except for Google Ads. */
-const SCOPE: Record<GoogleKind, string> = {
+const SCOPE: Record<Asks, string> = {
   google_analytics: "https://www.googleapis.com/auth/analytics.readonly",
   search_console: "https://www.googleapis.com/auth/webmasters.readonly",
   // Narrower than calendar.readonly, which also shows the list of calendars and their settings.
   google_calendar: "https://www.googleapis.com/auth/calendar.events.readonly",
   // Google has no narrower one. The account's own access level there is "Read only", and allowed.ts lets only questions out.
   google_ads: "https://www.googleapis.com/auth/adwords",
+  bigquery: "https://www.googleapis.com/auth/bigquery.readonly",
 };
 /** What to tell the owner when Google's service is off, and when the account isn't let in. */
-const REFUSED: Record<GoogleKind, { off: string; noAccess: string }> = {
+const REFUSED: Record<Asks, { off: string; noAccess: string; gone?: string }> = {
   google_analytics: { off: "google_api_off_analytics", noAccess: "google_no_access_analytics" },
   search_console: { off: "google_api_off_search", noAccess: "google_no_access_search" },
   google_calendar: { off: "google_api_off_calendar", noAccess: "google_no_access_calendar" },
   google_ads: { off: "google_api_off_ads", noAccess: "google_no_access_ads" },
+  bigquery: { off: "warehouse_api_off", noAccess: "warehouse_no_access", gone: "warehouse_no_table" },
 };
 /** A token lasts an hour. */
 const REUSE_MS = 50 * 60_000;
@@ -28,7 +32,10 @@ const REUSE_MS = 50 * 60_000;
 /** A question with a body is a POST, and one without is a GET. */
 export type AskGoogle = (address: string, body?: object) => Promise<unknown>;
 
-export function askGoogle(kind: GoogleKind, { key }: ConnectionSettings): AskGoogle {
+/** Tries the key alone. */
+export const tokenFor = (kind: Asks, { key }: ConnectionSettings): Promise<string> => getToken(key, SCOPE[kind]);
+
+export function askGoogle(kind: Asks, { key }: ConnectionSettings): AskGoogle {
   let token: { value: Promise<string>; from: number } | null = null;
   const current = (): Promise<string> => {
     if (!token || Date.now() - token.from > REUSE_MS) token = { value: getToken(key, SCOPE[kind]), from: Date.now() };
@@ -44,7 +51,7 @@ export function askGoogle(kind: GoogleKind, { key }: ConnectionSettings): AskGoo
   };
 }
 
-function refuse(kind: GoogleKind, status: number, body: unknown, wait: number | null): never {
+function refuse(kind: Asks, status: number, body: unknown, wait: number | null): never {
   const text = JSON.stringify(body ?? "").toLowerCase();
   if (kind === "google_ads") {
     // Since September 2026 the Google Cloud project itself needs a level of access, and a new one has none.
@@ -61,6 +68,9 @@ function refuse(kind: GoogleKind, status: number, body: unknown, wait: number | 
   if (status === 403 && /service_disabled|accessnotconfigured|has not been used in project/.test(text)) throw new AppError(REFUSED[kind].off);
   if (status === 401) throw new AppError("google_key_revoked");
   if (status === 403) throw new AppError(REFUSED[kind].noAccess);
-  if (status === 404) throw new AppError("tool_choice_gone");
+  if (status === 404) throw new AppError(REFUSED[kind].gone ?? "tool_choice_gone");
+  // Said before anything is read, so it cost nothing.
+  if (/bytesbilledlimitexceeded|limit for bytes billed/.test(text)) throw new AppError("warehouse_too_large");
+  if (kind === "bigquery" && /invalidquery/.test(text)) throw new AppError("warehouse_question");
   throw new AppError("tool_refused");
 }

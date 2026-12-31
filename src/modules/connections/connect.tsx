@@ -7,6 +7,9 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
+import { SignupSteps } from "./steps.tsx";
+import { Tables } from "./tables.tsx";
+import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
 import { bringsData, isUploadedCalls, picksWhat } from "./words.ts";
@@ -24,13 +27,13 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
     setId(next.id);
     await refresh();
     if (next.next === "choose") return setAt({ step: "choose" });
-    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : "Saved.");
+    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
     onClose();
   }, [refresh, say, onClose, tool]);
 
   return (
     <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
-      {at.step === "choose" && (tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
+      {at.step === "choose" && (tool.choice!.what === "tables" ? <Tables tool={tool} id={id} go={go} onClose={onClose} /> : tool.choice!.what === "steps" ? <SignupSteps id={id} go={go} onClose={onClose} /> : tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
       {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
     </Dialog>
@@ -58,7 +61,7 @@ export function Access({ tool, route }: { tool: ToolShown; route: string }) {
     <div className="stack access">
       {access.reads.length > 0 && <div><h3>What Groundroot reads</h3><ul>{access.reads.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {access.wider && <div><h3>What the key allows</h3><p>{access.wider}</p></div>}
-      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
+      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : tool.kind === "slack_channels" ? "Groundroot only reads, apart from one fixed notice in each channel, which you post with a button. It has its own short list of what it may ask for, and refuses everything else." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
       {access.passesThrough.length > 0 && <div><h3>Who sees it on the way</h3><ul>{access.passesThrough.map((item) => <li key={item.name}><strong>{item.name}:</strong> {item.sees}</li>)}</ul></div>}
     </div>
   );
@@ -203,6 +206,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
       <p>{way.how}</p>
       <Steps items={help.steps} />
       <Links items={help.links} />
+      {help.copy && <details className="more"><summary>{help.copy.label}</summary><pre tabIndex={0} className="snippet">{help.copy.text}</pre></details>}
       <Form submit={help.submit} busyLabel="Checking the key…" onCancel={onClose} onSubmit={async (read, form) => {
         const chosen = form.elements.namedItem("file");
         const file = chosen instanceof HTMLInputElement ? chosen.files?.[0] : undefined;
@@ -211,10 +215,13 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         const key = (file ? await file.text() : read("key")).trim();
         if (!key) throw checkFields(help.isFile ? { file: "Choose the file, or paste its text below." } : { key: "Paste it here." });
         if (key.length > MAX_KEY) throw checkFields({ key: "That is too long to be a key." });
-        await go(await call("connect", { body: { kind: tool.kind, route: "direct", key } }));
+        const address = help.address ? read("address").trim() : undefined;
+        if (address === "") throw checkFields({ address: "Paste the address here." });
+        await go(await call("connect", { body: { kind: tool.kind, route: "direct", key, ...(address && { address }) } }));
       }}>
         {help.isFile && <Field name="file" type="file" accept=".json,application/json" label="Key file from Google" hint="Its name ends in .json." />}
         <PasswordField name="key" label={help.label} isNew hint={`${help.isFile ? "Only if you'd rather paste it: open the file and copy everything in it. " : ""}It is encrypted before it is saved, and never shown again.`} />
+        {help.address && <Field name="address" type="url" label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
       </Form>
       {help.trouble.length > 0 && <div><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
       <details className="more"><summary>What it shares, and who sees it</summary><Access tool={tool} route="direct" /></details>

@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Fireflies, Fathom, Slack) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
+| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
 | **A file** (every tool but Slack) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -209,7 +209,7 @@ If some calls are missing, share them in Fathom with the person who made the key
 
 You can also upload transcripts as files. [Bring in your calls](calls.md) says how, and how calls find their company and deal.
 
-## Slack
+## Slack notes
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
 **Shares:** nothing. Groundroot can only post to the one channel you pick. It can't read messages, or see your channels or people.
@@ -235,6 +235,65 @@ While it is on, these don't send notes of their own. What may mean that someone 
 If Slack can't take it, Groundroot tries again until noon. If Slack doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
 
 Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+
+## Slack channels
+
+**Brings:** single sentences that your team writes about a feature, a competitor or a buyer's question. Each night they are compared with your facts, and [Keep current](brain.md#keep-current) suggests what may have to change.
+**Leaves out:** everything else that is written there, direct messages, replies in threads, files, what programs and guests write, and channels shared with another company.
+
+This is a second app, next to the one for notes. Tell your team first. In some countries a works council has a say.
+
+1. In Groundroot, press **Connect** beside Slack channels, and open the link **Make the app in Slack**. Slack shows the app with everything filled in. Choose your workspace, press **Next** and then **Create**.
+2. In the app's menu, open **Install App**, press **Install to Workspace**, and allow it.
+3. Copy the **Bot User OAuth Token**, paste it in Groundroot, and press **Connect**.
+4. In Slack, open each channel you want and type `/invite @Groundroot`.
+5. In Groundroot, tick the channels and press **Save**. Then press **Post the notices**.
+
+The notice is one fixed text in each channel. It says that Groundroot reads there, what it keeps and for how long. Reading starts with what is written after it. If Slack doesn't say whether it arrived, look in the channel, then press **It's there** or **Post it again**.
+
+A sentence is kept for 90 days. It goes sooner if you take the tick away, or if its message is deleted in Slack: that night if it is from the last week, otherwise on the next Monday night. After you disconnect and connect again, each channel needs a new notice.
+
+Whoever stands under "Who keeps it right" at a feature or a product fact in the Brain speaks for the product. Only their sentences can suggest that a feature is live. Their email in Slack has to be the one of their account here.
+
+## PostHog
+
+For companies whose product people can start by themselves. If yours is only sold in a demo, skip this.
+
+**Brings:** when each person signed up, did each setup step, first really used the product, and was last there. The [Signups report](reports.md#signups) is made of it. The first load covers 26 weeks, and after that it is read every few hours.
+**Leaves out:** everything else that people do in your product. Emails and PostHog's own IDs become one-way fingerprints at once, so nobody can be read back from them.
+
+1. In PostHog, open **Settings**, then **Personal API keys**, and press **Create personal API key**.
+2. Set **Query** to **Read** and leave everything else at **No access**. Limit the key to the one project, if you are offered that.
+3. Create it and copy it. It starts with `phx_`. The project key that starts with `phc_` can only send events, so it doesn't work here.
+4. In Groundroot, press **Connect** beside PostHog, and paste the key and the address of your project, such as `https://eu.posthog.com/project/12345`.
+5. Say what counts: the event for a signup, up to six setup steps, and the event for real use.
+6. Say who doesn't count. Everyone with the email domain of an owner here is left out already. Add other domains, and the addresses of testers. Testers are kept as fingerprints, so the list can't be shown again, only replaced.
+
+If you change what counts or who is left out, all signups are read again by the new rules. Another project needs its own start: disconnect, delete the data, then connect.
+
+Only PostHog's own two addresses work, in the US and the EU. If your company runs PostHog on its own server, or uses another tool, [upload a file](connect-files.md#what-to-export) at **Another product tool**.
+
+## Google BigQuery
+
+Only if your company keeps its customers in a data warehouse and wants Groundroot to read them there. Everything works without one. It is a job for whoever looks after the warehouse.
+
+**Brings:** companies, contacts and deals from the tables you name, each night. They are used like those of a CRM. If a CRM is connected too, its numbers come first.
+**Leaves out:** every table that isn't on your list. Groundroot refuses it itself, before a request leaves. It never writes there.
+
+1. In Google Cloud, pick the project that should pay for the questions, and turn on the **BigQuery API**.
+2. Under **Service accounts**, make a new one named Groundroot, with one role on the project: **BigQuery Job User**. Use one of its own, not the one for Google Analytics.
+3. Make a key for it, as [above](#1-make-the-service-account-and-its-key), and choose the file in Groundroot, under **Connect** beside Google BigQuery.
+4. In BigQuery, share each table with the address that Groundroot shows, as **BigQuery Data Viewer**. Do it for single tables, never for the whole project.
+5. In Groundroot, name the tables, such as `harborlane-data.sales.deals`, and press **Show their columns**.
+6. Check which column is which, and press **Allow and load**.
+
+Each table needs one row for each company, contact or deal, with an ID that stays the same from night to night. Times without a zone are read in your workspace's time zone, and amounts without a currency are in your workspace's. A row that can't be used is left out and named.
+
+**What it costs:** Google may charge you for each question, once a night for each table. One that would go through more than 10 GB is stopped before it costs anything. A table may have up to 200,000 rows. If yours is larger, make a smaller one for Groundroot.
+
+You can add a table or change the columns at any time. To swap a table that was already read, disconnect, delete the data, and connect again. Records of two tables can't be told apart later.
+
+Other warehouses, such as Snowflake, don't work yet. Save the records as files there, and upload them at **Another CRM**.
 
 ## Upload a file
 
@@ -278,7 +337,10 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
-- **Slack:** your Slack app, Incoming Webhooks.
+- **Slack notes:** your Slack app, Incoming Webhooks.
+- **Slack channels:** its Slack app, Basic Information, Delete App.
+- **PostHog:** Settings, Personal API keys.
+- **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
 
 ## Replace a key
 

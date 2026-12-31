@@ -5,8 +5,8 @@
   "release": 2,
   "roles": ["owner", "editor", "reader"],
   "needs": [],
-  "reads": ["leads", "deals", "daily_metrics"],
-  "showsWith": ["leads", "deals", "daily_metrics"],
+  "reads": ["leads", "deals", "daily_metrics", "signups"],
+  "showsWith": ["leads", "deals", "daily_metrics", "signups"],
   "enabledByDefault": true,
   "order": 8,
   "menu": { "group": "main", "note": "Website, ads, pipeline, funnel" },
@@ -40,6 +40,13 @@
       "description": "How many companies became a lead, were qualified, got a deal and became a customer, by month.",
       "needs": ["leads"],
       "reads": ["deals"]
+    },
+    {
+      "name": "signups",
+      "title": "Signups",
+      "section": "Marketing",
+      "description": "For a product that people start by themselves: who signed up, each setup step, who is stuck and who came back.",
+      "needs": ["signups"]
     }
   ]
 }

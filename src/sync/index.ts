@@ -80,6 +80,8 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
 
 /** Starts a sync for every tool that syncs by itself. One that can't start doesn't stop the others. `only` picks one kind of tool. */
 export const syncAll = (env: Env, db: Db, now: Date, only?: ToolKind): Promise<void> => startEach(env, db, now, (source) => !only || source.kind === only);
+/** Signups come in every few hours too. PostHog is asked for all of them again, which is two questions for a small product. */
+export const syncSignups = (env: Env, db: Db, now: Date): Promise<void> => syncAll(env, db, now, "posthog");
 /** The same during the day, for the activity that an owner picked. */
 export const syncActivity = (env: Env, db: Db, now: Date): Promise<void> =>
   startEach(env, db, now, (source) => TOOLS[source.kind as ToolKind].activity === true && (source.activityKinds ?? []).length > 0, "activity");

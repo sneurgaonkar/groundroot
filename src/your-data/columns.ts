@@ -63,7 +63,7 @@ export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
   sync_cursors: table("source_id object updated_through", "position"),
   stages: table("source_id external_id pipeline_id name position is_open is_won is_active"),
   sync_runs: table("source_id workflow_id started finished rows_in rows_skipped status error_plain"),
-  team_messages: table("source_id external_id channel text link said_at user_id role_group"),
+  team_messages: table("source_id channel text link said_at user_id role_group", "external_id"),
   topics: table("title brief status origin origin_ref due_on owner_id output_id", "fingerprint"),
   user: table("name email email_verified image role two_factor_enabled"),
   utterances: table("call_id position speaker_ref is_customer start_second text"),

@@ -6,6 +6,7 @@ import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
 import type { Upload } from "../tools.ts";
 import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
+import { SIGNUP_STEPS } from "../types.ts";
 import type { ContactRecord, DayRecord, SettingRecord, Skipped, TableObject, ToolKind } from "../types.ts";
 import { convertRow, FORGOTTEN, readId, type Problem, type Setting, type SettingSeen } from "./convert.ts";
 import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
@@ -14,7 +15,7 @@ import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
 
 export const PAGE_RECORDS = 500;
 const LISTED = 500;
-const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate"];
+const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "signedUpAt", "lastSeenAt", ...SIGNUP_STEPS];
 /** A report whose newest day is older than this says little about what its campaigns are set to today. */
 const OLD_REPORT_DAYS = 8;
 const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions"];

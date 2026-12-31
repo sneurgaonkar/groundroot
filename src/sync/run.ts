@@ -12,10 +12,11 @@ import { openConnector, openSettings, routeOf, type OpenConnector } from "../con
 import { kindOf } from "../connectors/settings.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import { ACTIVITY_KINDS, isActivity, MissingRight, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
-import { addDays, dayRange, localDay, localParts, weekStart } from "../core/dates.ts";
+import { addDays, dayRange, localDay, localParts, weekdayOf, weekStart } from "../core/dates.ts";
 import { ownDomainsOf } from "../core/domains.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
+import { KEEP_MESSAGE_DAYS } from "../current/messages.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { jobs, sources, syncCursors, syncRuns, user, workspace } from "../db/schema.ts";
 import { closeAlert, openAlert } from "../ops/alerts.ts";
@@ -54,9 +55,11 @@ const ACTIVITY_WEIGHT = 2;
 const OVERLAP_HOURS = 1;
 /** At night, the whole day once more: its activity may belong to a company or a deal that came in only now. */
 const NIGHT_OVERLAP_HOURS = 26;
+/** People change what they wrote, and someone may invite the app a few days late. */
+const MESSAGE_OVERLAP_DAYS = 7;
 const HOUR = 60 * 60_000;
 /** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
-const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls"];
+const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups"];
 const NIGHTS_BEFORE_STOP = 3;
 const MONDAY = 1;
 
@@ -134,8 +137,8 @@ async function readAll(job: Job): Promise<SyncResult> {
     const { outcome } = read;
     if (outcome.code === null && !outcome.noRight) {
       try {
-        // A calendar that is no longer shared takes its meetings along. Of other records, a bad one could still be there.
-        outcome.kept = await dropGone(job, object, plan.listsEverything && (object === "meetings" || outcome.skipped === 0));
+        // A calendar that is no longer shared takes its meetings along, and a channel its sentences. Of other records, a bad one could still be there.
+        outcome.kept = await dropGone(job, object, plan.listsEverything && (object === "meetings" || object === "messages" || outcome.skipped === 0));
       } catch (error) {
         outcome.code = codeOf(error);
         if (outcome.code === "sync_lost_lock") throw error;
@@ -271,6 +274,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
     page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
+      : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
       : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since })
@@ -299,7 +303,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const seen = new Date(Math.max(now.getTime(), Date.parse(here.started)));
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
-    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page.settings)),
+    ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page)),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
@@ -349,8 +353,12 @@ function changedSince(lastRead: Date | null, now: Date, zone: string, byDay: boo
 /** Whole days only, up to yesterday. After nights without a sync or without new days it goes back further, so no day is left half counted. */
 function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead: string | null, weekStartsOn: number, newest: string | null, reload: number): { from: string; to: string } {
   if (object === "meetings") return meetingDays(today);
+  // Once a week all that we keep, so that a message that was deleted at the tool goes here too.
+  if (object === "messages") return { from: addDays(lastRead === null || weekdayOf(today) === MONDAY ? today : lastRead, lastRead === null || weekdayOf(today) === MONDAY ? -KEEP_MESSAGE_DAYS : -MESSAGE_OVERLAP_DAYS), to: today };
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
   if (isActivity(object)) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
+  // Every time all of them, because a step can come weeks after the signup.
+  if (object === "signups") return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
   const to = addDays(today, -1);
   const first = addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS);
   if (lastRead === null) return { from: first, to };

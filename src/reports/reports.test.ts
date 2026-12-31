@@ -112,7 +112,7 @@ describe("with the sample company", () => {
     expect([reportsFor("owner", pages), reportsFor("editor", pages), reportsFor("reader", { ...pages, roles: ["owner"] })]).toEqual([["website", "pipeline"], ["website"], []]);
     for (const show of ["open_pipeline", "won_revenue", "win_rate", "stage_open", "bridge_new", "funnel_won", "ad_spend", "constructor"]) expect(mayLookUp("editor", show, pages), show).toBe(false);
     expect([mayLookUp("owner", "stage_open", pages), mayLookUp("editor", "visitors", pages), mayLookUp("editor", "sessions", pages)]).toEqual([true, true, true]);
-    for (const role of ["owner", "editor", "reader"] as const) expect(reportsFor(role)).toEqual(["website", "paid", "pipeline", "funnel"]);
+    for (const role of ["owner", "editor", "reader"] as const) expect(reportsFor(role)).toEqual(["website", "paid", "pipeline", "funnel", "signups"]);
   });
 
   test("every number that a report links to can be looked up by whoever sees the report", async () => {
@@ -125,7 +125,7 @@ describe("with the sample company", () => {
 
   test("the search box and Ask find each report by what is on it", async () => {
     const pages = await openPages(db, "reader");
-    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["deals by stage", "pipeline"], ["funnel", "funnel"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
+    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["deals by stage", "pipeline"], ["funnel", "funnel"], ["signups", "signups"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
     expect(findPages(pages, "Which page shows our visitors by device?", { part: 0.6, most: 1 })[0]?.to).toBe("/m/reports/website");
   });
 

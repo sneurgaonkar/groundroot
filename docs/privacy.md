@@ -34,6 +34,9 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | The addresses of the calendars you picked, encrypted with the key | Main database | Until you disconnect the tool |
 | Meeting briefs: the AI's summary and questions with IDs in place of facts, names and quotes, and which records were used. The page reads the rest fresh each time | Main database | 30 days after the meeting. Sooner if the meeting or a record it used is deleted |
 | Calls from Fireflies, Fathom or your own files: title, day, company, who spoke and what they said. Emails of guests are only used to find the company, and not saved with the call | Main database | The words: 180 days after the call, or the number of days you set. That the call took place stays, until you delete it |
+| From Slack channels that an owner picked: single sentences about a feature, a competitor or a buyer's question, with the channel, the time, a link, and if the author keeps the product facts or sells. The author only as a one-way fingerprint, and as the account here if they have one. Never the rest of a message, direct messages or files | Main database | 90 days. Sooner when the message is deleted in Slack (that night if it is from the last week, else the next Monday), the channel isn't picked any more, the person is forgotten, or you delete the connection's data |
+| From PostHog or a file of another product tool: when each person signed up, did each setup step, first used the product and was last there. The person only as one-way fingerprints of the ID and the email, and the contact and company in your CRM with the same email. Never what else they do | Main database | Until you delete the connection's data. Sooner when they are deleted in PostHog or forgotten here |
+| Who doesn't count as a signup: domains as you typed them, and testers as one-way fingerprints of their emails | Main database | Until an owner changes the list |
 | Uploaded transcripts, as they came. Encrypted | Your file storage (R2) | As long as the words of that call |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
 | Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
@@ -82,9 +85,12 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | A calendar file you upload | Only Cloudflare |
 | Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
+| Slack channels, with the token of an app you make | That Groundroot reads the channels you picked, and one fixed notice in each. It has the messages already. The token could read every channel the app is in, so invite it only where you want it |
+| PostHog, with your personal key | That Groundroot asks who signed up and when. It has the events already |
+| Google BigQuery, with the key of a service account | Which columns of which tables Groundroot reads. It has the data already |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
-No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. The one exception is the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
+No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. There are two exceptions: the notice in a Slack channel that is read, and the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
@@ -143,6 +149,8 @@ An owner can make an export under **Settings, Your data**. It is a .zip file tha
 
 ### Forget a person
 
+Someone who signed up without an email can't be found by it, because Groundroot has only a fingerprint of their ID. Delete them in PostHog, and they go here with the next sync if they signed up in the last 26 weeks. An older signup stays as a fingerprint, without a name or an address, until you delete the data of the connection.
+
 An owner types an email, a full name or both, sees what was found, and confirms. This is what happens to each kind of data:
 
 | What | What happens | Why |
@@ -158,6 +166,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Exports that are waiting | Deleted | |
 | Emails, calls, meetings, notes and tasks from a CRM that are linked to them | Deleted | |
 | Someone in your team who owns deals in the CRM | Their name and the fingerprint of their email are removed for good. Their deals and activity stay, with "Name removed" as the owner | They are your business with a company |
+| Sentences from Slack that they wrote, or that name them | Deleted, with the suggestions and questions that stand on them | |
 | Meetings | Kept, without them as a guest | The time and company are your own calendar |
 | Meeting briefs that used their contact record or a quote of theirs | Deleted | A new one can be made without them |
 | Their leads | Kept as a number: no record ID, no company, and the day in place of the exact time | Past totals don't change, and nothing leads to the person |

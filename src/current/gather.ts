@@ -11,7 +11,7 @@ import type { SPEAKERS } from "./shape.ts";
 type FactType = (typeof FACT_TYPES)[number];
 export type Speaker = (typeof SPEAKERS)[number];
 /** Where the words are. Only a public web page's own words are copied: the rest is read again each time it is shown. */
-export type Ref = { line: string } | { change: string } | { row: string } | { url: string; quote: string };
+export type Ref = { line: string } | { message: string } | { change: string } | { row: string } | { url: string; quote: string };
 export type Item = { who: Speaker; text: string; ref: Ref };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -25,6 +25,8 @@ const MOST_CALLS = 40;
 const LINE_CHARS = 2_000;
 
 export const RECORDS = "records";
+export const MESSAGES = "messages";
+const MOST_MESSAGES = 400;
 /** What the last run left. It holds no words, only which rows were read. */
 export type State = { since: number; seen: Record<string, number>; unread: { what: string; why: string }[] };
 export type Half = { sample: boolean };
@@ -65,6 +67,21 @@ export async function readCallItems(db: Db, callId: string): Promise<Item[]> {
   return lines.filter(({ text }) => text.trim() !== "" && !unsafe(text)).map(({ id, text, customer, name }) => ({
     who: customer ? "customer" : makers.has(nameKey(name)) ? "product" : sales.has(nameKey(name)) ? "sales" : "team", text: text.slice(0, LINE_CHARS), ref: { line: id },
   }));
+}
+
+/** Sentences from the team chat that weren't there the last time, oldest first, and how many don't fit in one night. Whoever keeps a product fact by now counts as product, matched by their account. */
+export async function readMessages(db: Db, since: number, last: State | null, half: Half): Promise<{ items: Item[]; newest: number; more: number }> {
+  const after = Math.max(last?.seen[MESSAGES] ?? 0, since - 1);
+  const rows = await db.all<{ id: string; text: string; at: number; product: number; grp: string | null }>(sql`
+    select m.id as id, m.text as text, m.created_at as at, m.role_group as grp, exists (select 1 from facts f where f.owner_id = m.user_id and f.status = 'approved' and f.type in ('feature', 'product')) as product
+    from team_messages m where m.created_at > ${after} and ${inHalf("m.id", half)} order by m.created_at, m.said_at, m.id limit ${MOST_MESSAGES + 1}`);
+  // Rows that were saved together have one time, so they are read together too.
+  const cut = rows.length > MOST_MESSAGES ? rows.filter(({ at }) => at < rows.at(-1)!.at) : rows, some = cut.length > 0 ? cut : rows, newest = some.at(-1)?.at ?? after;
+  const [left] = rows.length > MOST_MESSAGES ? await db.all<{ n: number }>(sql`select count(*) as n from team_messages m where m.created_at > ${newest} and ${inHalf("m.id", half)}`) : [];
+  return {
+    items: some.filter(({ text }) => !unsafe(text)).map(({ id, text, product, grp }): Item => ({ who: product ? "product" : grp === "sales" ? "sales" : "team", text: text.slice(0, LINE_CHARS), ref: { message: id } })),
+    newest, more: left?.n ?? 0,
+  };
 }
 
 /** Notes, CRM settings and own pages. A list that is there for the first time isn't news, so a tool counts from its second sync on. */

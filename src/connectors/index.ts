@@ -16,8 +16,16 @@ import { directApi, directLine } from "./hubspot/direct.ts";
 import { hubspotReads } from "./hubspot/read.ts";
 import { accountOf } from "./hubspot/links.ts";
 import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
+import { getWorkspace } from "../core/settings.ts";
+import { readRules } from "../signups/shape.ts";
+import { pickerFor } from "../current/pick.ts";
+import { channelsConnector, tidySlackToken } from "./slack-channels/index.ts";
+import { posthogConnector } from "./posthog/index.ts";
+import { tidyPosthogKey } from "./posthog/key.ts";
 import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
 import { TOOLS } from "./tools.ts";
+import { bigquery, projectOf } from "./warehouse/bigquery.ts";
+import { warehouseConnector } from "./warehouse/index.ts";
 import type { Connector, ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
 
 export { accessFor } from "./access.ts";
@@ -51,17 +59,26 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);
   if (kind === "slack") return slackConnector(settings);
+  if (kind === "slack_channels") return channelsConnector(settings, () => pickerFor(db));
+  if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: readRules(signupRulesJson), zone: timeZone }; });
+  if (kind === "bigquery") return warehouseConnector(settings, bigquery(settings.key), () => getWorkspace(db));
   throw new AppError("not_found");
 }
 
 const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar", "google_ads"] satisfies GoogleKind[];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
-export const tidyKey = (kind: ToolKind, pasted: string): string =>
-  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : pasted.trim();
+export const tidyKey = (kind: ToolKind, pasted: string, address?: string): string =>
+  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+/** The same file from Google, whose address also has to name the project that pays. */
+function tidyWarehouseKey(pasted: string): string {
+  const key = tidyGoogleKey(pasted);
+  projectOf(key);
+  return key;
+}
 /** The tools that may already have a key which works here too: one Google key can serve every Google tool. */
 export const sharesKeyWith = (kind: ToolKind): ToolKind[] => (GOOGLE.includes(kind) ? GOOGLE.filter((other) => other !== kind) : []);
 /** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */
-export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) ? accountEmail(waiting?.key ?? key) : null);
+export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) || kind === "bigquery" ? accountEmail(waiting?.key ?? key) : null);
 
 /** Notes where people find this account's records in the tool, so that a page can link to them. It asks the tool only once. */
 export async function rememberAccount({ env, db }: ConnectorContext, source: SourceRow): Promise<void> {

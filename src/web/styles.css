@@ -326,6 +326,7 @@ input[type="text"], input[type="email"], input[type="password"], input[type="fil
 input[aria-invalid], select[aria-invalid], textarea[aria-invalid] { border: 2px solid var(--bad); }
 .field-error { color: var(--bad); font-size: var(--small); font-weight: 600; }
 .field-error::before { content: "Fix this: "; }
+.step-row { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-bottom: 0.75rem; }
 .with-button { display: flex; gap: 0.5rem; }
 .with-button .button { flex: none; }
 .check { display: flex; gap: 0.625rem; align-items: center; min-height: 1.75rem; font-weight: 550; }

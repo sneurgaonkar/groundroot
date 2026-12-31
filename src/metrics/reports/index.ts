@@ -13,6 +13,7 @@ import { companyRows, funnel, funnelSources, STEPS, type Step } from "./funnel.t
 import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
 import type { Report, ReportId } from "./shape.ts";
+import { signups, SIGNUP_SHOWS, signupRows, type SignupShow } from "./signups.ts";
 import { website } from "./website.ts";
 import { isOwn, wordsOf, type OwnId } from "./words.ts";
 
@@ -20,8 +21,8 @@ export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
 export const REPORT_VERSION = 2;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, pipeline, funnel };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], pipeline: ["deals"], funnel: ["leads", "deals"] };
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, pipeline, funnel, signups };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
@@ -36,12 +37,15 @@ export type Shown = { id: string; title: string; unit: Unit; text: string; versi
 const isMetric = (id: string): id is MetricId => (METRICS as readonly string[]).includes(id);
 const isStep = (id: string): id is Step => (STEPS as readonly string[]).includes(id);
 
+const isSignups = (id: string): id is SignupShow => (SIGNUP_SHOWS as readonly string[]).includes(id);
+
 /** The reports that a number is in. Empty for one that is in none. */
 export function reportsWith(show: string): ReportId[] {
   if (isStep(show)) return ["funnel"];
   if (isPaid(show) || show.startsWith("ad_keyword_") || show.startsWith("ad_term_") || show.startsWith("ad_page_")) return ["paid"];
+  if (isSignups(show)) return ["signups"];
   if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : ["website"];
-  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
+  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
 }
 
 /** What a number in a report means, and the rows behind it. */
@@ -66,6 +70,10 @@ async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part,
   if (isStep(show)) {
     const { from } = await funnelSources(ctx);
     return page(await companyRows(ctx, from, show, spanOf(period, zone), { after: numbered(after), size }), (row) => row.at, (row) => ({ id: row.id, kind: "company", title: row.title, detail: null, on: localDay(new Date(row.at), zone), value: 1 }));
+  }
+  if (isSignups(show)) {
+    const { rows, name } = await signupRows(ctx, show, period, { part, after: numbered(after), size });
+    return page(rows, (row) => row.at, (row) => ({ id: row.id, kind: "signup", title: row.company ?? "Someone whose company we don't know", detail: `So far: ${name(row.step)}`, on: localDay(new Date(row.at), zone), value: 1 }));
   }
   if (show === "stage_open" || show.startsWith("bridge_")) {
     const { deals: source } = (await prepare(ctx, ["open_pipeline"])).sources;

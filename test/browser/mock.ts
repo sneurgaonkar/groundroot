@@ -88,7 +88,7 @@ const access = (kind: Kind, route: string): Connection["access"] => ({
 });
 export const connection = (kind: Kind, more: Partial<Connection> = {}): Connection => ({
   id: `src-${kind}`, kind, route: TOOLS[kind].routes[0] ?? "csv", label: TOOLS[kind].title, state: "connected", problem: null, choice: null, brandWords: null, email: null,
-  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null, missing: null, activity: null,
+  lastOkAt: at("2027-03-01", "08:10"), late: false, access: access(kind, more.route ?? TOOLS[kind].routes[0] ?? "csv"), sync: null, missing: null, activity: null, channels: null,
   newestDay: TOOLS[kind].objects.includes("days") ? { day: "2027-02-27", stopped: false } : null,
   reloadDays: TOOLS[kind].objects.includes("days") && (more.route ?? TOOLS[kind].routes[0]) === "direct" && more.state !== "disconnected" ? 5 : null, ...more,
 });

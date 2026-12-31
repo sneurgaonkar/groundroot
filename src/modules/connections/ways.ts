@@ -1,10 +1,11 @@
 // How each way of connecting is described, step by step. The names of menus and
 // buttons are the tools' own, from their official guides (December 2026).
 import type { ToolKind } from "../../connectors/index.ts";
+import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/notice.ts";
 import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-type Help = Omit<KeyHelp, "shared"> & { how: string; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+type Help = Omit<KeyHelp, "shared" | "copy" | "address"> & { how: string; copy?: KeyHelp["copy"]; address?: KeyHelp["address"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
 export const fileWay = (kind: ToolKind): Way => ({
   route: "csv", title: "Use a file", needsKey: null,
@@ -195,6 +196,62 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
+  // https://docs.cloud.google.com/bigquery/docs/access-control
+  bigquery: {
+    label: "Text of the key file", heading: "Make a service account that can read a few tables", submit: "Connect", isFile: true,
+    how: "This is a job for whoever looks after your warehouse. You make a service account of its own, and let it read only the tables that Groundroot should have.",
+    steps: [
+      "Open service accounts with the first link below, and pick the project that should pay for the questions.",
+      "Turn on the BigQuery API there, if it isn't on yet.",
+      "Press Create service account and name it Groundroot. Give it one role on the project: BigQuery Job User. It may then ask questions, and still sees no data.",
+      "Click the email address of the new account and open Keys. Press Add key, then Create new key. Keep JSON, and press Create. Google downloads a file.",
+      "Choose that file here. Next, you name the tables.",
+    ],
+    links: [ACCOUNTS, api("BigQuery API", "bigquery")],
+    letIn: {
+      steps: ["In BigQuery, open the table, press Share, then Manage permissions and Add principal. Paste the address above.", "Give it the role BigQuery Data Viewer. Do that for each table, and never for the whole project or dataset."],
+      links: [{ title: "Open BigQuery", url: `${CLOUD}/bigquery` }, { title: "Read Google's guide", url: "https://docs.cloud.google.com/bigquery/docs/control-access-to-resources-iam" }],
+    },
+    trouble: [
+      { title: "We use Snowflake, Databricks or another warehouse", text: "Only Google BigQuery works so far. From another one, save companies, contacts and deals as files, and upload them at Another CRM.", links: [] },
+      { title: "Our data looks different", text: "Make a table with one row for each company, contact or deal, and columns for what Groundroot asks. Keep each record's ID the same from night to night, because it tells Groundroot which one a row is about.", links: [] },
+    ],
+  },
+  // https://posthog.com/docs/api and https://posthog.com/docs/api/personal-api-keys
+  posthog: {
+    label: "Personal API key", heading: "Make a key that can only ask, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a personal key in PostHog that may only ask questions about one project. Groundroot asks who signed up and when they did the steps you name, every few hours.",
+    steps: [
+      "In PostHog, open Settings, then Personal API keys, and press Create personal API key. Name it Groundroot.",
+      "Under scopes, set Query to Read, and leave everything else at No access.",
+      "Limit the key to the one project of your product, if PostHog offers that.",
+      "Create the key and copy it. It starts with phx_, and PostHog shows it only once. Paste it below.",
+      "Open your project in PostHog, and copy its address from the browser.",
+    ],
+    address: { label: "Address of your project in PostHog", hint: "Such as https://us.posthog.com/project/12345 or https://eu.posthog.com/project/12345." },
+    links: [{ title: "Open personal API keys in PostHog", url: "https://app.posthog.com/settings/user-api-keys" }, { title: "Read PostHog's guide", url: "https://posthog.com/docs/api" }],
+    trouble: [
+      { title: "My company runs its own PostHog", text: "Groundroot only sends requests to a fixed list of addresses, and your own server isn't on it. Save the people who signed up as a file, and upload it under Another product tool.", links: [] },
+      { title: "PostHog asks for more than a key", text: "The key belongs to the person who makes it, and stops when they leave. So make it with an account that stays.", links: [] },
+    ],
+  },
+  // https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
+  slack_channels: {
+    label: "Bot User OAuth Token", heading: "Make a Slack app of your own, then paste its token", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a small app in your own Slack. It can read only the channels you invite it to, and it has no right to read direct messages. Your notes from Groundroot, if you get any, stay as they are.",
+    steps: [
+      "Open the first link below. Slack opens with the app already described. Choose your workspace, press Next, and check the list of rights. Then press Create.",
+      "In the app's menu, open Install App, press Install to Workspace, and allow it.",
+      "Copy the Bot User OAuth Token. It starts with xoxb-. Paste it below, and treat it like a password.",
+      "In Slack, open each channel you want to pick and type /invite @Groundroot.",
+    ],
+    links: [{ title: "Make the app in Slack", url: MANIFEST_LINK }, { title: "Read Slack's guide", url: "https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests" }],
+    copy: { label: "The app's description, if you'd rather paste it: in Slack press Create New App, From a manifest, and choose JSON", text: MANIFEST_TEXT },
+    trouble: [
+      { title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the token.", links: [] },
+      { title: "I already have a Groundroot app for notes", text: "Leave it as it is. This one is a second app, so you can delete one without the other.", links: [] },
+    ],
+  },
 };
 
 /** `sharedBy` is the title of another Google tool, if one is connected with a key. */
@@ -202,5 +259,5 @@ export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = n
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
   const { how, sharing, ...rest } = help;
-  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

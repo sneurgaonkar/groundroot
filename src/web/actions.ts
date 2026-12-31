@@ -79,6 +79,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "platform_key.save": ["Saved the key for sign-ins", "save a key for sign-ins"],
   "connection.connect": ["Started connecting a tool", "connect a tool"],
   "connection.sign_in": ["Signed in to a tool", "sign in to a tool"],
+  "connection.notice": ["Posted the notice in a Slack channel", "post the notice in a Slack channel"],
   "connection.choose": ["Picked what a tool shares", "pick what a tool shares"],
   "connection.reload_days": ["Changed how many days a tool reads again", "change how many days a tool reads again"],
   "connection.activity": ["Chose which activity to copy from a CRM", "choose which activity to copy"],

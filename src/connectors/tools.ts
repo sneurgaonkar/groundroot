@@ -15,7 +15,7 @@ export type Tool = {
   /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
   objects: readonly ObjectName[];
   /** What the owner picks once the key works. Uploads never ask. */
-  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" } | null;
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" | "tables" } | null;
   uploads: readonly Upload[];
   /**
    * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
@@ -69,6 +69,8 @@ const CRM_UPLOADS: readonly Upload[] = [
 ];
 
 const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
+
+const STEPS: Tool["choice"] = { title: "Your steps, and who doesn't count", help: "Say what a signup and real use are, name the setup steps in between, and leave out your own team and testers.", asksBrandWords: false, what: "steps" };
 
 export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
@@ -152,6 +154,38 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
     routes: ["direct"], objects: [], choice: null, uploads: [],
   },
+  slack_channels: {
+    kind: "slack_channels", title: "Slack channels", description: "What your team says about the product in channels you pick.",
+    brings: "Single sentences about your features and buyers' questions, for the nightly look at what may have changed in the Brain.",
+    routes: ["direct"], objects: ["messages"],
+    choice: { title: "Which channels?", help: "Pick the channels where your team talks about the product or about customers. Only channels that you invited the app to are listed.", asksBrandWords: false, what: "channels" },
+    uploads: [],
+  },
+  posthog: {
+    kind: "posthog", title: "PostHog", description: "Who signs up for your product, and how far they get.",
+    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back.",
+    routes: ["direct"], objects: ["signups"], choice: STEPS, uploads: [],
+  },
+  other_product: {
+    kind: "other_product", title: "Another product tool", description: "Signups from any other tool that can save them as a file.",
+    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back.",
+    routes: ["csv"], objects: ["signups"], choice: STEPS,
+    uploads: [{ object: "signups", title: "Signups", columns: [
+      need("externalId", "Person ID", "The person's ID in your product. It lets a newer file update the same person.", ["person id", "user id", "distinct id", "distinct_id", "user_id", "id", "account id"]),
+      column("email", "Email", "It finds their company and contact, and leaves out your own team. Only a one-way fingerprint is kept.", ["email", "email address"]),
+      need("signedUpAt", "Signed up on", "", ["signed up on", "signed up at", "sign up date", "signup date", "created at", "created", "created on"]),
+      ...Array.from({ length: 6 }, (_, i) => column(`s${i + 1}`, `Setup step ${i + 1} on`, i === 0 ? "The day they first did your first setup step. Leave out the ones you don't have." : "", [`step ${i + 1}`])),
+      column("use", "First real use on", "The day they first got real use out of the product.", ["first use", "first used", "activated at", "activated on"]),
+      column("lastSeenAt", "Last used on", "The last day they used the product.", ["last seen", "last seen at", "last active", "last used"]),
+    ] }],
+  },
+  bigquery: {
+    kind: "bigquery", title: "Google BigQuery", description: "A few tables of your own data warehouse. You don't need one to use Groundroot.",
+    brings: "Companies, contacts and deals, read each night from the tables that you allow.",
+    // The columns of a table are matched like those of a file, but no file can be uploaded here.
+    routes: ["direct"], objects: ["companies", "contacts", "deals"], uploads: CRM_UPLOADS,
+    choice: { title: "Which tables?", help: "Only the tables you name here can be read. Everything else in your warehouse is refused.", asksBrandWords: false, what: "tables" },
+  },
 };
 
 export const ACTIVITY_WORDS: Record<ActivityKind, string> = { email: "Emails", call: "Calls", meeting: "Meetings", note: "Notes", task: "Tasks" };
@@ -172,7 +206,8 @@ export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TO
  * `keyword`, `ad_term_*` has `search` and `ad_page_*` has `page`, and they are
  * never added to `ad_spend`, `ad_clicks` or `ad_leads`. `visitors_7_days` and
  * `visitors_28_days` count different people over the days that end on that day.
- * They are never added up over days.
+ * They are never added up over days. `signups_28_days` is a product tool's own
+ * count of new people over the 28 days that end on that day.
  */
 export const DAY_METRICS = [
   "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",

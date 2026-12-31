@@ -16,7 +16,7 @@ import { finishFailed, finishOk, keepLock, takeLock } from "../ops/locks.ts";
 import { chunksOf } from "../voices/read.ts";
 import { alike, checkChange, CURRENT_RULES, currentSchema, printOf, refOf, SAME, savedChange, type Change, type Doubt, type Idea } from "./check.ts";
 import { readRefs, shownBy, showRefs } from "./refs.ts";
-import { halfOf, newCalls, readCallItems, readKnown, readRecords, RECORDS, unreadPages, windowOf, type Half, type Item, type State } from "./gather.ts";
+import { halfOf, MESSAGES, newCalls, readCallItems, readKnown, readMessages, readRecords, RECORDS, unreadPages, windowOf, type Half, type Item, type State } from "./gather.ts";
 
 defineErrors({
   current_not_started: { status: 503, what: "The look at what is new couldn't be started.", next: "Nothing is lost. It is tried again tomorrow." },
@@ -31,7 +31,7 @@ const MOST_OPEN = 40;
 const CALLS_PER_STEP = 4;
 export type CurrentWork = { work: "current" };
 /** Everything a night touches. The job that starts it names them, and so does the work itself. */
-export const CURRENT_TABLES = ["jobs", "outputs", "calls", "utterances", "people", "owners", "user", "facts", "changes", "stages", "pipelines", "forms", "sources", "quotes", "watched_pages", "proposed_changes", "decisions", "ai_runs", "workspace", "module_settings"];
+export const CURRENT_TABLES = ["jobs", "outputs", "calls", "utterances", "team_messages", "people", "owners", "user", "facts", "changes", "stages", "pipelines", "forms", "sources", "quotes", "watched_pages", "proposed_changes", "decisions", "ai_runs", "workspace", "module_settings"];
 
 const STATE_ID = "keep_current_state";
 const stored = z.object({ since: z.number(), seen: z.record(z.string(), z.number()), unread: z.array(z.object({ what: z.string(), why: z.string() })) });
@@ -46,11 +46,11 @@ const saveState = async (db: Db, half: Half, state: State, now: Date): Promise<v
     .onConflictDoUpdate({ target: outputs.id, set: { bodyJson: state, updatedAt: now } });
 };
 
-type Units = { units: { id: string; newest: number }[]; more: number; since: number; pages: string[] };
+type Units = { units: { id: string; newest: number }[]; more: number; moreSaid: number; since: number; pages: string[] };
 async function look(db: Db, now: Date): Promise<Units & { half: Half; last: State | null }> {
   const half = await halfOf(db), last = (await readState(db, half))?.state ?? null, since = windowOf(last, now);
-  const [{ calls, more }, records, pages] = await Promise.all([newCalls(db, since, last, now, half), readRecords(db, since, half), unreadPages(db, half)]);
-  return { half, last, since, pages, more, units: [...(records.length > 0 ? [{ id: RECORDS, newest: now.getTime() }] : []), ...calls] };
+  const [{ calls, more }, records, chat, pages] = await Promise.all([newCalls(db, since, last, now, half), readRecords(db, since, half), readMessages(db, since, last, half), unreadPages(db, half)]);
+  return { half, last, since, pages, more, moreSaid: chat.more, units: [...(records.length > 0 ? [{ id: RECORDS, newest: now.getTime() }] : []), ...(chat.items.length > 0 ? [{ id: MESSAGES, newest: chat.newest }] : []), ...calls] };
 }
 
 /** On a day without anything new, nothing starts and nothing is said. */
@@ -82,9 +82,9 @@ export async function runCurrent(env: Env, id: string, step: RunStep, ask: AskMo
   try {
     const began = await step("look", async () => {
       await mine();
-      const { units, more, since, pages, half } = await look(db, now());
+      const { units, more, moreSaid, since, pages, half } = await look(db, now());
       await dropStale(db);
-      return { units, more, since, pages, sample: half.sample, timeZone: (await db.select({ zone: workspace.timeZone }).from(workspace).limit(1))[0]?.zone ?? "UTC", at: now().getTime() };
+      return { units, more, moreSaid, since, pages, sample: half.sample, timeZone: (await db.select({ zone: workspace.timeZone }).from(workspace).limit(1))[0]?.zone ?? "UTC", at: now().getTime() };
     });
     const half = { sample: began.sample };
     const all: Read = { seen: {}, failed: [], stopped: null };
@@ -97,8 +97,9 @@ export async function runCurrent(env: Env, id: string, step: RunStep, ask: AskMo
           await mine();
           try {
             if (done.stopped) throw new AppError(done.stopped);
-            await readUnit({ env, db, now: now(), ask, half, timeZone: began.timeZone, timeoutMs }, unit.id === RECORDS ? await readRecords(db, began.since, half) : await readCallItems(db, unit.id));
-            if (unit.id !== RECORDS) done.seen[unit.id] = unit.newest;
+            const chat = unit.id === MESSAGES ? await readMessages(db, began.since, (await readState(db, half))?.state ?? null, half) : null;
+            await readUnit({ env, db, now: now(), ask, half, timeZone: began.timeZone, timeoutMs }, chat ? chat.items : unit.id === RECORDS ? await readRecords(db, began.since, half) : await readCallItems(db, unit.id));
+            if (unit.id !== RECORDS) done.seen[unit.id] = chat?.newest ?? unit.newest;
           } catch (error) {
             const code = codeOf(error);
             if (!code.startsWith("ai_") && code !== "current_full") throw error;
@@ -115,15 +116,16 @@ export async function runCurrent(env: Env, id: string, step: RunStep, ask: AskMo
     await step("finish", async () => {
       await mine();
       const before = (await readState(db, half))?.state;
-      const calls = all.failed.filter((one) => one.id !== RECORDS).length + began.more;
+      const calls = all.failed.filter((one) => one.id !== RECORDS && one.id !== MESSAGES).length + began.more;
       const why = WHY[all.failed[0]?.code ?? ""] ?? "The AI didn't answer.";
       const unread = [
         ...(all.failed.some((one) => one.id === RECORDS) ? [{ what: "Your notes, new CRM settings and your own web pages", why }] : []),
-        ...(calls > 0 ? [{ what: calls === 1 ? "1 call" : `${calls} calls`, why: all.failed.some((one) => one.id !== RECORDS) ? why : "There were more than fit in one night." }] : []),
+        ...(calls > 0 ? [{ what: calls === 1 ? "1 call" : `${calls} calls`, why: all.failed.some((one) => one.id !== RECORDS && one.id !== MESSAGES) ? why : "There were more than fit in one night." }] : []),
+        ...(all.failed.some((one) => one.id === MESSAGES) ? [{ what: "Sentences from your team chat", why }] : began.moreSaid > 0 ? [{ what: `${began.moreSaid} ${began.moreSaid === 1 ? "sentence" : "sentences"} from your team chat`, why: "There were more than fit in one night." }] : []),
         ...began.pages.map((url) => ({ what: url, why: "The page didn't open, or asks programs not to read it." })),
       ];
       // What wasn't read stays inside the window, so that the next night finds it again.
-      const whole = all.failed.length === 0 && began.more === 0;
+      const whole = all.failed.length === 0 && began.more === 0 && began.moreSaid === 0;
       const since = whole ? began.at : before?.since ?? began.since;
       const seen = Object.fromEntries(Object.entries({ ...before?.seen, ...all.seen }).filter(([, newest]) => newest >= windowOf({ since, seen: {}, unread: [] }, now())));
       await saveState(db, half, { since, seen, unread }, now());
@@ -196,6 +198,6 @@ async function openDoubt(db: Db, timeZone: string, { fact, statement, evidence, 
   ];
   await openDecision(db, {
     kind: "current", about: `${fact.key}:current:${fact.id}:${refOf(evidence[0]!)}`, question: `${SAID[saidBy]} said something that doesn't fit an approved fact. Which one is right?`, optionA: options[0] as Json, optionB: options[1] as Json,
-    evidence: [{ label: "The fact", text: fact.statement }, ...evidence.flatMap((ref): { [key: string]: Json }[] => { const { label, text } = shown.get(shownBy(ref)) ?? {}; return !label ? [] : "line" in ref ? [{ label, line: ref.line }] : [{ label, text: `"${text}"` }]; })],
+    evidence: [{ label: "The fact", text: fact.statement }, ...evidence.flatMap((ref): { [key: string]: Json }[] => { const { label, text } = shown.get(shownBy(ref)) ?? {}; return !label ? [] : "line" in ref ? [{ label, line: ref.line }] : "message" in ref ? [{ label, message: ref.message }] : [{ label, text: `"${text}"` }]; })],
   });
 }

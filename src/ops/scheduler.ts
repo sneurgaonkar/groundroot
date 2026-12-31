@@ -11,11 +11,12 @@ import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/d
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import type { LoadedModule, ModuleJob, Workspace } from "../core/module.ts";
+import { dropOldMessages } from "../current/messages.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { retireOldConnections } from "../connectors/index.ts";
 import { modules } from "../modules/index.gen.ts";
-import { handleDeadRuns, syncActivity, syncAll } from "../sync/index.ts";
+import { handleDeadRuns, syncActivity, syncAll, syncSignups } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
@@ -49,7 +50,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace"], run: ({ db, now }) => tidyUp(db, now) },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "search_text", "vectors"], run: expireCalls },
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
@@ -59,7 +60,7 @@ export const coreJobs: Job[] = [
   // Half an hour before the evening's briefs, so that they know today's new meetings.
   { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
   // Every few hours while people work. The nights read it too, together with the records it belongs to.
-  ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, tables: SYNC, run: ({ env, db, now }) => syncActivity(env, db, now) })),
+  ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, tables: SYNC, run: async ({ env, db, now }) => { await Promise.all([syncActivity(env, db, now), syncSignups(env, db, now)]); } })),
   // After new calls were read. Ask searches by meaning too, so it goes on when the Voices page is off.
   { name: "search_by_meaning", schedule: { at: "05:15" }, tables: ["quotes", "utterances", "vectors", "ai_runs", "workspace"], run: async ({ env, db, now }) => { await tidyVectors({ env, db, now }); } },
   { name: "start_backup", schedule: { at: "05:00", weekday: 0 }, tables: ["jobs", "audit_events", "alerts"], run: async ({ db, env, now }) => { await startBackup(env, db, { actorId: null, ipHash: null }, now); } },

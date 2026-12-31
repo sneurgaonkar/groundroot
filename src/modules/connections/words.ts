@@ -3,9 +3,15 @@ import type { Connection, ToolShown } from "./output.ts";
 export const isRunning = (connection: Connection | null): boolean => connection?.sync?.status === "running";
 
 /** What someone picks once a key works, in this tool's words. */
-export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "calendars"
+export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channels"
+  ? { label: "Channels", pick: "Pick the channels", change: "Change channels", left: "The key works. Pick the channels. Then post a notice in each, and reading starts." }
+  : choice?.what === "calendars"
   ? { label: "Calendars", pick: "Add the calendars", change: "Change calendars", left: "The key works. Add the calendars, and loading starts." }
   : choice?.what === "account" ? { label: "Ad account", pick: "Pick the ad account", change: "Change ad account", left: "The key works. Pick the ad account, and loading starts." }
+  : choice?.what === "steps"
+  ? { label: "Steps", pick: "Set the steps", change: "Change the steps, or who counts", left: "The key works. Say what counts as a signup, and loading starts." }
+  : choice?.what === "tables"
+  ? { label: "Tables", pick: "Name the tables", change: "Change tables or columns", left: "The key works. Name the tables it may read, and loading starts." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
 
 /** What is picked from a list, in the middle of a sentence. */
@@ -25,6 +31,9 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   google_ads: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also remove its address in Google Ads, under Access and security.",
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
   fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
+  bigquery: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
+  posthog: "The key itself keeps working until you delete it in PostHog, under Personal API keys.",
+  slack_channels: "The token itself keeps working until you delete the app in Slack.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
 };
 

@@ -8,6 +8,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
 import { Missing, PickActivity } from "./activity.tsx";
 import { Access, Connect, type Start } from "./connect.tsx";
+import { Notices } from "./channels.tsx";
 import { Disconnect } from "./disconnect.tsx";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
@@ -144,6 +145,7 @@ function Tool({ tool, act, refresh }: ToolProps) {
       {isOwner && !deleting && (isUploadedCalls(tool)
         ? <div className="actions"><Button kind="quiet" label={`Delete its data: ${tool.title}`} onClick={() => act("delete")}>Delete its data</Button></div>
         : <Actions tool={tool} act={act} refresh={refresh} />)}
+      {isOwner && !deleting && connection.channels && <Notices id={connection.id} channels={connection.channels} refresh={refresh} />}
       {isOwner && !deleting && connection.reloadDays !== null && <ReadAgain kind={tool.kind} title={tool.title} id={connection.id} days={connection.reloadDays} refresh={refresh} />}
       {shared}
     </Section>
@@ -262,7 +264,7 @@ function Actions({ tool, act, refresh }: ToolProps) {
       {failure && <ErrorNote failure={failure} />}
       <div className="actions">
         {main}
-        {(state === "connected" || state === "needs_attention") && connection!.choice && connection!.email && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+        {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
         {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
         {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
         {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
@@ -287,8 +289,8 @@ function WhoSees() {
     <Section title="Who sees your data" id="who" note="Every company between a tool and this page.">
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
-        <div><dt>The tools themselves</dt><dd>HubSpot, Google, Fireflies and Fathom have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for. The data comes straight from them to you, with no other company in between.</dd></div>
-        <div><dt>AI</dt><dd>No company that makes AI models gets anything. Cloudflare runs the models in your own account. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
+        <div><dt>The tools themselves</dt><dd>HubSpot, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for, and if you connect its channels, one notice in each. The data comes straight from them to you, with no other company in between.</dd></div>
+        <div><dt>AI</dt><dd>No company that makes AI models gets anything. Cloudflare runs the models in your own account. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. With Slack channels, it reads the kept sentences once, at night. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>
     </Section>

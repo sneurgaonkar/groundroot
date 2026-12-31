@@ -1,11 +1,11 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
-import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
@@ -39,6 +39,11 @@ const helpers: ConnectionHelpers = {
   },
   startSync, startDelete,
   postNote: async () => outside.noteSent,
+  postChannelNotice: async (_settings, channel) => { calls.push({ did: `notice ${channel}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; },
+  openWarehouse: () => ({
+    check: async () => {}, rows: async () => { throw new Error("a page never reads rows"); },
+    columns: async (table) => { calls.push({ did: `columns ${table}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; return ["id", "name", "stage", "created_at", "my_amount"].map((name) => ({ name, type: "STRING" })); },
+  }),
   suggestNames: async (_context, choiceId, own) => ({ names: [choiceId, own], note: null }),
 };
 const app = (role: Role) => buildApp(buildConnectionRoutes(helpers), { getActor: async () => ({ id: `u-${role}`, name: "Maya", email: "maya@harborlane.example", role, sessionId: "s", twoStep: true }) });
@@ -72,7 +77,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -499,4 +504,199 @@ test("only a CRM with a key has activity to pick", async () => {
   await db.update(sources).set({ kind: "fathom", status: "connected" });
   expect(await pick()).toBe("not_found");
   expect(startSync).not.toHaveBeenCalled();
+});
+
+describe("Slack channels", () => {
+  const LIST: Choice[] = [{ id: "C0PRODUCT1", label: "#product" }, { id: "G0SALES001", label: "#sales (private)" }];
+  const begin = async () => { outside.choices = LIST; await existing("slack_channels", "direct", { key: "k" }); };
+  const pick = (...channels: string[]) => send("POST", "/api/connections/s1/channels", { channels });
+  const notice = (channel: string, more: object = {}) => send("POST", "/api/connections/s1/notice", { channel, ...more });
+  const states = async () => Object.fromEntries(Object.entries((await only()).settings.channels ?? {}).map(([id, one]) => [id, one.notice]));
+
+  test("nothing is read until the notice is posted, and it is posted once", async () => {
+    await begin();
+    expect((await send("GET", "/api/connections/s1/channels")).body.channels).toEqual(LIST.map((one) => ({ ...one, picked: false })));
+    expect((await pick("C0PRODUCT1", "G0SALES001")).body.next).toBe("done");
+    expect(startSync).not.toHaveBeenCalled();
+    expect(await notice("C0PRODUCT1")).toMatchObject({ status: 200 });
+    expect(await notice("C0PRODUCT1")).toMatchObject({ status: 200 });
+    expect(calls.filter(({ did }) => did.startsWith("notice"))).toHaveLength(1);
+    expect(await states()).toEqual({ C0PRODUCT1: "posted", G0SALES001: "none" });
+    expect((await shown("slack_channels"))!.channels).toEqual([{ id: "C0PRODUCT1", label: "#product", notice: "posted" }, { id: "G0SALES001", label: "#sales (private)", notice: "none" }]);
+    expect(await actions()).toEqual(["connection.choose", "connection.notice"]);
+  });
+
+  test("a channel that isn't in the list, or a direct message, can't be picked or posted to", async () => {
+    await begin();
+    expect(await codeOf(pick("C0SOMEWHERE"))).toBe("channel_gone");
+    expect(await codeOf(pick("D0PRIVATE1"))).toBe("bad_input");
+    expect(await codeOf(pick())).toBe("bad_input");
+    await pick("C0PRODUCT1");
+    expect(await codeOf(notice("G0SALES001"))).toBe("channel_gone");
+    expect(await codeOf(notice("C0PRODUCT1", { there: true }))).toBe("connection_changed");
+    expect(calls.some(({ did }) => did.startsWith("notice"))).toBe(false);
+  });
+
+  test("no answer means that a person looks: it is never posted again by itself", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    outside.fail = new TryAgain("tool_timeout");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("slack_notice_unsure");
+    expect(await states()).toEqual({ C0PRODUCT1: "unsure" });
+    outside.fail = null;
+    expect(await notice("C0PRODUCT1", { there: true })).toMatchObject({ status: 200 });
+    expect(await states()).toEqual({ C0PRODUCT1: "posted" });
+    expect(calls.filter(({ did }) => did.startsWith("notice"))).toHaveLength(1);
+    expect(await actions()).toEqual(["connection.choose", "connection.notice failed", "connection.notice"]);
+  });
+
+  test("a clear no leaves it as not posted", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    outside.fail = new TryAgain("tool_slow_down");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("tool_no_answer");
+    expect(await states()).toEqual({ C0PRODUCT1: "none" });
+  });
+
+  test("picking again, or connecting again after disconnecting, needs a new notice", async () => {
+    await begin();
+    await pick("C0PRODUCT1");
+    await notice("C0PRODUCT1");
+    await pick("G0SALES001");
+    await pick("C0PRODUCT1", "G0SALES001");
+    expect(await states()).toEqual({ C0PRODUCT1: "none", G0SALES001: "none" });
+    await notice("C0PRODUCT1");
+    expect((await send("DELETE", "/api/connections/s1?data=keep")).status).toBe(200);
+    expect(await states()).toEqual({ C0PRODUCT1: "none", G0SALES001: "none" });
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("not_connected");
+  });
+
+  test("the other tools have no channels, and a channel isn't picked like a website", async () => {
+    await begin();
+    expect(await codeOf(choose("s1", "C0PRODUCT1"))).toBe("not_found");
+    await db.update(sources).set({ kind: "slack" });
+    expect(await codeOf(pick("C0PRODUCT1"))).toBe("not_found");
+    expect(await codeOf(notice("C0PRODUCT1"))).toBe("not_found");
+  });
+});
+
+describe("what counts as a signup", () => {
+  const PH = JSON.stringify({ key: `phx_${"made".repeat(8)}`, region: "eu", project: "12" });
+  const EVENTS: Choice[] = ["signed_up", "staff_added", "rota_shared"].map((id) => ({ id, label: id }));
+  const RULES = { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["Agency.example"], testers: ["Tess@quillmere.example"] };
+  const FILE_RULES = { ...RULES, signup: null, use: null, steps: [{ name: "Added staff", event: null }] };
+  const save = (body: object, role: Role = "owner", id = "s1") => send("POST", `/api/connections/${id}/signup-rules`, body, role);
+  const read = (role: Role = "owner", id = "s1") => send("GET", `/api/connections/${id}/signup-rules`, undefined, role);
+  const kept = async () => (await db.select().from(workspace))[0]!.signupRulesJson as Record<string, unknown>;
+  const addSignup = () => db.insert(signups).values({ id: "g1", sourceId: "s1", externalId: "x|", signedUpAt: new Date(), stepsJson: {} });
+  const begin = async (status: SourceRow["status"] = "disconnected") => {
+    outside.choices = EVENTS;
+    await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane" }).onConflictDoNothing();
+    await existing("posthog", "direct", status === "connected" ? { key: PH, choice: { id: "eu:12", label: "1 setup step" } } : { waiting: { key: PH, startedAt: new Date().toISOString() } }, { status });
+  };
+
+  test("only an owner reads or changes them, and testers are never shown", async () => {
+    await begin();
+    for (const role of ["editor", "reader"] as const) expect([(await read(role)).status, (await save(RULES, role)).status]).toEqual([403, 403]);
+    expect(await save(RULES)).toMatchObject({ status: 200, body: { next: "syncing" } });
+    const { body } = await read();
+    expect(body).toEqual({ rules: { signup: "signed_up", steps: RULES.steps, use: "rota_shared", domains: ["agency.example"] }, testers: 1, ownDomains: ["harborlane.example"], events: EVENTS.map(({ id }) => id) });
+    expect(JSON.stringify(await kept())).not.toMatch(/tess/i);
+    expect(await actions()).toEqual(["connection.choose"]);
+  });
+
+  test("a change starts over, the same again doesn't, and an empty list of testers is a choice", async () => {
+    await begin("connected");
+    await save(RULES);
+    await addSignup();
+    startSync.mockClear();
+    expect((await save({ ...RULES, testers: null })).body).toEqual({ next: "done", id: "s1" });
+    expect(await db.select().from(signups)).toHaveLength(1);
+    expect(startSync).not.toHaveBeenCalled();
+    expect((await save({ ...RULES, testers: [] })).status).toBe(200);
+    expect(await db.select().from(signups)).toEqual([]);
+    expect(await kept()).toMatchObject({ testers: [] });
+    expect(startSync).toHaveBeenCalled();
+  });
+
+  test("what can't be right is refused, and nothing changes", async () => {
+    await begin();
+    for (const wrong of [{ signup: null }, { use: null }, { steps: [{ name: "Added staff", event: null }] }, { steps: [{ name: "", event: "staff_added" }] }, { steps: Array(7).fill(RULES.steps[0]) }, { signup: "it's odd" }, { signup: "a; DROP" }, { domains: ["not a domain"] }, { testers: ["tess"] }]) expect(await codeOf(save({ ...RULES, ...wrong })), JSON.stringify(wrong)).toBe("bad_input");
+    expect(await kept()).toBeNull();
+    await db.update(sources).set({ kind: "hubspot" });
+    expect([await codeOf(save(RULES)), await codeOf(read()), await codeOf(save(RULES, "owner", "nothing"))]).toEqual(["not_found", "not_found", "not_found"]);
+  });
+
+  test("a file has names for its steps and no events, and waits its turn behind PostHog", async () => {
+    await begin("connected");
+    await db.insert(sources).values({ id: "s2", kind: "other_product", route: "csv", label: "File", status: "connected", allowedActions: [], secretEncrypted: await sealSettings(env, "s2", {}) });
+    expect((await read("owner", "s2")).body.events).toBeNull();
+    expect(await codeOf(save(FILE_RULES, "owner", "s2"))).toBe("signups_at_posthog");
+    await db.update(sources).set({ status: "disconnected" }).where(sql`id = 's1'`);
+    expect((await save(FILE_RULES, "owner", "s2")).status).toBe(200);
+    expect(await kept()).toMatchObject({ signup: null, use: null, steps: FILE_RULES.steps });
+  });
+
+  test("the project belongs to the connection: another one is refused, and its address is needed", async () => {
+    await begin("connected");
+    await save(RULES);
+    const again = (address?: string) => send("POST", "/api/connections", { kind: "posthog", route: "direct", key: JSON.parse(PH).key, ...(address && { address }) });
+    expect((await again()).body.error?.code).toBe("posthog_address");
+    expect((await again("https://eu.posthog.com/project/99")).status).toBe(409);
+    expect((await again("https://eu.posthog.com/project/12")).body).toMatchObject({ next: "syncing" });
+  });
+});
+
+describe("the tables of a warehouse", () => {
+  const [DEALS, OTHER] = ["harborlane-data.sales.deals", "harborlane-data.sales.old_deals"];
+  const MATCH = { externalId: "id", name: "name", stage: "stage", createdAt: "created_at" };
+  const save = (tables: object[], role: Role = "owner") => send("POST", "/api/connections/s1/tables", { tables }, role);
+  const look = (table: string, role: Role = "owner", object = "deals") => send("GET", `/api/connections/s1/table-columns?object=${object}&table=${encodeURIComponent(table)}`, undefined, role);
+  const begin = () => existing("bigquery", "direct", { waiting: { key: FILE, startedAt: new Date().toISOString() } }, { status: "disconnected" });
+
+  test("only an owner sees, looks up or allows a table", async () => {
+    await begin();
+    for (const role of ["editor", "reader"] as const) expect([(await send("GET", "/api/connections/s1/tables", undefined, role)).status, (await look(DEALS, role)).status, (await save([{ object: "deals", table: DEALS, match: MATCH }], role)).status]).toEqual([403, 403, 403]);
+    expect(calls).toEqual([]);
+    expect((await look(` \`${DEALS}\``)).body).toEqual({ table: DEALS, columns: ["id", "name", "stage", "created_at", "my_amount"], match: MATCH });
+    expect((await save([{ object: "deals", table: DEALS, match: { ...MATCH, amount: "my_amount" } }])).body).toMatchObject({ next: "syncing" });
+    expect((await send("GET", "/api/connections/s1/tables")).body).toMatchObject({ email: GOOGLE_EMAIL, tables: [{ object: "deals", table: DEALS, match: { amount: "my_amount" } }] });
+    expect((await shown("bigquery"))!.choice).toBe("1 table");
+    expect(await actions()).toEqual(["connection.choose"]);
+  });
+
+  test("what isn't one table, or a column that isn't there, is refused by name", async () => {
+    await begin();
+    for (const wrong of ["deals", "harborlane-data.sales.*", "harborlane-data.sales.INFORMATION_SCHEMA", "harborlane-data.sales.a` JOIN `x"]) expect(await codeOf(look(wrong)), wrong).toBe("bad_input");
+    for (const tables of [[], [{ object: "days", table: DEALS, match: MATCH }], [{ object: "deals", table: DEALS, match: { ...MATCH, name: "a` FROM `b" } }], [1, 2].map(() => ({ object: "deals", table: DEALS, match: MATCH }))]) expect(await codeOf(save(tables))).toBe("bad_input");
+    const { body } = await save([{ object: "deals", table: DEALS, match: { externalId: "id", name: "gone", createdAt: "created_at" } }]);
+    expect(Object.keys(body.error.fields).sort()).toEqual(["deals-name", "deals-stage"]);
+    expect((await only()).settings.tables).toBeUndefined();
+    await db.update(sources).set({ kind: "hubspot" });
+    expect([await codeOf(look(DEALS)), await codeOf(save([{ object: "deals", table: DEALS, match: MATCH }]))]).toEqual(["not_found", "not_found"]);
+  });
+
+  test("a table that was read can't be swapped, and other columns or one more table can be added", async () => {
+    await begin();
+    await save([{ object: "deals", table: OTHER, match: MATCH }]);
+    expect((await save([{ object: "deals", table: DEALS, match: MATCH }])).status).toBe(200); // nothing was read yet
+    await db.insert(syncCursors).values({ id: "c", sourceId: "s1", object: "deals" });
+    expect(await codeOf(save([{ object: "deals", table: OTHER, match: MATCH }]))).toBe("warehouse_other_table");
+    expect(await codeOf(save([{ object: "companies", table: OTHER, match: { externalId: "id", name: "name" } }]))).toBe("warehouse_other_table");
+    expect((await save([{ object: "deals", table: DEALS, match: { ...MATCH, amount: "my_amount" } }, { object: "companies", table: OTHER, match: { externalId: "id", name: "name" } }])).body).toMatchObject({ next: "syncing" });
+  });
+
+  test("a warehouse takes no file", async () => {
+    await begin();
+    expect(await codeOf(connect("bigquery", "csv"))).toBe("bad_input");
+  });
+});
+
+test("the ad account of Google Ads is picked like a website, and a new key that can't see it asks again", async () => {
+  await existing("google_ads", "direct", { key: "k" });
+  outside.choices = [SITES[0]!];
+  expect((await choose("s1", SITES[0]!.id)).status).toBe(200);
+  expect((await only()).settings.choice).toMatchObject({ id: SITES[0]!.id });
+  outside.choices = [SITES[1]!];
+  expect(await connect("google_ads", "direct", FILE)).toMatchObject({ status: 200, body: { next: "choose" } });
 });
