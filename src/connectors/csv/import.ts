@@ -11,8 +11,8 @@ import { SIGNUP_STEPS } from "../types.ts";
 import type { ContactRecord, DayRecord, SearchRecord, SettingRecord, Skipped, TableObject, ToolKind } from "../types.ts";
 import { convertRow, FORGOTTEN, readId, type Problem, type SearchSeen, type Setting, type SettingSeen } from "./convert.ts";
 import { clearPages, find, load, save, saver, type Waiting } from "./store.ts";
-import type { Row } from "./table.ts";
-import { dateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
+import type { Period, Row } from "./table.ts";
+import { dateReader, type DateReader, isDayFirst, numberStyle, readCurrency } from "./values.ts";
 
 export const PAGE_RECORDS = 500;
 const LISTED = 500;
@@ -35,12 +35,12 @@ export function checkMatch(upload: Upload, columns: readonly string[], match: Re
   for (const name of Object.keys(clean.fixed)) {
     if (!upload.columns.some((column) => column.name === name && column.perFile)) fields[name] = "This can't be the same for the whole file. Pick a column.";
   }
-  for (const { name, required } of upload.columns) {
+  for (const { name, required, ifMissing } of upload.columns) {
     const theirs = Object.hasOwn(match, name) ? match[name]! : "";
     const isFixed = Object.hasOwn(clean.fixed, name);
     if (fields[name]) continue;
     if (theirs === "") {
-      if (required && !isFixed) fields[name] = "Pick the column that holds this.";
+      if (required && !isFixed) fields[name] = `Pick the column that holds this.${ifMissing ? ` ${ifMissing}` : ""}`;
     } else if (isFixed) fields[name] = "Pick a column, or one answer for the whole file, but not both.";
     else if (!columns.includes(theirs)) fields[name] = "The file has no column with this name. Pick one from the list.";
     else clean.match[name] = theirs;
@@ -59,11 +59,20 @@ async function* readRows(env: Env, sourceId: string, fileId: string, waiting: Wa
   }
 }
 
+/**
+ * LinkedIn's report by month, or for all days at once, looks like the one by day, but each row stands for many days. Then
+ * every date is the first day of the report or of a month. A report for two days is let through, because one that ends at
+ * midnight names the day after its last one.
+ */
+const seemsLonger = (days: ReadonlySet<string>, { from, to }: Period) => to > addDays(from, 1) && days.size > 0 && [...days].every((day) => day === from || day.endsWith("-01"));
+const LONGER = "The report covers more days than there are dates in this column: each row seems to stand for a whole month or for all days, and its spend would land on one day. In LinkedIn Campaign Manager, press Export, choose Daily at Time breakdown, and upload that file. If there were ads on these days only, export just these days.";
+
 /** Refuses a column that is written another way than we would read it. Returns the last row of each record ID. */
-async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, string>): Promise<Map<string, number>> {
+async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, string>, dayOf: DateReader["day"], period?: Period): Promise<Map<string, number>> {
   const fields: Record<string, string> = {};
   const unclear = new Map<string, number>();
   const settled = new Set<string>();
+  const days = new Set<string>();
   const lastRow = new Map<string, number>();
   const dates = DATES.filter((name) => name in match);
   const numbers = NUMBERS.filter((name) => name in match);
@@ -79,8 +88,10 @@ async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, s
       else if (style === "point") settled.add(name);
     }
     if (values.externalId) lastRow.set(values.externalId, n);
+    if (period && values.day) { const day = dayOf(values.day); if ("value" in day) days.add(day.value); }
   }
   for (const [name, n] of unclear) if (!settled.has(name)) fields[name] ??= `Row ${n} could mean twelve or twelve thousand, as 12.400 does. Export the file with numbers such as 12,400.00.`;
+  if (period && !match.lastDay && seemsLonger(days, period)) fields.day ??= LONGER;
   if (Object.keys(fields).length > 0) throw new AppError("upload_unclear", fields);
   return lastRow;
 }
@@ -129,10 +140,11 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   if (waiting.object !== object) throw new AppError("upload_wrong_kind");
   const from = checkMatch(upload, waiting.columns, wanted, typed);
   const { match } = from;
-  const lastRow = await lookThrough(readRows(env, source.id, fileId, waiting, from), match);
+  const dates = dateReader(workspace.timeZone);
+  const lastRow = await lookThrough(readRows(env, source.id, fileId, waiting, from), match, dates.day, source.kind === "ad_spend" ? waiting.period : undefined);
 
   const today = localDay(now, workspace.timeZone);
-  const setting: Setting = { kind: source.kind, upload, dates: dateReader(workspace.timeZone), currency: workspace.currency, today, weekStartsOn: workspace.weekStartsOn, headingCurrency: headingCurrencies(match) };
+  const setting: Setting = { kind: source.kind, upload, dates, currency: workspace.currency, today, weekStartsOn: workspace.weekStartsOn, headingCurrency: headingCurrencies(match) };
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();

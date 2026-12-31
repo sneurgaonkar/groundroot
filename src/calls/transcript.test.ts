@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { join } from "../brain/zip-writer.ts";
+import { AppError } from "../core/errors.ts";
 import { dayIn, emailsIn, minutesOf, readTranscript, tidyLines } from "./transcript.ts";
 import { bytes, CALL, docx, wordBody, zip } from "./test-kit.ts";
 
@@ -66,6 +67,26 @@ STYLE
     const text = "1\r\n00:00:01,000 --> 00:00:04,000\r\nMaya Ortiz: How do you\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\nplan shifts?\r\n\r\n3\r\n00:00:07,000 --> 00:00:09,000\r\nBram Tallowell: By hand.";
     expect(await short("a.srt", text)).toEqual([["Maya Ortiz", 1, "How do you plan shifts?"], ["Bram Tallowell", 7, "By hand."]]);
   });
+  test(".sbv from YouTube gives the same lines as the same words in .srt", async () => {
+    const blocks = [["00:00:01", "00:00:04", "Maya Ortiz: How do you"], ["00:00:04", "00:00:06", "plan shifts,\nday by day?"], ["01:00:07", "01:00:09", "Bram Tallowell: By hand &amp; by phone."]];
+    const srt = blocks.map(([from, to, words], i) => `${i + 1}\n${from},000 --> ${to},500\n${words}`).join("\n\n");
+    const sbv = blocks.map(([from, to, words]) => `${from!.slice(1)}.000,${to!.slice(1)}.500\n${words}`).join("\n\n");
+    const lines = [["Maya Ortiz", 1, "How do you plan shifts, day by day?"], ["Bram Tallowell", 3607, "By hand & by phone."]];
+    expect(await short("a.srt", srt)).toEqual(lines);
+    for (const file of [sbv, `\n${sbv.replaceAll("\n", "\r\n")}\r\n\r\n`]) expect(await short("a.sbv", file)).toEqual(lines);
+  });
+  test("a .sbv file with a broken time is refused, and never loses the words under it", async () => {
+    const good = "0:00:01.000,0:00:04.500\nMaya Ortiz: Hello.";
+    for (const time of ["0:00:05.000", "0:00:05.000 --> 0:00:06.000", "0:0x:05.000,0:00:06.000", "Bram Tallowell: Hi."]) expect(await codeOf(read("a.sbv", `${good}\n\n${time}\nBram Tallowell: Hi.`)), time).toBe("call_file_unreadable");
+    expect(new AppError("call_file_unreadable")).toMatchObject({ what: expect.stringContaining("couldn't read this file"), next: expect.stringContaining("Download the transcript again") });
+  });
+  test("a .sbv line of 100,000 letters is read at once", async () => {
+    const started = performance.now();
+    const { lines } = await read("a.sbv", `0:00:01.000,0:00:04.500\nMaya Ortiz: ${"a".repeat(100_000)}`);
+    expect(lines.reduce((sum, { text }) => sum + text.length, 0)).toBe(100_000);
+    for (const row of ["0:00:01.000,".repeat(8_000), "0".repeat(100_000), " ".repeat(100_000), "1:11".repeat(25_000)]) expect(await codeOf(read("a.sbv", `${row}\nMaya Ortiz: Hello.`))).toBe("call_file_unreadable");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
   test("without any name, nobody can say who the customer is", async () => {
     expect(await codeOf(read("a.srt", "1\n00:00:01,000 --> 00:00:04,000\nHello there"))).toBe("call_no_speakers");
   });
@@ -104,7 +125,7 @@ describe("Word files", () => {
 
 test.each([
   ["a.pdf", "x", "call_file_kind"], ["transcript", "x", "call_file_kind"], ["a.txt", "%PDF-1.7", "call_file_unreadable"], ["a.txt", "a\0b", "call_file_unreadable"], ["a.vtt", "Maya Ortiz: Hello.", "call_file_unreadable"],
-  ["a.txt", "", "call_no_speakers"], ["a.txt", "Just a long note without names. Nobody speaks.", "call_no_speakers"], ["a.srt", "nothing", "call_file_unreadable"],
+  ["a.txt", "", "call_no_speakers"], ["a.txt", "Just a long note without names. Nobody speaks.", "call_no_speakers"], ["a.srt", "nothing", "call_file_unreadable"], ["a.sbv", "nothing", "call_file_unreadable"], ["a.sbv", "", "call_file_unreadable"],
 ])("%s with %j is refused with a reason", async (name, text, code) => {
   expect(await codeOf(read(name, text))).toBe(code);
 });

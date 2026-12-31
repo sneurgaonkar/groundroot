@@ -105,8 +105,9 @@ export function WeekColumns({ card, table = true }: { card: Weekly; /** Without 
       {!table && <p className="week-ends" aria-hidden="true"><span>{day(trend[0]!.weekStart)}</span><span>{day(trend.at(-1)!.weekStart)}</span></p>}
       {table && <div className="scroll" tabIndex={0} role="region" aria-label="Every week in a table">
         <table className="table">
+          <caption className="hidden">{definition.title}, week by week</caption>
           <thead><tr><th scope="col">Week of</th>{trend.map((item) => <th key={item.weekStart} scope="col" className="num">{day(item.weekStart).replace(/, \d+$/, "")}</th>)}</tr></thead>
-          <tbody><tr><th scope="row">{definition.title}</th>{trend.map((item) => <td key={item.weekStart} className="num">{item.value === null ? "–" : shown(card, item.value)}{!item.complete && item.value !== null && <><span aria-hidden="true">*</span><span className="hidden"> not complete</span></>}</td>)}</tr></tbody>
+          <tbody><tr><th scope="row">{definition.title}</th>{trend.map((item) => <td key={item.weekStart} className="num">{item.value === null ? "No data" : shown(card, item.value)}{!item.complete && item.value !== null && <><span aria-hidden="true">*</span><span className="hidden"> not complete</span></>}</td>)}</tr></tbody>
         </table>
       </div>}
       {trend.some((item) => !item.complete && item.value !== null) && <p className="hint">* Not complete: the tool can still add to this week.</p>}

@@ -20,7 +20,7 @@ An owner can withdraw it under **Settings, Calls**. Then nothing new comes in, a
 
 ### Upload files
 
-You can choose several files at once: `.txt`, `.vtt`, `.srt` or `.docx`, up to 5 MB each. Each part has to say who is speaking, such as `Maya Ortiz: How do you plan shifts today?`
+You can choose several files at once: `.txt`, `.vtt`, `.srt`, `.sbv` (YouTube captions) or `.docx`, up to 5 MB each. Each part has to say who is speaking, such as `Maya Ortiz: How do you plan shifts today?`
 
 You check each file before it is saved: the title, the day, the company, and who the customers are. Groundroot fills in what the file tells it. It doesn't guess the rest. If one file holds the same call as another, or you upload it twice, it is saved once.
 

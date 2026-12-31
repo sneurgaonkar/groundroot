@@ -24,7 +24,7 @@ const TABLES = { ...SYNCED, campaigns, facts } satisfies Record<DataKind, unknow
 
 defineErrors({
   module_off: { status: 404, what: "This part of Groundroot is switched off.", next: "An owner can turn it on in Settings, under Modules." },
-  module_output: { status: 500, what: "This page put together something we couldn't check, so we didn't show it.", next: "Try again. If it keeps happening, give the reference code to the person who runs Groundroot for you." },
+  module_output: { status: 500, what: "We don't show this page right now, because something on it didn't pass our own check.", next: "Try again. If it keeps happening, give the reference code to the person who runs Groundroot for you." },
 });
 
 /** The switches in Settings that a page can hang on. */

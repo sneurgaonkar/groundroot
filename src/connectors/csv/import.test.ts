@@ -210,7 +210,7 @@ test("a file where no row can be used is refused with the first reason", async (
 });
 
 test("a missing required column is refused, a contact without a record ID column too", async () => {
-  expect(await failure(csvFixture("other_crm", "contacts", "Email,Created\na@quillmere.example,3/1/2027\n", NOW))).toEqual({ code: "upload_match", fields: { externalId: "Pick the column that holds this." } });
+  expect(await failure(csvFixture("other_crm", "contacts", "Email,Created\na@quillmere.example,3/1/2027\n", NOW))).toEqual({ code: "upload_match", fields: { externalId: expect.stringMatching(/^Pick the column that holds this\. If your file has none, .* add the column Contact ID/) } });
 });
 
 test("no reason ever repeats a value from the file", async () => {

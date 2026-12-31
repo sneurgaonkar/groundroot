@@ -5,6 +5,7 @@ import Papa from "papaparse";
 import { AppError } from "../../core/errors.ts";
 import type { Upload } from "../tools.ts";
 import { MAX_ROW } from "./text.ts";
+import { dateReader } from "./values.ts";
 
 export const MAX_ROWS = 100_000;
 export const MAX_COLUMNS = 1_000;
@@ -13,7 +14,9 @@ const HEADING_ROWS = 20;
 
 /** `n` is the row's number as a spreadsheet shows it. `fault` says why the row can't be trusted. `total` marks a line that adds up the others. */
 export type Row = { n: number; cells: string[]; fault?: "quotes" | "extra" | "second_table" | "forgotten"; total?: true };
-export type TablePart = { columns: string[] } | { rows: Row[] };
+/** `period`: the days a report says it covers, in the lines above the column names. */
+export type TablePart = { columns: string[]; period?: Period } | { rows: Row[] };
+export type Period = { from: string; to: string };
 
 export const normal = (text: string): string => text.replaceAll(/[\s\u00a0]+/g, " ").trim().toLowerCase();
 /** Meta writes the currency behind the name of an amount, as in "Amount spent (USD)". import.ts reads it from there. */
@@ -42,6 +45,19 @@ function findHeadings(rows: string[][], known: Set<string>): { index: number; ma
   const best = candidates.reduce((a, b) => (b.matches > a.matches ? b : a), { index: -1, matches: 0, width: 0 });
   if (best.matches >= 2) return best;
   return candidates.find(({ width }) => width >= 2) ?? null;
+}
+
+const EDGE = /^report (start|end)(?: \([^)]*\))? ?:? ?(.*)$/;
+/** LinkedIn writes "Report Start" and "Report End" above its table, with the date behind it or in the next cell. The days are the ones written, in the zone the report uses. */
+function periodOf(above: readonly string[][]): Period | undefined {
+  const { day } = dateReader("UTC");
+  const edges: Record<string, string> = {};
+  for (const cells of above) {
+    const found = EDGE.exec(normal(cells.filter((cell) => cell.trim()).join(", ").slice(0, 200)));
+    const date = found && day(found[2]!.replace(/^[,: ]+/, ""));
+    if (date && "value" in date) edges[found[1]!] = date.value;
+  }
+  return edges.start && edges.end ? { from: edges.start, to: edges.end } : undefined;
 }
 
 const LOOKS_LIKE_DATA = /^[$€£-]?[\d.,/:-]*\d[\d.,/:-]*%?$|^\S+@\S+\.\S+$/;
@@ -83,6 +99,7 @@ export async function* readTable(text: AsyncIterable<string>, known: Set<string>
   let row = 0; // rows read so far, counted as a spreadsheet does
   let dataRows = 0;
   let hadNotes = false;
+  const above: string[][] = [];
   let ended = false;
 
   const read = (isLast: boolean): TablePart[] => {
@@ -105,7 +122,10 @@ export async function* readTable(text: AsyncIterable<string>, known: Set<string>
       if (ended || isBlank(cells)) return;
       if (!columns) {
         hadNotes ||= isNote(cells);
-        if (index === headings) parts.push({ columns: (columns = nameColumns(cells)) });
+        if (index === headings) {
+          const period = periodOf(above);
+          parts.push({ columns: (columns = nameColumns(cells)), ...(period && { period }) });
+        } else above.push(cells);
         return;
       }
       if (++dataRows > MAX_ROWS) throw new AppError("upload_too_many_rows");

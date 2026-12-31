@@ -1,6 +1,9 @@
 // The Numbers page and the numbers on Home.
+import AxeBuilder from "@axe-core/playwright";
 import { BOARD, LATE, MIXED, LEAD_ROWS } from "./board.ts";
 import { expect, homePage, HOME, NEVER, numbersPage, READER, READER_HOME, REFUSED, test, withNumbers } from "./mock.ts";
+
+type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 
 test("a card says its value, its change and its trend in words, and opens the rows", async ({ page, api }) => {
   const server = await api({ session: withNumbers() });
@@ -39,6 +42,33 @@ test("a card says its value, its change and its trend in words, and opens the ro
   await expect(page.getByText("Only LinkedIn.")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Pipeline bridge" })).toBeVisible();
+});
+
+test("the chart has a table behind it, with units, and a missing week is no zero", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The third week isn't known, and the last one can still change.
+  const cards = BOARD.cards.map((one) => (one.definition.id === "open_pipeline" ? { ...one, trend: one.trend.map((point, i) => ({ ...point, value: i === 2 ? null : point.value, complete: i !== 2 && i !== 11 })) } : one));
+  await api({ session: withNumbers(), module: numbersPage({ ...BOARD, cards }) });
+  await page.goto("/m/numbers?metric=open_pipeline");
+  const card = cards.find((one) => one.definition.id === "open_pipeline")!;
+  const table = page.getByRole("table", { name: "Open pipeline, week by week" });
+  await expect(table.getByRole("columnheader")).toHaveCount(card.trend.length + 1);
+  await expect(table.getByRole("rowheader")).toHaveText("Open pipeline");
+  const cells = await table.getByRole("cell").allTextContents();
+  // The same numbers that the chart gets.
+  expect(cells.map((cell) => (cell === "No data" ? null : Number(cell.replace(/[$,]|\*.*$/g, ""))))).toEqual(card.trend.map((point) => (point.value === null ? null : point.value / 100)));
+  expect(cells.filter((cell) => cell !== "No data").every((cell) => cell.startsWith("$"))).toBe(true);
+  expect(cells.at(-1)).toContain("not complete");
+  await expect(page.getByRole("img", { name: /^Open pipeline, week by week\. The last 11 weeks/ })).toBeVisible();
+
+  // Out of reach on a phone, the last week scrolls into view by keyboard, and the page itself stays put.
+  const region = page.getByRole("region", { name: "Every week in a table" });
+  await region.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => region.evaluate((box) => box.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  expect(violations.map((one) => one.id)).toEqual([]);
 });
 
 test("the bridge is a table that adds up, and each part opens its deals", async ({ page, api }) => {

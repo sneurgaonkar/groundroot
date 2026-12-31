@@ -27,7 +27,7 @@ defineErrors({
   code_wrong: { status: 400, what: "That code isn't right, or it was already used.", next: "Wait for the next code in your app and type that one. If codes keep failing, check that your phone sets its clock by itself, or use a backup code." },
   codes_spent: { status: 429, what: "There were too many wrong codes for this account today.", next: "Try again tomorrow. If it wasn't you, someone knows your password: ask an owner for a password reset link, which also lets you in right away." },
   set_up_over: { status: 409, what: "This took more than 15 minutes, or it was finished somewhere else.", next: "Start again to get a new QR code." },
-  two_step_off: { status: 409, what: "Two-step sign-in isn't on for you.", next: "Reload the page to see where things stand." },
+  two_step_off: { status: 409, what: "Two-step sign-in isn't on for you.", next: "Reload the page. If it offers to turn two-step sign-in on, you can do it there." },
   two_step_required: { status: 409, what: "Owners and editors need two-step sign-in, so it stays on.", next: "To use another phone, choose \"Use a new phone\"." },
   two_step_self: { status: 409, what: "You can't reset your own two-step sign-in here.", next: "Use a backup code to move it to a new phone in Settings, or ask another owner to reset it." },
   two_step_unreadable: { status: 503, what: "Your two-step sign-in can't be read, because Groundroot's encryption password was changed.", next: "Ask whoever looks after Cloudflare for you to put the old ENCRYPTION_SECRET back. If it's gone, the runbook says how to turn this off for one person." },

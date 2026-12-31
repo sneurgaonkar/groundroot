@@ -145,7 +145,7 @@ Each job that runs by itself has a name and a list of tables, in `src/ops/schedu
 | --- | --- | --- |
 | Records from a tool | A table as text (CSV). 90 MB, 100,000 rows, 1,000 columns | Workbooks, zips, PDFs and web pages, by their content |
 | Calendar | A calendar file (.ics). 20 MB, 50,000 events | Anything else, by its content |
-| Transcripts | `.txt`, `.vtt`, `.srt`, `.docx`. 5 MB, 20,000 lines, 100 speakers. From a `.docx` only the text of its body is unpacked, 20 MB at most | Other files, by their content. Macros, pictures and links to outside parts are never opened |
+| Transcripts | `.txt`, `.vtt`, `.srt`, `.sbv`, `.docx`. 5 MB, 20,000 lines, 100 speakers. From a `.docx` only the text of its body is unpacked, 20 MB at most | Other files, by their content. Macros, pictures and links to outside parts are never opened |
 | Brain import | `.md`, or a `.zip` of them. 10 MB unpacked, 2,000 files, 1 MB each | Other folders, tags, anchors and anything our own export doesn't write |
 | Restore | Our own encrypted backup | Anything changed, cut or made with another key |
 

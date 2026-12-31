@@ -21,9 +21,9 @@ export async function addSource(kind: ToolKind, values: Partial<typeof sources.$
   return row!;
 }
 
-export async function csvFixture(kind: ToolKind, object: TableObject, content: string | Uint8Array, now = new Date(), fixed?: Record<string, string>): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
+export async function csvFixture(kind: ToolKind, object: TableObject, content: string | Uint8Array, now = new Date(), fixed?: Record<string, string>, into?: SourceRow): Promise<{ connector: Connector; source: SourceRow; fileId: string }> {
   const db = openDb(env);
-  const source = await addSource(kind);
+  const source = into ?? (await addSource(kind));
   const upload = TOOLS[kind].uploads.find((one) => one.object === object)!;
   const fileId = newId();
   const { columns } = await takeUpload(env, source.id, fileId, upload, streamOf(content));
