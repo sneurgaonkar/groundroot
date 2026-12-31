@@ -188,7 +188,7 @@ describe("a draft", () => {
     expect([refused.status, refused.body.error.code]).toEqual([409, "ai_off"]);
     const page = output.parse(await job.read({ db, env: { ...env, AI_MONTHLY_LIMIT_USD: "0" } as unknown as Env, now: NOW, workspace: space, role: "editor" }));
     expect(page).toMatchObject({ canEdit: true, ai: "off", drafts: [{ title: "Battlecard", recipe: "Battlecard", status: "draft", by: "Test editor" }] });
-    expect(page.recipes).toHaveLength(15);
+    expect(page.recipes).toHaveLength(RECIPES.size);
   });
 
   test("the same request twice makes one draft and one line in the activity log", async () => {
@@ -312,7 +312,7 @@ describe("recipes", () => {
   test("an owner adds one, can't take a title twice, and deletes it", async () => {
     expect((await put("own-event", { recipe: { ...recipe, title: "Event" }, add: true })).body.origin).toBe("own");
     expect((await put("own-event", { recipe: { ...recipe, title: "Event!" }, add: true })).body.error.code).toBe("recipe_taken");
-    expect(await list()).toHaveLength(16);
+    expect(await list()).toHaveLength(RECIPES.size + 1);
     await send("owner", "DELETE", "/api/write/recipes/own-event");
     expect((await put("own-event", { recipe: { ...recipe, title: "Back" }, add: false })).status).toBe(404);
     expect((await put("something-else", { recipe, add: true })).status).toBe(404);

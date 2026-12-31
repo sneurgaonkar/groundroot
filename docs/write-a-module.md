@@ -131,5 +131,5 @@ If something in your folder isn't right, the message names the file and what to 
 | `src/modules/team-news is missing ...` | Copy the named file from `src/modules/_template` |
 | `"name" must be "team-news"` | Make `name` in `module.json` the same as the folder |
 | The page isn't in the menu | Start the app again. Then look in Settings, under Modules: it may be off |
-| "This page put together something we couldn't check" | `read` returned something that `output.ts` doesn't allow. Make the two match |
+| "Something on it didn't pass our own check" | `read` returned something that `output.ts` doesn't allow. Make the two match |
 | The page needs the core to change | Stop and open an issue. Every module has the same shape, and we'd rather talk first |

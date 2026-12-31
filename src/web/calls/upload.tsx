@@ -57,8 +57,8 @@ function Pick({ files, setFiles, onGo, onClose }: { files: File[]; setFiles: (fi
         setFiles([...event.dataTransfer.files]);
       }}>
         <label htmlFor={id}>Transcripts to upload</label>
-        <input id={id} type="file" multiple accept=".txt,.vtt,.srt,.docx" aria-describedby={`${id}-hint`} onChange={(event) => setFiles([...(event.target.files ?? [])])} />
-        <p id={`${id}-hint`} className="hint">Choose them, or drop them here. One call in each file: .txt, .vtt, .srt or .docx, with the speakers' names.</p>
+        <input id={id} type="file" multiple accept=".txt,.vtt,.srt,.sbv,.docx" aria-describedby={`${id}-hint`} onChange={(event) => setFiles([...(event.target.files ?? [])])} />
+        <p id={`${id}-hint`} className="hint">Choose them, or drop them here. One call in each file: .txt, .vtt, .srt, .sbv or .docx, with the speakers' names.</p>
         {files.length > 0 && <p role="status">Ready: <strong>{files.length === 1 ? files[0]!.name : plural(files.length, "file")}</strong></p>}
       </div>
       <p>You see each one before it is saved.</p>

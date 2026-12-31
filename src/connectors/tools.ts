@@ -2,7 +2,7 @@
 // only: nothing here talks to the outside. The wording is what the owner reads.
 import type { ActivityKind, ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
 
-export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
+export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** What to do if no column holds it, behind "Pick the column that holds this." */ ifMissing?: string; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
 export type Upload = { object: TableObject; title: string; columns: readonly Column[] };
 export type Tool = {
   kind: ToolKind;
@@ -29,16 +29,17 @@ export type Tool = {
 const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
 const need = (name: string, label: string, help: string, also: string[] = []): Column => column(name, label, help, also, true);
 
+const noId = (inSalesforce: string) => `If your file has none, add it where you export and upload the new file, or a second upload would double everything. In a Salesforce report, press Edit, add the column ${inSalesforce}, and export again.`;
 const CRM_UPLOADS: readonly Upload[] = [
   { object: "companies", title: "Companies", columns: [
-    need("externalId", "Record ID", "The company's ID in your CRM. It lets a second upload update the same company.", ["record id", "company id", "id", "account id"]),
+    { ...need("externalId", "Record ID", "The company's ID in your CRM. It lets a second upload update the same company.", ["record id", "company id", "id", "account id"]), ifMissing: noId("Account ID") },
     need("name", "Company name", "", ["company name", "name", "account name", "company"]),
     column("domain", "Website domain", "Such as harborlane.example. It links calls and meetings to the company.", ["company domain name", "domain", "website", "website url"]),
     column("employees", "Number of employees", "", ["number of employees", "employees"]),
     column("segment", "Segment", "However you group companies, such as Small or Enterprise.", ["segment", "industry", "type"]),
   ] },
   { object: "contacts", title: "Contacts", columns: [
-    need("externalId", "Record ID", "The contact's ID in your CRM.", ["record id", "contact id", "id", "lead id"]),
+    { ...need("externalId", "Record ID", "The contact's ID in your CRM.", ["record id", "contact id", "id", "lead id"]), ifMissing: noId("Contact ID") },
     column("name", "Full name", "", ["name", "full name"]),
     column("firstName", "First name", "Use this and Last name if there is no full name.", ["first name"]),
     column("lastName", "Last name", "", ["last name"]),
@@ -52,13 +53,13 @@ const CRM_UPLOADS: readonly Upload[] = [
     column("createdByImport", "Added by an import", "Yes or no. Imported contacts don't count as new leads.", ["imported", "record source"]),
   ] },
   { object: "deals", title: "Deals", columns: [
-    need("externalId", "Record ID", "The deal's ID in your CRM.", ["record id", "deal id", "id", "opportunity id"]),
+    { ...need("externalId", "Record ID", "The deal's ID in your CRM.", ["record id", "deal id", "id", "opportunity id"]), ifMissing: noId("Opportunity ID") },
     need("name", "Deal name", "", ["deal name", "name", "opportunity name"]),
     column("companyExternalId", "Company record ID", "The ID of the deal's company in the companies file.", ["associated company ids (primary)", "associated company ids", "primary associated company id", "company id", "account id", "associated company id"]),
     column("ownerRef", "Owner", "Who works on the deal.", ["deal owner", "owner", "opportunity owner"]),
     need("stage", "Stage", "", ["deal stage", "stage"]),
     column("amount", "Amount", "Such as 12400 or $12,400.00.", ["amount", "value"]),
-    column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "deal currency code"]),
+    column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "deal currency code", "amount currency", "opportunity currency"]),
     need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
     column("closeDate", "Close date", "The expected or actual close date.", ["close date"]),
     column("source", "Source", "", ["original source type", "original traffic source", "lead source", "deal source", "source"]),
@@ -132,7 +133,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     ] }],
   },
   other_crm: {
-    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file.",
+    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file, such as Salesforce.",
     brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
     routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
   },

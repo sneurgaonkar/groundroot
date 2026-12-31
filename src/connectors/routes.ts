@@ -56,7 +56,7 @@ export type ConnectionHelpers = {
 defineErrors({
   tool_no_answer: { status: 503, what: "The tool didn't answer just now.", next: "Nothing was changed. Wait a minute, then try again." },
   key_not_shared: { status: 409, what: "There is no key from another Google tool to use here.", next: "Reload the page, then paste the key." },
-  choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, let the key's account in at the tool, then try again." },
+  choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, open the tool itself and share it with the account that your key belongs to. Then open this list again." },
   channel_gone: { status: 409, what: "One of those channels isn't in the list any more.", next: "Close this and open it again. If a channel is missing, invite the app to it in Slack first." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
   nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update, and AI models are asked once a month." },

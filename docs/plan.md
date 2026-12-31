@@ -268,7 +268,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. Copying out isn't built: it needs a new rule first |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | OpenAI, Anthropic and Perplexity, for AI answers | Pasted key | Paid by the question. Their terms allow a customer to store answers. Google's [forbid it](https://ai.google.dev/gemini-api/terms) for answers that rest on its search |
-| Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
+| Other transcripts | Upload .txt, .vtt, .srt, .sbv or .docx | The route for every other recorder |
 | Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
 | Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
 | Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |

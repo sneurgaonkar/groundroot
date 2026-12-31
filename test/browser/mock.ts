@@ -269,6 +269,8 @@ export const test = base.extend<{ api: (answers?: Answers) => Promise<Api_> }>({
   page: async ({ page }, use) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
+    // A page that breaks shows a message in its place, so nothing is thrown. The browser only notes it. Code that can't be fetched is another matter, with a test of its own.
+    page.on("console", (note) => { if (note.type() === "error" && /^(Type|Reference|Range|Syntax)Error\b(?!: Failed to fetch)/.test(note.text())) problems.push(`a page broke: ${note.text().split("\n")[0]}`); });
     await page.exposeFunction("reportBlocked", (text: string) => problems.push(`blocked by our content rules: ${text}`));
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (event) => (window as unknown as { reportBlocked(text: string): void }).reportBlocked(`${event.violatedDirective} ${event.blockedURI}`));

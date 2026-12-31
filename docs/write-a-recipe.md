@@ -8,13 +8,13 @@ You don't need GitHub to use your own recipe. An owner can change one, or add on
 
 ## 1. Add a file
 
-Put a text file in `src/recipes/`. Its name is the recipe's short name: small letters, digits and `-`, then `.md`, such as `event-invitation.md`. The app finds it by itself.
+Put a text file in `src/recipes/`. Its name is the recipe's short name: small letters, digits and `-`, then `.md`, such as `customer-event.md`. The app finds it by itself.
 
 ```text
 ---
-title: Event invitation
-group: Launches and events
-about: An email that gets the right people to an event.
+title: Customer event
+group: Email
+about: An email that gets customers to an event for them.
 facts: company, product, persona, positioning
 quotes: praise, reason to buy
 also: campaign
@@ -46,7 +46,7 @@ Use the date, place and names only as the answers give them. If one is missing, 
 | `numbers` | Up to six numbers with their time, such as `qualified_leads last_quarter`. The names are in `src/metrics/types.ts`. The times are `last_week`, `last_month`, `last_quarter` and `last_90_days`. Leave the line out for none |
 | `also` | `campaign` lets the person pick a campaign. `company` lets them name a company from the CRM. `changes` adds the last 30 days of logged changes |
 | `words` | The length of the whole draft |
-| `email` | `yes` adds the reminder about a postal address and a way to opt out |
+| `email` | `yes` adds the reminder about a postal address and a way to opt out. Every recipe in the group `Email` that ships has it, and no other one |
 | `ask` | Up to three short questions, each with a hint after the `\|`. The person may leave any of them empty |
 | `sections` | The headings of the draft, in order, with what goes under each |
 | `check` | What a person looks at before they use the draft |

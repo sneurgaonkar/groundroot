@@ -194,13 +194,23 @@ function search(cells: Cells, { dates, today, weekStartsOn }: Setting): SearchSe
   return { weekStart: week < last ? week : last, page, query, isBrand: (cells.maybe("brand", readBrand) ?? "no") === "yes", clicks: count("clicks"), impressions: count("impressions"), position: cells.need("position", readPlace) };
 }
 
+/**
+ * An ad export can end with the sum of all campaigns, dated like the others. Meta leaves its campaign empty, or calls it
+ * "All" or "Results from 12 campaigns". It covers all days, so an empty name counts as a sum only if the row does too.
+ */
+function isAdSum(cells: Cells): boolean {
+  const name = cells.text("campaign").toLowerCase();
+  if (/^(?:grand )?totals?$|^results from [\d,]+ (?:campaign|ad set|ad)s?$/.test(name)) return true;
+  return cells.has("lastDay") && (name === "all" || (name === "" && cells.text("day") !== cells.text("lastDay")));
+}
+
 const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, links: linkRecord, signups: signupRecord };
 
 export function convertRow(object: TableObject, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
   if (object === "meetings") throw new AppError("upload_wrong_kind"); // a calendar comes as another kind of file
   const cells = new Cells(row.values);
-  if (object === "days" && row.total && !cells.has("day")) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
+  if (object === "days" && ((row.total && !cells.has("day")) || (setting.kind === "ad_spend" && isAdSum(cells)))) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   try {
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     if (object === "searches") return { result: { search: search(cells, setting) }, notes: cells.notes };

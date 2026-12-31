@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { CHATS, given, ANSWER, turn } from "./answers.ts";
 import { looksRight } from "./looks.ts";
+import { reportPage, WEBSITE } from "./report-answers.ts";
 import { askPage, expect, homePage, numbersModule, numbersPage, OWNER, PEOPLE, READER, REFUSED, test, withAsk, withNumbers, type Answers } from "./mock.ts";
 
 const box = (page: Page) => page.getByRole("combobox", { name: "Search pages and actions, or ask a question" });
@@ -14,7 +15,7 @@ const campaigns = { ...numbersModule, name: "campaigns", title: "Campaigns", des
 const byName: Answers["module"] = ({ params }) => (params.name === "ask" ? askPage() : params.name === "numbers" ? numbersPage() : homePage());
 
 test("Command or Control and K finds a page by name, section and purpose, and Enter opens it", async ({ page, api }) => {
-  const server = await api({ session: { ...withNumbers(), modules: [...withNumbers().modules, { ...numbersModule, name: "reports", title: "Reports", description: "Longer views.", pages: [{ name: "wins", title: "Wins and losses", section: "Sales", description: "Which deals were won or lost.", needs: [], reads: [], dataReady: true }] }] } });
+  const server = await api({ session: { ...withNumbers(), modules: [...withNumbers().modules, { ...numbersModule, name: "reports", title: "Reports", description: "Longer views.", pages: [{ name: "wins", title: "Wins and losses", section: "Sales", description: "Which deals were won or lost.", needs: [], reads: [], dataReady: true }] }] }, subPage: reportPage(WEBSITE, { state: "needs_data" }) });
   await page.goto("/");
   await open(page);
   await box(page).fill("spend");

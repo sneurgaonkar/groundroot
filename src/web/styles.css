@@ -258,7 +258,8 @@ meter { width: 8rem; vertical-align: middle; margin-inline-start: 0.5rem; }
 .table th, .table td { padding: 0.5625rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .table tr > :first-child { padding-inline-start: 0; }
 .table tr > :last-child { padding-inline-end: 0; }
-.scroll { overflow-x: auto; }
+/* Its own frame, or the words that only screen readers get stick out of the page on a phone. */
+.scroll { position: relative; overflow-x: auto; }
 .scroll td { white-space: nowrap; }
 
 .day { margin-top: 2rem; }

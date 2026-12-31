@@ -8,8 +8,8 @@ defineErrors({
   sync_not_started: { status: 503, what: "The sync couldn't be started.", next: "Try again in a few minutes." },
   sync_no_file: { status: 409, what: "There is no uploaded file to read.", next: "Open Connections and upload one." },
   sync_lost_lock: { status: 409, what: "The sync was stopped, because the tool was disconnected or another sync took over.", next: "Start the sync again if the tool is still connected." },
-  sync_too_long: { status: 500, what: "There is more than one sync can read.", next: "The next sync goes on from where this one ended." },
-  sync_same_page: { status: 503, what: "The tool sent the same page over and over.", next: "Try the sync again later. If it keeps happening, report it." },
+  sync_too_long: { status: 500, what: "This tool has more records than one sync can read, so some are still missing.", next: "Nothing to do. The next sync goes on from where this one ended." },
+  sync_same_page: { status: 503, what: "The tool sent the same page over and over.", next: "Sync again in an hour. If it keeps happening, tell the person who runs Groundroot for you." },
 });
 
 export const EXAMPLES = 20;

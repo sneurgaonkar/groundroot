@@ -20,7 +20,7 @@ test("recipes are grouped, and a search finds them by what they are for", async 
   await page.goto("/m/write");
   const recipes = page.getByRole("region", { name: "Start a draft" });
   await expect(recipes.getByRole("heading", { level: 3 })).toHaveText(["Selling", "Email", "Posts and pages", "Launches and events", "Customer proof"]);
-  await expect(recipes.getByRole("listitem")).toHaveCount(15);
+  await expect(recipes.getByRole("listitem")).toHaveCount(RECIPES.length);
   await page.getByRole("searchbox", { name: "Find a recipe" }).fill("competitor");
   await expect(recipes.getByRole("listitem")).toHaveCount(RECIPES.filter(({ recipe }) => `${recipe.title} ${recipe.about}`.toLowerCase().includes("competitor")).length);
   await page.getByRole("searchbox", { name: "Find a recipe" }).fill("zebra");

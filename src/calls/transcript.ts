@@ -107,13 +107,17 @@ export const decodeEntities = (text: string): string => text.replace(/&(?:#(\d{1
   return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code < 0xe000) ? String.fromCodePoint(code) : "";
 });
 
-/** .vtt and .srt: blocks with a time, and the words under it. https://www.w3.org/TR/webvtt1/ */
-function* cues(text: string): Generator<Line> {
+/** The line above the words in .sbv, the captions of YouTube: 0:00:01.000,0:00:04.500 */
+const SBV_TIMES = new RegExp(`^\\s*${TIME},${TIME}\\s*$`);
+/** .vtt, .srt and .sbv: blocks with a time, and the words under it. https://www.w3.org/TR/webvtt1/ */
+function* cues(text: string, kind: "vtt" | "srt" | "sbv"): Generator<Line> {
   let current: { speaker: string; email: string | null } | null = null;
   const plain = STYLES[2][0]!;
-  for (const block of text.split(/\n{2,}/)) {
+  for (const block of (kind === "sbv" ? text.trim() : text).split(/\n{2,}/)) {
     const rows = block.split("\n");
-    const at = rows.findIndex((row) => row.includes("-->"));
+    // In .sbv every block starts with its time and nothing else is allowed. A block without one is refused, so that its words are never dropped in silence.
+    if (kind === "sbv" && !SBV_TIMES.test(rows[0]!)) throw new AppError("call_file_unreadable");
+    const at = kind === "sbv" ? 0 : rows.findIndex((row) => row.includes("-->"));
     if (at < 0 || /^(?:NOTE|STYLE|REGION)\b/.test(rows[0]!)) continue;
     const startSecond = seconds(new RegExp(`^\\s*(${TIME})`).exec(rows[at]!)?.[1] ?? null);
     for (const row of rows.slice(at + 1)) {
@@ -168,13 +172,13 @@ function decode(file: Uint8Array): string {
 
 export async function readTranscript(name: string, file: Uint8Array<ArrayBuffer>): Promise<Transcript> {
   const kind = /\.([a-z0-9]{1,5})$/i.exec(name.trim())?.[1]?.toLowerCase();
-  if (!kind || !["txt", "vtt", "srt", "docx"].includes(kind)) throw new AppError(kind === "docm" ? "call_file_macros" : "call_file_kind");
+  if (!kind || !["txt", "vtt", "srt", "sbv", "docx"].includes(kind)) throw new AppError(kind === "docm" ? "call_file_macros" : "call_file_kind");
   const text = kind === "docx" ? await readDocx(file) : decode(file);
   // A picture or a program with the wrong name.
   if (text.includes("\0") || text.startsWith("%PDF-") || (kind !== "docx" && text.startsWith("PK\u0003"))) throw new AppError("call_file_unreadable");
   const rows = text.replace(/\r\n?/g, "\n").replace(/^\ufeff/, "");
   if (kind === "vtt" && !/^WEBVTT\b/.test(rows)) throw new AppError("call_file_unreadable");
-  const read = kind === "vtt" || kind === "srt" ? { lines: [...cues(rows)], header: "" } : fromText(rows);
+  const read = kind === "vtt" || kind === "srt" || kind === "sbv" ? { lines: [...cues(rows, kind)], header: "" } : fromText(rows);
   if (read.lines.length === 0) throw new AppError(kind === "txt" || kind === "docx" ? "call_no_speakers" : "call_file_unreadable");
   if (!read.lines.some(({ speaker }) => speaker)) throw new AppError("call_no_speakers");
   return { ...read, lines: tidyLines(read.lines) };

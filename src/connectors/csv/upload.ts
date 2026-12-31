@@ -3,7 +3,7 @@
 import { AppError } from "../../core/errors.ts";
 import type { Upload } from "../tools.ts";
 import { save, saver } from "./store.ts";
-import { knownHeadings, readTable, type Row } from "./table.ts";
+import { knownHeadings, readTable, type Period, type Row } from "./table.ts";
 import { MAX_ROW, readText } from "./text.ts";
 import { countForgotten } from "../../your-data/forgotten.ts";
 import { hide } from "./forget.ts";
@@ -20,6 +20,7 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
   const forgotten = await countForgotten(env);
   const examples: string[][] = [];
   let columns: string[] = [];
+  let period: Period | undefined;
   let rows = 0;
   let parts = 0;
   let part: Row[] = [];
@@ -34,7 +35,7 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
   try {
     for await (const piece of readTable(readText(body), knownHeadings(upload))) {
       if ("columns" in piece) {
-        columns = piece.columns;
+        ({ columns, period } = piece);
         continue;
       }
       for (const row of piece.rows) {
@@ -50,6 +51,6 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
     await saving.settle();
   }
   if ((await countForgotten(env)) !== forgotten) throw new AppError("upload_again");
-  await save(env, sourceId, fileId, "waiting", { object: upload.object, columns, rows, parts });
+  await save(env, sourceId, fileId, "waiting", { object: upload.object, columns, rows, parts, ...(period && { period }) });
   return { columns, rows, examples };
 }

@@ -33,8 +33,8 @@ export type AiContext = {
 export type AskModel = <S extends z.ZodType>(ctx: AiContext, request: AiRequest<S>) => Promise<z.output<S>>;
 
 defineErrors({
-  ai_off: { status: 409, what: "The AI is switched off here, so nothing was sent to it.", next: "Everything that doesn't need AI still works. An owner decides about AI in Cloudflare: AI_MONTHLY_LIMIT_USD." },
-  ai_limit: { status: 429, what: "This month's AI spending limit is used up.", next: "Wait for next month. Everything that doesn't need AI still works. An owner can raise the limit in Cloudflare: AI_MONTHLY_LIMIT_USD." },
+  ai_off: { status: 409, what: "The AI is switched off here, so nothing was sent to it.", next: "Everything that doesn't need AI still works. To switch it on, an owner sets a monthly limit in Cloudflare, in the setting AI_MONTHLY_LIMIT_USD." },
+  ai_limit: { status: 429, what: "This month's AI spending limit is used up.", next: "Everything that doesn't need AI still works, and the AI is back next month. To use it sooner, ask an owner to raise the setting AI_MONTHLY_LIMIT_USD in Cloudflare." },
   ai_unavailable: { status: 503, what: "The AI service didn't answer in time.", next: "Try again in a minute." },
   ai_unreadable: { status: 503, what: "The AI's answer didn't pass our checks, so we didn't show it.", next: "Try again. If you typed a question, ask it in a simpler way." },
 });

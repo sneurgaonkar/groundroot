@@ -4,10 +4,10 @@ import { decryptBytes, encryptBytes } from "../../core/crypto.ts";
 import { AppError } from "../../core/errors.ts";
 import type { ObjectName, SettingRecord, Skipped } from "../types.ts";
 import "./errors.ts";
-import type { Row } from "./table.ts";
+import type { Period, Row } from "./table.ts";
 
 /** Everything as uploaded, waiting for the match. Gone once the import is done. */
-export type Waiting = { object: ObjectName; columns: string[]; rows: number; parts: number };
+export type Waiting = { object: ObjectName; columns: string[]; rows: number; parts: number; period?: Period };
 /** The finished records, a page per sync step. */
 export type Ready = { object: ObjectName; match: Record<string, string>; fixed: Record<string, string>; pages: number };
 export type ReadyPage = { records: unknown[]; skipped: Skipped[]; settings?: SettingRecord[] };

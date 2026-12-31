@@ -2,7 +2,7 @@ import { defineErrors } from "../core/errors.ts";
 
 defineErrors({
   calls_no_consent: { status: 409, what: "No transcript can come in yet, because nobody has confirmed that everyone on your calls is told and agrees.", next: "An owner can confirm it in Settings, under Calls. Then try again." },
-  call_file_kind: { status: 400, what: "That isn't a kind of file we can read.", next: "Save the transcript as .txt, .vtt, .srt or .docx, then choose that file." },
+  call_file_kind: { status: 400, what: "That isn't a kind of file we can read.", next: "Save the transcript as .txt, .vtt, .srt, .sbv or .docx, then choose that file." },
   call_file_unreadable: { status: 400, what: "We couldn't read this file. It may be damaged, or it isn't what its name says.", next: "Download the transcript again from your recorder, or save it as a .txt file, then try again." },
   call_file_macros: { status: 400, what: "This Word file holds macros, which are small programs. We don't open those.", next: "In Word, save it as a normal .docx or a .txt file, then try again." },
   call_file_large: { status: 413, what: "This transcript is too long for one call.", next: "Check that it holds one call only. If it does, split it into two files." },
