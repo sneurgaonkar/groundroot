@@ -18,7 +18,7 @@ import { hubspotReads } from "./hubspot/read.ts";
 import { accountOf } from "./hubspot/links.ts";
 import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { getWorkspace } from "../core/settings.ts";
-import { readRules } from "../signups/shape.ts";
+import { savedRules } from "../signups/shape.ts";
 import { pickerFor } from "../current/pick.ts";
 import { channelsConnector, tidySlackToken } from "./slack-channels/index.ts";
 import { posthogConnector } from "./posthog/index.ts";
@@ -63,7 +63,7 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
   if (isAnswerKind(kind)) return answersConnector(kind, settings);
   if (kind === "slack") return slackConnector(settings);
   if (kind === "slack_channels") return channelsConnector(settings, () => pickerFor(db));
-  if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: readRules(signupRulesJson), zone: timeZone }; });
+  if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: savedRules(signupRulesJson), zone: timeZone }; });
   if (kind === "bigquery") return warehouseConnector(settings, bigquery(settings.key), () => getWorkspace(db));
   throw new AppError("not_found");
 }

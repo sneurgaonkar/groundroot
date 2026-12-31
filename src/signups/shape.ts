@@ -11,9 +11,10 @@ const event = z.string().trim().regex(EVENT_NAME, "Write the event as PostHog sh
 const domain = z.string().trim().toLowerCase().regex(/^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u, "Write each domain like harborlane.example, without www or @.").max(253);
 
 const shared = {
-  /** null: signups come only from a file, which has columns in place of events. */
+  /** null: the product sends no such event yet, or signups come from a file, which has columns in place of events. */
   signup: event.nullable(),
   steps: z.array(z.object({ name: z.string().trim().min(1, "Give each step a name.").max(60), event: event.nullable() })).max(MOST_STEPS),
+  /** null: nothing shows real use yet, or it comes from a file. */
   use: event.nullable(),
   domains: z.array(domain).max(50),
 };
@@ -24,7 +25,8 @@ export type SignupRules = z.output<typeof signupRules>;
 export const newSignupRules = z.object({ ...shared, testers: z.array(z.email("Write one full email on each line.").max(254)).max(MOST_TESTERS).nullable() });
 
 export const NO_RULES: SignupRules = { signup: null, steps: [], use: null, domains: [], testers: [] };
-/** Rules that can't be read count as none. Then a tool isn't asked for anything, and says so. */
-export const readRules = (saved: unknown): SignupRules => signupRules.safeParse(saved).data ?? NO_RULES;
-/** Enough to ask a tool for: what a signup is, and what real use is. */
-export const canAsk = (rules: SignupRules): rules is SignupRules & { signup: string; use: string } => rules.signup !== null && rules.use !== null && rules.steps.every((one) => one.event !== null);
+/** What an owner saved, or null if nobody did or it can't be read. Then a tool isn't asked for anything, and says so. */
+export const savedRules = (saved: unknown): SignupRules | null => signupRules.safeParse(saved).data ?? null;
+export const readRules = (saved: unknown): SignupRules => savedRules(saved) ?? NO_RULES;
+/** Enough to ask a tool for people: what a signup is, and what each step is. */
+export const canAsk = (rules: SignupRules): rules is SignupRules & { signup: string } => rules.signup !== null && rules.steps.every((one) => one.event !== null);

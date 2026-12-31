@@ -16,13 +16,13 @@ const event = (name: string): string => {
 const moment = (ms: number) => `toDateTime('${new Date(ms).toISOString().slice(0, 19)}Z')`;
 const first = (name: string) => `toUnixTimestamp(minIf(timestamp, event = ${event(name)}))`;
 
-type Rules = SignupRules & { signup: string; use: string };
-/** One row for each person whose first signup is in the span: when, each step's first time, and first and last real use. */
+type Rules = SignupRules & { signup: string };
+/** One row for each person whose first signup is in the span: when, each step's first time, and first and last real use. 0 stands for never. */
 export function signupsQuery({ signup, steps, use }: Rules, { from, to }: Span, after: string | null): string {
   if (after !== null && !/^[0-9a-f-]{36}$/.test(after)) throw new AppError("tool_action_refused");
-  const named = steps.map((step) => step.event ?? signup), all = [...new Set([signup, ...named, use])];
+  const named = steps.map((step) => step.event ?? signup), all = [...new Set([signup, ...named, ...(use === null ? [] : [use])])];
   return [
-    `SELECT toString(person_id) AS person, any(person.properties.email) AS email, ${first(signup)} AS signed_up, ${first(use)} AS first_use, toUnixTimestamp(maxIf(timestamp, event = ${event(use)})) AS last_use${named.map((name, i) => `, ${first(name)} AS s${i + 1}`).join("")}`,
+    `SELECT toString(person_id) AS person, any(person.properties.email) AS email, ${first(signup)} AS signed_up, ${use === null ? "0 AS first_use, 0 AS last_use" : `${first(use)} AS first_use, toUnixTimestamp(maxIf(timestamp, event = ${event(use)})) AS last_use`}${named.map((name, i) => `, ${first(name)} AS s${i + 1}`).join("")}`,
     `FROM events WHERE event IN (${all.map(event).join(", ")}) AND timestamp >= ${moment(from - LOOK_BACK_MS)} AND timestamp < ${moment(to)}${after ? ` AND toString(person_id) > '${after}'` : ""}`,
     `GROUP BY person HAVING signed_up >= ${from / 1000} AND signed_up < ${to / 1000} ORDER BY person LIMIT ${PAGE_SIZE}`,
   ].join(" ");

@@ -621,16 +621,34 @@ describe("what counts as a signup", () => {
 
   test("what can't be right is refused, and nothing changes", async () => {
     await begin();
-    for (const wrong of [{ signup: null }, { use: null }, { steps: [{ name: "Added staff", event: null }] }, { steps: [{ name: "", event: "staff_added" }] }, { steps: Array(7).fill(RULES.steps[0]) }, { signup: "it's odd" }, { signup: "a; DROP" }, { domains: ["not a domain"] }, { testers: ["tess"] }]) expect(await codeOf(save({ ...RULES, ...wrong })), JSON.stringify(wrong)).toBe("bad_input");
+    for (const wrong of [{ steps: [{ name: "Added staff", event: null }] }, { steps: [{ name: "", event: "staff_added" }] }, { steps: Array(7).fill(RULES.steps[0]) }, { signup: "it's odd" }, { signup: "a; DROP" }, { domains: ["not a domain"] }, { testers: ["tess"] }]) expect(await codeOf(save({ ...RULES, ...wrong })), JSON.stringify(wrong)).toBe("bad_input");
     expect(await kept()).toBeNull();
     await db.update(sources).set({ kind: "hubspot" });
     expect([await codeOf(save(RULES)), await codeOf(read()), await codeOf(save(RULES, "owner", "nothing"))]).toEqual(["not_found", "not_found", "not_found"]);
+  });
+
+  test("a product without these events yet can go on, and gets a start of its own once it has them", async () => {
+    await begin();
+    const none = { ...RULES, signup: null, use: null, steps: [], testers: null };
+    expect(await save(none)).toMatchObject({ status: 200, body: { next: "syncing" } });
+    const { row, settings } = await only();
+    expect([row.status, settings.choice]).toEqual(["connected", { id: "eu:12", label: "No signup event yet" }]);
+    expect((await save(none)).body.next).toBe("done");
+    expect((await save({ ...none, signup: "signed_up" })).body.next).toBe("syncing");
+    expect((await only()).settings.choice).toMatchObject({ label: "No setup steps" });
+    // Taking the event away again takes along whom it counted.
+    await addSignup();
+    expect((await save(none)).status).toBe(200);
+    expect(await db.select().from(signups)).toEqual([]);
   });
 
   test("a file has names for its steps and no events, and waits its turn behind PostHog", async () => {
     await begin("connected");
     await db.insert(sources).values({ id: "s2", kind: "other_product", route: "csv", label: "File", status: "connected", allowedActions: [], secretEncrypted: await sealSettings(env, "s2", {}) });
     expect((await read("owner", "s2")).body.events).toBeNull();
+    expect(await codeOf(save(FILE_RULES, "owner", "s2"))).toBe("signups_at_posthog");
+    // Also while its key needs attention: the file's rules have no events, and would empty it.
+    await db.update(sources).set({ status: "needs_attention" }).where(sql`id = 's1'`);
     expect(await codeOf(save(FILE_RULES, "owner", "s2"))).toBe("signups_at_posthog");
     await db.update(sources).set({ status: "disconnected" }).where(sql`id = 's1'`);
     expect((await save(FILE_RULES, "owner", "s2")).status).toBe(200);
