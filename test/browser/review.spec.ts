@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/weekly-review/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, READER, Refusal, REFUSED, reviewModule, test, TOKEN, VISITOR } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 type Review = NonNullable<Body["review"]>;
 type Finding = Review["findings"][number];
@@ -313,7 +314,8 @@ for (const [name, path, given, act] of looks) {
       await shot(how);
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");

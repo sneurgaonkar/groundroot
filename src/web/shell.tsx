@@ -7,6 +7,7 @@ import { roleName } from "./choices.ts";
 import { FindPage } from "./find-page.tsx";
 import { Icon, iconFor } from "./icons.tsx";
 import { Button, ErrorNote, Mark, markArrived } from "./parts.tsx";
+import { useDark } from "./theme.ts";
 import { Said, useSignedIn, type Session } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
 
@@ -29,7 +30,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const shown = modules.filter((module) => module.enabled && module.roles.includes(person.role));
   // Each module says itself where it belongs. The first one is the first page.
   const links = (group: (typeof shown)[number]["menu"]["group"]) => shown.filter((module) => module.menu.group === group).map((module) => (
-    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`} title={module.menu.note ?? undefined}><Icon name={iconFor(module.name)} />{module.title}</NavLink>{within(module.name) && <Pages module={module} />}</li>
+    <li key={module.name}><NavLink end to={module === shown[0] ? "/" : `/m/${module.name}`} title={module.menu.note ?? undefined}><Icon name={iconFor(module.name)} size={16} />{module.title}</NavLink>{within(module.name) && <Pages module={module} />}</li>
   ));
   const within = (name: string) => pathname === `/m/${name}` || pathname.startsWith(`/m/${name}/`) || (pathname === "/" && shown[0]?.name === name);
   return (
@@ -55,11 +56,12 @@ export default function Shell({ children }: { children: ReactNode }) {
                 <p className="nav-title">{GROUPS.setup}</p>
                 <ul>
                   {links("setup")}
-                  {fixedFor(person.role).filter((page) => page.menu !== false).map((page) => <li key={page.to}><NavLink to={page.to}><Icon name={iconFor(page.to)} />{page.title}</NavLink></li>)}
+                  {fixedFor(person.role).filter((page) => page.menu !== false).map((page) => <li key={page.to}><NavLink to={page.to}><Icon name={iconFor(page.to)} size={16} />{page.title}</NavLink></li>)}
                 </ul>
               </nav>
             </FindPage>
           </div>
+          <Theme />
           <Me name={person.name} role={roleName(person.role)} />
         </div>
       </header>
@@ -86,6 +88,11 @@ function Pages({ module }: { module: Session["modules"][number] }) {
       {module.pages.filter((page) => page.section === section).map((page) => <NavLink key={page.name} to={`/m/${module.name}/${page.name}`}>{page.title}</NavLink>)}
     </div>
   ));
+}
+
+function Theme() {
+  const [dark, setDark] = useDark();
+  return <div className="theme"><button type="button" role="switch" aria-checked={dark} className="switch" onClick={() => setDark(!dark)}>Dark mode<span className="knob" aria-hidden="true" /></button></div>;
 }
 
 const initials = (name: string): string => name.trim().split(/\s+/).filter((_, i, all) => i === 0 || i === all.length - 1).map((word) => [...word][0]?.toUpperCase() ?? "").join("");

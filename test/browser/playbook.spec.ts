@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Playbook } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, READER, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const PAGES = [["message-guide", "Message guide"], ["product-tour", "Product tour"], ["buyer-questions", "Buyer questions"], ["competitors", "Competitor cards"]] as const;
 const about: Returns<"module">["module"] = {
@@ -119,8 +120,8 @@ for (const [name] of PAGES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), how).toBeLessThanOrEqual(0);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage: true });
     };
-    await check("light", (one) => one.emulateMedia({ colorScheme: "light" }));
-    await check("dark", (one) => one.emulateMedia({ colorScheme: "dark" }));
+    await check("light", (one) => dark(one, false));
+    await check("dark", (one) => dark(one));
     await check("phone", (one) => one.setViewportSize({ width: 390, height: 844 }));
     await check("narrow", (one) => one.setViewportSize({ width: 320, height: 640 }));
   });

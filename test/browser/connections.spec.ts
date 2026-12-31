@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import { type Answers, connection, connectionsPage, EDITOR, expect, NEVER, REFUSED, Refusal, syncRun, test, WITH_CONNECTIONS } from "./mock.ts";
 import { missingHelp } from "../../src/modules/connections/ways.ts";
+import { dark } from "./looks.ts";
 
 const session = WITH_CONNECTIONS;
 const PATH = "/m/connections";
@@ -29,7 +30,7 @@ test("loading, error, nothing connected, and late", async ({ page, api }) => {
   await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
   serve(server, {});
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(tool(page, "HubSpot").getByText("Not connected")).toBeVisible();
+  await expect(tool(page, "HubSpot").getByRole("button", { name: /^Connect/ })).toBeVisible();
   await expect(tool(page, "HubSpot").getByText("Your CRM: companies, contacts and deals.")).toBeVisible();
   await tool(page, "HubSpot").getByText("What it brings, and who sees it").click();
   await expect(tool(page, "HubSpot").getByText("Leads, qualified leads, pipeline")).toBeVisible();
@@ -39,11 +40,12 @@ test("loading, error, nothing connected, and late", async ({ page, api }) => {
   await expect(tool(page, "HubSpot").getByText("Last updated Feb 26, 2027, 3:10 AM EST")).toBeVisible();
 });
 
-test("with only the sample, tools show as not connected and the page says where the numbers come from", async ({ page, api }) => {
+test("with only the sample, no tool counts as connected and the page says where the numbers come from", async ({ page, api }) => {
   await api({ session: { ...session, sampleLoaded: true }, module: connectionsPage({}, { sample: true }) });
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(18);
+  await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
+  await expect(page.locator(".offer")).toHaveCount(18);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -554,7 +556,7 @@ test("disconnecting keeps the data unless you choose and type otherwise", async 
   await expect(tool(page, "HubSpot").getByRole("button")).toHaveCount(0);
   expect(queries).toEqual(["?data=keep", "?data=delete"]);
   serve(server, {});
-  await expect(tool(page, "HubSpot").getByText("Not connected")).toBeVisible({ timeout: 8000 });
+  await expect(tool(page, "HubSpot").getByRole("button", { name: /^Connect/ })).toBeVisible({ timeout: 8000 });
 });
 
 test("if the stored file can't be deleted, the dialog says what is left to do", async ({ page, api }) => {
@@ -679,7 +681,8 @@ for (const [name, answers, open] of looks) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name.replaceAll(" ", "-")}-${how}.png`, fullPage: true });
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");

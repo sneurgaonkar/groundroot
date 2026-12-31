@@ -184,7 +184,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
               {split.map((one) => (
                 <tr key={one.label}>
                   <th scope="row"><button type="button" className="as-link" aria-pressed={part === one.label} onClick={() => setPart(part === one.label ? null : one.label)}>{one.label}</button></th>
-                  <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="4" width={`${(one.value / top) * 100}%`} /></svg></td>
+                  <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="1" width={`${(one.value / top) * 100}%`} /></svg></td>
                   <td className="num">{shown(card, one.value)}</td>
                   {one.usual !== null && <><td className="num">{shown(card, one.usual)}</td><td className="num">{way(one.difference)}</td></>}
                 </tr>

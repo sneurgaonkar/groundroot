@@ -31,7 +31,7 @@ describe("the sample company", () => {
     expect(standouts.state).toBe("found");
     expect(standouts.found.map((one) => one.id)).toEqual(["leads", "cost_per_qualified_lead", "ad_spend"]);
     expect(standouts.found[0]).toEqual({
-      id: "leads", title: "New leads", state: "below", say: "21, which is 14.5 (41%) below the usual 35.5.",
+      id: "leads", title: "New leads", state: "below", say: "21, which is 14.5 (41%) below the usual 35.5.", short: "21, which is 41% below the usual 35.5.",
       where: "Most of the difference is in LinkedIn: 14.2 fewer than usual. The rest together: 0.3 fewer.",
     });
     expect(standouts.found[2]!.where).toMatch(/^Most of the difference is in LinkedIn: clinic managers: \$3,416 less than usual\./);
@@ -100,7 +100,7 @@ test("the wording holds at the edges", () => {
   expect(standoutsOf([card("leads", 50, 10, { complete: false })])).toMatchObject({ state: "nothing", found: [], held: ["leads"], say: expect.stringMatching(/late or not all here/) });
   expect(standoutsOf([card("leads", 10, 10)]).say).toBe("Nothing is out of the ordinary. The one number we could compare is close to the usual level.");
   expect(standoutsOf([card("won_revenue", 2_180_000, 0)]).found[0]!.say).toBe("$21,800. The usual is $0.");
-  expect(standoutsOf([card("win_rate", 0.24, 0.3)]).found[0]!.say).toBe("24%, which is 6 points below the usual 30%.");
+  expect(standoutsOf([card("win_rate", 0.24, 0.3)]).found[0]).toMatchObject({ say: "24%, which is 6 points below the usual 30%.", short: "24%, which is 6 points below the usual 30%." });
   const against = [{ label: "Referral", value: 160, usual: 10, difference: 150 }, { label: "Email", value: 0, usual: 20, difference: -20 }];
   expect(standoutsOf([card("leads", 160, 30, { against })]).found[0]!.where).toBe("Most of the difference is in Referral: 150 more than usual. The rest together: 20 fewer.");
   expect(standoutsOf([card("leads", 160, 10, { against: [against[0]!] })]).found[0]!.where).toBe("Most of the difference is in Referral: 150 more than usual.");

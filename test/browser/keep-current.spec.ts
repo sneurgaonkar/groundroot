@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { KeepCurrent } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const about: Returns<"module">["module"] = {
   name: "brain", title: "Brain", description: "Your approved company facts.", menu: { group: "main", note: "Your approved facts" }, release: 1, roles: ["owner", "editor", "reader"], enabled: true, dataReady: true, needs: [], reads: [],
@@ -126,8 +127,8 @@ test("looks and reads right", async ({ page, api }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), how).toBeLessThanOrEqual(0);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keep-current-${how}.png`, fullPage: true });
   };
-  await check("light", () => page.emulateMedia({ colorScheme: "light" }));
-  await check("dark", () => page.emulateMedia({ colorScheme: "dark" }));
+  await check("light", () => dark(page, false));
+  await check("dark", () => dark(page));
   await check("phone", () => page.setViewportSize({ width: 390, height: 844 }));
   await check("narrow", () => page.setViewportSize({ width: 320, height: 640 }));
 });

@@ -35,7 +35,7 @@ export const BOARD: Board = {
   standouts: {
     state: "found", say: "The other 8 numbers are close to usual.", held: ["Search clicks with your name", "Search clicks without your name"],
     found: [
-      { id: "leads", title: "Leads", state: "below", say: "31, which is 25 (45%) below the usual 56.", where: "Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer." },
+      { id: "leads", title: "Leads", state: "below", say: "31, which is 25 (45%) below the usual 56.", short: "31, which is 45% below the usual 56.", where: "Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer." },
       { id: "pushed_value", title: "Value of close dates moved later", state: "above", say: "$60,000, which is $40,000 (200%) above the usual $20,000.", where: "Most of the difference is in Referral: $38,000 more than usual. The rest together: $2,000 more." },
       { id: "pushed_deals", title: "Close dates moved later", state: "above", say: "5, which is 3 (150%) above the usual 2.", where: null },
     ],

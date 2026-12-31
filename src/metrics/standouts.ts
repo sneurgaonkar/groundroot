@@ -15,7 +15,7 @@ export const STANDOUT_ORDER: readonly MetricId[] = [
 
 /** `difference` is `value` less `usual`. Together the parts add up to the number, its usual level and its difference. */
 export type PartMove = { label: string; value: number; usual: number; difference: number };
-export type Standout<Id extends string = MetricId> = { id: Id; title: string; state: "above" | "below"; say: string; where: string | null };
+export type Standout<Id extends string = MetricId> = { id: Id; title: string; state: "above" | "below"; say: string; /** The same in fewer words, to open a page with. */ short?: string | undefined; where: string | null };
 export type Standouts<Id extends string = MetricId> = {
   /** "none" means compared and found ordinary. "nothing" means there was nothing to compare, and `say` tells why. */
   state: "found" | "none" | "nothing";
@@ -88,6 +88,7 @@ function standoutOf<Id extends string>(card: Judged<Id>, expected: number): Stan
   const long = expected === comparison.usual ? "" : " for this many days";
   return {
     id, title, state: difference > 0 ? "above" : "below",
+    short: expected === 0 ? undefined : `${show(card.value!)}, which is ${share ? `${percent}%` : sizeOf(difference, unit, currency)} ${difference > 0 ? "above" : "below"} the usual ${show(expected)}${long}.`,
     // With nothing as the usual level, the size of the difference is the number itself.
     say: expected === 0 ? `${show(card.value!)}. The usual is ${show(0)}.` : `${show(card.value!)}, which is ${sizeOf(difference, unit, currency)}${share} ${difference > 0 ? "above" : "below"} the usual ${show(expected)}${long}.`,
     where: where(card, difference),

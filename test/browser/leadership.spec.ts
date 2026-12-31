@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/leadership-summary/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, Refusal, REFUSED, reviewModule, test, TOKEN, VISITOR } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 type Summary = NonNullable<Body["summary"]>;
 const about = { ...reviewModule, name: "leadership-summary", title: "Leadership summary", description: "One page a month for leaders and the board.", roles: ["owner" as const], enabled: true, dataReady: true };
@@ -151,7 +152,8 @@ test("only an approved one can be shared, a link can be ended, and a correction 
 test("on paper there is the summary and nothing else, in dark ink", async ({ page, api }) => {
   await api(answers());
   await open(page);
-  await page.emulateMedia({ media: "print", colorScheme: "dark" });
+  await dark(page);
+  await page.emulateMedia({ media: "print" });
   await expect(page.getByText("Harbor Lane Software: leadership summary, March 2027")).toBeVisible();
   await expect(page.getByText("Draft. Nobody has approved this yet.")).toBeVisible();
   await expect(page.getByText("They were frozen on Mar 1, 2027")).toBeVisible();
@@ -194,7 +196,8 @@ for (const [name, path, given, act] of looks) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/summary-${name}-${how}.png`, fullPage: true });
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");

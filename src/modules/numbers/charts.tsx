@@ -1,6 +1,6 @@
 // Charts as plain SVG. Sizes are attributes, because our content rules block
 // inline styles. Every value is also written out next to or under the chart.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { formatValue } from "../../metrics/format.ts";
 import { day } from "../../web/format.ts";
@@ -28,17 +28,13 @@ export function TrendLine({ card }: { card: Trend }) {
   const known = trend.flatMap((point, i) => (point.value === null ? [] : [{ i, value: point.value }]));
   if (known.length < 2) return null;
   const top = Math.max(...known.map((point) => point.value), 0) || 1;
-  const x = (i: number) => 6 + (i * 148) / Math.max(1, trend.length - 1);
+  const x = (i: number) => 2 + (i * 154) / Math.max(1, trend.length - 1);
   const y = (value: number) => 34 - (value / top) * 28;
   // A week we know nothing about leaves a gap instead of a line across it.
   const path = known.map(({ i, value }, n) => `${n > 0 && known[n - 1]!.i === i - 1 ? "L" : "M"}${x(i).toFixed(1)} ${y(value).toFixed(1)}`).join("");
   const last = known.at(-1)!;
-  // Only under one line without gaps, or the area would hide that a week is missing.
-  const area = known.length === last.i - known[0]!.i + 1 ? `${path}V34H${x(known[0]!.i).toFixed(1)}Z` : null;
   return (
     <svg className="trend" viewBox="0 0 160 40" role="img" aria-label={trendInWords(card)}>
-      <line className="base" x1="6" x2="154" y1="34" y2="34" />
-      {area && <path className="area" d={area} />}
       <path className="line" d={path} />
       <circle cx={x(last.i)} cy={y(last.value)} r="3" />
     </svg>
@@ -46,10 +42,16 @@ export function TrendLine({ card }: { card: Trend }) {
 }
 
 const VERDICTS: Partial<Record<Card["comparison"]["state"], ["up" | "down" | "level", string]>> = { above: ["up", "Above usual"], below: ["down", "Below usual"], usual: ["level", "As usual"] };
-/** The judgment in two words. The sentence with the numbers stands under it. */
+/** The judgment in two words, beside one large number. */
 export function Verdict({ state }: { state: Card["comparison"]["state"] }) {
   const verdict = VERDICTS[state];
   return verdict ? <span className={`verdict ${state}`}><Icon name={verdict[0]} size={14} />{verdict[1]}</span> : null;
+}
+
+/** The same judgment under a number, where the sentence says it already. Only the sign is added. */
+export function Against({ state, children }: { state: Card["comparison"]["state"]; children: ReactNode }) {
+  const verdict = VERDICTS[state];
+  return <p className="against">{verdict && state !== "usual" && <Icon name={verdict[0]} size={14} />}{children}</p>;
 }
 
 /** One number with its change and its last weeks. Home shows a few of the same. */
@@ -60,8 +62,7 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
     <article className={unusual ? "card unusual" : "card"}>
       <h3>{to ? <Link to={to}>{definition.title}</Link> : definition.title}</h3>
       {value === null ? <p className="card-none">Not known</p> : <p className="card-value">{shown(card, value)}</p>}
-      {value !== null && <Verdict state={comparison.state} />}
-      <p className="muted">{value === null ? card.notes[0] ?? comparison.say : comparison.say}</p>
+      <Against state={value === null ? "unknown" : comparison.state}>{value === null ? card.notes[0] ?? comparison.say : comparison.say}</Against>
       <TrendLine card={card} />
       {(card.sample || late || (!complete && value !== null)) && <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
@@ -69,12 +70,14 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
 }
 
 /** Weeks as columns, with the usual level as a line and every value in the table below it. */
-export function WeekColumns({ card }: { card: Weekly }) {
+export function WeekColumns({ card, table = true }: { card: Weekly; /** Without it, only the first and the last week are named. The picture says the rest in words. */ table?: boolean }) {
   const { trend, comparison, definition } = card;
   const [at, setAt] = useState<number | null>(null);
   const usual = comparison.usual;
   const top = Math.max(...trend.map((point) => point.value ?? 0), usual ?? 0) || 1;
-  const y = (value: number) => 150 - (value / top) * 136;
+  // Beside a headline it is the picture of the page, so it is taller there.
+  const floor = table ? 150 : 250;
+  const y = (value: number) => floor - (value / top) * (floor - 14);
   const slot = 600 / trend.length;
   const point = at === null ? null : trend[at]!;
   return (
@@ -83,35 +86,36 @@ export function WeekColumns({ card }: { card: Weekly }) {
         {/* The table under it says the same, so this is not read out again. */}
         <span aria-hidden="true">{point ? <><strong>{shown(card, point.value)}</strong> in the week of {day(point.weekStart)}{!point.complete && ", not complete"}</> : usual === null ? "One column for each week." : `The dashed line is the usual level, ${formatValue(usual, definition.unit, card.currency)}.`}</span>
       </figcaption>
-      <svg viewBox="0 0 600 152" role="img" aria-label={`${definition.title}, week by week. ${trendInWords(card)}`} onPointerLeave={() => setAt(null)}>
-        {[14, 59, 105].map((height) => <line key={height} className="grid" x1="0" x2="600" y1={height} y2={height} />)}
-        <line className="base" x1="0" x2="600" y1="150" y2="150" />
+      <svg viewBox={`0 0 600 ${floor + 2}`} role="img" aria-label={`${definition.title}, week by week. ${trendInWords(card)}`} onPointerLeave={() => setAt(null)}>
+        {table && [14, 59, 105].map((height) => <line key={height} className="grid" x1="0" x2="600" y1={height} y2={height} />)}
+        <line className="base" x1="0" x2="600" y1={floor} y2={floor} />
         {trend.map(({ weekStart, value, complete }, i) => {
-          const height = value === null ? 0 : Math.max(value > 0 ? 2 : 0, 150 - y(value));
+          const height = value === null ? 0 : Math.max(value > 0 ? 2 : 0, floor - y(value));
           const width = Math.min(56, slot * 0.62);
           const left = i * slot + (slot - width) / 2;
           return (
             <g key={weekStart} className={at === i || (at === null && i === trend.length - 1) ? "on" : undefined} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}>
-              <rect className="hit" x={i * slot} y="0" width={slot} height="150" />
-              {height > 0 && <path className={complete ? "column" : "column open"} d={column(left, 150 - height, width, height)} />}
+              <rect className="hit" x={i * slot} y="0" width={slot} height={floor} />
+              {height > 0 && <path className={complete ? "column" : "column open"} d={column(left, floor - height, width, height)} />}
             </g>
           );
         })}
         {usual !== null && <line className="usual" x1="0" x2="600" y1={y(usual)} y2={y(usual)} />}
       </svg>
-      <div className="scroll" tabIndex={0} role="region" aria-label="Every week in a table">
+      {!table && <p className="week-ends" aria-hidden="true"><span>{day(trend[0]!.weekStart)}</span><span>{day(trend.at(-1)!.weekStart)}</span></p>}
+      {table && <div className="scroll" tabIndex={0} role="region" aria-label="Every week in a table">
         <table className="table">
           <thead><tr><th scope="col">Week of</th>{trend.map((item) => <th key={item.weekStart} scope="col" className="num">{day(item.weekStart).replace(/, \d+$/, "")}</th>)}</tr></thead>
           <tbody><tr><th scope="row">{definition.title}</th>{trend.map((item) => <td key={item.weekStart} className="num">{item.value === null ? "–" : shown(card, item.value)}{!item.complete && item.value !== null && <><span aria-hidden="true">*</span><span className="hidden"> not complete</span></>}</td>)}</tr></tbody>
         </table>
-      </div>
+      </div>}
       {trend.some((item) => !item.complete && item.value !== null) && <p className="hint">* Not complete: the tool can still add to this week.</p>}
     </figure>
   );
 }
 /** Round at the top, square on the baseline. */
 const column = (x: number, y: number, width: number, height: number) => {
-  const r = Math.min(4, height, width / 2);
+  const r = Math.min(1.5, height, width / 2);
   return `M${x} ${y + height}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + width - r}Q${x + width} ${y} ${x + width} ${y + r}V${y + height}Z`;
 };
 
@@ -132,7 +136,7 @@ export function BridgeTable({ bridge, link }: { bridge: NonNullable<Body["bridge
   const top = Math.max(bridge.openAtStart, ...steps.map((step) => step.from + step.size), 1);
   const bar = (kind: string, from: number, size: number) => (
     <svg className="bar" aria-hidden="true">
-      <rect className={kind} x={`${(from / top) * 100}%`} width={`${(size / top) * 100}%`} y="4" height="16" rx="3" />
+      <rect className={kind} x={`${(from / top) * 100}%`} width={`${(size / top) * 100}%`} y="8" height="8" rx="1" />
     </svg>
   );
   return (

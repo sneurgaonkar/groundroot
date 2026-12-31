@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { CALLS, DETAIL, ITEMS, PREVIEW, VOICES_PAGE, withVoices } from "./calls-answers.ts";
 import { type Answers, CALLS_STATE, EDITOR, expect, NEVER, READER, Refusal, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
@@ -237,7 +238,7 @@ for (const [name, more, open] of looks) {
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
     await shoot("light");
-    await page.emulateMedia({ colorScheme: "dark" });
+    await dark(page);
     await shoot("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await shoot("phone");

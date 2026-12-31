@@ -134,8 +134,6 @@ function Name({ tool, id, as: As }: { tool: ToolShown; id: string; as: "h3" | "h
   return <As id={id} ref={heading} tabIndex={-1}>{tool.title}</As>;
 }
 
-/** Small groups share a line where there is room. */
-const WIDTH = ["", "one-tool", "two-tools", "more-tools"];
 /** Every tool that isn't connected, by what it is for. */
 function Gallery({ tools, more, act, refresh }: { tools: ToolShown[]; more: boolean; act: (kind: ToolShown["kind"]) => ToolProps["act"]; refresh: ToolProps["refresh"] }) {
   const [search, setSearch] = useState("");
@@ -153,7 +151,7 @@ function Gallery({ tools, more, act, refresh }: { tools: ToolShown[]; more: bool
       {count === 0 && <p className="muted">No tool here matches “{search.trim()}”. A file from any tool works too: look for “file”.</p>}
       <div className="tool-groups">
         {groups.map(({ title, found }) => (
-          <div key={title} className={`tool-group ${WIDTH[Math.min(found.length, 3)]}`}>
+          <div key={title} className="tool-group">
             <h3>{title}</h3>
             <ul className="gallery">{found.map((tool) => <li key={tool.kind}><Offer tool={tool} act={act(tool.kind)} refresh={refresh} /></li>)}</ul>
           </div>
@@ -167,16 +165,18 @@ function Offer({ tool, act, refresh }: ToolProps) {
   const { isOwner } = useSignedIn();
   const id = useId();
   return (
-    <section id={tool.kind} aria-labelledby={id} className="card offer">
+    <section id={tool.kind} aria-labelledby={id} className="offer">
       <div className="offer-head">
         <span className="tile"><Icon name={SIGN[tool.kind]} size={20} /></span>
-        <div><Name tool={tool} id={id} as="h4" /><p className="muted">Not connected</p></div>
+        <Name tool={tool} id={id} as="h4" />
       </div>
-      <p>{tool.description}</p>
-      <details className="more">
-        <summary>What it brings, and who sees it</summary>
-        <div className="stack"><p>{tool.brings}</p><Access tool={tool} route={tool.routes[0]!.route} /></div>
-      </details>
+      <div className="offer-main">
+        <p>{tool.description}</p>
+        <details className="more">
+          <summary>What it brings, and who sees it</summary>
+          <div className="stack"><p>{tool.brings}</p><Access tool={tool} route={tool.routes[0]!.route} /></div>
+        </details>
+      </div>
       {isOwner && <Actions tool={tool} act={act} refresh={refresh} />}
     </section>
   );

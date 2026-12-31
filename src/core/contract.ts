@@ -139,7 +139,7 @@ export const bridgeView = z.object({
 /** What is unusual, in sentences made by code. `held` names the numbers that can't be judged yet. */
 export const standoutsView = z.object({
   state: z.enum(["found", "none", "nothing"]), say: z.string(), held: z.array(z.string()),
-  found: z.array(z.object({ id: metricId, title: z.string(), state: z.enum(["above", "below"]), say: z.string(), where: z.string().nullable() })).max(3),
+  found: z.array(z.object({ id: metricId, title: z.string(), state: z.enum(["above", "below"]), say: z.string(), short: z.string().optional(), where: z.string().nullable() })).max(3),
 });
 export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), standouts: standoutsView, bridge: bridgeView.nullable() });
 export const presetName = z.enum(["this_week", "last_week", "last_4_weeks", "quarter_to_date"]);

@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Calculator } from "../../src/modules/brain/output.ts";
 import { type Answers, expect, homeModule, homePage, NEVER, OWNER, READER, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const about = { ...homeModule, name: "brain", title: "Brain", pages: [{ name: "price-calculator", title: "Price calculator", section: "Playbook", description: "Which plan costs the least.", needs: [], reads: [], dataReady: true }] };
 const owner = { ...OWNER, workspace: { ...OWNER.workspace!, sellsByUsage: true }, modules: [homeModule, about] };
@@ -127,7 +128,7 @@ test("looks and reads right", async ({ page, api }) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/calculator-${how}.png`, fullPage: true });
   };
   await check("light");
-  await page.emulateMedia({ colorScheme: "dark" });
+  await dark(page);
   await check("dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await check("phone");

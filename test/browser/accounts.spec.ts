@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/accounts/output.ts";
 import { connection, connectionsPage, EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
+import { dark } from "./looks.ts";
 
 const accountsModule = { ...OWNER.modules[0]!, name: "accounts", title: "Accounts", description: "What you know about each company, and a half-page brief before each meeting.", menu: { group: "work" as const, note: "Companies and meeting briefs" }, release: 3, needs: ["companies"] };
 const brainModule = { ...OWNER.modules[0]!, name: "brain", title: "Brain", description: "What your company agreed on." };
@@ -286,7 +287,8 @@ for (const [name, path, more, open] of looks) {
       expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");

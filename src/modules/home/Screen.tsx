@@ -7,8 +7,8 @@ import type { IconName } from "../../web/icons.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { countInWords, FOLLOWUPS } from "../follow-ups/count.tsx";
-import { NumberCard } from "../numbers/charts.tsx";
-import { Standouts } from "../numbers/standouts.tsx";
+import { NumberCard, WeekColumns } from "../numbers/charts.tsx";
+import { Opening } from "../numbers/standouts.tsx";
 import type { Body } from "./output.ts";
 
 const RUN = { running: ["plain", "Running"], ok: ["good", "Finished"], partial: ["warn", "Finished in part"], failed: ["bad", "Failed"] } as const;
@@ -30,8 +30,10 @@ export default function Screen({ body }: ScreenProps<Body>) {
     );
   }
   const numberLink = (metric: string) => (canOpen("numbers") ? `/m/numbers?metric=${metric}` : null);
+  const first = numbers.cards.find((card) => card.definition.id === standouts.found[0]?.id);
   return (
     <>
+      <Opening of={standouts} days={days(numbers.period)} to={numberLink} picture={first && <WeekColumns card={first} table={false} />} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
       {numbers.cards.length > 0 && (
         <Section open title="Last week's numbers" note={days(numbers.period)} aside={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>
           <ul className="cards">
@@ -41,7 +43,6 @@ export default function Screen({ body }: ScreenProps<Body>) {
       )}
       <div className="columns">
         <div>
-          <Standouts of={standouts} days={days(numbers.period)} to={numberLink} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
           {canOpen("follow-ups") ? <WaitingToo waiting={body.waiting} /> : <Waiting waiting={body.waiting} followups={null} />}
         </div>
         <div>
@@ -85,9 +86,17 @@ function Waiting({ waiting: { draftFacts, suggestions, review, meetings, questio
   if (items.length === 0) return null;
   return (
     <Section title="Waiting for you">
-      <Rows empty="" items={items.map(({ id, icon, text, detail, to }) => ({ id, icon, title: to ? <Link to={to}>{text}</Link> : text, detail }))} />
+      <div className="counted">
+      <Rows empty="" items={items.map(({ id, icon, text, detail, to }) => ({ id, icon: /^\d/.test(text) ? undefined : icon, title: to ? <Link to={to}><Counted text={text} /></Link> : <Counted text={text} />, detail }))} />
+      </div>
     </Section>
   );
+}
+
+/** How many there are stands in front, so that the eye can run down the numbers. */
+function Counted({ text }: { text: string }) {
+  const [, count, rest] = /^([\d,]+)( .+)$/.exec(text) ?? [];
+  return count === undefined ? text : <><span className="count">{count}</span>{rest}</>;
 }
 
 function Changes({ changes }: Pick<Body, "changes">) {
@@ -96,7 +105,7 @@ function Changes({ changes }: Pick<Body, "changes">) {
   const more = items.length - FIRST_CHANGES;
   return (
     <Section title="What changed" note="Campaigns, website, prices and data, newest first.">
-      <Rows empty="" items={all ? items : items.slice(0, FIRST_CHANGES)} />
+      <div className="dated"><Rows empty="" items={all ? items : items.slice(0, FIRST_CHANGES)} /></div>
       {more > 0 && <div><Button kind="quiet" expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${more} more`}</Button></div>}
     </Section>
   );

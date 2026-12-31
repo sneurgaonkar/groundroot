@@ -5,6 +5,7 @@ import type { Returns } from "../../src/core/contract.ts";
 import type { Topics, VoiceBody } from "../../src/modules/write/output.ts";
 import { type Answers, expect, homePage, NEVER, OWNER, Refusal, REFUSED, test } from "./mock.ts";
 import { asReader, DRAFT, LEGAL, withWrite, writeModule, writePage, writing } from "./write-answers.ts";
+import { dark } from "./looks.ts";
 
 const page_ = (name: string, title: string) => ({ name, title, section: "What to write", description: "Made up for a test.", needs: [], reads: [], dataReady: true });
 const about = { ...writeModule, pages: [page_("topics", "Topics"), page_("voice", "Your voice")] };
@@ -171,7 +172,8 @@ for (const [name, path, more, open] of looks) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/studio-${name.replace(/\W+/g, "-")}-${how}.png`, fullPage: true });
     };
     await check("light");
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await dark(page);
     await check("dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await check("phone");
