@@ -244,7 +244,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
-| PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named |
+| PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
 | Everything but Slack | A CSV file | Nothing outside |
 

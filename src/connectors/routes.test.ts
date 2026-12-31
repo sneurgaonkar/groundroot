@@ -600,7 +600,7 @@ describe("what counts as a signup", () => {
     for (const role of ["editor", "reader"] as const) expect([(await read(role)).status, (await save(RULES, role)).status]).toEqual([403, 403]);
     expect(await save(RULES)).toMatchObject({ status: 200, body: { next: "syncing" } });
     const { body } = await read();
-    expect(body).toEqual({ rules: { signup: "signed_up", steps: RULES.steps, use: "rota_shared", domains: ["agency.example"] }, testers: 1, ownDomains: ["harborlane.example"], events: EVENTS.map(({ id }) => id) });
+    expect(body).toEqual({ rules: { signup: "signed_up", steps: RULES.steps, use: "rota_shared", domains: ["agency.example"], dailyTotals: false }, testers: 1, ownDomains: ["harborlane.example"], events: EVENTS.map(({ id }) => id) });
     expect(JSON.stringify(await kept())).not.toMatch(/tess/i);
     expect(await actions()).toEqual(["connection.choose"]);
   });
@@ -617,6 +617,22 @@ describe("what counts as a signup", () => {
     expect(await db.select().from(signups)).toEqual([]);
     expect(await kept()).toMatchObject({ testers: [] });
     expect(startSync).toHaveBeenCalled();
+  });
+
+  test("daily totals are off until an owner turns them on, stay as they are if nobody says, and leave the signups alone", async () => {
+    await begin("connected");
+    await save(RULES);
+    expect(await kept()).toMatchObject({ dailyTotals: false });
+    await addSignup();
+    startSync.mockClear();
+    expect((await save({ ...RULES, testers: null, dailyTotals: true })).body.next).toBe("syncing");
+    expect(startSync).toHaveBeenCalledOnce();
+    expect([(await db.select().from(signups)).length, await kept(), (await only()).settings.choice!.label]).toMatchObject([1, { dailyTotals: true }, "1 setup step, daily totals of all events"]);
+    // A page that was open since before this version doesn't send it.
+    expect((await save({ ...RULES, testers: null })).body.next).toBe("done");
+    expect(await kept()).toMatchObject({ dailyTotals: true });
+    expect((await save({ ...RULES, testers: null, dailyTotals: false })).body.next).toBe("syncing");
+    expect([(await db.select().from(signups)).length, await kept()]).toMatchObject([1, { dailyTotals: false }]);
   });
 
   test("what can't be right is refused, and nothing changes", async () => {

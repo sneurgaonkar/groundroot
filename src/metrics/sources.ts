@@ -23,12 +23,12 @@ type RowFamily = (typeof BY_ROW)[number];
 const isByRow = (family: Family): family is RowFamily => (BY_ROW as readonly Family[]).includes(family);
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "other_crm", "bigquery"], deals: ["hubspot", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"],
+  leads: ["hubspot", "other_crm", "bigquery"], deals: ["hubspot", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"], events: ["posthog"],
 };
-export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"] };
+export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"], events: ["event_count"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {
   leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
-  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" },
+  search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" }, events: { rows: "events", tool: "PostHog" },
 };
 
 type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };

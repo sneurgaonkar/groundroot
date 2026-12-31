@@ -220,7 +220,7 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
   // https://posthog.com/docs/api and https://posthog.com/docs/api/personal-api-keys
   posthog: {
     label: "Personal API key", heading: "Make a key that can only ask, then paste it", submit: "Connect", isFile: false, letIn: null,
-    how: "You make a personal key in PostHog that may only ask questions about one project. Groundroot asks who signed up and when they did the steps you name, every few hours.",
+    how: "You make a personal key in PostHog that may only ask questions about one project. Groundroot asks who signed up and when they did the steps you name, every few hours. If you want, also how often each event happened, without who did it.",
     steps: [
       "In PostHog, open Settings, then Personal API keys, and press Create personal API key. Name it Groundroot.",
       "Under scopes, set Query to Read, and leave everything else at No access.",

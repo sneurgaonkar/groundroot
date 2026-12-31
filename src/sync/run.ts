@@ -24,7 +24,8 @@ import { closeAlert, openAlert } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
 import { reportsAfterSync } from "../reports/saved.ts";
-import { closeCursor, countSaved, findGone, forgetUnchosen, hasUnchosen, removeGone, removeUnchosen, routeRow } from "./gone.ts";
+import { readRules } from "../signups/shape.ts";
+import { closeCursor, countSaved, findGone, forgetUnchosen, hasEvents, hasUnchosen, removeEvents, removeGone, removeUnchosen, routeRow } from "./gone.ts";
 import { startSync } from "./index.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
@@ -61,7 +62,7 @@ const NIGHT_OVERLAP_HOURS = 26;
 const MESSAGE_OVERLAP_DAYS = 7;
 const HOUR = 60 * 60_000;
 /** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
-const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups"];
+const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups", "events"];
 /** Where a source brings nothing else, these are what its state goes by. Next to daily numbers they only add to them. */
 const ONLY_IF_ALONE: readonly ObjectName[] = ["searches", "links"];
 const decides = (object: ObjectName, all: readonly ObjectName[]): boolean => RECORDS.includes(object) || (ONLY_IF_ALONE.includes(object) && !all.some((one) => RECORDS.includes(one)));
@@ -130,6 +131,9 @@ async function readAll(job: Job): Promise<SyncResult> {
   for (let n = 1, more = plan.unchosen; more; n++) {
     more = await steps.run(`not chosen ${n}`, async () => removeUnchosen(job.env, job.params.sourceId, chosenKinds((await load(job)).source)));
   }
+  for (let n = 1, more = plan.unwantedEvents; more; n++) {
+    more = await steps.run(`no daily totals ${n}`, async () => { const { source, dailyTotals } = await load(job); return !dailyTotals && removeEvents(job.env, source.id); });
+  }
   let pagesLeft = plan.objects.includes("calls") ? MAX_CALL_PAGES : MAX_PAGES;
 
   for (const object of plan.objects) {
@@ -156,7 +160,7 @@ async function readAll(job: Job): Promise<SyncResult> {
 
   if (plan.compares) {
     for (const { object, code, forgotten } of outcomes) {
-      if (code !== null || object === "days" || object === "calls" || !RECORDS.includes(object)) continue;
+      if (code !== null || object === "days" || object === "events" || object === "calls" || !RECORDS.includes(object)) continue;
       const found = await patiently<Counted>(job, `count ${object}`, () => compareCount(job, object, forgotten));
       if (found.state === "counted") gap = (gap ?? false) || found.gap;
       else await steps.run(`count ${object} failed`, async () => { await recordError(job.db, found.code, "job:sync_count", job.params.runId); return true; });
@@ -191,7 +195,7 @@ async function readPickedSince({ env, db, params: { sourceId }, now }: Job, plan
 }
 
 /** Every step starts here, so a sync stops as soon as the tool is disconnected or its lock is gone. */
-async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone: string; weekStartsOn: number; ownerEmails: string[] }> {
+async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone: string; weekStartsOn: number; ownerEmails: string[]; dailyTotals: boolean }> {
   if (!(await keepLock(db, syncLock(params.sourceId), params.runId, now(), LOCK_MINUTES))) throw new AppError("sync_lost_lock");
   const [[source], [space], owners] = await db.batch([
     db.select().from(sources).where(and(eq(sources.id, params.sourceId), ne(sources.status, "disconnected"))),
@@ -199,23 +203,25 @@ async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone
     db.select({ email: user.email }).from(user).where(eq(user.role, "owner")),
   ]);
   if (!source) throw new AppError("sync_lost_lock");
-  return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email) };
+  return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email), dailyTotals: readRules(space?.signupRulesJson).dailyTotals };
 }
 
 /** Only kinds that this version knows. */
 const chosenKinds = (source: SourceRow) => ACTIVITY_KINDS.filter((kind) => TOOLS[kindOf(source)].activity && source.activityKinds?.includes(kind));
 
-async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
-  const { source, zone } = await load(job);
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
+  const { source, zone, dailyTotals } = await load(job);
   const upload = routeOf(source) === "csv";
   const { only } = job.params;
-  const plan = { listsEverything: !upload, unchosen: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
   if (!upload) {
-    const { objects, activity } = TOOLS[kindOf(source)];
+    const { objects: all, activity } = TOOLS[kindOf(source)];
+    // Only if an owner wants them.
+    const objects = all.filter((object) => object !== "events" || dailyTotals);
     const chosen = chosenKinds(source);
     if (activity) await forgetUnchosen(job.env, source.id, chosen).run();
-    return { ...plan, picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
+    return { ...plan, unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
   }
   try {
     const { file } = await openSettings(job.env, source);
@@ -285,7 +291,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const file = upload ? (await openSettings(env, source)).file?.id ?? null : null;
   const saved = readPosition(cursor?.position ?? null, route, file);
   // Days that a tool held back come in with the next sync that has them, however long that took.
-  const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
+  const newest = (object === "days" || object === "events") && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
   const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
@@ -297,7 +303,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
     page = object === "days" ? await connector.read("days.page", { ...range, ...(source.kind === "google_analytics" && !upload && { assistantsFrom: await assistantsFrom(env, source.id, here.from, localDay(now, zone), weekStartsOn) }) }) : object === "searches" ? await connector.read("searches.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
-      : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range)
+      : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range) : object === "events" ? await connector.read("events.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
       : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since })

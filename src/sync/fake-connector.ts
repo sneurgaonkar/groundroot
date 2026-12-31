@@ -15,7 +15,7 @@ export type Script = {
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
   /** Runs before each read. Throw a TryAgain, an AppError or anything else to make that read fail. `nth` counts the reads of this kind, from 1. */
   before?: (read: { action: Action; position: string | null; nth: number }) => void | Promise<void>;
-  messages?: MessageRecord[]; signups?: SignupRecord[];
+  messages?: MessageRecord[]; signups?: SignupRecord[]; events?: DayRecord[];
   counts?: Partial<Record<ObjectName, number>>;
   status?: Status;
 };

@@ -37,6 +37,7 @@ export async function savePage(context: SaveContext, object: ObjectName, records
     case "meetings": return saveMeetings(context, records as MeetingRecord[]);
     case "messages": return saveMessages(context.env, context.sourceId, records as MessageRecord[], context.now);
     case "signups": return [...await saveSignups(context, records as SignupRecord[]), ...saveDays(context, days)];
+    case "events": return saveDays(context, records as DayRecord[]);
     // A call can still turn out to be nobody's customer, so run.ts saves calls with src/calls/save.ts.
     case "calls": throw new AppError("internal");
   }

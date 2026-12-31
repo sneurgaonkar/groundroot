@@ -20,7 +20,7 @@ import { NO_RULES, type SignupRules } from "./shape.ts";
 const SECRET = env.ENCRYPTION_SECRET, ZONE = "America/New_York";
 const KEY = `phx_${"made".repeat(8)}`, ADDRESS = "https://eu.posthog.com/project/123/insights";
 const settings = { key: tidyKey("posthog", KEY, ADDRESS), choice: { id: "eu:123", label: "2 setup steps" } };
-const RULES: SignupRules = { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }, { name: "Built a rota", event: "rota_built" }], use: "rota_shared", domains: ["agency.example"], testers: [] };
+const RULES: SignupRules = { signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }, { name: "Built a rota", event: "rota_built" }], use: "rota_shared", domains: ["agency.example"], dailyTotals: false, testers: [] };
 const iso = (days: number) => later(days).toISOString();
 const person = (id: string, more: Partial<SignupRecord> = {}): SignupRecord => ({ externalId: id, email: null, signedUpAt: iso(-20), lastSeenAt: null, steps: {}, ...more });
 const setRules = (rules: Partial<SignupRules>) => db.update(workspace).set({ signupRulesJson: { ...RULES, ...rules } });

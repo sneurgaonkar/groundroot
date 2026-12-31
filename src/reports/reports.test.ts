@@ -38,7 +38,7 @@ describe("with the sample company", () => {
     for (const id of REPORTS) expect(await refreshReport(await at(), id)).toMatchObject({ made: true, old: false });
     expect(await read("website")).toMatchObject({ page: "website", old: false, builtAt: NOW.toISOString() });
     const all = await read();
-    expect(all.page === "all" && all.reports.map((one) => one.report)).toEqual(REPORTS.filter((id) => id !== "signups")); // the sample has no signups, so that one isn't offered
+    expect(all.page === "all" && all.reports.map((one) => one.report)).toEqual(REPORTS.filter((id) => id !== "signups" && id !== "events")); // the sample has no signups, so that one isn't offered
     const text = JSON.stringify((await db.select().from(reportCache)).map((row) => row.bodyJson));
     for (const table of ["companies", "people", "deals", "owners"]) {
       const { results } = await env.DB.prepare(`SELECT name FROM ${table} WHERE name IS NOT NULL`).all<{ name: string }>();

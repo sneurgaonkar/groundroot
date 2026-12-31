@@ -78,6 +78,13 @@
       "section": "Marketing",
       "description": "For a product that people start by themselves: who signed up, each setup step, who is stuck and who came back.",
       "needs": ["signups"]
+    },
+    {
+      "name": "events",
+      "title": "Product events",
+      "section": "Marketing",
+      "description": "How often each PostHog event happened, such as page views and clicks, next to the four weeks before, and how many people did it.",
+      "needs": ["daily_metrics"]
     }
   ]
 }

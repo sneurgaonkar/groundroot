@@ -24,7 +24,7 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
-export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", ...ACTIVITY_OBJECTS] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", "events", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
@@ -165,6 +165,8 @@ export type Reads = {
   "messages.page": { params: Position & { from: string; to: string }; gives: Page<MessageRecord> };
   /** `from` and `to` are days in the workspace's time zone. */
   "signups.page": { params: Position & { from: string; to: string }; gives: Page<SignupRecord> };
+  /** How often each event happened on each day. `from` and `to` are days in the workspace's time zone. */
+  "events.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
   "pipelines.page": { params: Position; gives: Page<PipelineRecord> };
   "owners.page": { params: Position; gives: Page<OwnerRecord> };
   "forms.page": { params: Position; gives: Page<FormRecord> };

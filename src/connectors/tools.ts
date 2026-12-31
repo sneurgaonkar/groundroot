@@ -184,9 +184,9 @@ export const TOOLS: Record<ToolKind, Tool> = {
     uploads: [],
   },
   posthog: {
-    kind: "posthog", title: "PostHog", description: "Who signs up for your product, and how far they get.",
-    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back.",
-    routes: ["direct"], objects: ["signups"], choice: STEPS, uploads: [],
+    kind: "posthog", title: "PostHog", description: "Who signs up for your product, how far they get, and what is used.",
+    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back. If you want, also how often each event happens on each day.",
+    routes: ["direct"], objects: ["signups", "events"], choice: STEPS, uploads: [], daysBehind: 1,
   },
   other_product: {
     kind: "other_product", title: "Another product tool", description: "Signups from any other tool that can save them as a file.",
@@ -241,7 +241,9 @@ export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TO
  * never added to `ad_spend`, `ad_clicks` or `ad_leads`. `visitors_7_days` and
  * `visitors_28_days` count different people over the days that end on that day.
  * They are never added up over days. `signups_28_days` is a product tool's own
- * count of new people over the 28 days that end on that day.
+ * count of new people over the 28 days that end on that day. `event_count` says how
+ * often each `event` of a product happened, and `event_people` how many different
+ * people did it on that day, which can't be added up over days either.
  *
  * `ai_sessions` and `ai_key_events` are the visits of the channel "AI
  * assistants" by `assistant`, and `ai_page_sessions` and `ai_page_key_events`
@@ -253,7 +255,7 @@ export const DAY_METRICS = [
   "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",
   "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
   "ad_keyword_spend", "ad_keyword_clicks", "ad_keyword_leads", "ad_term_spend", "ad_term_clicks", "ad_term_leads", "ad_page_spend", "ad_page_clicks", "ad_page_leads",
-  "ai_sessions", "ai_key_events", "ai_page_sessions", "ai_page_key_events",
+  "ai_sessions", "ai_key_events", "ai_page_sessions", "ai_page_key_events", "event_count", "event_people",
 ] as const;
 /** The part of a day that belongs to none of the named pages or devices. */
 export const REST = "All others";

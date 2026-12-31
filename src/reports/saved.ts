@@ -26,7 +26,7 @@ async function madeFrom(ctx: MetricsContext, id: ReportId): Promise<{ stamp: str
   const [{ ids, lastOkAt }, words] = await Promise.all([
     feeding(ctx, id), ctx.db.get<{ stamp: string }>(sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(status = 'approved'), 0) as stamp from ${facts} where key glob 'definition.*'`),
   ]);
-  return { stamp: JSON.stringify([REPORT_VERSION, timeZone, currency, weekStartsOn, fiscalYearStartMonth, ids, words?.stamp, ...(id === "signups" ? [signupRulesJson] : [])]), lastOkAt };
+  return { stamp: JSON.stringify([REPORT_VERSION, timeZone, currency, weekStartsOn, fiscalYearStartMonth, ids, words?.stamp, ...(id === "signups" || id === "events" ? [signupRulesJson] : [])]), lastOkAt };
 }
 
 type Copy = Shown & { at: Date };
@@ -80,7 +80,7 @@ const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
   const visits = kind === "google_analytics", searches = kind === "search_console" || kind === "seo_files";
   const ads = kind === "google_ads" || kind === "ad_spend", crm = objects.includes("deals") || objects.includes("contacts");
-  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, signups: objects.includes("signups") || crm };
+  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, signups: objects.includes("signups") || crm, events: objects.includes("events") };
   return REPORTS.filter((id) => fed[id]);
 };
 

@@ -10,6 +10,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Fixed: calls, meetings and other activity from HubSpot that belong to no deal, company or contact stopped the rest of their kind from coming in.
 - Fixed: activity from HubSpot that you pick while a sync is running now comes in right after that sync. Before, it waited until night.
 - PostHog can be connected before your product sends an event for signups or real use. Choose "We don't have one yet" and pick it later.
+- PostHog can also bring daily totals of every event: how often it happened, and how many people did it, never who. It is off until an owner turns it on at PostHog under Connections. The new Product events report shows them next to the four weeks before.
 - Fixed: approving a weekly review or leadership summary right after saving a change could say that someone else had changed it.
 - Sign-in with three roles: owner, editor and reader. The first account needs the setup code typed during install.
 - Pages can be kept for leaders only. To everyone else they don't exist: not in the menu, the search, Ask or an assistant. Nobody can change their own role, and work that runs by itself at night can touch only the data on its own list.

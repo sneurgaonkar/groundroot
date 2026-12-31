@@ -15,6 +15,7 @@ import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
 import type { Report, ReportId } from "./shape.ts";
 import { signups, SIGNUP_SHOWS, signupRows, type SignupShow } from "./signups.ts";
+import { events, eventSource } from "./events.ts";
 import { articleWeeks, content } from "./content.ts";
 import { search } from "./search.ts";
 import { readPart } from "./search-words.ts";
@@ -26,8 +27,8 @@ export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
 export const REPORT_VERSION = 3;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, assistants, pipeline, funnel, signups };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, assistants, pipeline, funnel, signups, events };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"], events: ["events"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
@@ -50,11 +51,12 @@ export function reportsWith(show: string): ReportId[] {
   if (isStep(show)) return ["funnel"];
   if (isPaid(show) || show.startsWith("ad_keyword_") || show.startsWith("ad_term_") || show.startsWith("ad_page_")) return ["paid"];
   if (isSignups(show)) return ["signups"];
+  if (show === "event_count") return ["events"];
   if (show === "found_clicks") return ["search", "content"];
   if (show === "found_views") return ["search"];
   if (show.startsWith("article_")) return ["content"];
   if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : show.startsWith("ai_") ? ["assistants"] : ["website"];
-  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
+  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && id !== "events" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
 }
 
 /** What a number in a report means, and the rows behind it. */
@@ -102,11 +104,11 @@ async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part,
     const weeks = [...await articleWeeks(ctx, period, period.from)].map(([week, one]) => ({ week, value: show === "article_clicks" ? one.clicks : one.views })).filter((one) => one.value > 0).sort((a, b) => (a.week < b.week ? 1 : -1));
     return { rows: weeks.map(({ week, value }) => ({ id: week, kind: "day", title: "All articles", detail: null, on: week, value })), total: weeks.length, next: null };
   }
-  const { visits } = (await prepare(ctx, ["sessions"])).sources;
-  if (!visits) return nothing;
+  const source = show === "event_count" ? await eventSource(ctx) : (await prepare(ctx, ["sessions"])).sources.visits;
+  if (!source) return nothing;
   const cursor = readCursor(after);
   if (cursor && !/^\d{4}-\d{2}-\d{2}$/.test(cursor.value)) throw new AppError("bad_input");
   // Google gives one count for the 28 days that end on the last one, and nothing smaller that adds up to it.
   const [metric, days] = show === "visitors" ? ["visitors_28_days", { from: period.to, to: period.to }] : [show, period];
-  return page(await dayRows(ctx, metric, visits, days, { label: part, terms: null, after: cursor, size }), (row) => row.at, (row) => ({ id: row.id, kind: "day", title: row.title || "Google's count for the 28 days that end on this day", detail: null, on: String(row.at), value: row.value }));
+  return page(await dayRows(ctx, metric, source, days, { label: part, terms: null, after: cursor, size }), (row) => row.at, (row) => ({ id: row.id, kind: "day", title: row.title || "Google's count for the 28 days that end on this day", detail: null, on: String(row.at), value: row.value }));
 }
