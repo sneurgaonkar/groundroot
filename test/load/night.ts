@@ -10,6 +10,9 @@ import { seconds, type Line } from "./report.ts";
 const LONG_MS = 5_000;
 const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "signups"];
 const STEPS: [name: string, step: string][] = [
+  ["Night: the history of deals, the first time", "history"],
+  ["Night: the history of deals, after 200 deals changed", "history"],
+  ["Night: the history of deals, with nothing new", "history"],
   ["Night: all reports after a CRM sync", "reports"],
   ...REPORTS.map((id): [string, string] => [`Night: the ${id} report`, `report:${id}`]),
   ["Night: finished weeks, the first time", "weeks"],
@@ -49,7 +52,9 @@ export async function measureNight(files: { main: string; search: string }, only
   try {
     for (const [name, step] of STEPS) {
       if (only && !only.some((part) => name.includes(part))) continue;
-      if (name.endsWith("the first time")) await change((db) => db.exec("DELETE FROM metric_snapshots"));
+      if (name.endsWith("weeks, the first time")) await change((db) => db.exec("DELETE FROM metric_snapshots"));
+      if (name.endsWith("deals, the first time")) await change((db) => db.exec("DELETE FROM deal_steps; DELETE FROM deal_histories"));
+      if (name.endsWith("200 deals changed")) await change((db) => db.exec("UPDATE deals SET amount = coalesce(amount, 0) + 100 WHERE rowid % 50 = 0; UPDATE deal_events SET happened_at = happened_at + 1000 WHERE deal_id IN (SELECT id FROM deals WHERE rowid % 50 = 0)"));
       // The lines of 50 calls once more, under new names, as if those calls came in today.
       if (name.endsWith("a day's calls")) await change((db) => db.exec(`INSERT INTO utterances (id, call_id, position, speaker_ref, is_customer, start_second, text, created_at)
         SELECT id || 'x', call_id, position + 1000, speaker_ref, is_customer, start_second, text, ${Date.now()} FROM utterances ORDER BY rowid DESC LIMIT 3000`));

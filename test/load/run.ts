@@ -46,6 +46,8 @@ async function measure(lines: Line[]): Promise<void> {
     say(`And what belongs to somebody: ${Object.entries(await fillPeople(files.main, SECRET, short ? 10 : 60)).map(([name, count]) => `${name} ${count.toLocaleString("en-US")}`).join(", ")}.`);
   });
 
+  // As after the first sync: the history of deals is there, and the finished weeks aren't.
+  await runScheduler();
   const pages = async (when: string, list?: typeof PAGES) => { if (parts.has("pages")) { say(`Opening pages${when}.`); lines.push(...await measurePages(measurers[0]!, loads, when, only, list)); } };
   const reads = async (when: string, more: { only?: string[] | null; refresh?: boolean } = {}) => { if (parts.has("reads")) { say(`Asking for rows, filters and searches${when}.`); lines.push(...await measureReads(measurers, { loads, calls: size.calls, when, only, ...more })); } };
   await pages(", first day", PAGES);

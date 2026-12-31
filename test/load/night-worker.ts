@@ -10,6 +10,7 @@ import { getWorkspace } from "../../src/core/settings.ts";
 import { openDb } from "../../src/db/index.ts";
 import { LINK_TABLES, linksInTheMorning } from "../../src/links/look.ts";
 import { buildReport, REPORTS } from "../../src/metrics/index.ts";
+import { keepHistories } from "../../src/metrics/history.ts";
 import { saveWeeks } from "../../src/metrics/snapshots.ts";
 import { asJob } from "../../src/ops/identity.ts";
 import { tidyUp } from "../../src/ops/tidy.ts";
@@ -75,6 +76,7 @@ export default {
     const context = { db, env, now, workspace };
     const steps: Record<string, () => Promise<unknown>> = {
       reports: () => reportsAfterSync(db, "hubspot", now, "load-test"),
+      history: () => keepHistories(context),
       weeks: () => saveWeeks(context),
       search: () => tidyIndex(env),
       links: () => linksInTheMorning({ ...context, ...asJob({ env, db }, "links", LINK_TABLES) }, ask, fetcher),
