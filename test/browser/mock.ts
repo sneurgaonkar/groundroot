@@ -279,7 +279,11 @@ export const test = base.extend<{ api: (answers?: Answers) => Promise<Api_> }>({
     await page.clock.setFixedTime(NOW);
     await use(page);
     // Wherever the test ended, which for the looks of a page is a small phone.
-    if (!page.isClosed() && page.url().startsWith("http")) problems.push(...(await squeezed(page)).map((text) => `squeezed: ${text}`));
+    if (!page.isClosed() && page.url().startsWith("http")) {
+      // Each computer brings its own letters. These are about the widest.
+      await page.evaluate(() => { const sheet = document.styleSheets[0]; sheet?.insertRule('* { font-family: "DejaVu Sans", Verdana, sans-serif !important }', sheet.cssRules.length); });
+      problems.push(...(await squeezed(page)).map((text) => `squeezed: ${text}`));
+    }
     expect(problems).toEqual([]);
   },
   api: async ({ page }, use) => { await use((answers = {}) => answerWith(page, answers)); },

@@ -488,6 +488,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .row-aside > .quiet:first-child { margin-inline-start: -0.5rem; }
   /* Under the text on every row, however long the text is. */
   .row-main + .row-aside:not(:has(button)) { flex-basis: 100%; }
+  /* With a sign in front, too. These lists have a layout of their own. */
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) { flex-wrap: wrap; }
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) > .row-main { flex: 1 1 calc(100% - 2.125rem); }
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) > .row-aside { padding-inline-start: 2.125rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
