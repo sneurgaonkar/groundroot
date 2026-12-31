@@ -261,6 +261,9 @@ meter { width: 8rem; vertical-align: middle; margin-inline-start: 0.5rem; }
 /* Its own frame, or the words that only screen readers get stick out of the page on a phone. */
 .scroll { position: relative; overflow-x: auto; }
 .scroll td { white-space: nowrap; }
+/* A long heading takes a few lines, never one word or less on each. The weeks behind a chart have short ones. */
+.scroll th { min-width: 6.5rem; }
+figure .scroll th { min-width: 0; }
 
 .day { margin-top: 2rem; }
 .events { position: relative; margin-top: 0.5rem; }
@@ -485,6 +488,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .row-aside > .quiet:first-child { margin-inline-start: -0.5rem; }
   /* Under the text on every row, however long the text is. */
   .row-main + .row-aside:not(:has(button)) { flex-basis: 100%; }
+  /* With a sign in front, too. These lists have a layout of their own. */
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) { flex-wrap: wrap; }
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) > .row-main { flex: 1 1 calc(100% - 2.125rem); }
+  .rows > li:has(> .tile):not(:is(.logs, .watched, .counted, .settings) *):not(:has(> .row-aside button)) > .row-aside { padding-inline-start: 2.125rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
@@ -1517,6 +1524,9 @@ dialog input[type="file"]::file-selector-button, .entry input[type="file"]::file
   .tool { grid-template-columns: auto minmax(0, 1fr); }
   .tool > .actions, .tool > .note, .tool-manage { grid-column: 1 / -1; justify-content: flex-start; }
   .section-aside:has(.tool-search), .tool-search, .tool-search input { width: 100%; }
+  .offer { grid-template-columns: minmax(0, 1fr) auto; }
+  .offer-main { grid-column: 1 / -1; grid-row: 2; padding-inline-start: 2.125rem; }
+  .offer .actions { flex-direction: column; align-items: stretch; }
   .person { grid-template-columns: auto minmax(0, 1fr) auto; }
   .person-state { grid-column: 2 / -1; grid-row: 2; }
   .person > .button { grid-column: 2; grid-row: 3; justify-self: start; margin-inline-start: -0.5rem; }
