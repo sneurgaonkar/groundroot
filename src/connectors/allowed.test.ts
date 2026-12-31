@@ -19,7 +19,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
     ...["companies", "contacts", "deals"].flatMap((object) => [`POST ${HUB}/${object}`, `PATCH ${HUB}/${object}/1`, `DELETE ${HUB}/${object}/1`, `PUT ${HUB}/${object}/1/associations/deals/2`, ...["create", "update", "upsert", "archive"].map((what) => `POST ${HUB}/${object}/batch/${what}`), `POST ${HUB}/${object}/merge`, `POST ${HUB}/${object}/gdpr-delete`]),
     ...["emails", "calls", "meetings", "notes", "tasks"].flatMap((kind) => [
-      `GET ${HUB}/${kind}`, `GET ${HUB}/${kind}/1`, `POST ${HUB}/${kind}`, `PATCH ${HUB}/${kind}/1`, `DELETE ${HUB}/${kind}/1`, ...["read", "create", "update", "archive"].map((what) => `POST ${HUB}/${kind}/batch/${what}`),
+      `GET ${HUB}/${kind}`, `GET ${HUB}/${kind}/1`, `POST ${HUB}/${kind}`, `PATCH ${HUB}/${kind}/1`, `DELETE ${HUB}/${kind}/1`, ...[...(kind === "tasks" ? ["read"] : []), "create", "update", "archive"].map((what) => `POST ${HUB}/${kind}/batch/${what}`),
       ...["create", "archive", "associate/default", "labels/archive"].map((what) => `POST ${LINKS}/${kind}/deals/batch/${what}`), `POST ${LINKS}/${kind}/tickets/batch/read`, `POST ${LINKS}/deals/${kind}/batch/read`,
     ]),
     "GET https://api.hubapi.com/crm/owners/2026-09/1", "POST https://api.hubapi.com/crm/owners/2026-09", ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} https://api.hubapi.com/marketing/v3/forms`, `${method} https://api.hubapi.com/marketing/v3/forms/1`]),

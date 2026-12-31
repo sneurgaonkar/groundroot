@@ -7,6 +7,7 @@ import { z } from "zod";
 import { askModel, type AskModel } from "../ai/index.ts";
 import { fill, idsIn, sentencesOf, verify } from "../ai/verify.ts";
 import type { answerPart, answerView } from "../core/contract.ts";
+import { textsAreOn } from "../crm-text/store.ts";
 import { localDay, weekdayOf, weekStart } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import type { Role } from "../core/http.ts";
@@ -20,7 +21,7 @@ import { answerDraft, asksForDraft } from "./draft.ts";
 import { earlierForAi, FOLLOW_UP, wrongReading, type Earlier } from "./follow-up.ts";
 import { asksForPage, joinLookups, look, lookupForm, manyTimes, MAX_LOOKUPS, realDoors, toLookup, type Doors, type Lookup, type LookupForm } from "./lookups.ts";
 import { gather, type Found, type Gathered } from "./packet.ts";
-import { borrowedWords, PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
+import { borrowedWords, CRM_PLAN, CRM_WRITE, PLAN_INSTRUCTION, WRITE_RULES } from "./instructions.ts";
 import { daysNamedIn, hasMoreParts, MISSING, MISSING_TEXT, NOT_FOUND, notMeasured, REFUSAL_TEXT, REFUSALS, type Missing, type Refusal } from "./refuse.ts";
 
 export type Answer = z.output<typeof answerView>;
@@ -29,6 +30,8 @@ export type AskContext = {
   env: Env; db: Db; workspace: Workspace; role: Role; now: Date; doors?: Doors; ask?: AskModel; timeoutMs?: number;
   /** The turns before this one, from the database. Only the step that picks lookups gets to see them. */
   earlier?: readonly Earlier[];
+  /** See LookupContext. */
+  withoutCrmText?: boolean;
   /** Gets what was looked up, before the AI writes about it. */
   onFound?: (found: Answer) => void;
   /** Gets the lookups that were chosen, and how a follow-up was read if that isn't as it was typed. */
@@ -84,7 +87,8 @@ async function answerFromData(ctx: AskContext, typed: string, lacks: (missing: M
   const ask = ctx.ask ?? askModel;
   const blank = await blankAnswer(ctx, typed);
   const notHere = (missing: Missing): Answer => ({ ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[missing] });
-  const sure = notMeasured(typed);
+  const crmText = !ctx.withoutCrmText && await textsAreOn(ctx.env);
+  const sure = notMeasured(typed, crmText);
   if (sure && !hasMoreParts(typed)) return notHere(sure);
 
   const { workspace, now, env, db } = ctx;
@@ -101,11 +105,12 @@ async function answerFromData(ctx: AskContext, typed: string, lacks: (missing: M
   const material = { today, weekday: WEEKDAYS[weekdayOf(today)], weeks_start_on: WEEKDAYS[workspace.weekStartsOn], this_week_started: weekStart(today, workspace.weekStartsOn), fiscal_year_starts_in_month: workspace.fiscalYearStartMonth };
   const step = { job: "ask.plan", module: MODULE } as const;
   const asking = { env, db, now, timeoutMs: ctx.timeoutMs };
+  const planning = PLAN_INSTRUCTION + (crmText ? CRM_PLAN : "");
   // The first question of a chat goes out exactly as one without a chat.
   const plan: Plan & { question?: string } = earlier.length === 0
-    ? await ask(asking, { ...step, instruction: PLAN_INSTRUCTION, schema: planSchema.superRefine(({ lookups }, check) => rightDays(typed, lookups, check)), material: { ...material, question: typed } })
+    ? await ask(asking, { ...step, instruction: planning, schema: planSchema.superRefine(({ lookups }, check) => rightDays(typed, lookups, check)), material: { ...material, question: typed } })
     : await ask(asking, {
-      ...step, instruction: PLAN_INSTRUCTION + FOLLOW_UP, material: { ...material, earlier: earlierForAi(earlier), question: typed },
+      ...step, instruction: planning + FOLLOW_UP, material: { ...material, earlier: earlierForAi(earlier), question: typed },
       schema: nextQuestionSchema.superRefine(async ({ question, lookups }, check) => {
         const wrong = await wrongReading(db, namesIn, question, typed, earlier);
         if (wrong) check.addIssue({ code: "custom", path: ["question"], message: wrong });
@@ -115,7 +120,7 @@ async function answerFromData(ctx: AskContext, typed: string, lacks: (missing: M
   const question = plan.question ?? typed;
   ctx.onPlan?.({ lookups: plan.lookups, reading: question === typed ? null : question });
   // "And how many followers?" can hide in a follow-up, so its whole question is checked like any other.
-  const guess = notMeasured(question);
+  const guess = notMeasured(question, crmText);
   if (guess && !hasMoreParts(question)) { lacks(guess); return notHere(guess); }
 
   lacks(plan.missing);
@@ -164,7 +169,7 @@ export const sampleLoaded = async (db: Db): Promise<boolean> => (await db.select
 /** Runs the lookups. The answer it gives is already complete, only without prose. */
 async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null): Promise<{ answer: Answer; gathered: Gathered | null }> {
   const chosen = joinLookups(ctx, lookups.slice(0, MAX_LOOKUPS));
-  const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors, ownNames: manyTimes(ctx, chosen) };
+  const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors, ownNames: manyTimes(ctx, chosen), withoutCrmText: ctx.withoutCrmText };
   const found: Found[] = [];
   for (const lookup of chosen) found.push(await look(inner, lookup));
   const gathered = gather(found);
@@ -227,7 +232,7 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
     });
     if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
   });
-  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipeOf(ctx.db, MODULE)}\n${WRITE_RULES}`, material, schema });
+  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipeOf(ctx.db, MODULE)}\n${WRITE_RULES}${[...sources.values()].some((source) => source.crm) ? CRM_WRITE : ""}`, material, schema });
   return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }
 

@@ -35,7 +35,7 @@ export { retireOldConnections } from "./retired.ts";
 export { recordLink } from "./hubspot/links.ts";
 export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 export { ACTIVITY_WORDS, TOOLS } from "./tools.ts";
-export { ACTIVITY_KINDS, ANSWER_KINDS, isAnswerKind } from "./types.ts";
+export { ACTIVITY_KINDS, ANSWER_KINDS, isAnswerKind, TEXT_KINDS, textFlag, type TextKind } from "./types.ts";
 export { askProvider, MOST_SEARCHES, MOST_TOKENS_OUT, STOPS_ASKING, type Said } from "./answers/index.ts";
 export type { AnswerKind, Connector, SourceRow, ToolKind } from "./types.ts";
 

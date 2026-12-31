@@ -12,7 +12,9 @@ import { openConnector, openSettings, routeOf, type OpenConnector } from "../con
 import { kindOf } from "../connectors/settings.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { TOOLS } from "../connectors/tools.ts";
-import { ACTIVITY_KINDS, isActivity, MissingRight, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { ACTIVITY_KINDS, isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { cleanText } from "../crm-text/clean.ts";
+import { crmText, dropAnswers, textsRow, type TextRow } from "../crm-text/store.ts";
 import { addDays, dayRange, localDay, localParts, weekdayOf, weekStart } from "../core/dates.ts";
 import { ownDomainsOf } from "../core/domains.ts";
 import { AppError } from "../core/errors.ts";
@@ -25,7 +27,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, finishOk, keepLock } from "../ops/locks.ts";
 import { reportsAfterSync } from "../reports/saved.ts";
 import { readRules } from "../signups/shape.ts";
-import { closeCursor, countSaved, findGone, forgetUnchosen, hasEvents, hasUnchosen, removeEvents, removeGone, removeUnchosen, routeRow } from "./gone.ts";
+import { closeCursor, countSaved, findGone, forgetTexts, forgetUnchosen, hasEvents, hasTexts, hasUnchosen, removeEvents, removeGone, removeUnchosen, routeRow } from "./gone.ts";
 import { startSync } from "./index.ts";
 import { LOCK_MINUTES, syncLock, type SyncParams } from "./locks.ts";
 import { runDelete } from "./remove.ts";
@@ -54,6 +56,8 @@ const MAX_CALL_PAGES = 300;
 const FIRST_WEEKS = 26;
 /** A page of activity takes three requests more than one of records. */
 const ACTIVITY_WEIGHT = 2;
+/** With the texts, up to four more. */
+const TEXT_WEIGHT = 4;
 /** A new record can take a moment to show up in HubSpot's search. */
 const OVERLAP_HOURS = 1;
 /** At night, the whole day once more: its activity may belong to a company or a deal that came in only now. */
@@ -87,10 +91,12 @@ const position = z.object({
   rowsIn: z.number(), skipped: z.number(), examples: z.array(skippedRecord),
   /** Records of people who asked to be forgotten. They are at the tool and not here, which is as it should be. */
   forgotten: z.number().default(0),
+  /** For activity: the key may not read what was written. */
+  noTexts: z.boolean().default(false),
 });
 type Position = z.output<typeof position>;
 
-type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[] };
+type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[]; noTexts?: boolean };
 type Waiting = { state: "wait"; code: string; seconds: number; counts: Counts | null };
 /** This code never leaves this file. See Outcome.noRight. */
 const NO_RIGHT = "no_right";
@@ -131,13 +137,20 @@ async function readAll(job: Job): Promise<SyncResult> {
   for (let n = 1, more = plan.unchosen; more; n++) {
     more = await steps.run(`not chosen ${n}`, async () => removeUnchosen(job.env, job.params.sourceId, chosenKinds((await load(job)).source)));
   }
+  for (let n = 1, more = plan.texts; more; n++) {
+    more = await steps.run(`texts not wanted ${n}`, async () => {
+      const { source, keepDays } = await load(job);
+      await job.env.DB.batch(dropAnswers(job.env));
+      return crmText.drop(job.env, { keepDays, now: job.now(), sourceId: source.id });
+    });
+  }
   for (let n = 1, more = plan.unwantedEvents; more; n++) {
     more = await steps.run(`no daily totals ${n}`, async () => { const { source, dailyTotals } = await load(job); return !dailyTotals && removeEvents(job.env, source.id); });
   }
   let pagesLeft = plan.objects.includes("calls") ? MAX_CALL_PAGES : MAX_PAGES;
 
   for (const object of plan.objects) {
-    const weight = isActivity(object) ? ACTIVITY_WEIGHT : 1;
+    const weight = isActivity(object) ? (plan.texts ? TEXT_WEIGHT : ACTIVITY_WEIGHT) : 1;
     const read = await readObject(job, object, before, Math.floor(pagesLeft / weight));
     pagesLeft -= read.pages * weight;
     // Only names came in: that alone is no sync that worked.
@@ -158,6 +171,14 @@ async function readAll(job: Job): Promise<SyncResult> {
     before.skipped += outcome.skipped;
   }
 
+  // The search holds copies of what was changed or deleted above. If it can't be reached, the records are in all the same, and the night does it.
+  if (plan.texts) {
+    await steps.run("texts search", async () => {
+      await load(job);
+      return crmText.tidy(job.env).catch(async (error: unknown) => { await recordError(job.db, codeOf(error), "job:sync", job.params.runId); return false; });
+    });
+  }
+
   if (plan.compares) {
     for (const { object, code, forgotten } of outcomes) {
       if (code !== null || object === "days" || object === "events" || object === "calls" || !RECORDS.includes(object)) continue;
@@ -174,7 +195,7 @@ async function readAll(job: Job): Promise<SyncResult> {
   // Activity is in no report.
   if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
   // A run that failed would only fail again.
-  if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity)));
+  if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity), outcomes.filter((one) => one.code === null && !one.noRight).map(({ object }) => object)));
   return { status };
 }
 
@@ -182,9 +203,16 @@ async function readAll(job: Job): Promise<SyncResult> {
  * An owner can pick other activity while a sync runs, and it can't start another one then. The lock is free by now:
  * whoever picks from here on starts a sync, and whoever picked before is seen here. So no choice waits for the night.
  */
-async function readPickedSince({ env, db, params: { sourceId }, now }: Job, planned: readonly ObjectName[]): Promise<boolean> {
+async function readPickedSince({ env, db, params: { sourceId }, now }: Job, planned: readonly ObjectName[], read: readonly ObjectName[]): Promise<boolean> {
   const [source] = await db.select().from(sources).where(and(eq(sources.id, sourceId), ne(sources.status, "disconnected")));
-  if (!source || chosenKinds(source).map((kind) => `activity_${kind}`).join() === planned.join()) return false;
+  if (!source) return false;
+  const same = chosenKinds(source).map((kind) => `activity_${kind}`).join() === planned.join();
+  // The text of a kind that was just read, and was turned on too late for this read to bring all of it. Or one that was turned off.
+  const texts = chosenTexts(source).filter((kind) => read.includes(`activity_${kind}`));
+  const { results } = await env.DB.prepare("SELECT object FROM sync_cursors WHERE source_id = ?1 AND object GLOB 'activity_*:text'").bind(sourceId).all<{ object: string }>();
+  const have = new Set(results.map(({ object }) => object));
+  const changed = texts.some((kind) => !have.has(textsRow(kind))) || TEXT_KINDS.some((kind) => have.has(textsRow(kind)) && !chosenTexts(source).includes(kind));
+  if (same && !changed) return false;
   try {
     return await startSync(env, db, sourceId, now(), "activity");
   } catch (error) {
@@ -195,7 +223,7 @@ async function readPickedSince({ env, db, params: { sourceId }, now }: Job, plan
 }
 
 /** Every step starts here, so a sync stops as soon as the tool is disconnected or its lock is gone. */
-async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone: string; weekStartsOn: number; ownerEmails: string[]; dailyTotals: boolean }> {
+async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone: string; weekStartsOn: number; ownerEmails: string[]; dailyTotals: boolean; keepDays: number }> {
   if (!(await keepLock(db, syncLock(params.sourceId), params.runId, now(), LOCK_MINUTES))) throw new AppError("sync_lost_lock");
   const [[source], [space], owners] = await db.batch([
     db.select().from(sources).where(and(eq(sources.id, params.sourceId), ne(sources.status, "disconnected"))),
@@ -203,25 +231,28 @@ async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone
     db.select({ email: user.email }).from(user).where(eq(user.role, "owner")),
   ]);
   if (!source) throw new AppError("sync_lost_lock");
-  return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email), dailyTotals: readRules(space?.signupRulesJson).dailyTotals };
+  return { source, zone: space?.timeZone ?? "UTC", weekStartsOn: space?.weekStartsOn ?? MONDAY, ownerEmails: owners.map((one) => one.email), dailyTotals: readRules(space?.signupRulesJson).dailyTotals, keepDays: space?.transcriptDays ?? 180 };
 }
 
 /** Only kinds that this version knows. */
 const chosenKinds = (source: SourceRow) => ACTIVITY_KINDS.filter((kind) => TOOLS[kindOf(source)].activity && source.activityKinds?.includes(kind));
 
-async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
+/** The kinds whose text is copied too. */
+const chosenTexts = (source: SourceRow) => TEXT_KINDS.filter((kind) => chosenKinds(source).includes(kind) && source.activityKinds?.includes(textFlag(kind)));
+
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there text to read, or was there any? */ texts: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
   const { source, zone, dailyTotals } = await load(job);
   const upload = routeOf(source) === "csv";
   const { only } = job.params;
-  const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, texts: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
   if (!upload) {
     const { objects: all, activity } = TOOLS[kindOf(source)];
     // Only if an owner wants them.
     const objects = all.filter((object) => object !== "events" || dailyTotals);
     const chosen = chosenKinds(source);
-    if (activity) await forgetUnchosen(job.env, source.id, chosen).run();
-    return { ...plan, unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
+    if (activity) await job.env.DB.batch([forgetUnchosen(job.env, source.id, chosen), forgetTexts(job.env, source.id, chosenTexts(source))]);
+    return { ...plan, texts: activity === true && (chosenTexts(source).length > 0 || await hasTexts(job.env, source.id)), unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
   }
   try {
     const { file } = await openSettings(job.env, source);
@@ -281,10 +312,14 @@ async function readObject(job: Job, object: ObjectName, before: { rowsIn: number
 
 async function readPage(job: Job, object: ObjectName, first: boolean, before: { rowsIn: number; skipped: number }): Promise<Read | Failed> {
   const { env, db, params } = job;
-  const { source, zone, weekStartsOn, ownerEmails } = await load(job);
-  const rows = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), inArray(syncCursors.object, [object, routeRow(object)])));
+  const { source, zone, weekStartsOn, ownerEmails, keepDays } = await load(job);
+  const texts = TEXT_KINDS.find((kind) => object === `activity_${kind}` && chosenTexts(source).includes(kind)) ?? null;
+  const rows = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), inArray(syncCursors.object, [object, routeRow(object), ...(texts ? [textsRow(texts)] : [])])));
   const cursor = rows.find((row) => row.object === object);
-  const lastRoute = rows.find((row) => row.object !== object)?.position;
+  const lastRoute = rows.find((row) => row.object === routeRow(object))?.position;
+  const textsRead = texts && rows.find((row) => row.object === textsRow(texts))?.position;
+  // Once the key may read the texts, all of them have to come in. A sync by day leaves that to the night, or to "Sync now".
+  const textsAreIn = textsRead === "all" || (textsRead === "refused" && params.only !== undefined);
   const now = job.now();
   const route = routeOf(source);
   const upload = route === "csv";
@@ -294,7 +329,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = (object === "days" || object === "events") && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) && !(texts && !textsAreIn) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [], noTexts: textsAreIn && textsRead === "refused" };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -306,7 +341,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
       : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range) : object === "events" ? await connector.read("events.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
-      : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since })
+      : isActivity(object) ? await connector.read(`${object}.page`, { position: here.at, from: here.from, since: here.since, ...(texts && { texts: true }) })
       : await connector.read(`${object}.page`, { position: here.at });
     if (page.next !== null && page.next === here.at) throw new AppError("sync_same_page");
   } catch (error) {
@@ -321,11 +356,12 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
 
   const records = object === "contacts" ? await leaveOutForgotten(env, source.kind, page.records as ContactRecord[])
     : isActivity(object) ? await leaveOutTheirActivity(env, source.kind, page.records as ActivityRecord[]) : page.records;
+  const written = texts && !page.textsRefused ? textRows(records as ActivityRecord[], page as Page<ActivityRecord>, texts) : [];
   const calls = object === "calls" ? await saveCalls({ env, sourceId: source.id, tool: source.kind, now }, page.records as CallRecord[]) : null;
   const skipped = [...page.skipped, ...(calls?.skipped ?? [])];
   const after: Position = {
     ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + (calls?.kept ?? page.records.length), skipped: here.skipped + skipped.length,
-    forgotten: here.forgotten + page.records.length - records.length,
+    forgotten: here.forgotten + page.records.length - records.length, noTexts: here.noTexts || page.textsRefused === true,
     examples: [...here.examples, ...skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
   };
   // Never before the start of the read, or a slow clock would make a record look gone.
@@ -333,6 +369,8 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   await env.DB.batch([
     stillMine(env, params, object, cursor?.position ?? null),
     ...(calls ? calls.statements : await savePage({ env, sourceId: source.id, tool: source.kind, now: seen, ownDomains: ownDomainsOf(ownerEmails), rerouted: here.rerouted }, object, records, page)),
+    ...(written.length > 0 ? await crmText.save({ env, sourceId: source.id, tool: source.kind, keepDays, now }, written) : []),
+    ...(texts ? noteTexts(env, source.id, texts, { starts: !resumed && here.since === null, started: here.started}) : []),
     env.DB.prepare(`INSERT INTO sync_cursors (id, source_id, object, position, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`).bind(newId(), source.id, object, JSON.stringify(after), now.getTime()),
     // Set once here, for a read that never gets to its end. After that, only a complete read changes it.
@@ -342,7 +380,24 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   return { state: after.done ? "read" : "more", counts: countsOf(after) };
 }
 
-const countsOf = ({ started, rowsIn, skipped, forgotten, examples }: Position): Counts => ({ started, rowsIn, skipped, forgotten, examples });
+const countsOf = ({ started, rowsIn, skipped, forgotten, examples, noTexts }: Position): Counts => ({ started, rowsIn, skipped, forgotten, examples, ...(noTexts && { noTexts }) });
+
+/**
+ * What to keep of the texts, for each record of a page. If someone on the list of forgotten people took part in it, it
+ * comes without them, and what was written may be theirs or about them. So it is left out.
+ */
+function textRows(records: readonly ActivityRecord[], page: Page<ActivityRecord>, kind: (typeof TEXT_KINDS)[number]): TextRow[] {
+  const whole = new Map(page.records.map((one) => [one.externalId, one.contactExternalIds.length]));
+  const texts = new Map((page.texts ?? []).map((one) => [one.externalId, one]));
+  return records.map(({ externalId, contactExternalIds }) => {
+    const found = contactExternalIds.length === whole.get(externalId) ? texts.get(externalId) : undefined;
+    return { externalId, text: found ? cleanText(found.text, { kind, html: found.html }) : null };
+  });
+}
+
+/** Notes that a whole read of a kind and its texts began. At its end this becomes "all", or "refused" if the key may not read them. */
+const noteTexts = ({ DB }: Env, sourceId: string, kind: (typeof TEXT_KINDS)[number], { starts, started }: { starts: boolean; started: string }): D1PreparedStatement[] =>
+  (starts ? [DB.prepare("INSERT INTO sync_cursors (id, source_id, object, position) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (source_id, object) DO UPDATE SET position = excluded.position").bind(newId(), sourceId, textsRow(kind), started)] : []);
 
 function readPosition(text: string | null, route: Position["route"], file: string | null): Position | null {
   if (text === null) return null;
@@ -451,7 +506,11 @@ async function dropGone(job: Job, object: ObjectName, removes: boolean): Promise
       for (let n = 1; left > 0; n++) left = (await step(`${object} remove ${n}`, (read) => removeGone(env, params.sourceId, object, read, job.now()))) ?? 0;
     }
   }
-  await step(`${object} close`, async (read) => { await closeCursor(env, params.sourceId, object, read, job.now()); return true; });
+  await step(`${object} close`, async (read) => { await closeCursor(env, params.sourceId, object, read, job.now());
+    // Only if nothing took the note away meanwhile, such as an owner who turned the texts off and on, or someone who was forgotten.
+    if (isActivity(object) && read.since === null) await env.DB.prepare("UPDATE sync_cursors SET position = ?4 WHERE source_id = ?1 AND object = ?2 AND position = ?3").bind(params.sourceId, `${object}:text`, read.started, read.noTexts ? "refused" : "all").run();
+    return true;
+  });
   return kept;
 }
 
@@ -491,8 +550,9 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   const complete = main.length > 0 && main.every((one) => one.code === null);
   const asOf = complete ? new Date(Math.min(...main.map((one) => Date.parse(one.started!)))) : null;
   const tried = new Map(outcomes.map((one) => [one.object as string, one.noRight]));
+  const refused = outcomes.flatMap(({ object, noTexts }) => (noTexts ? [object.replace("activity_", "text_")] : []));
   // By day, only activity is tried. What was found about the rest at night stays.
-  const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object)), ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
+  const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object) && !object.startsWith("text_")), ...refused, ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
   const errorPlain = planCode ? `${new AppError(planCode).what} ${new AppError(planCode).next}` : missingText(kindOf(source), outcomes);
   const mine = exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), eq(jobs.lockToken, runId))));
   await db.batch([

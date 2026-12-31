@@ -2,7 +2,8 @@
 // anything. They go through the lookups that Ask uses, with the role of the
 // person who owns the key, so nothing comes out that this person can't see in
 // Groundroot. No AI writes any of it, and no text ever becomes a query. Only the search by
-// meaning uses a model, to turn the words searched for into numbers.
+// meaning uses a model, to turn the words searched for into numbers. What was written in
+// the CRM stays out: an owner turned that on for Ask, not for another company's AI.
 import { z } from "zod";
 import { answerReady, sampleLoaded, type Answer, type AskContext } from "../ask/answer.ts";
 import { realDoors, toLookup, toWhen, type Lookup, type LookupForm } from "../ask/lookups.ts";
@@ -140,7 +141,7 @@ async function lookUp(ctx: ToolContext, filled: { [K in keyof LookupForm]?: Look
 
 /** Without an age, it is what Groundroot itself holds right now. */
 async function show(ctx: ToolContext, lookup: Lookup, age: Age = () => `As of now, ${formatDateTime(ctx.now, ctx.workspace.timeZone)}.`): Promise<ToolAnswer> {
-  const answer = await answerReady(ctx, "", [lookup]);
+  const answer = await answerReady({ ...ctx, withoutCrmText: true }, "", [lookup]);
   return page({ asOf: await age(), sample: answer.sample, ...written(ctx, answer) });
 }
 

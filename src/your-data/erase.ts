@@ -10,6 +10,7 @@ import { auditInsert } from "../core/audit.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { ERASE_LOCK as LOCK } from "../core/auth/setup-code.ts";
 import { newId } from "../core/ids.ts";
+import { crmText } from "../crm-text/store.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { account, auditEvents, invites, jobs, session, twoFactor, user, workspace } from "../db/schema.ts";
 import type { RunStep } from "../ops/backup.ts";
@@ -114,6 +115,7 @@ async function clearTable(env: Env, run: Run, name: string): Promise<boolean> {
 async function clearSearch(env: Env, run: Run): Promise<boolean> {
   for (let round = 0; round < ROUNDS_PER_STEP; round++) {
     await run([]);
+    if (await crmText.clear(env)) continue;
     const { results } = await env.SEARCH.prepare(`SELECT rowid AS r FROM search_text LIMIT ${ROWS}`).all<{ r: number }>();
     if (results.length === 0) return false;
     await env.SEARCH.prepare("DELETE FROM search_text WHERE rowid IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(results.map(({ r }) => r))).run();

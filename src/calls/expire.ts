@@ -1,11 +1,13 @@
-// Every night: transcripts that are older than the owner wants to keep them go.
+// Every night: transcripts that are older than the owner wants to keep them go,
+// and so does what was written in the CRM that long ago.
 import { AppError, defineErrors } from "../core/errors.ts";
+import { crmText, dropAnswers } from "../crm-text/store.ts";
 import type { Workspace } from "../core/module.ts";
 import { removeTranscripts } from "./remove.ts";
 import { oldest } from "./save.ts";
 import { FILE_SOURCE } from "./upload.ts";
 
-defineErrors({ calls_not_all_deleted: { status: 500, what: "There were more old transcripts than one night can delete.", next: "Nothing to do. The next night goes on." } });
+defineErrors({ calls_not_all_deleted: { status: 500, what: "There were more old transcripts, or more old text from your CRM, than one night can delete.", next: "Nothing to do. The next night goes on." } });
 
 const CALLS_AT_ONCE = 200;
 /** D1 answers 1,000 questions in one run, and each round takes about ten. */
@@ -28,6 +30,13 @@ export async function expireCalls({ env, now, workspace }: { env: Env; now: Date
     await removeTranscripts(env, results.map(({ id }) => id), { keepApproved: true, zone: workspace.timeZone, now });
   }
   await dropLostFiles(env, now);
+}
+
+/** The same days count for the texts from a CRM. What an owner turned off goes too, if a sync didn't get to it. */
+export async function expireCrmTexts({ env, now, workspace }: { env: Env; now: Date; workspace: Workspace }): Promise<void> {
+  await env.DB.batch(dropAnswers(env));
+  for (let round = 0; await crmText.drop(env, { keepDays: workspace.transcriptDays, now }); round++) if (round === ROUNDS / 2) throw new AppError("calls_not_all_deleted");
+  await crmText.tidy(env);
 }
 
 /** An upload that stopped between its file and its row leaves a file that nothing points to. */

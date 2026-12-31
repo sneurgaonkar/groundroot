@@ -8,6 +8,8 @@ const words = (text: string) => text.split(" ").filter(Boolean);
 const table = (out: string, refused = "") => ({ out: words(`${ALWAYS} ${out}`), refused: words(refused) });
 
 export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
+  // What was written in the CRM, for the kinds that an owner turned on.
+  activity_text: table("activity_id text expires_at"),
   // Without who did it: no export shows one person what a colleague did all day.
   activities: table("source_id external_id kind direction happened_at company_id deal_id person_id outcome subject", "owner_id"),
   ai_answers: table("question_id provider model month asked_at answer named_json cited_json claims_json"),

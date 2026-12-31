@@ -34,6 +34,7 @@ We checked each maker's own help on December 30, 2026. We didn't try each progra
 | One number | For any time, next to the time before or the usual level, and by channel or campaign |
 | Approved facts | Never drafts, and never what is internal. A feature comes with its state, such as Coming |
 | What customers said | The same quotes as in Ask. Readers get only the ones marked safe to use, unless an owner opens calls to them |
+| What was written in your CRM | Never, also if Ask searches it |
 | One company | Its newest deals, last call and next meeting |
 | Logged changes | Up to 20 at a time |
 | Where something is | The pages in Groundroot most likely to show it, with links. Only pages you can open |

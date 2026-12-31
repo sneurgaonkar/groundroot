@@ -1,6 +1,6 @@
 // Problems the owner should know about, shown as a banner on Home. An alert is
 // open once per kind and subject, however often the problem is seen.
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { limitUsd, spentUsd } from "../ai/limit.ts";
 import { postNote, TOOLS, type ToolKind } from "../connectors/index.ts";
 import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
@@ -26,7 +26,7 @@ const BACKUP_LATE_DAYS = 8;
 const KINDS = {
   job_failed: { what: (s) => `The scheduled job "${s}" failed three times in a row.`, next: "Open Health in Settings to see its error code. If it fails again after the next update, report it with that code." },
   backup_failed: { what: () => "The last backup didn't finish.", next: "Open Backups in Settings and start one. If it fails again, open Health and note the error code." },
-  transcripts_not_deleted: { what: () => "Old call transcripts couldn't be deleted last night.", next: "Nothing to do yet: it is tried again tonight. If this note is still here in two days, open Health in Settings and report the error code of this job." },
+  transcripts_not_deleted: { what: () => "Old call transcripts, or old text from your CRM, couldn't be deleted last night.", next: "Nothing to do yet: it is tried again tonight. If this note is still here in two days, open Health in Settings and report the error code of this job." },
   repeated_errors: { what: () => "The same error has happened ten or more times, and again in the last day.", next: "Open Health in Settings to see which one. Update Groundroot if there is a new version, or report the error code." },
   database_size: { what: () => "The database is more than 70% full.", next: "Remove tools or calls you no longer need. At 100%, nothing new can be saved." },
   ai_limit: { what: () => "The AI has used more than 80% of this month's spending limit.", next: "At 100% it stops until the first of next month, and the rest keeps working. To raise the limit, change AI_MONTHLY_LIMIT_USD in Cloudflare." },
@@ -70,7 +70,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
       .where(and(eq(syncRuns.status, "failed"), sql`${syncRuns.started} = (select max(later.started) from sync_runs later where later.source_id = ${syncRuns.sourceId} and later.status <> 'running')`)),
     db.select({ id: appErrors.id }).from(appErrors).where(and(gte(appErrors.lastSeen, dayAgo), gte(appErrors.times, 10))).limit(1),
     db.select().from(jobs).where(eq(jobs.name, "backup")),
-    db.select().from(jobs).where(eq(jobs.name, "expire_transcripts")),
+    db.select({ failures: max(jobs.failuresInARow) }).from(jobs).where(inArray(jobs.name, ["expire_transcripts", "expire_crm_texts"])),
     db.select({ createdAt: workspace.createdAt }).from(workspace),
     db.all<{ found: number }>(sql`select 1 as found from (
       select happened_at, lag(happened_at, 9) over (order by happened_at) as ninth_before from ${auditEvents}
@@ -91,7 +91,7 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   }
   const lastBackup = Math.max((backup?.lastOkAt ?? setUp.createdAt).getTime(), setUp.createdAt.getTime());
   if ((backup?.failuresInARow ?? 0) > 0 || now.getTime() - lastBackup > BACKUP_LATE_DAYS * DAY) wanted.push({ kind: "backup_failed", subject: "" });
-  if ((expiry?.failuresInARow ?? 0) > 0) wanted.push({ kind: "transcripts_not_deleted", subject: "" });
+  if ((expiry?.failures ?? 0) > 0) wanted.push({ kind: "transcripts_not_deleted", subject: "" });
   if (errors) wanted.push({ kind: "repeated_errors", subject: "" });
   if (burst) wanted.push({ kind: "failed_sign_ins", subject: "" });
   if (size >= 0.7 * DATABASE_LIMIT_BYTES) wanted.push({ kind: "database_size", subject: "" });

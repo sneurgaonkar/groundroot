@@ -55,6 +55,8 @@ const HUBSPOT_RIGHTS: Record<string, MissingRight> = {
   forms: { what: "Forms. Groundroot doesn't know the names of your forms.", box: "forms" },
   activity_email: { what: "Emails. You picked them, but none come in.", box: "sales-email-read" },
   ...Object.fromEntries(["call", "meeting", "note", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "crm.objects.contacts.read" }])),
+  text_email: { what: "What was written in emails. The emails themselves come in.", box: "sales-email-read" },
+  ...Object.fromEntries(["call", "meeting", "note"].map((kind) => [`text_${kind}`, { what: `What was written in ${kind}s. The ${kind}s themselves come in.`, box: "crm.objects.contacts.read" }])),
 };
 export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
   const found = kind === "hubspot" ? rights.flatMap((right) => (Object.hasOwn(HUBSPOT_RIGHTS, right) ? [HUBSPOT_RIGHTS[right]!] : [])) : [];

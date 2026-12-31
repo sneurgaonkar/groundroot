@@ -25,6 +25,8 @@ export type HubspotApi = {
   forms(query: Record<string, string>): Promise<unknown>;
   /** A search in one kind of activity. The question names the fields it wants. */
   activity(kind: ActivityPath, question: object): Promise<unknown>;
+  /** What was written, of these records only. */
+  texts(kind: Exclude<ActivityPath, "tasks">, properties: readonly string[], ids: readonly string[]): Promise<unknown>;
   /** The records of one kind that these belong to. */
   links(kind: ActivityPath, to: HubspotObject, ids: readonly string[]): Promise<unknown>;
 };

@@ -41,11 +41,26 @@ You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot
 
 Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Manage** at the tool, then **Choose activity**, and ticks what to copy. [Follow-ups](follow-ups.md) needs emails and calls, and meetings unless a calendar is connected.
 
-It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said.** The title of an email is its subject line, so it can say something too.
+It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said,** unless an owner [turns that on](#what-was-written-in-hubspot). The title of an email is its subject line, so it can say something too.
 
 - The last 26 weeks come in first. After that, new ones come in every few hours during the day, and each night. One that was deleted in HubSpot goes on the next Monday night.
 - If you untick a kind, what was copied of it is deleted here. HubSpot keeps its own.
 - The box `sales-email-read` would also let someone who has your key read the text of emails. Tick it only if you want emails.
+
+### What was written in HubSpot
+
+[Ask](ask.md) can also search what your team wrote in notes, meetings and calls, and emails with customers. Each of the four is off until an owner turns it on, under **Manage**, **Choose activity**, **Also copy what was written**.
+
+**Read this first.** The text is stored in your company's own Cloudflare account. It can hold anything that people wrote. The outside security test of Groundroot is still to come, so turn on only what you would store before that. Notes and meetings say the most for the least risk, so start with those.
+
+- **Emails only if they belong to a deal** in HubSpot. Groundroot never asks HubSpot for the text of any other, so nobody can find one here.
+- It keeps the plain text, without pictures and files, and at most the first 4,000 characters. Of an email it keeps what that one says, without the older emails below it and without the signature. It can't always tell them apart.
+- It is deleted after as many days as [call transcripts](calls.md#how-long-they-stay): 180 days after it took place, or the number you set.
+- Owners and editors find it with Ask. Readers do only if an owner lets them open call transcripts.
+- If you turn a kind off, Ask stops finding its text at once. The update that starts then deletes it here, with the answers in Ask that quote it. HubSpot keeps its own.
+- An AI assistant that someone connected doesn't get it.
+
+No more boxes are needed for notes, meetings and calls. Emails need `sales-email-read`. If the key may not read a text, the rest still comes in, and **Your key can't read everything** says which box to tick. Then press **Sync now**.
 
 Apart from `forms`, these boxes can only read. If you want Groundroot to change close dates for you, [Clean-up](clean-up.md#let-groundroot-change-close-dates) needs a second one.
 

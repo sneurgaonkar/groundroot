@@ -17,6 +17,7 @@ import { route, type Route, type SignedIn } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import type { Db } from "../db/index.ts";
+import { textsRow } from "../crm-text/store.ts";
 import { dailyMetrics, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { forgetReports } from "../reports/saved.ts";
@@ -37,7 +38,7 @@ import { guessMatch } from "./csv/table.ts";
 import { bigquery } from "./warehouse/bigquery.ts";
 import { TABLE_KINDS, type ApprovedTables, type TableKind } from "./warehouse/names.ts";
 import { onlyTables, tablesChoice, type Warehouse } from "./warehouse/tables.ts";
-import { ACTIVITY_KINDS, isAnswerKind, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
+import { ACTIVITY_KINDS, isAnswerKind, TEXT_KINDS, textFlag, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
 
 type Next = z.output<typeof nextStep>;
 type Known = SourceRow & { kind: ToolKind };
@@ -495,7 +496,12 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (!TOOLS[source.kind].activity) throw new AppError("not_found");
         if (routeOf(source) !== "direct" || source.status === "disconnected") throw new AppError("not_connected");
         const kinds = ACTIVITY_KINDS.filter((kind) => ctx.body.kinds.includes(kind));
-        await saveSource(ctx, source, { values: { activityKinds: kinds.length > 0 ? kinds : null }, settings: await openSettings(env, source), checks: byOwner(ctx), alongside: [audit(ctx, "connection.activity", source.id)] });
+        const had = TEXT_KINDS.filter((kind) => source.activityKinds?.includes(textFlag(kind)));
+        const texts = (ctx.body.texts ?? had).filter((kind) => kinds.includes(kind)).map(textFlag);
+        const other = TEXT_KINDS.some((kind) => had.includes(kind) !== texts.includes(textFlag(kind)));
+        await saveSource(ctx, source, { values: { activityKinds: kinds.length > 0 ? [...kinds, ...texts] : null }, settings: await openSettings(env, source), checks: byOwner(ctx), alongside: [audit(ctx, "connection.activity", source.id), ...(other ? [audit(ctx, "connection.activity_text", source.id)] : []),
+          // Turned on now, all texts of a kind are read, also if some of an earlier time were deleted.
+          ctx.db.delete(syncCursors).where(and(eq(syncCursors.sourceId, source.id), inArray(syncCursors.object, TEXT_KINDS.filter((kind) => !had.includes(kind) && texts.includes(textFlag(kind))).map(textsRow))))] });
         // It brings what was picked, and removes what wasn't. If a sync is running already, it starts one for this as soon as it ends.
         try {
           await helpers.startSync(env, db, source.id, new Date(), "activity");

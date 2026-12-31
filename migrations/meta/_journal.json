@@ -64,6 +64,13 @@
       "when": 1798696827641,
       "tag": "0008_deal_history",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798722532319,
+      "tag": "0009_crm_text",
+      "breakpoints": true
     }
   ]
 }

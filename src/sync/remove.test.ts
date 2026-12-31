@@ -2,11 +2,11 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { aiAnswers, aiQuestions, alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { activityText, aiAnswers, aiQuestions, alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
-import { company, contact, deal } from "./fake-connector.ts";
+import { activity, company, contact, deal } from "./fake-connector.ts";
 import { deleteLock, handleDeadRuns, isBusy, startDelete, startSync } from "./index.ts";
 import { runSync, type Steps } from "./run.ts";
 import { addSource, count, later, noted, range, sourceOf, sync, TUESDAY } from "./test-kit.ts";
@@ -30,7 +30,7 @@ test("every row and file of a source goes, in every table there is, and nothing 
     const name = getTableName(table);
     if ("sourceId" in getTableColumns(table)) {
       expect([name, await count(name, "source_id = 'sources-id-1'"), await count(name)]).toEqual([name, 0, 3]);
-    } else if (["sources", "deal_histories", "utterances", "quotes"].includes(name)) expect([name, await count(name)]).toEqual([name, 3]);
+    } else if (["sources", "deal_histories", "utterances", "quotes", "activity_text"].includes(name)) expect([name, await count(name)]).toEqual([name, 3]);
     // Every copy of a report was counted with this source's records, or may have been.
     else if (name === "report_cache") expect(await count(name)).toBe(0);
     else if (name === "audit_events") expect(await count(name)).toBe(5);
@@ -74,6 +74,18 @@ test("meeting briefs go with any source, because each one mixes several", async 
   await db.insert(outputs).values([{ id: "m1-brief", module: "accounts", kind: "brief", subjectRef: "m1", bodyJson: {}, sourcesJson: [], status: "draft" }, { id: "o1", module: "ask", kind: "answer", bodyJson: {}, sourcesJson: [], status: "draft" }]);
   await remove("a");
   expect((await db.select().from(outputs)).map((row) => row.id)).toEqual(["o1"]);
+});
+
+test("what was written in a CRM goes with it, with its copies in the search and the answers that quote it", async () => {
+  await addSource("a", { activityKinds: ["note", "note_text"] });
+  await addSource("b", { activityKinds: ["note", "note_text"] });
+  for (const id of ["a", "b"]) await sync({ activity: [activity(1, { externalId: "note:1", kind: "note" })], texts: { "note:1": `Written in ${id}` } }, { id });
+  const answer = (id: string) => ({ id: `answer-${id}`, module: "ask", kind: "answer", bodyJson: {}, sourcesJson: [{ id: "s1", kind: "quote", label: "Note", detail: null, link: null, crm: `${id}:note_text` }], status: "draft" as const });
+  await db.insert(outputs).values(["a", "b"].map(answer));
+  await remove("a");
+  expect((await db.select().from(activityText)).map(({ text }) => text)).toEqual(["Written in b"]);
+  expect((await env.SEARCH.prepare("SELECT body FROM activity_search").all()).results).toEqual([{ body: "Written in b" }]);
+  expect((await db.select().from(outputs)).map(({ id }) => id)).toEqual(["answer-b"]);
 });
 
 test("the weeks that a source's records were counted into go with it, and no others do", async () => {

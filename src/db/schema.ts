@@ -142,7 +142,7 @@ export const sources = sqliteTable("sources", {
   writesOn: flag("writes_on").notNull().default(false),
   /** How many of the last days each sync reads again, because a tool adds to them later. Empty means the standard for that tool. */
   reloadDays: integer("reload_days"),
-  /** Which kinds of activity an owner chose to copy from the CRM. Empty means none has been chosen. */
+  /** Which kinds of activity an owner chose to copy from the CRM, such as "note", and of which kinds the text too, such as "note_text". Empty means none has been chosen. */
   activityKinds: json<string[]>("activity_kinds"),
   /** What the key may not read, found at the last sync, such as "owners". The page says what is missing because of it. */
   missingRights: json<string[]>("missing_rights"),
@@ -301,7 +301,7 @@ export const forms = sqliteTable("forms", {
   isActive: flag("is_active").notNull().default(true),
 }, (t) => [uniqueIndex("forms_external").on(t.sourceId, t.externalId)]);
 
-/** That something took place between us and a company. Only its header, never what was written or said. */
+/** That something took place between us and a company. Only its header. What was written is in activity_text, if an owner wants that. */
 export const activities = sqliteTable("activities", {
   ...synced(),
   kind: text("kind", { enum: ["email", "call", "meeting", "note", "task"] }).notNull(),
@@ -314,6 +314,17 @@ export const activities = sqliteTable("activities", {
   outcome: text("outcome"),
   subject: text("subject"),
 }, (t) => [uniqueIndex("activities_external").on(t.sourceId, t.externalId), index("activities_company").on(t.companyId, t.happenedAt), index("activities_deal").on(t.dealId, t.happenedAt), index("activities_owner").on(t.ownerId, t.happenedAt), index("activities_time").on(t.happenedAt), index("activities_person").on(t.personId)]);
+
+/**
+ * What was written in the CRM about one activity, cleaned, for the kinds whose text an owner turned on. It goes with its
+ * activity. Only src/crm-text reads and writes it. A row never changes: a new text gets a new row, so the search can't show an old one.
+ */
+export const activityText = sqliteTable("activity_text", {
+  ...base(),
+  activityId: text("activity_id").notNull().references(() => activities.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  expiresAt: time("expires_at").notNull(),
+}, (t) => [uniqueIndex("activity_text_activity").on(t.activityId), index("activity_text_expires").on(t.expiresAt)]);
 
 /** What a campaign was set to on a day, so that an old report can explain a change. external_id is made from the day and the campaign's own ID. */
 export const settingsSnapshots = sqliteTable("settings_snapshots", {

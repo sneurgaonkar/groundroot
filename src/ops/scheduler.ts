@@ -7,7 +7,7 @@ import { BRIEF_TABLES, morningBriefs } from "../accounts/briefs.ts";
 import { checkGroups, GROUP_TABLES } from "../groups/check.ts";
 import { checkBrain } from "../brain/checks.ts";
 import { resumeWork } from "../cleanup/work.ts";
-import { expireCalls } from "../calls/expire.ts";
+import { expireCalls, expireCrmTexts } from "../calls/expire.ts";
 import { addDays, clockMinutes, instantOf, localDay, weekdayOf } from "../core/dates.ts";
 import { AppError, ERRORS } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -57,6 +57,8 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "search_text", "vectors"], run: expireCalls },
+  // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
+  { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },

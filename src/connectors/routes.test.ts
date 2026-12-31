@@ -495,6 +495,33 @@ test("an owner picks the kinds of activity: saved, noted in the log, and copying
   expect((await only()).row.activityKinds).toEqual(["call"]);
 });
 
+test("an owner turns on what was written for one kind at a time, and it is noted in the log by itself", async () => {
+  await existing("hubspot", "direct", { key: "k" });
+  const pick = (body: object) => send("POST", "/api/connections/s1/activity", body);
+  const saved = async () => (await only()).row.activityKinds;
+  // Off until someone says so.
+  await pick({ kinds: ["note", "email"] });
+  expect(await saved()).toEqual(["email", "note"]);
+  await pick({ kinds: ["note", "email"], texts: ["note"] });
+  expect(await saved()).toEqual(["email", "note", "note_text"]);
+  // A page from before an update doesn't know about texts, so they stay as they are.
+  await pick({ kinds: ["note", "call"] });
+  expect(await saved()).toEqual(["call", "note", "note_text"]);
+  await pick({ kinds: ["call"] });
+  expect(await saved()).toEqual(["call"]);
+  expect(await actions()).toEqual(["connection.activity", "connection.activity", "connection.activity_text", "connection.activity", "connection.activity", "connection.activity_text"]);
+  // Turned on again, all of it is read again.
+  await db.insert(syncCursors).values(["note", "call"].map((kind) => ({ id: kind, sourceId: "s1", object: `activity_${kind}:text`, position: "all" })));
+  await pick({ kinds: ["call"], texts: [] });
+  expect(await db.select().from(syncCursors)).toHaveLength(2);
+  await pick({ kinds: ["call"], texts: ["call"] });
+  expect((await db.select().from(syncCursors)).map(({ id }) => id)).toEqual(["note"]);
+  await pick({ kinds: ["call"], texts: [] });
+  // Never the text of a kind that isn't copied, and never of a task.
+  for (const wrong of [{ kinds: ["call"], texts: ["email"] }, { kinds: ["task"], texts: ["task"] }, { kinds: ["note"], texts: "note" }]) expect((await pick(wrong)).status).toBe(400);
+  expect(await saved()).toEqual(["call"]);
+});
+
 test("only a CRM with a key has activity to pick", async () => {
   await existing("hubspot", "csv", {});
   const pick = () => codeOf(send("POST", "/api/connections/s1/activity", { kinds: ["email"] }));

@@ -1,11 +1,11 @@
-// Emails, calls, meetings, notes and tasks: only that they took place, never
-// what was written or said. HubSpot sends the fields that a request names, so
-// a field that isn't in KINDS never leaves HubSpot. The text is a separate
-// decision, in issue #47.
+// Emails, calls, meetings, notes and tasks: that they took place. HubSpot sends
+// the fields that a request names, so a field that isn't in KINDS never leaves
+// HubSpot. What was written is asked for apart, in textsOf, and only for the
+// kinds whose text an owner turned on.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
 import { collect, expectShape, instantText, shortText } from "../records.ts";
-import { ACTIVITY_KINDS, activityRecord, type ActivityKind, type ActivityObject, type ActivityRecord, type Page, type Reads } from "../types.ts";
+import { ACTIVITY_KINDS, activityRecord, MissingRight, TEXT_KINDS, type ActivityKind, type ActivityObject, type ActivityRecord, type ActivityText, type Page, type Reads, type TextKind } from "../types.ts";
 import { refOf } from "./map.ts";
 import type { HubspotApi, HubspotObject } from "./read.ts";
 
@@ -63,12 +63,65 @@ async function linksOf(api: HubspotApi, path: ActivityPath, to: HubspotObject, i
   return new Map(results.map((one) => [one.from.id, one.to.toSorted((a, b) => Number(isMain(b)) - Number(isMain(a))).map(({ toObjectId }) => toObjectId)]));
 }
 
+/** The fields with what was written. An email that was sent from HubSpot may have only the second one. */
+const TEXTS: Record<TextKind, { path: Exclude<ActivityPath, "tasks">; fields: readonly string[]; html: boolean }[]> = {
+  note: [{ path: "notes", fields: ["hs_note_body"], html: true }],
+  meeting: [{ path: "meetings", fields: ["hs_meeting_body", "hs_internal_meeting_notes"], html: true }],
+  call: [{ path: "calls", fields: ["hs_call_body"], html: true }],
+  email: [{ path: "emails", fields: ["hs_email_text"], html: false }, { path: "emails", fields: ["hs_email_html"], html: true }],
+};
+/** HubSpot takes 100. Texts can be long, so this asks for fewer at once. */
+const TEXTS_AT_ONCE = 50;
+/** Notes with pictures in them can be too long for any answer. More of them on one page than this, and something else is wrong. */
+const MOST_TOO_LONG = 3;
+const written = z.object({
+  results: z.array(z.object({ id, properties: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]).nullish()) })),
+  errors: z.array(z.object({ category: z.string().nullish() })).nullish(),
+});
+
+/** What was written in these. For an email in its plain form, or else as a web page. */
+async function textsOf(api: HubspotApi, kind: TextKind, ids: readonly string[]): Promise<ActivityText[]> {
+  const texts: ActivityText[] = [];
+  let left = [...ids], tooLong = 0;
+  for (const { path, fields, html } of TEXTS[kind]) {
+    const read = async (some: readonly string[]): Promise<void> => {
+      if (some.length === 0) return;
+      let answer: unknown;
+      try {
+        answer = await api.texts(path, fields, some);
+      } catch (error) {
+        // Too long in one answer. One alone that is too long is left without its text.
+        if (!(error instanceof AppError) || error.code !== "tool_bad_answer") throw error;
+        if (some.length === 1) {
+          if (++tooLong > MOST_TOO_LONG) throw error;
+          return;
+        }
+        const half = Math.ceil(some.length / 2);
+        await read(some.slice(0, half));
+        return read(some.slice(half));
+      }
+      const { results, errors } = expectShape(written, answer);
+      // One that was deleted just now is fine. Any other error would lose a text that exists.
+      if (errors?.some(({ category }) => category !== "OBJECT_NOT_FOUND")) throw new AppError("tool_bad_answer");
+      const asked = new Set(some);
+      for (const { id: ref, properties } of results) {
+        const text = fields.flatMap((field) => (typeof properties[field] === "string" && properties[field].trim() !== "" ? [properties[field]] : [])).join(html ? "<br>" : "\n");
+        if (asked.has(ref) && text !== "") texts.push({ externalId: `${kind}:${ref}`, text, html });
+      }
+    };
+    for (let at = 0; at < left.length; at += TEXTS_AT_ONCE) await read(left.slice(at, at + TEXTS_AT_ONCE));
+    const has = new Set(texts.map(({ externalId }) => externalId));
+    left = left.filter((ref) => !has.has(`${kind}:${ref}`));
+  }
+  return texts;
+}
+
 /**
  * A search gives at most 10,000 records. So it always asks for the next ones by
  * their ID, which only grows, and not for the next page. That also makes a
  * place in the middle work again days later.
  */
-async function readPage(api: HubspotApi, kind: ActivityKind, { position, from, since }: Reads[`${ActivityObject}.page`]["params"]): Promise<Page<ActivityRecord>> {
+async function readPage(api: HubspotApi, kind: ActivityKind, { position, from, since, texts: wanted }: Reads[`${ActivityObject}.page`]["params"]): Promise<Page<ActivityRecord>> {
   const { path, fields, say } = KINDS[kind];
   const above = (propertyName: string, operator: "GT" | "GTE", value: string) => ({ propertyName, operator, value });
   const { results } = expectShape(found, await api.activity(path, {
@@ -91,7 +144,17 @@ async function readPage(api: HubspotApi, kind: ActivityKind, { position, from, s
       companyExternalId: companies?.get(ref)?.[0] ?? null, dealExternalId: deals?.get(ref)?.[0] ?? null, contactExternalIds: contacts?.get(ref) ?? [],
     };
   }, refOf);
-  return { records, skipped, next: ids.length === PAGE ? ids.at(-1)! : null };
+  const page: Page<ActivityRecord> = { records, skipped, next: ids.length === PAGE ? ids.at(-1)! : null };
+  const about = TEXT_KINDS.find((one) => one === kind);
+  if (!wanted || !about) return page;
+  // An email is only asked for if it belongs to a deal, so what any other says never leaves HubSpot.
+  const some = records.filter((one) => kind !== "email" || one.dealExternalId !== null).map((one) => one.externalId.slice(kind.length + 1));
+  try {
+    return { ...page, texts: await textsOf(api, about, some) };
+  } catch (error) {
+    if (error instanceof MissingRight) return { ...page, textsRefused: true };
+    throw error;
+  }
 }
 
 type ActivityReads = { [A in `${ActivityObject}.page`]: (params: Reads[A]["params"]) => Promise<Page<ActivityRecord>> };

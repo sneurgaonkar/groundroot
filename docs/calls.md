@@ -46,7 +46,7 @@ Owners and editors can read a transcript. Readers see that a call took place, an
 
 ## How long they stay
 
-Transcripts are deleted 180 days after the call. An owner can change that to anything from 7 to 730 days under **Settings, Calls**. It happens each night.
+Transcripts are deleted 180 days after the call. An owner can change that to anything from 7 to 730 days under **Settings, Calls**. It happens each night. The same number counts for [what was written in your CRM](connect.md#what-was-written-in-hubspot), if you copy that.
 
 | Deleted | Stays |
 | --- | --- |

@@ -12,6 +12,7 @@ import { cleanUploads } from "../connectors/csv/forget.ts";
 import { decryptText, emailFingerprint } from "../core/crypto.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { newId } from "../core/ids.ts";
+import { crmText, type Person } from "../crm-text/store.ts";
 import { jsonChunks } from "../db/bulk.ts";
 import * as schema from "../db/schema.ts";
 import { signupsOf } from "../signups/save.ts";
@@ -94,6 +95,7 @@ const NOT_SEARCHED = new Set([
   "people", // their own rows are deleted, and someone else may have the same name
   "user", "account", "two_factor", "invites", "workspace", // the team's own, see "People"
   "owners", // see cleanOwners
+  "activity_text", // see src/crm-text: one that names them goes whole
   "forgotten", "audit_events", "attempts", // only fingerprints, codes and IDs
 ]);
 /** No sentence can end up here, so these are not read for copied words. A table that isn't named is. */
@@ -138,9 +140,18 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const chat = await messagesOf(env, target);
   counts.lines += chat.own.size;
   counts.mentions += chat.ids.length - chat.own.size;
+  // What was written about them in the CRM, or by them.
+  const { where, values } = mayHold(names, emails, 3);
+  const called = cleaner({ names, emails, said: [...lines.values()].map(({ text }) => text) });
+  const inCrm: Person = {
+    personIds: records.map(({ id }) => id), sourceIds: [...new Set(records.map(({ sourceId }) => sourceId))],
+    where: lines.size > 0 ? null : { sql: where, values }, names: (text) => { const { named, quoted } = called.text(text); return named || quoted; },
+  };
+  const written = await crmText.theirs(env, inCrm);
+  counts.mentions += written.naming;
   const signedUp = await signupsOf(env, emails);
   counts.records += signedUp.ids.length;
-  const goneIds = new Set([...signedUp.ids, ...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities]);
+  const goneIds = new Set([...signedUp.ids, ...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities, ...written.answers]);
   const clean = cleaner({ names, emails, said: [...[...lines.values()].map(({ text }) => text), ...chat.own.values()] });
   /** Calls whose stored transcript would still hold what we take out. */
   const calls = new Set([...lines.values()].map(({ callId }) => callId));
@@ -151,7 +162,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   const found = await searched();
   counts.quotes = found.quotes;
   counts.mentions += found.mentions;
-  counts.answers = found.answers;
+  counts.answers = found.answers + written.answers.length;
 
   const wanted = JSON.stringify([...calls]);
   const { results: files } = await DB.prepare("SELECT id, file_key AS key FROM calls WHERE file_key IS NOT NULL AND id IN (SELECT value FROM json_each(?1))").bind(wanted).all<{ id: string; key: string }>();
@@ -184,6 +195,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
   // Like the contact records, an owner's name leads a second try to the rest, so it goes last.
   counts.mentions += await cleanOwners(env, target, run);
+  if (apply) await crmText.forget(env, inCrm);
   await run(byIds("DELETE FROM activities WHERE id IN (SELECT value FROM json_each(?1))", activities));
   await run(byIds("DELETE FROM people WHERE id IN (SELECT value FROM json_each(?1))", records.map(({ id }) => id)));
   // A copy of a report holds no name, but it was counted with them in it.

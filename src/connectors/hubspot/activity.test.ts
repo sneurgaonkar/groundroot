@@ -63,6 +63,74 @@ describe("activity from HubSpot", () => {
     expect(await one("task", { hs_task_subject: "Send the offer", hs_task_status: "COMPLETED" })).toMatchObject({ outcome: "Completed", subject: "Send the offer" });
   });
 
+  describe("what was written", () => {
+    type Asks = { properties: string[]; inputs: { id: string }[] };
+    /** HubSpot with these texts, by ID. `answer` can take the place of its own answer. */
+    function withTexts(ids: string[], texts: Record<string, Record<string, string>>, { deals = ids, answer }: { deals?: string[]; answer?: (asked: Asks) => Response | null } = {}) {
+      const asked: { path: string; body: Asks }[] = [];
+      answerWith((sent) => {
+        const body = JSON.parse(String(sent.init.body)) as Asks;
+        if (sent.path.endsWith("/search")) return json({ total: ids.length, results: ids.map((id) => ({ id, properties: { hs_timestamp: AT } })) });
+        if (sent.path.includes("/associations/")) return json({ status: "COMPLETE", results: sent.path.includes("/deals/") ? deals.map((id) => ({ from: { id }, to: [{ toObjectId: 8, associationTypes: [{ category: "HUBSPOT_DEFINED", typeId: 1, label: null }] }] })) : [] });
+        asked.push({ path: sent.path, body });
+        return answer?.(body) ?? json({ status: "COMPLETE", results: body.inputs.filter(({ id }) => texts[id]).map(({ id }) => ({ id, properties: Object.fromEntries(body.properties.map((name) => [name, texts[id]![name] ?? null])) })) });
+      });
+      return asked;
+    }
+    const readTexts = async (kind: ActivityKind) => (await open()).read(`activity_${kind}.page`, { position: null, from: FROM, since: null, texts: true });
+
+    test("each kind asks for its own fields, in a request of its own", async () => {
+      const texts = { "5": { hs_note_body: "<p>N</p>", hs_meeting_body: "M", hs_internal_meeting_notes: "Inside", hs_call_body: "C", hs_email_text: "E" } };
+      for (const [kind, fields, text, html] of [["note", ["hs_note_body"], "<p>N</p>", true], ["meeting", ["hs_meeting_body", "hs_internal_meeting_notes"], "M<br>Inside", true], ["call", ["hs_call_body"], "C", true], ["email", ["hs_email_text"], "E", false]] as const) {
+        const asked = withTexts(["5"], texts);
+        expect((await readTexts(kind)).texts).toEqual([{ externalId: `${kind}:5`, text, html }]);
+        expect(asked).toEqual([{ path: `/crm/objects/2026-09/${PATHS[kind]}/batch/read`, body: { properties: fields, inputs: [{ id: "5" }] } }]);
+      }
+      // A task has none, whoever asks.
+      const asked = withTexts(["5"], texts);
+      expect(await readTexts("task")).not.toHaveProperty("texts");
+      expect(asked).toEqual([]);
+    });
+
+    test("an email without a deal is never asked for, and one without plain text comes as a web page", async () => {
+      const asked = withTexts(["5", "6", "7"], { "5": { hs_email_text: "PRIVATE" }, "6": { hs_email_text: "Plain" }, "7": { hs_email_html: "<b>Rich</b>" } }, { deals: ["6", "7"] });
+      const page = await readTexts("email");
+      expect(page.records).toHaveLength(3);
+      expect(page.texts).toEqual([{ externalId: "email:6", text: "Plain", html: false }, { externalId: "email:7", text: "<b>Rich</b>", html: true }]);
+      expect(asked.map(({ body }) => body.inputs.map(({ id }) => id))).toEqual([["6", "7"], ["7"]]);
+    });
+
+    test("without the right box, the records come in and the texts don't", async () => {
+      withTexts(["5"], {}, { answer: () => json({ category: "MISSING_SCOPES", message: "PLANTED" }, 403) });
+      const page = await readTexts("note");
+      expect(page).toMatchObject({ records: [{ externalId: "note:5" }], textsRefused: true });
+      expect(page).not.toHaveProperty("texts");
+    });
+
+    test("50 at a time. An answer that is too long is asked for in halves, and one text that is too long alone is left out", async () => {
+      const ids = Array.from({ length: 120 }, (_, i) => String(i + 1));
+      const asked = withTexts(ids, Object.fromEntries(ids.map((id) => [id, { hs_note_body: `Note ${id}` }])), { answer: ({ inputs }) => (inputs.some(({ id }) => id === "7") ? new Response("x".repeat(13_000_000)) : null) });
+      const { texts } = await readTexts("note");
+      expect(texts!.map(({ externalId }) => externalId)).toEqual(ids.filter((id) => id !== "7").map((id) => `note:${id}`));
+      expect(Math.max(...asked.map(({ body }) => body.inputs.length))).toBe(50);
+    });
+
+    test("answers that can't be read at all stop the read, instead of leaving every text out", async () => {
+      withTexts(Array.from({ length: 8 }, (_, i) => String(i + 1)), {}, { answer: () => new Response("<html>") });
+      await expect(readTexts("note")).rejects.toMatchObject({ code: "tool_bad_answer" });
+    });
+
+    test("a deleted record is fine, any other part that failed stops the read, and nothing comes in that wasn't asked for", async () => {
+      const partly = (category: string) => () => json({ status: "COMPLETE", results: [{ id: "5", properties: { hs_note_body: "Hello" } }, { id: "99", properties: { hs_note_body: "PLANTED" } }], errors: [{ category, message: "PLANTED" }] }, 207);
+      withTexts(["5", "6"], {}, { answer: partly("OBJECT_NOT_FOUND") });
+      expect((await readTexts("note")).texts).toEqual([{ externalId: "note:5", text: "Hello", html: true }]);
+      withTexts(["5", "6"], {}, { answer: partly("INTERNAL_ERROR") });
+      await expect(readTexts("note")).rejects.toMatchObject({ code: "tool_bad_answer" });
+      withTexts(["5"], {}, { answer: () => new Response("", { status: 503 }) });
+      await expect(readTexts("note")).rejects.toMatchObject({ code: "tool_unavailable" });
+    });
+  });
+
   test("some without a deal keep the links of the others, and any other error stops the read", async () => {
     hubspot([{ id: "5", properties: { hs_timestamp: AT } }, { id: "6", properties: { hs_timestamp: AT } }], { companies: [{ from: "6", to: [[31]] }] });
     expect((await read("call")).records.map((one) => [one.externalId, one.companyExternalId, one.dealExternalId, one.contactExternalIds])).toEqual([["call:5", null, null, []], ["call:6", "31", null, []]]);
