@@ -76,6 +76,8 @@ It always adds up, because all parts come from the same history. Some deals need
 - **No amount.** It adds nothing, and the page says how many there are.
 - **Another currency.** It is left out and counted. Amounts in different currencies are never added up.
 
+Groundroot keeps this history ready after each sync, so that pages open fast. When a deal, a stage or your currency changes, the kept one no longer counts. Until a new one is made, 15 minutes later at most, the numbers come straight from the deals. They are the same, and only take a little longer.
+
 Moved close dates are shown next to the bridge. They change when money may come, not how much is open.
 
 Deals that were deleted before Groundroot was connected can't be seen, so older weeks can be slightly off.
