@@ -33,6 +33,7 @@ export type LookupContext = {
 };
 
 export const MAX_LOOKUPS = 4;
+const MOST_WORDS = 5;
 const TREND_WEEKS = [4, 8, 12, 26] as const;
 
 // --- The form the AI fills in: flat, with only the fields that apply ---
@@ -54,7 +55,8 @@ export const lookupForm = z.object({
   compare: always(z.enum(["before", "usual"])),
   part: always(z.string().trim().max(120)),
   weeks: maybe(z.number()),
-  words: maybe(z.array(z.string().trim().min(1).max(60)).max(5)),
+  // The AI often lists more, with the question's own words first. Asking it again for fewer takes seconds and finds nothing better.
+  words: maybe(z.array(z.string().trim().min(1).max(60)).max(50).transform((words) => words.slice(0, MOST_WORDS))),
   topic: maybe(z.enum(TOPICS)),
   text: short,
   fact_type: maybe(z.enum(FACT_TYPES)),

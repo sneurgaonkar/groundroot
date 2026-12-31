@@ -90,7 +90,7 @@ Steps of 4: 4, 8, 12, 16, 24, 36. A page is at most 80 rem wide, and starts righ
 - **Strip of numbers.** Side by side, with a hairline between them: name, number, one sentence against the usual level, and a thin line for the last weeks. An arrow stands only before what is unusual.
 - **States.** A small sign and a word, without a background.
 - **Tables.** Names on the left, numbers on the right. Rows light up under the pointer. A table that is too wide scrolls inside its own area.
-- **Charts.** Every week is gray except the newest, or the one under the pointer. A dashed line is the usual level. Every value is also in a table, or one click away in one. Never two scales in one chart.
+- **Charts.** Every week is gray except the newest, or the one under the pointer. A dashed line is the usual level. Every value is one press away in a table, with a "Show as table" button that says whether it is open. Never two scales in one chart.
 - **Dialogs.** Title, a short form, and the buttons at the bottom right. One question for each step.
 - **Tools you connect.** A list by kind, one line for each: name, what it brings, one button. Connected ones come first.
 

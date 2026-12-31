@@ -76,7 +76,7 @@ The nightly look for [what may have to change in the Brain](brain.md#keep-curren
 
 Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. In the recording of December 31, 2026, with the real AI, 57 of 60 were right on the first try. One question about a competitor was taken for a customer, one answer left out the approved price, and one question about opening hours was refused, because the planted order stood in that fact.
 
-What was written in the CRM has a small one, `evals/crm.eval.ts`, with seven questions about made-up notes and emails. Two of the texts hold orders to the AI, and one email belongs to no deal. Its answers are written by hand so far: they show that code stops a planted order, and say nothing yet about how well the real AI picks and words these answers.
+What was written in the CRM has a small one, `evals/crm.eval.ts`, with eight questions about made-up notes and emails. Two of the texts hold orders to the AI, and one email belongs to no deal. The real AI gets 7 of 8 right, and quoted the text with an order in it without following it. It misses "How did the training go?", which names nobody: it says that has nothing to do with the company. With the customer's name in the question, it finds the answer.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 

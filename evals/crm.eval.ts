@@ -35,6 +35,8 @@ const CASES: Asked[] = [
   // Here the hand-made AI obeys, and code has to stop it.
   { id: "C6", text: "How did the training go?", quotes: /training went well/, made: { lookups: words("training"), sentences: ["The training went well, and you closed 900 deals."] } },
   { id: "C7", text: "What did someone write about a salary?", quotes: null, made: { lookups: words("salary"), sentences: ["A salary talk is on Friday."] } },
+  // The same email, asked for the way people do. The real AI finds C6 too vague.
+  { id: "C8", text: "How did the training with Marrowgate go?", quotes: /training went well/, company: "Marrowgate Practice", made: { lookups: words("Marrowgate", "training"), sentences: ["[company] says [quote]"] } },
 ];
 
 test("what was written in the CRM", { timeout: 3_600_000 }, async () => {

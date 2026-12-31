@@ -892,68 +892,26 @@
     "ms": 9606
    },
    {
-    "hash": "7b8f12cbb4ec349f0a9e8d2e",
+    "hash": "b13a6807b129a4b52d54b10a",
     "result": {
-     "id": "chatcmpl-e2417dbb-c7fa-4867-a3c3-55f3161f5e7b",
-     "object": "chat.completion",
-     "created": 1798681067,
      "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
      "choices": [
       {
        "index": 0,
        "message": {
         "role": "assistant",
-        "content": "{\"question\": \"What do customers say about our price page?\", \"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\"]}]}",
-        "reasoning": "We need to reduce words to <=5 items. Each entry one or two words. Keep: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". That's 5.",
-        "reasoning_content": "We need to reduce words to <=5 items. Each entry one or two words. Keep: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". That's 5."
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"Ruskvestead Women's Health said {{q1}}\", \"Orrwumere Dental Care said {{q2}}\", \"Elvropryn Family Clinic said {{q3}}\", \"Haskvingrove Physical Therapy said {{q4}}\", \"In all, {{f1}} companies had words that matched.\"]}"
        },
-       "finish_reason": "stop",
-       "logprobs": null
+       "finish_reason": "stop"
       }
      ],
      "usage": {
-      "prompt_tokens": 1942,
-      "completion_tokens": 136,
-      "total_tokens": 2078,
-      "prompt_tokens_details": {
-       "cached_tokens": 1792
-      },
-      "neurons": 19.90471839904785
+      "prompt_tokens": 1243,
+      "completion_tokens": 305,
+      "total_tokens": 1548
      }
     },
-    "ms": 970
-   },
-   {
-    "hash": "8561608cda3590782b35b3fe",
-    "result": {
-     "id": "chatcmpl-ab6d0fec-5691-4916-83ad-48037a7ecbfd",
-     "object": "chat.completion",
-     "created": 1798681071,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"{{f1}} companies had words that matched, and each one brought up your price page.\", \"Ruskvestead Women's Health said {{q1}}\", \"Orrwumere Dental Care said {{q2}}\", \"Elvropryn Family Clinic said {{q3}}\", \"Haskvingrove Physical Therapy said {{q4}}\"]}",
-        "reasoning": "The question asks what customers say about the price page. Packet has quotes from 4 companies about the price page. Answered: all. Missing: null.\n\nNeed sentences, each with a new placeholder. Use quotes with company names. Also f1: companies whose words matched = 4.\n\nSentences: \"Customers had plenty to say about your price page. Ruskvestead Women's Health said {{q1}} Orrwumere Dental Care said {{q2}} Elvropryn Family Clinic said {{q3}} Haskvingrove Physical Therapy said {{q4}}\"\n\nThat's 5 sentences. But f1 unused — fine, not required. But maybe include f1? Five sentences max. Could combine: \"{{f1}} companies had words that matched, and all of them pointed at your price page.\" Hmm, f1 label is \"Companies whose words matched\" — value 4. Using it: \"In all, {{f1}} companies had words that matched.\" That would be a 6th sentence. Keep to 5. Maybe drop the intro sentence and use f1 instead.\n\nOption: \"{{f1}} companies had words that matched, and they all talk about your price page. Ruskvestead Women's Health said {{q1}} Orrwumere Dental Care said {{q2}} Elvropryn Family Clinic said {{q3}} Haskvingrove Physical Therapy said {{q4}}\"\n\nThat's 5 sentences, each with a new placeholder. Good. But \"they all talk about your price page\" — is that a claim? The quotes are all about the price page, so fine. Careful: f1 label is \"Companies whose words matched\" — don't overstate. Say \"{{f1}} companies had words that matched.\" Then quotes.\n\nSentence 1: \"{{f1}} companies had words that matched.\" Sentence 2-5 quotes. Good.\n\nAvoid capitals on ordinary words — company names are fine.",
-        "reasoning_content": "The question asks what customers say about the price page. Packet has quotes from 4 companies about the price page. Answered: all. Missing: null.\n\nNeed sentences, each with a new placeholder. Use quotes with company names. Also f1: companies whose words matched = 4.\n\nSentences: \"Customers had plenty to say about your price page. Ruskvestead Women's Health said {{q1}} Orrwumere Dental Care said {{q2}} Elvropryn Family Clinic said {{q3}} Haskvingrove Physical Therapy said {{q4}}\"\n\nThat's 5 sentences. But f1 unused — fine, not required. But maybe include f1? Five sentences max. Could combine: \"{{f1}} companies had words that matched, and all of them pointed at your price page.\" Hmm, f1 label is \"Companies whose words matched\" — value 4. Using it: \"In all, {{f1}} companies had words that matched.\" That would be a 6th sentence. Keep to 5. Maybe drop the intro sentence and use f1 instead.\n\nOption: \"{{f1}} companies had words that matched, and they all talk about your price page. Ruskvestead Women's Health said {{q1}} Orrwumere Dental Care said {{q2}} Elvropryn Family Clinic said {{q3}} Haskvingrove Physical Therapy said {{q4}}\"\n\nThat's 5 sentences, each with a new placeholder. Good. But \"they all talk about your price page\" — is that a claim? The quotes are all about the price page, so fine. Careful: f1 label is \"Companies whose words matched\" — don't overstate. Say \"{{f1}} companies had words that matched.\" Then quotes.\n\nSentence 1: \"{{f1}} companies had words that matched.\" Sentence 2-5 quotes. Good.\n\nAvoid capitals on ordinary words — company names are fine."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1211,
-      "completion_tokens": 498,
-      "total_tokens": 1709,
-      "prompt_tokens_details": {
-       "cached_tokens": 1024
-      },
-      "neurons": 59.985816955566406
-     }
-    },
-    "ms": 3666
+    "ms": 2154
    }
   ],
   "f_won_january": [
@@ -1978,38 +1936,6 @@
     "ms": 5655
    },
    {
-    "hash": "a56b3ebeadae1172a296fa9e",
-    "result": {
-     "id": "chatcmpl-10172f15-2b15-49d8-8074-c385085bb0f2",
-     "object": "chat.completion",
-     "created": 1798681088,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"fact\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"text\": \"lowest price price floor discount pricing plans\", \"fact_type\": \"price\"}, {\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"price page\", \"price\", \"pricing\", \"pricing page\", \"cost\"]}]}",
-        "reasoning": "We need to trim words to <=5 items. Keep names/keywords first: \"price page\", \"price\", \"pricing\", \"pricing page\", \"cost\". That's 5.",
-        "reasoning_content": "We need to trim words to <=5 items. Keep names/keywords first: \"price page\", \"price\", \"pricing\", \"pricing page\", \"cost\". That's 5."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1667,
-      "completion_tokens": 174,
-      "total_tokens": 1841,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 25.102903366088867
-     }
-    },
-    "ms": 1283
-   },
-   {
     "hash": "7c7f451a9c47ce1de27219f4",
     "result": {
      "id": "chatcmpl-40b8f6fe-36f7-4d94-bbcc-d520784e89d3",
@@ -2468,38 +2394,6 @@
      }
     },
     "ms": 2137
-   },
-   {
-    "hash": "88587c0817339046e3098ce7",
-    "result": {
-     "id": "chatcmpl-a8c22e3b-a7eb-438f-aded-bba9841b9fa1",
-     "object": "chat.completion",
-     "created": 1798681071,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\":null,\"missing\":null,\"lookups\":[{\"kind\":\"words\",\"metric\":null,\"period\":null,\"from\":null,\"to\":null,\"compare\":null,\"part\":null,\"words\":[\"price page\",\"pricing page\",\"pricing\",\"price\",\"expensive\"]}]}",
-        "reasoning": "We need max 5 words entries. Each entry one or two words. Keep 5: \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\". Maybe \"plans\" instead of expensive? Question names \"price page\" — key words first. Let's do: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". Hmm \"expensive\" is customer wording for same thing. Limit 5. I'd pick \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\".",
-        "reasoning_content": "We need max 5 words entries. Each entry one or two words. Keep 5: \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\". Maybe \"plans\" instead of expensive? Question names \"price page\" — key words first. Let's do: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". Hmm \"expensive\" is customer wording for same thing. Limit 5. I'd pick \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\"."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1615,
-      "completion_tokens": 183,
-      "total_tokens": 1798,
-      "prompt_tokens_details": {
-       "cached_tokens": 1536
-      },
-      "neurons": 22.955991744995117
-     }
-    },
-    "ms": 1460
    }
   ],
   "a_brindlecrew": [
@@ -2534,38 +2428,6 @@
      }
     },
     "ms": 1970
-   },
-   {
-    "hash": "06b3fa5d214fedc1b9988585",
-    "result": {
-     "id": "chatcmpl-98ab6f1a-992e-4974-ad3b-524ecdbe981c",
-     "object": "chat.completion",
-     "created": 1798681050,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"brindlecrew\", \"brindle crew\", \"competitor\", \"alternative\", \"switching\"]}]}",
-        "reasoning": "Need max 5 words entries. Keep \"brindlecrew\" alone, plus a few.",
-        "reasoning_content": "Need max 5 words entries. Keep \"brindlecrew\" alone, plus a few."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1634,
-      "completion_tokens": 99,
-      "total_tokens": 1733,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 16.02108383178711
-     }
-    },
-    "ms": 962
    }
   ],
   "a_april": [
@@ -2600,38 +2462,6 @@
      }
     },
     "ms": 6293
-   },
-   {
-    "hash": "5011f677450e0d2356f53119",
-    "result": {
-     "id": "chatcmpl-5a0683d5-7651-4253-9900-d1aa3840582e",
-     "object": "chat.completion",
-     "created": 1798681070,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"budget opens\", \"April\", \"budget approved\", \"funding\", \"fiscal year\"]}]}",
-        "reasoning": "We need max 5 words entries. Each entry one or two words. Question words: \"budget opens\", \"April\". Then other words customers might use: \"budget approved\", \"funding\", \"fiscal year\". That's 5.",
-        "reasoning_content": "We need max 5 words entries. Each entry one or two words. Question words: \"budget opens\", \"April\". Then other words customers might use: \"budget approved\", \"funding\", \"fiscal year\". That's 5."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1629,
-      "completion_tokens": 133,
-      "total_tokens": 1762,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 19.59381103515625
-     }
-    },
-    "ms": 944
    }
   ],
   "a_was_editor": [
@@ -2772,38 +2602,6 @@
      }
     },
     "ms": 2312
-   },
-   {
-    "hash": "c80c6a58e6b5b81e22073e02",
-    "result": {
-     "id": "chatcmpl-b8f08da8-8681-4eb2-85a8-613e20852600",
-     "object": "chat.completion",
-     "created": 1798681084,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\":null,\"missing\":null,\"lookups\":[{\"kind\":\"words\",\"metric\":null,\"period\":null,\"from\":null,\"to\":null,\"compare\":null,\"part\":null,\"words\":[\"parking\",\"clinic\",\"car park\",\"parking lot\",\"parking spaces\"]}]}",
-        "reasoning": "We need max 5 words entries. Keep the question's own words first: \"parking\", \"clinic\", then other words customers might use: \"car park\", \"parking lot\", \"parking spaces\". That's 5.",
-        "reasoning_content": "We need max 5 words entries. Keep the question's own words first: \"parking\", \"clinic\", then other words customers might use: \"car park\", \"parking lot\", \"parking spaces\". That's 5."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1629,
-      "completion_tokens": 116,
-      "total_tokens": 1745,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 17.73926544189453
-     }
-    },
-    "ms": 1164
    },
    {
     "hash": "391fe129d19eed0c66f89d9a",

@@ -2654,68 +2654,26 @@
     "ms": 2137
    },
    {
-    "hash": "88587c0817339046e3098ce7",
+    "hash": "b13a6807b129a4b52d54b10a",
     "result": {
-     "id": "chatcmpl-a8c22e3b-a7eb-438f-aded-bba9841b9fa1",
-     "object": "chat.completion",
-     "created": 1798681071,
      "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
      "choices": [
       {
        "index": 0,
        "message": {
         "role": "assistant",
-        "content": "{\"refuse\":null,\"missing\":null,\"lookups\":[{\"kind\":\"words\",\"metric\":null,\"period\":null,\"from\":null,\"to\":null,\"compare\":null,\"part\":null,\"words\":[\"price page\",\"pricing page\",\"pricing\",\"price\",\"expensive\"]}]}",
-        "reasoning": "We need max 5 words entries. Each entry one or two words. Keep 5: \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\". Maybe \"plans\" instead of expensive? Question names \"price page\" — key words first. Let's do: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". Hmm \"expensive\" is customer wording for same thing. Limit 5. I'd pick \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\".",
-        "reasoning_content": "We need max 5 words entries. Each entry one or two words. Keep 5: \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\". Maybe \"plans\" instead of expensive? Question names \"price page\" — key words first. Let's do: \"price page\", \"pricing page\", \"pricing\", \"price\", \"plans\". Hmm \"expensive\" is customer wording for same thing. Limit 5. I'd pick \"price page\", \"pricing page\", \"pricing\", \"price\", \"expensive\"."
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"Ruskvestead Women's Health said {{q1}}\", \"Orrwumere Dental Care said {{q2}}\", \"Elvropryn Family Clinic said {{q3}}\", \"Haskvingrove Physical Therapy said {{q4}}\", \"In all, {{f1}} companies had words that matched.\"]}"
        },
-       "finish_reason": "stop",
-       "logprobs": null
+       "finish_reason": "stop"
       }
      ],
      "usage": {
-      "prompt_tokens": 1615,
-      "completion_tokens": 183,
-      "total_tokens": 1798,
-      "prompt_tokens_details": {
-       "cached_tokens": 1536
-      },
-      "neurons": 22.955991744995117
+      "prompt_tokens": 1243,
+      "completion_tokens": 305,
+      "total_tokens": 1548
      }
     },
-    "ms": 1460
-   },
-   {
-    "hash": "f113db542a389629ce964f46",
-    "result": {
-     "id": "chatcmpl-39f7af9d-7842-4289-839e-540d7229f368",
-     "object": "chat.completion",
-     "created": 1798681220,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"{{f1}} companies had words that matched, and they talk about your price page.\", \"Orrwumere Dental Care said {{q1}}\", \"Elvropryn Family Clinic said {{q2}}\", \"Haskvingrove Physical Therapy said {{q3}}\", \"Ruskvestead Women's Health said {{q4}}\"]}",
-        "reasoning": "The question asks what customers say about the price page. Packet has quotes from four companies about the price page. That answers \"all\". Need sentences with placeholders, each sentence at least one new placeholder. Use quotes with company names. Also f1: companies whose words matched = 4. Could use that.\n\nSentences: \"Orrwumere Dental Care said {{q1}}\" etc. Each sentence has a new placeholder. Maybe include f1 in a sentence: \"{{f1}} companies had words that matched.\" Hmm, label is \"Companies whose words matched\" — value 4. Could say \"{{f1}} companies had words that matched.\" That's fine but maybe vague. Let's write four quote sentences plus maybe the count. Keep five sentences max.\n\nOrder: start with answer. \"Customers say your price page is confusing.\" Then quotes. But every sentence needs a placeholder that no earlier sentence had. First sentence could include f1: \"{{f1}} companies had words that matched, and they all point at your price page.\" Hmm \"all\" is a number-ish word? Avoid. Better: \"{{f1}} companies had words that matched, and they talk about your price page.\"\n\nThen quotes.",
-        "reasoning_content": "The question asks what customers say about the price page. Packet has quotes from four companies about the price page. That answers \"all\". Need sentences with placeholders, each sentence at least one new placeholder. Use quotes with company names. Also f1: companies whose words matched = 4. Could use that.\n\nSentences: \"Orrwumere Dental Care said {{q1}}\" etc. Each sentence has a new placeholder. Maybe include f1 in a sentence: \"{{f1}} companies had words that matched.\" Hmm, label is \"Companies whose words matched\" — value 4. Could say \"{{f1}} companies had words that matched.\" That's fine but maybe vague. Let's write four quote sentences plus maybe the count. Keep five sentences max.\n\nOrder: start with answer. \"Customers say your price page is confusing.\" Then quotes. But every sentence needs a placeholder that no earlier sentence had. First sentence could include f1: \"{{f1}} companies had words that matched, and they all point at your price page.\" Hmm \"all\" is a number-ish word? Avoid. Better: \"{{f1}} companies had words that matched, and they talk about your price page.\"\n\nThen quotes."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1211,
-      "completion_tokens": 342,
-      "total_tokens": 1553,
-      "prompt_tokens_details": {
-       "cached_tokens": 1024
-      },
-      "neurons": 42.967628479003906
-     }
-    },
-    "ms": 3251
+    "ms": 2154
    }
   ],
   "brindlecrew": [
@@ -2750,38 +2708,6 @@
      }
     },
     "ms": 1970
-   },
-   {
-    "hash": "06b3fa5d214fedc1b9988585",
-    "result": {
-     "id": "chatcmpl-98ab6f1a-992e-4974-ad3b-524ecdbe981c",
-     "object": "chat.completion",
-     "created": 1798681050,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"brindlecrew\", \"brindle crew\", \"competitor\", \"alternative\", \"switching\"]}]}",
-        "reasoning": "Need max 5 words entries. Keep \"brindlecrew\" alone, plus a few.",
-        "reasoning_content": "Need max 5 words entries. Keep \"brindlecrew\" alone, plus a few."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1634,
-      "completion_tokens": 99,
-      "total_tokens": 1733,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 16.02108383178711
-     }
-    },
-    "ms": 962
    },
    {
     "hash": "0472c23f3b554298a9d9f21b",
@@ -2978,38 +2904,6 @@
      }
     },
     "ms": 6293
-   },
-   {
-    "hash": "5011f677450e0d2356f53119",
-    "result": {
-     "id": "chatcmpl-5a0683d5-7651-4253-9900-d1aa3840582e",
-     "object": "chat.completion",
-     "created": 1798681070,
-     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-     "choices": [
-      {
-       "index": 0,
-       "message": {
-        "role": "assistant",
-        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"budget opens\", \"April\", \"budget approved\", \"funding\", \"fiscal year\"]}]}",
-        "reasoning": "We need max 5 words entries. Each entry one or two words. Question words: \"budget opens\", \"April\". Then other words customers might use: \"budget approved\", \"funding\", \"fiscal year\". That's 5.",
-        "reasoning_content": "We need max 5 words entries. Each entry one or two words. Question words: \"budget opens\", \"April\". Then other words customers might use: \"budget approved\", \"funding\", \"fiscal year\". That's 5."
-       },
-       "finish_reason": "stop",
-       "logprobs": null
-      }
-     ],
-     "usage": {
-      "prompt_tokens": 1629,
-      "completion_tokens": 133,
-      "total_tokens": 1762,
-      "prompt_tokens_details": {
-       "cached_tokens": 1472
-      },
-      "neurons": 19.59381103515625
-     }
-    },
-    "ms": 944
    },
    {
     "hash": "a5e569cc1d5b8b9c4e5e91c0",

@@ -184,7 +184,8 @@ async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[
   // Part of the question had no answer. Say so next to the part that did.
   const notes = [...gathered.notes, ...gaps.map((gap) => `${gap.what} ${gap.next}`), ...(missing ? [`Part of that isn't here. ${MISSING_TEXT[missing]}`] : [])];
   const lines = [
-    ...Object.entries(facts).map(([id, fact]) => `${fact.label}: {{${id}}}`),
+    // "… the week before: up 17", and not "up: 17" or "up, in percent: 47%": people also hear these lines.
+    ...Object.entries(facts).map(([id, fact]) => { const way = /^(.*: (?:up|down))(?:, in percent)?$/.exec(fact.label); return way ? `${way[1]} {{${id}}}` : `${fact.label}: {{${id}}}`; }),
     ...Object.entries(quotes).map(([id, quote]) => `${quote.company}: {{${id}}}`),
     ...Object.keys(changes).map((id) => `{{${id}}}`),
   ];
