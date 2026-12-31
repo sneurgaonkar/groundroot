@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { formatValue } from "../../metrics/format.ts";
 import { day } from "../../web/format.ts";
 import { Icon } from "../../web/icons.tsx";
-import { Tag } from "../../web/parts.tsx";
+import { Button, Tag } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
 type Card = Body["cards"][number];
@@ -69,10 +69,11 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
   );
 }
 
-/** Weeks as columns, with the usual level as a line and every value in the table below it. */
+/** Weeks as columns, with the usual level as a line. A button under it opens every value in a table. */
 export function WeekColumns({ card, table = true }: { card: Weekly; /** Without it, only the first and the last week are named. The picture says the rest in words. */ table?: boolean }) {
   const { trend, comparison, definition } = card;
   const [at, setAt] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
   const usual = comparison.usual;
   const top = Math.max(...trend.map((point) => point.value ?? 0), usual ?? 0) || 1;
   // Beside a headline it is the picture of the page, so it is taller there.
@@ -83,7 +84,7 @@ export function WeekColumns({ card, table = true }: { card: Weekly; /** Without 
   return (
     <figure className="weeks">
       <figcaption>
-        {/* The table under it says the same, so this is not read out again. */}
+        {/* The picture's own words and the table say the same, so this is not read out again. */}
         <span aria-hidden="true">{point ? <><strong>{shown(card, point.value)}</strong> in the week of {day(point.weekStart)}{!point.complete && ", not complete"}</> : usual === null ? "One column for each week." : `The dashed line is the usual level, ${formatValue(usual, definition.unit, card.currency)}.`}</span>
       </figcaption>
       <svg viewBox={`0 0 600 ${floor + 2}`} role="img" aria-label={`${definition.title}, week by week. ${trendInWords(card)}`} onPointerLeave={() => setAt(null)}>
@@ -102,15 +103,16 @@ export function WeekColumns({ card, table = true }: { card: Weekly; /** Without 
         })}
         {usual !== null && <line className="usual" x1="0" x2="600" y1={y(usual)} y2={y(usual)} />}
       </svg>
-      {!table && <p className="week-ends" aria-hidden="true"><span>{day(trend[0]!.weekStart)}</span><span>{day(trend.at(-1)!.weekStart)}</span></p>}
-      {table && <div className="scroll" tabIndex={0} role="region" aria-label="Every week in a table">
+      <p className="week-ends" aria-hidden="true"><span>{day(trend[0]!.weekStart)}</span><span>{day(trend.at(-1)!.weekStart)}</span></p>
+      {table && <p className="actions"><Button kind="quiet" expanded={open} onClick={() => setOpen(!open)}>Show as table<Icon name="more" /></Button></p>}
+      {table && open && <div className="scroll" tabIndex={0} role="region" aria-label="Every week in a table">
         <table className="table">
           <caption className="hidden">{definition.title}, week by week</caption>
           <thead><tr><th scope="col">Week of</th>{trend.map((item) => <th key={item.weekStart} scope="col" className="num">{day(item.weekStart).replace(/, \d+$/, "")}</th>)}</tr></thead>
           <tbody><tr><th scope="row">{definition.title}</th>{trend.map((item) => <td key={item.weekStart} className="num">{item.value === null ? "No data" : shown(card, item.value)}{!item.complete && item.value !== null && <><span aria-hidden="true">*</span><span className="hidden"> not complete</span></>}</td>)}</tr></tbody>
         </table>
       </div>}
-      {trend.some((item) => !item.complete && item.value !== null) && <p className="hint">* Not complete: the tool can still add to this week.</p>}
+      {table && open && trend.some((item) => !item.complete && item.value !== null) && <p className="hint">* Not complete: the tool can still add to this week.</p>}
     </figure>
   );
 }

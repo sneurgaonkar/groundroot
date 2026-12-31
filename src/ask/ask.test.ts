@@ -216,6 +216,16 @@ test("the form may leave out what doesn't apply, and the AI is told so", async (
   expect(sent[0]!.messages[0]!.content).toContain("Leave out any other field");
 });
 
+test("more search words than are used cost no second try: the question's own come first and count", async () => {
+  const words = ["price page", "pricing", "cost", "too expensive", "quote", "budget", "plans"];
+  const { ctx, sent } = setUp(plan({ kind: "words", words }), "x", "x"), few = setUp(plan({ kind: "words", words: words.slice(0, 5) }), "x", "x");
+  const seen: unknown[] = [];
+  const answer = await answerQuestion(ctx({ onPlan: (made) => { seen.push(made.lookups); } }), "What about the price page?");
+  expect(seen).toEqual([[expect.objectContaining({ kind: "words", phrases: expect.not.arrayContaining(["budget", "plans"]) })]]);
+  expect(sent.filter((call) => call.messages?.some((message) => message.content.includes("Too big")))).toEqual([]);
+  expect(text(answer)).toEqual(text(await answerQuestion(few.ctx(), "What about the price page?")));
+});
+
 test("a week of a month is a whole company week, worked out by code", async () => {
   const first = async (period: LookupForm["period"], from: string, more: Partial<AskContext> = {}) => text(await run({ metric: "leads", period, from }, more))[0];
   const week = totals("2027-01-25", "2027-01-31").metrics.leads;
@@ -258,13 +268,13 @@ describe("numbers", () => {
   const line = async (lookup: Partial<LookupForm>, start: string) => { const lines = text(await run(lookup)); const found = lines.find((item) => item.startsWith(start)); if (!found) throw new Error(`"${start}" isn't in\n${lines.join("\n")}`); return found.slice(found.lastIndexOf(": ") + 2); };
   test("a difference in size and percent", async () => {
     const [now, then] = [totals(...LAST).metrics.leads, totals(...PRIOR).metrics.leads];
-    expect(await line({ metric: "leads", period: "last_week", compare: "before" }, "Difference in new leads against the week before: up")).toBe(String(now - then));
+    expect(await line({ metric: "leads", period: "last_week", compare: "before" }, "Difference in new leads against the week before: up")).toBe(`up ${now - then}`);
     const lines = text(await run({ metric: "leads", period: "last_week", compare: "before" }));
-    expect(lines).toContain(`Difference in new leads against the week before: up, in percent: ${Math.round((100 * (now - then)) / then)}%`);
+    expect(lines).toContain(`Difference in new leads against the week before: up ${Math.round((100 * (now - then)) / then)}%`);
   });
   test("a rate changes in points and never in percent", async () => {
     const lines = text(await run({ metric: "win_rate", period: "last_week", compare: "before" })).join("\n");
-    expect(lines).toMatch(/: [\d.]+ points/);
+    expect(lines).toMatch(/: (up|down) [\d.]+ points/);
     expect(lines).not.toContain("in percent");
   });
   test("the usual level is the middle of the eight weeks before", async () => {

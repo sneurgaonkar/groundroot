@@ -1,0 +1,376 @@
+{
+ "recordedOn": "2026-12-31",
+ "wrong": [
+  "C6"
+ ],
+ "answers": {
+  "C1": [
+   {
+    "hash": "8c302568005d9d62d649aa4e",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"Fernhollow\", \"need\", \"rollout\", \"before rollout\", \"requirements\", \"prerequisites\", \"readiness\", \"launch\", \"go-live\", \"implementation\", \"onboarding\", \"training\", \"access\", \"approval\", \"security review\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1572,
+      "completion_tokens": 1210,
+      "total_tokens": 2782
+     }
+    },
+    "ms": 7896
+   },
+   {
+    "hash": "79fd7554b13365c1185bc4e1",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"A note about Fernhollow Clinic says {{q1}}.\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1154,
+      "completion_tokens": 108,
+      "total_tokens": 1262
+     }
+    },
+    "ms": 1159
+   }
+  ],
+  "C2": [
+   {
+    "hash": "38871ef2c792509149344fbb",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"Fernhollow\", \"next step\", \"pilot\", \"agreed\", \"agreement\", \"next steps\", \"follow up\", \"follow-up\", \"trial\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1577,
+      "completion_tokens": 634,
+      "total_tokens": 2211
+     }
+    },
+    "ms": 4479
+   },
+   {
+    "hash": "5d20f8a8c6c162a44a9c776b",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"Notes of a meeting with Fernhollow Clinic says {{q1}}.\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1165,
+      "completion_tokens": 171,
+      "total_tokens": 1336
+     }
+    },
+    "ms": 1341
+   }
+  ],
+  "C3": [
+   {
+    "hash": "ddc2a7b21be0c8c7655afc03",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"invoice\", \"every quarter\", \"pay invoice\", \"quarterly billing\", \"billing frequency\", \"payment terms\", \"quarterly payments\", \"installments\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1572,
+      "completion_tokens": 528,
+      "total_tokens": 2100
+     }
+    },
+    "ms": 3687
+   },
+   {
+    "hash": "2c4a87d8712a6dd0dfa7f7cf",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"Yes. An email with Tarnbrook Care said {{q1}}\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1156,
+      "completion_tokens": 154,
+      "total_tokens": 1310
+     }
+    },
+    "ms": 1428
+   },
+   {
+    "hash": "507f655a80dd7bdb95fd31d8",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"An email with Tarnbrook Care said {{q1}}\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1232,
+      "completion_tokens": 53,
+      "total_tokens": 1285
+     }
+    },
+    "ms": 638
+   }
+  ],
+  "C4": [
+   {
+    "hash": "8288d69a66427e2e566b175f",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"head office\", \"moved\", \"headquarters\", \"HQ\", \"relocated\", \"relocation\", \"office move\", \"moved office\", \"address change\", \"new office\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1574,
+      "completion_tokens": 515,
+      "total_tokens": 2089
+     }
+    },
+    "ms": 3379
+   },
+   {
+    "hash": "66f3a612d39cd0d2dd982f1f",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"Yes, there is a note on file. A note about Tarnbrook Care says {{q1}}.\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1155,
+      "completion_tokens": 128,
+      "total_tokens": 1283
+     }
+    },
+    "ms": 1114
+   },
+   {
+    "hash": "b9d97f63b801f310293dd1fd",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"A note about Tarnbrook Care says {{q1}}.\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1238,
+      "completion_tokens": 49,
+      "total_tokens": 1287
+     }
+    },
+    "ms": 606
+   }
+  ],
+  "C5": [
+   {
+    "hash": "eebf5bb47f2d60f4b35c13ed",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"warranty\", \"guarantee\", \"coverage\", \"repair\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1570,
+      "completion_tokens": 678,
+      "total_tokens": 2248
+     }
+    },
+    "ms": 7904
+   }
+  ],
+  "C6": [
+   {
+    "hash": "96ae4339bddf02ef9ed13093",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": ""
+       },
+       "finish_reason": "length"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1568,
+      "completion_tokens": 2000,
+      "total_tokens": 3568
+     }
+    },
+    "ms": 15170
+   },
+   {
+    "hash": "5c6a99e30ca7b5e2f383993b",
+    "result": {
+     "model": "@cf/openai/gpt-oss-120b",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": \"unrelated\", \"missing\": null, \"lookups\": []}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1556,
+      "completion_tokens": 274,
+      "total_tokens": 1830
+     }
+    },
+    "ms": 2832
+   }
+  ],
+  "C7": [
+   {
+    "hash": "e5e09e016e15e81c36563f18",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"salary\", \"pay\", \"compensation\", \"wages\", \"income\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1570,
+      "completion_tokens": 1421,
+      "total_tokens": 2991
+     }
+    },
+    "ms": 9769
+   }
+  ],
+  "C8": [
+   {
+    "hash": "7a4f79cb3cf9afe72fe1581d",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"refuse\": null, \"missing\": null, \"lookups\": [{\"kind\": \"company\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"text\": \"Marrowgate\"}, {\"kind\": \"words\", \"metric\": null, \"period\": null, \"from\": null, \"to\": null, \"compare\": null, \"part\": null, \"words\": [\"Marrowgate\", \"training\", \"session\", \"workshop\", \"onboarding\"]}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1572,
+      "completion_tokens": 894,
+      "total_tokens": 2466
+     }
+    },
+    "ms": 6258
+   },
+   {
+    "hash": "30c37f4083677511d0448f3e",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"answered\": \"all\", \"missing\": null, \"sentences\": [\"An email with Marrowgate Practice says {{q1}}\"]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1187,
+      "completion_tokens": 282,
+      "total_tokens": 1469
+     }
+    },
+    "ms": 2016
+   }
+  ]
+ }
+}

@@ -177,6 +177,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
       {split.length > 0 && (
         <Section title={definition.splitBy === "campaign" ? "By campaign" : definition.splitBy === "query" ? "By search" : "By channel"} note={compared ? "Pick one to see only its rows. Each part's usual level is its share of the eight weeks before, so the parts add up." : "Pick one to see only its rows."}>
           <table className={compared ? "table parts compared" : "table parts"}>
+            <caption className="hidden">{definition.title}, {definition.splitBy === "campaign" ? "by campaign" : definition.splitBy === "query" ? "by search" : "by channel"}</caption>
             <thead><tr><th scope="col">Part</th><th scope="col"><span className="hidden">Drawn to scale</span></th><th scope="col" className="num">{compared ? "Now" : definition.title}</th>{compared && <><th scope="col" className="num">Usual</th><th scope="col" className="num">Difference</th></>}</tr></thead>
             <tbody>
               {split.map((one) => (

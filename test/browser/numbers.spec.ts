@@ -52,6 +52,20 @@ test("the chart has a table behind it, with units, and a missing week is no zero
   await page.goto("/m/numbers?metric=open_pipeline");
   const card = cards.find((one) => one.definition.id === "open_pipeline")!;
   const table = page.getByRole("table", { name: "Open pipeline, week by week" });
+  const looksFine = async () => {
+    const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+    expect(violations.map((one) => one.id)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  };
+  // Closed at first. The button says so, opens it by keyboard and keeps the focus.
+  const button = page.getByRole("button", { name: "Show as table" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(table).toHaveCount(0);
+  await looksFine();
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(button).toBeFocused();
   await expect(table.getByRole("columnheader")).toHaveCount(card.trend.length + 1);
   await expect(table.getByRole("rowheader")).toHaveText("Open pipeline");
   const cells = await table.getByRole("cell").allTextContents();
@@ -66,9 +80,11 @@ test("the chart has a table behind it, with units, and a missing week is no zero
   await region.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => region.evaluate((box) => box.scrollLeft)).toBeGreaterThan(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
-  expect(violations.map((one) => one.id)).toEqual([]);
+  await looksFine();
+  await button.focus();
+  await page.keyboard.press("Space");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(table).toHaveCount(0);
 });
 
 test("the bridge is a table that adds up, and each part opens its deals", async ({ page, api }) => {

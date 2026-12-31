@@ -23,6 +23,7 @@ test("a report starts with its main point, and a chart has a table", async ({ pa
   await expect(actions.locator(".against .icon")).toHaveCount(1);
   await expect(page.getByRole("article").filter({ hasText: "Visitors" }).locator(".against")).toHaveText(/^Close to the usual/);
   await expect(page.getByRole("img", { name: /^Visitors, week by week/ })).toBeVisible();
+  await page.getByRole("button", { name: "Show as table" }).click();
   await expect(page.getByRole("region", { name: "Every week in a table" }).getByRole("cell")).toHaveText(["1,900", "1,940", "1,980", "2,020"]);
   // A page without a row of its own before isn't a page with no visits.
   await expect(page.getByRole("group", { name: "Landing pages" }).getByRole("row", { name: /how-to-plan/ })).toContainText("3,000–40");
