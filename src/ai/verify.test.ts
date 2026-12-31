@@ -124,6 +124,7 @@ describe("a name has to be in the packet", () => {
 
 test("no links, tags or formatting", () => {
   for (const text of [
+    "data:text/html,hello", "Call tel:5550147 today.",
     "See <b>this</b>.", "<img src=x onerror=alert(1)>", "See [this](https://evil.example).", "See https://evil.example.", "See evil.example for more.", "Go to www.evil.", "javascript:alert(1)", "**Good** week.", "# Good week", "- Good week", "A `code` word.", "a | b", "Mail desk@brindlecrew.example.", "Good\u202Eweek.", "Good\u0000week.", "&lt;b&gt;", "Go to evil dot com.", "Great week 🎉.",
   ]) expect(verify(text, packet, ALL), text).not.toEqual([]);
 });
@@ -223,4 +224,8 @@ test("filling in uses the packet's exact words", () => {
     { kind: "quote", id: "q1", text: packet.quotes.q1!.text }, { kind: "text", text: ", then \"" }, { kind: "change", id: "c1", text: `${packet.changes.c1!.title} (Feb 23, 2027)` }, { kind: "text", text: "\"." },
   ]);
   expect(() => fill("{{f99}}", packet)).toThrow();
+});
+
+test("a sentence that ends in data is a sentence, not a link", () => {
+  for (const text of ["We hold no patient data.", "Leads are in the data / the list.", "Look at the data: it is late."]) expect(verify(text, { facts: {}, quotes: {}, changes: {} }).filter(({ code }) => code === "link"), text).toEqual([]);
 });

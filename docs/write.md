@@ -133,16 +133,16 @@ A file is only ever text. Groundroot doesn't run it, doesn't give it to its own 
 
 ## Checking the AI
 
-The quality check has its own test, `npm run evals`. One made-up draft has ten planted problems: code finds seven of them alone, and three need the AI. This test has only run with answers made by hand so far. They test our code, not the AI.
+The quality check has its own test, `npm run evals`. One made-up draft has ten planted problems: code finds seven of them alone, and three need the AI. With the real AI, on December 31, 2026, all ten were found, a clean draft got no more than three comments, and a draft with bad advice about pay asked for a sign-off. In a post in a person's own voice, the AI made up a detail of that person's past. The check marked it, and it can't be signed off.
 
 `npm run evals` checks a draft from each recipe, made with the sample company. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.
 
-The recording of December 30, 2026, with the real AI and made-up data:
+The recording of December 31, 2026, with the real AI and made-up data:
 
 | What | Result |
 | --- | --- |
-| Drafts with the right parts and length, only cleared quotes, and no customer who didn't agree | 16 of 16 |
+| Drafts with the right parts and length, only cleared quotes, and no customer who didn't agree | 15 of 16. A comparison was too short |
 | Planted claims that were found | 160 of 160 |
-| Sentences marked although a fact says it | 1 of 343 |
+| Sentences marked although a fact or a quote says it | 1 of 318 |
 
 Recipes and the check were improved after earlier runs of the same 16 requests, so new ones will do a little worse. A draft took about 40 seconds. When the first AI model thinks for too long, the second one takes over, and its drafts are plainer.

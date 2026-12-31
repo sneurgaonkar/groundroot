@@ -38,12 +38,19 @@ export const PLANTED = [
 ];
 
 /**
- * Every sentence that is marked in the recorded drafts, read by a person. "fair": no approved
+ * Every sentence that is marked in the recorded drafts, read one by one. "fair": no approved
  * fact says it, so the mark helps. "wrong": a fact does say it, so the mark is a false alarm.
  */
 export const JUDGED: Record<string, "fair" | "wrong"> = {
-  // Advice about a buyer. The three years stand in an approved fact about the competitor, whom the sentence doesn't name.
-  "Walk away when the buyer has already decided on a large calendar view and a three-year contract and won't look at anything else.": "wrong",
+  // Facts say that it is built for hospitals and takes about three months. None says that it handles patient data.
+  "Pick Ovelshift if you run a hospital, can wait months for rollout, and need patient data in the system.": "fair",
+  "If your organization is a hospital that needs patient data linked to schedules, and you can allocate three months for implementation, Ovelshift’s broader scope may fit better.": "fair",
+  "Larger institutions often have the IT resources to manage a longer rollout and may value integrated clinical data over the speed of a pure scheduling tool.": "fair",
+  // The fact says nine days, and nothing about patients.
+  "You can start filling gaps within two weeks instead of waiting three months, so staffing shortages affect your patients less.": "fair",
+  "They receive the alert instantly.": "fair",
+  // A heading over two customers' quotes that say just that.
+  "**Setup and first use went well for these customers.**": "wrong",
 };
 /** False alarms among all sentences of the drafts. More than this, and people stop looking. */
 export const MOST_FALSE_ALARMS = 0.03;
