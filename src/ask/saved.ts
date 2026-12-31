@@ -7,6 +7,7 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import type { Actor } from "../core/http.ts";
 import { openPages } from "../core/modules.ts";
 import type { Workspace } from "../core/module.ts";
+import { marksAreOn } from "../crm-text/store.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, type Json } from "../db/schema.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
@@ -43,6 +44,8 @@ export async function saveAnswer(env: Env, db: Db, actor: Actor, ipHash: string,
   const signature = await sign(env.ENCRYPTION_SECRET, actor.id, await countForgotten(env), text);
   if (dot < 1 || !(await sameText(env.ENCRYPTION_SECRET, sealed.slice(0, dot), signature))) throw new AppError("answer_changed");
   const { sources, ...body } = answerView.parse(JSON.parse(text));
+  // It was still open on a screen when an owner turned that text off.
+  if (!(await marksAreOn(env, sources.flatMap(({ crm }) => crm ?? [])))) throw new AppError("answer_changed");
   const id = (await fingerprint(env.ENCRYPTION_SECRET, "ask.id", signature)).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
   const kept = await db.select({ id: outputs.id }).from(outputs).where(mine(actor.id)).limit(MOST);
   if (kept.some((row) => row.id === id)) return id;

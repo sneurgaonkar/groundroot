@@ -88,6 +88,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   "connection.notice": ["Posted the notice in a Slack channel", "post the notice in a Slack channel"],
   "connection.choose": ["Picked what a tool shares", "pick what a tool shares"],
   "connection.reload_days": ["Changed how many days a tool reads again", "change how many days a tool reads again"],
+  "connection.activity_text": ["Chose for which activity to copy what was written", "choose for which activity to copy what was written"],
   "connection.activity": ["Chose which activity to copy from a CRM", "choose which activity to copy"],
   "connection.sync": ["Started an update from a tool", "start an update from a tool"],
   "connection.disconnect": ["Disconnected a tool", "disconnect a tool"],

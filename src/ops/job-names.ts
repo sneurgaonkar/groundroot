@@ -6,6 +6,7 @@ const ACTIVITY = { title: "Sync of activity in your CRM", does: "Copies when you
 export const JOBS: Record<string, Words> = {
   tidy_up: { title: "Nightly tidy-up", does: "Deletes what has run out: old sessions, links, meeting briefs and chats." },
   expire_transcripts: { title: "Deleting old transcripts", does: "Deletes the words of calls that are older than you chose to keep them. Approved quotes stay." },
+  expire_crm_texts: { title: "Deleting old text from your CRM", does: "Deletes what was written in notes, meetings, calls and emails that are older than you chose to keep transcripts, and what you turned off." },
   sync_sources: { title: "Nightly sync", does: "Starts a sync of each connected tool. How each one went is in the list of runs." },
   sync_sources_monday: { title: "Monday sync", does: "The same as the nightly sync, an hour later on Mondays." },
   save_weeks: { title: "Saving the finished weeks", does: "Counts the numbers of each week that is over, and keeps them." },
@@ -31,7 +32,7 @@ export const JOBS: Record<string, Words> = {
 /** What each part of Groundroot does when its own time comes. */
 export const MODULE_JOBS: Record<string, string> = {
   accounts: "Writes briefs for tomorrow's meetings with companies you know.",
-  ask: "Keeps the search over calls and quotes up to date.",
+  ask: "Keeps the search over calls and quotes up to date, and the search over text from your CRM.",
   brain: "Starts the nightly look for facts to update.",
   "clean-up": "Looks for deals and contacts to tidy up, and lists what it would change. A person approves each change.",
   "leadership-summary": "Starts the draft of last month's summary.",

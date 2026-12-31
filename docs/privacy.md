@@ -25,7 +25,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 | From a CRM: companies, contacts and deals, with the history of each deal. Contacts' emails are encrypted | Main database | Until you delete the connection's data |
 | The same history put together, so that pages open faster: when each deal changed, its state, amount and close date. No names | Main database, in no backup or export | Made again after each change. It goes with the connection's data |
 | From a CRM: the names of pipelines, stages, forms and the people in your team who own deals. An owner's email only as a one-way fingerprint | Main database | Until you delete the connection's data. A name that is gone in the CRM stays, marked as no longer in use, because old deals still show it |
-| From a CRM, only the kinds that an owner picked: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended. Never what was written or said | Main database | Until an owner unticks that kind, or you delete the connection's data. One that is deleted in the CRM goes within a week |
+| From a CRM, only the kinds that an owner picked: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended | Main database | Until an owner unticks that kind, or you delete the connection's data. One that is deleted in the CRM goes within a week |
+| From a CRM, only if an owner turns it on for that kind: what was written in notes, meetings, calls, and emails that belong to a deal. Plain text, 4,000 characters at most, without older emails and signatures as far as we can tell them apart | Main database, with a copy for the search in the search database | As many days as call transcripts: 180 after it took place, or the number you set. Sooner if an owner turns that kind off, the deal of an email is deleted, or you delete the connection's data |
 | Follow-ups: that someone pressed Done or Later, when, and the ID of the deal, meeting or email. No names | Main database | 120 days, or until that night if the deal, meeting or email is deleted |
 | Which person here an owner of the workspace picked for a name in the CRM | Main database | Until someone changes it, the person is removed, or you delete the connection's data |
 | Activity by week: counted fresh from the CRM's activity each time, for the person who looks. An owner gets team totals without names. Nothing extra is saved | Nowhere | Not kept |
@@ -118,7 +119,7 @@ Fifteen things use AI on Cloudflare. Five only when you start them: a question y
 | Step | What is sent |
 | --- | --- |
 | Understanding your question | Your question, today's date, and how your weeks and fiscal year run. In a chat, also your last four questions, what was looked up for them, and the words of those answers without their numbers, facts and quotes |
-| Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes |
+| Writing the answer | Your question, and only what was looked up for it: numbers with their names, approved facts, up to five customer quotes per search with the company's name, the names and stages of a company's deals, and entries from your list of changes. If an owner copies what was written in the CRM, also up to five short parts of it, with the kind, the company and the day. A part with an email address, a link or a phone number, or a text with an order to an AI, is left out |
 | Writing a meeting brief | The company's name, its deal's stage, value and dates, its size, the last call's date, and up to three customer quotes. Not who is coming, and not the meeting's title |
 | Suggesting facts from your website | The text of up to five of its public pages |
 | Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. If you start from an answer in Ask, its approved facts go along, and those of its quotes that are marked safe to use. A fact that is for your team only never does If you start from a topic, its title and brief go along. If you pick a person's voice, how they write and their approved stories go along, without their name. A sentence that repeats a note for your team is taken out first |
@@ -147,7 +148,7 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
 An owner can let people connect an assistant of their own, such as Claude or Cursor. It's off until then. The company behind that assistant, such as Anthropic, then sees everything the person asks it for: numbers, approved facts, customer quotes with the company's name, a company's deals, logged changes, and the approved weekly review. The person's own agreement with that company applies, not Cloudflare's.
 
-Never sent: contact records, emails and phone numbers, whole transcripts, drafts, keys, or data that the person's role can't see. Names of people that we know are taken out of a quote when it is made. One that we missed, or that stands in an older quote, is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
+Never sent: contact records, emails and phone numbers, what was written in your CRM, whole transcripts, drafts, keys, or data that the person's role can't see. Names of people that we know are taken out of a quote when it is made. One that we missed, or that stands in an older quote, is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
 
 Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistant.md) says how to turn it on and off.
 
@@ -170,7 +171,7 @@ After something is deleted, it can still be in backups you downloaded, in older 
 
 ### Take it with you
 
-An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded CSV files that are still stored, and the last text of the pages you watch. The words of your calls are in a table. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and what belongs to one person in Ask: their chats and saved answers. A cell that a spreadsheet could run as a formula gets a `'` in front. The transcript files themselves aren't in it.
+An owner can make an export under **Settings, Your data**. It is a .zip file that opens without Groundroot: each table as a spreadsheet file, the brain as Markdown, the uploaded CSV files that are still stored, and the last text of the pages you watch. The words of your calls are in a table, and so is what was written in your CRM, if you copy that. Emails are readable in it, because it's your company's own data. Left out: passwords, sign-ins, two-step sign-in, keys, one-way fingerprints, and what belongs to one person in Ask: their chats and saved answers. A cell that a spreadsheet could run as a formula gets a `'` in front. The transcript files themselves aren't in it.
 
 ### Forget a person
 
@@ -191,6 +192,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |
 | Emails, calls, meetings, notes and tasks from a CRM that are linked to them | Deleted | |
+| What was written in a CRM | Every text that names them is deleted as a whole, and doesn't come back. If that CRM knows them as a contact, all other texts from it go too, with the answers in Ask that quote any. The next sync brings the texts again without those of activity they took part in | An email can have several people in it, and Groundroot keeps only one with it. So any text could be theirs |
 | Someone in your team who owns deals in the CRM | Their name and the fingerprint of their email are removed for good. Their deals and activity stay, with "Name removed" as the owner | They are your business with a company |
 | Sentences from Slack that they wrote, or that name them | Deleted, with the suggestions and questions that stand on them | |
 | Meetings | Kept, without them as a guest | The time and company are your own calendar |
@@ -208,7 +210,7 @@ What it can't do:
 - **Everyone with the same full name** loses it in texts. Their own contact records stay.
 - **A few of their words** inside someone else's longer text stay. From eight words in a row it counts as a copy.
 - A **new deal, company or call** that names them can come in later. Look them up again by name.
-- **Activity from a CRM** is recognized by the contacts it is linked to. If the title of a new one names them and isn't linked to them, the name comes in.
+- **Activity from a CRM** is recognized by the contacts it is linked to. If the title of a new one names them and isn't linked to them, the name comes in. The same is true for a new note or email that names them and isn't linked to them. Look them up again by name.
 - A page of **your own website** that names them comes back in the list of your pages when it is read again, about every four weeks. Take the name off the website first.
 - A **new search** that holds their name in other words, such as with a city, can come in with a later sync. Look them up again by name.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.

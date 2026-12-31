@@ -260,7 +260,7 @@ test("another website warns that the old numbers go", async ({ page, api }) => {
 });
 
 const KINDS = [["email", "Emails"], ["call", "Calls"], ["meeting", "Meetings"], ["note", "Notes"], ["task", "Tasks"]] as const;
-const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, label, chosen: chosen.includes(kind) }));
+const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, label, chosen: chosen.includes(kind), text: kind === "task" ? null : chosen.includes(`${kind}_text`) }));
 
 test("an owner picks the activity to copy, by keyboard, and an editor only sees it", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
@@ -279,12 +279,40 @@ test("an owner picks the activity to copy, by keyboard, and an editor only sees 
   server.now({ saveActivityKinds: { ok: true }, module: after });
   await button(page, "Save").press("Enter");
   await expect(dialog(page)).toBeHidden();
-  expect(server.last("saveActivityKinds").body).toEqual({ kinds: ["email", "call"] });
+  expect(server.last("saveActivityKinds").body).toEqual({ kinds: ["email", "call"], texts: [] });
   await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
   server.now({ session: EDITOR });
   await page.reload();
   await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose activity: HubSpot" })).toHaveCount(0);
+});
+
+test("an owner turns on what was written, one kind at a time, and reads first what that means", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email") }) }), saveActivityKinds: { ok: true } });
+  await page.goto(PATH);
+  await manage(page, "HubSpot");
+  await page.getByRole("button", { name: "Choose activity: HubSpot" }).press("Enter");
+  const texts = dialog(page).getByRole("group", { name: "Also copy what was written" });
+  await expect(texts).toContainText("stored in your company’s own Cloudflare account");
+  await expect(texts).toContainText("The outside security test of Groundroot is still to come");
+  await expect(texts).toContainText("Other emails are never copied");
+  // All off, and only for a kind that is copied. A task has no text.
+  await expect(texts.getByRole("checkbox")).toHaveCount(4);
+  await expect(texts.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(texts.getByLabel("Note text")).toBeDisabled();
+  await dialog(page).getByLabel("Notes").press("Space");
+  await texts.getByLabel("Note text").press("Space");
+  await texts.getByLabel("Email text").press("Space");
+  await expect(texts.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  // Without its kind, a text goes too.
+  await dialog(page).getByLabel("Emails").press("Space");
+  await expect(texts.getByLabel("Email text")).not.toBeChecked();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  server.now({ module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("note", "note_text") }) }) });
+  await button(page, "Save").press("Enter");
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveActivityKinds").body).toEqual({ kinds: ["note"], texts: ["note"] });
+  await expect(tool(page, "HubSpot").getByText("What was written, for Ask")).toBeVisible();
 });
 
 test("a key with the old rights says what is missing because of it, and which boxes to tick", async ({ page, api }) => {
@@ -666,6 +694,7 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],
   ["what a key can't read", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("email"), missing: missingHelp("hubspot", ["owners", "forms", "activity_email"]) }) }) }, async (page) => { await tool(page, "HubSpot").getByText("Your key can't read everything").click(); }],
+  ["what a key can't read of the texts", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("note", "note_text"), missing: missingHelp("hubspot", ["text_note", "text_email"]) }) }) }, async (page) => { await tool(page, "HubSpot").getByText("Your key can't read everything").click(); }],
   ["picking activity", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked("call") }) }) }, async (page) => { await manage(page, "HubSpot"); await click("Choose activity: HubSpot")(page); }],
   ["disconnecting", { module: connectionsPage({ hubspot: connection("hubspot", { route: "direct" }) }) }, async (page) => { await manage(page, "HubSpot"); await click("Disconnect HubSpot")(page); await dialog(page).getByRole("radio", { name: "Delete it" }).check(); }],
 ];

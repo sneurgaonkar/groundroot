@@ -15,6 +15,7 @@ import { calls, campaigns, changes, companies, deals, FACT_TYPES, facts, meeting
 import { formatValue, METRICS, readMetric, readPipeline, readWeeks, type MetricId, type MetricsContext, type MetricValue, type Unit } from "../metrics/index.ts";
 import { compare as compareWithUsual, USUAL_WEEKS, type Move } from "../metrics/usual.ts";
 import { average, change, share, total } from "./compare.ts";
+import { lookInCrm } from "./crm.ts";
 import { nothing, type Found, type FoundFact, type Source } from "./packet.ts";
 import { before, dates, nameDays, namedPeriod, NAMED_PERIODS, span, weekOfMonth, WEEKS_OF_MONTH, whenOf, type NamedPeriod, type Span, type WeekOfMonth } from "./periods.ts";
 import { MISSING_TEXT, NOT_FOUND, type Missing } from "./refuse.ts";
@@ -27,6 +28,8 @@ export type LookupContext = {
   env: Pick<Env, "DB" | "SEARCH">; db: Db; workspace: Workspace; now: Date; role: Role; doors: Doors;
   /** The time that a number is compared with goes by its own name or dates, never "the week before". */
   ownNames?: boolean;
+  /** Leaves out what was written in the CRM, for whoever answers to someone outside Groundroot, such as an AI assistant. */
+  withoutCrmText?: boolean;
 };
 
 export const MAX_LOOKUPS = 4;
@@ -374,21 +377,28 @@ async function lookWords(ctx: LookupContext, { phrases, topic, when }: Extract<L
   const { timeZone } = ctx.workspace;
   const period = when && spanOf(ctx, when);
   const search = await searchWords({ ...ctx, phrases, topic, period });
+  // A topic is only known for what was said on calls.
+  const said = pickQuotes(search.said, 5);
+  const crm = await lookInCrm(ctx, topic ? [] : phrases, period, Math.max(3, 5 - said.length));
   const notes = present([
     search.leftOut > 0 && "A customer's line was left out, because it held a contact detail or instructions for an AI.",
     search.hidden && "Your role sees only quotes that someone marked safe to use. An owner can let readers see calls, in Settings.",
     !search.finished && "New calls are still being added to the search, so some quotes may be missing.",
+    crm.leftOut && "Something written in your CRM was left out, because it held a contact detail or instructions for an AI.",
+    crm.hidden && "Your role doesn't see what was written in the CRM. An owner can let readers see calls, in Settings, and that shows it too.",
+    !crm.finished && "New notes and emails from your CRM are still being added to the search, so some may be missing.",
   ]);
-  if (search.said.length === 0) return nothing("I can't find a customer saying that.", search.hidden ? "Ask an owner or editor to look, or to mark quotes safe to use." : "Try another word for it, or a longer time.", notes);
+  if (search.said.length + crm.quotes.length === 0) return nothing(crm.on && !crm.hidden ? "I can't find that in your calls, or in what was written in your CRM." : "I can't find a customer saying that.", search.hidden || crm.hidden ? "Ask an owner or editor to look, or to mark quotes safe to use." : "Try another word for it, or a longer time.", notes);
   const source: Source = { kind: "quote", label: `What customers said${topic ? ` about: ${topic}` : ""}`, detail: `Found in ${new Intl.NumberFormat("en-US").format(search.said.length)} customer lines.`, link: null };
   return {
     facts: search.companies > 0 ? [{ label: `Companies whose words matched${period ? `, ${title(period)}` : ""}`, shown: ctx.doors.formatValue(search.companies, "count", null), when: period ? whenOf(period, ctx.now, ctx.workspace) : undefined, source }] : [],
-    quotes: pickQuotes(search.said, 5).map((item) => ({
+    quotes: [...said.map((item): Found["quotes"][number] => ({
       company: item.company, text: item.text,
       ...(item.startedAt && { when: whenOf(span(localDay(item.startedAt, timeZone), localDay(item.startedAt, timeZone)), ctx.now, ctx.workspace, { event: true }) }),
       source: { kind: "quote", label: item.callTitle ?? `A call with ${item.company}`, detail: item.startedAt ? `${formatDay(localDay(item.startedAt, timeZone))}${item.second === null ? "" : `, ${at(item.second)} into the call`}` : null, link: null },
-    })),
-    changes: [], notes, grades: ["said"],
+    })), ...crm.quotes],
+    // What a colleague wrote down isn't what a customer said.
+    changes: [], notes, grades: said.length > 0 ? ["said"] : [],
   };
 }
 

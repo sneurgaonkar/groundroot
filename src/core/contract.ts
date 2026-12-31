@@ -82,7 +82,7 @@ export const connectionView = z.object({
   /** What the key may not read, as the last sync found it, and how to add it. Everything else goes on. */
   missing: z.object({ stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
   /** The kinds of activity that an owner can pick, for a CRM that is connected with a key. */
-  activity: z.array(z.object({ kind: activityKind, label: z.string(), chosen: z.boolean() })).nullable(),
+  activity: z.array(z.object({ kind: activityKind, label: z.string(), chosen: z.boolean(), /** Is what was written copied too? null for a kind that has no text to copy. */ text: z.boolean().nullable() })).nullable(),
 });
 const helpLink = z.object({ title: z.string(), url: z.url() });
 /** What to paste, and how to get it. */
@@ -283,7 +283,11 @@ export const API = {
   signupRules: { method: "GET", path: "/api/connections/:id/signup-rules", access: ["owner"], returns: z.object({ rules: signupRules.omit({ testers: true }), testers: z.number(), ownDomains: z.array(z.string()), events: z.array(z.string()).nullable() }) },
   /** Signups are read again by the new rules, so the ones there are go first. */
   saveSignupRules: { method: "POST", path: "/api/connections/:id/signup-rules", access: ["owner"], body: newSignupRules, returns: nextStep },
-  saveActivityKinds: { method: "POST", path: "/api/connections/:id/activity", access: ["owner"], body: z.object({ kinds: z.array(activityKind).max(5) }), returns: ok },
+  saveActivityKinds: { method: "POST", path: "/api/connections/:id/activity", access: ["owner"], body: z.object({
+    kinds: z.array(activityKind).max(5),
+    /** Of which of these to copy what was written. Left out, as a page from before an update does: as it was. */
+    texts: z.array(z.enum(["email", "call", "meeting", "note"])).max(4).optional(),
+  }).refine(({ kinds, texts = [] }) => texts.every((kind) => kinds.includes(kind)), { path: ["texts"], message: "To copy what was written, tick that kind of activity too." }), returns: ok },
   syncNow: { method: "POST", path: "/api/connections/:id/sync", access: ["owner"], returns: nextStep },
   /** How many of the last days each sync reads again, because the tool adds to them later. */
   reloadDays: { method: "PATCH", path: "/api/connections/:id/reload-days", access: ["owner"], body: z.object({ days: z.number().int("Enter whole days.").min(5, "Pick 5 days or more.").max(90, "Pick 90 days or fewer.") }), returns: ok },

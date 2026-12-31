@@ -10,6 +10,8 @@ export type Script = {
   pipelines?: PipelineRecord[]; owners?: OwnerRecord[]; forms?: FormRecord[];
   /** With the moment each was last changed at the tool, which a read of only what is new goes by. */
   activity?: (ActivityRecord & { changedAt?: string })[];
+  /** What was written, by external ID. "refused": the key may not read any. */
+  texts?: Record<string, string> | "refused";
   pageSize?: number;
   /** Bad records, all on the first page. */
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
@@ -21,14 +23,14 @@ export type Script = {
 };
 
 /** Change `script` between runs to change what the tool holds. `reads` lists every page asked for. */
-export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null }[] } {
-  const reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null }[] = [];
+export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; texts?: boolean }[] } {
+  const reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; texts?: boolean }[] = [];
   const connector: Connector = {
     connect: async () => {},
     status: async () => script.status ?? { state: "connected" },
     describeAccess: () => ({ reads: [], wider: null, passesThrough: [] }),
     disconnect: async () => {},
-    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; since?: string | null; object?: ObjectName }): Promise<any> => {
+    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; since?: string | null; object?: ObjectName; texts?: boolean }): Promise<any> => {
       const position = params.position ?? null;
       reads.push({ action, ...params, position });
       await script.before?.({ action, position, nth: reads.filter((one) => one.action === action).length });
@@ -41,7 +43,11 @@ export function fakeConnector(script: Script): { open: OpenConnector; reads: { a
         : script[object as Exclude<ObjectName, ActivityObject | "days" | "searches">] ?? [];
       const size = script.pageSize ?? 100;
       const from = Number(position ?? 0);
-      return { records: all.slice(from, from + size), skipped: from === 0 ? script.skipped?.[object] ?? [] : [], ...(object === "days" && from === 0 && script.settings && { settings: script.settings }), next: from + size < all.length ? String(from + size) : null };
+      const records = all.slice(from, from + size);
+      const texts = script.texts === undefined || !params.texts ? {} : script.texts === "refused" ? { textsRefused: true }
+        // Like HubSpot's connector, which doesn't ask for an email without a deal.
+        : { texts: (records as ActivityRecord[]).flatMap(({ externalId, kind, dealExternalId }) => { const text = (script.texts as Record<string, string>)[externalId]; return text === undefined || (kind === "email" && dealExternalId === null) ? [] : [{ externalId, text, html: true }]; }) };
+      return { records, ...texts, skipped: from === 0 ? script.skipped?.[object] ?? [] : [], ...(object === "days" && from === 0 && script.settings && { settings: script.settings }), next: from + size < all.length ? String(from + size) : null };
     },
   };
   return { open: async () => connector, reads };

@@ -88,6 +88,10 @@ describe("things no connected tool shares", () => {
       "What's our win rate?", "Did demo requests go up?", "What do customers say about invoices?",
     ]) expect(notMeasured(question), question).toBeNull();
   });
+  test("what someone wrote about them can be found, once text from the CRM is copied", () => {
+    for (const question of ["Did anyone ask to pay the invoice every quarter?", "What was agreed about the refund?"]) expect([notMeasured(question), notMeasured(question, true)]).toEqual(["billing", null]);
+    expect(notMeasured("How many unpaid invoices do we have?", true)).toBe("billing");
+  });
   test("a question with more parts is told apart", () => {
     expect(hasMoreParts("How many followers do we have on LinkedIn?")).toBe(false);
     expect(hasMoreParts("How many followers do we have on LinkedIn, and how many leads came from it?")).toBe(true);

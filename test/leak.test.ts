@@ -7,12 +7,12 @@ import { auditInsert } from "../src/core/audit.ts";
 import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
-import { calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
+import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
 import { TryAgain } from "../src/connectors/types.ts";
 import { sendAlerts } from "../src/ops/alerts.ts";
 import { recordError } from "../src/ops/errors.ts";
 import { routes } from "../src/routes.ts";
-import { company, contact, day, deal, fakeConnector, type Script } from "../src/sync/fake-connector.ts";
+import { activity, company, contact, day, deal, fakeConnector, type Script } from "../src/sync/fake-connector.ts";
 import { startDelete, startSync, type SyncParams } from "../src/sync/index.ts";
 import { runSync, type Steps } from "../src/sync/run.ts";
 import worker from "../src/worker.ts";
@@ -74,11 +74,13 @@ async function seed() {
     db.insert(user).values({ id: owner.id, name: NAME, email: EMAIL, role: "owner" }),
     db.insert(user).values({ id: "u2", name: `${NAME} 2`, email: `2.${EMAIL}`, role: "reader" }),
     db.insert(workspace).values({ id: "workspace", name: `${NAME} & Co` }),
-    db.insert(sources).values({ id: "source1", kind: "calls", route: "csv", label: LINE, status: "connected", allowedActions: [] }),
+    db.insert(sources).values({ id: "source1", kind: "calls", route: "csv", label: LINE, status: "connected", allowedActions: [], activityKinds: ["note", "note_text"] }),
     db.insert(companies).values({ id: "company1", sourceId: "source1", externalId: EMAIL, name: NAME }),
     db.insert(people).values({ id: "person1", sourceId: "source1", externalId: EMAIL, name: NAME, companyId: "company1" }),
     db.insert(calls).values({ id: "call1", sourceId: "source1", externalId: LINE, title: LINE, startedAt: at, companyId: "company1" }),
     db.insert(utterances).values({ id: "line1", callId: "call1", position: 1, speakerRef: NAME, isCustomer: true, text: LINE }),
+    db.insert(activities).values({ id: "note1", sourceId: "source1", externalId: LINE, kind: "note", happenedAt: at, companyId: "company1", personId: "person1", subject: NAME }),
+    db.insert(activityText).values({ id: "text1", activityId: "note1", text: `${NAME} <${EMAIL}>: ${LINE}`, expiresAt: new Date("2027-08-01T12:00:00Z") }),
   ]);
 }
 
@@ -187,13 +189,15 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
   test("a sync and a removal, with good records, bad ones, broken tools and a broken database", async () => {
     await seed();
     const db = openDb(env);
-    await db.insert(sources).values(["hubspot", "google_analytics"].map((kind) => ({ id: kind, kind, route: "direct" as const, label: LINE, status: "connected" as const, allowedActions: [] })));
+    await db.insert(sources).values(["hubspot", "google_analytics"].map((kind) => ({ id: kind, kind, route: "direct" as const, label: LINE, status: "connected" as const, allowedActions: [], activityKinds: ["note", "note_text", "email", "email_text"] })));
     const planted = { name: NAME, source: LINE } as const;
     const full: Script = {
       companies: [company(1, { externalId: EMAIL, name: NAME, domain: "leakprobe.example", segment: LINE })],
       contacts: [contact(1, { ...planted, externalId: EMAIL, email: EMAIL, companyExternalId: EMAIL, campaign: LINE })],
       deals: [deal(1, { ...planted, externalId: EMAIL, stage: LINE, ownerRef: EMAIL, history: [{ field: "stage", value: LINE, happenedAt: "2027-01-04T15:00:00.000Z" }] }), deal(2, { ...planted, externalId: LINE, ownerRef: EMAIL })],
       days: [day("2027-02-01", { source: LINE, metric: "sessions", dimensions: { channel: NAME } })],
+      activity: [activity(1, { externalId: LINE, kind: "note", subject: NAME, contactExternalIds: [EMAIL] }), activity(2, { externalId: EMAIL, dealExternalId: EMAIL, subject: LINE })],
+      texts: { [LINE]: `${NAME} <${EMAIL}>: ${LINE}`, [EMAIL]: `<p>${LINE}</p>` },
       skipped: { contacts: [{ ref: EMAIL, why: "It has no created date." }, { ref: LINE, why: "It has no created date." }] },
     };
     const scripts: Script[] = [

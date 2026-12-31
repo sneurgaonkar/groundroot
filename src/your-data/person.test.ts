@@ -15,11 +15,12 @@ import type { TableObject, ToolKind } from "../connectors/types.ts";
 import { decryptText, emailFingerprint, encryptText } from "../core/crypto.ts";
 import { API } from "../core/contract.ts";
 import { newId } from "../core/ids.ts";
+import { crmText } from "../crm-text/store.ts";
 import * as schema from "../db/schema.ts";
 import { addWorkspace, allTables, as, db, fillEveryTable, freshInstall, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { activity as crmActivity, company, contact, deal, owner as crmOwner, pipeline } from "../sync/fake-connector.ts";
 import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.ts";
-import { countForgotten, isForgotten, leaveOutForgotten } from "./forgotten.ts";
+import { countForgotten, isForgotten, leaveOutForgotten, recordPrint } from "./forgotten.ts";
 import { goneOf, pointsTo } from "./person.ts";
 import { yourDataRoutes } from "./routes.ts";
 import { everything, tableNames, whereIs } from "./test-kit.ts";
@@ -204,8 +205,45 @@ test("a name in any text column of any table goes, also in tables that don't exi
   expect(await whereIs([NAME])).toEqual([]);
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
-  expect(empty.sort()).toEqual(["deal_histories", "deal_steps", "documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
+  expect(empty.sort()).toEqual(["activity_text", "deal_histories", "deal_steps", "documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // what was written about them in the CRM, a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
 });
+
+/** What was written in the CRM: by them, about them, and beside them. */
+async function addTexts() {
+  await env.DB.prepare("UPDATE sources SET activity_kinds = '[\"note\",\"note_text\"]' WHERE id = 's1'").run();
+  await addSource("s2", { label: "Another CRM", activityKinds: ["note", "note_text"] });
+  await db.insert(schema.activities).values([
+    { id: "a1", sourceId: "s1", externalId: "note:1", kind: "note", happenedAt: TUESDAY, personId: "p1" }, { id: "a2", sourceId: "s1", externalId: "note:2", kind: "note", happenedAt: TUESDAY, personId: "p2" },
+    { id: "a3", sourceId: "s2", externalId: "note:3", kind: "note", happenedAt: TUESDAY }, { id: "a4", sourceId: "s2", externalId: "note:4", kind: "note", happenedAt: TUESDAY },
+  ]);
+  await db.insert(schema.activityText).values([
+    { id: "x1", activityId: "a1", text: "She dislikes the zebra plan.", expiresAt: later(90) }, { id: "x2", activityId: "a2", text: "The other contact was at the table too: giraffe.", expiresAt: later(90) },
+    { id: "x3", activityId: "a3", text: `Met ${NAME} at the fair.`, expiresAt: later(90) }, { id: "x4", activityId: "a4", text: "A calm meeting about onboarding.", expiresAt: later(90) },
+  ]);
+  await db.insert(schema.syncCursors).values(["s1", "s2"].map((sourceId) => ({ id: `cursor-${sourceId}`, sourceId, object: "activity_note:text", position: "all" })));
+  // An answer of a colleague that quotes a note without any name in it.
+  await db.insert(schema.outputs).values({ id: "crm-answer", module: "ask", kind: "answer", subjectRef: "user:person-editor", bodyJson: { lines: [[{ kind: "quote", text: "giraffe", source: "s1" }]] }, sourcesJson: [{ id: "s1", kind: "quote", label: "Note", detail: null, link: null, crm: "s1:note_text" }], status: "draft" } as never);
+  await crmText.tidy(env);
+}
+
+test("what was written in the CRM by them or about them goes, with its copies, and doesn't come back", async () => {
+  await addTraces();
+  await addTexts();
+  const { counts } = (await lookUp()).body;
+  expect((await everything()).filter(([place]) => place === "DB activity_text.text")).toHaveLength(4);
+  expect((await forget()).body.counts).toEqual(counts);
+  // Any text of a CRM that knows them may be about them, because only one contact is kept with each. The other CRM loses the one with the name.
+  expect(await whereIs([NAME, "zebra", "giraffe", "crm-answer"])).toEqual([]);
+  expect((await everything()).filter(([place]) => /activity_(text\.text|search\.body)/.test(place)).map(([, text]) => text)).toEqual(["A calm meeting about onboarding.", "A calm meeting about onboarding."]);
+  // So the first CRM is read again, without theirs, and the text with the name stays away.
+  expect((await db.select().from(schema.syncCursors)).map(({ sourceId }) => sourceId)).toEqual(["s2"]);
+  expect(await isForgottenText("note:3")).toBe(true);
+  // A second time changes nothing.
+  const before = await everything();
+  await forget();
+  expect((await everything()).filter(([place]) => /activity_/.test(place))).toEqual(before.filter(([place]) => /activity_/.test(place)));
+});
+const isForgottenText = async (ref: string) => (await env.DB.prepare("SELECT count(*) AS n FROM forgotten WHERE fingerprint = ?1").bind(await recordPrint(env.ENCRYPTION_SECRET, "hubspot", "activity_text", ref)).first<number>("n")) === 1;
 
 test("a daily number under their name loses it in both places, and keeps its value", async () => {
   await freshInstall();

@@ -40,6 +40,7 @@ export function directApi(settings: ConnectionSettings): HubspotApi {
     // Forms have no dated version yet. HubSpot supports this older one until September 2027.
     forms: (query) => ask(settings, null, `/marketing/v3/forms?${new URLSearchParams(query)}`),
     activity: (kind, question) => ask(settings, null, `/crm/objects/${VERSION}/${kind}/search`, question),
+    texts: (kind, properties, ids) => ask(settings, null, `/crm/objects/${VERSION}/${kind}/batch/read`, { properties, inputs: ids.map((id) => ({ id })) }, true),
     links: (kind, to, ids) => ask(settings, null, `/crm/associations/${VERSION}/${kind}/${to}/batch/read`, { inputs: ids.map((id) => ({ id })) }, true),
   };
 }

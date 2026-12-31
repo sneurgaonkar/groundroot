@@ -283,6 +283,7 @@ const README = [
   "- Times are in UTC, such as 2027-03-01T14:30:00.000Z. Days are written as 2027-03-01.",
   "- Amounts of money are in cents: 1240000 is 12,400.00.",
   "- A cell with nothing in it was never filled in.",
+  "- If you copy notes, meetings, calls or emails from your CRM, what was written is in activity_text, beside activities.",
   "- A text that starts with =, +, - or @ has a ' in front, so that a spreadsheet doesn't run it as a formula.",
   "  Take that one ' away to get the exact text.",
   "",

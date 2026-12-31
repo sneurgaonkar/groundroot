@@ -234,6 +234,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
   const { isOwner } = useSignedIn();
   const { sync, problem, state, missing, activity } = connection;
   const copied = activity?.filter((one) => one.chosen).map((one) => one.label);
+  const written = activity?.filter((one) => one.chosen && one.text).map((one) => one.label) ?? [];
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
@@ -242,6 +243,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {copied && <div><dt>Activity it copies</dt><dd>{copied.length > 0 ? copied.join(", ") : "None"}</dd></div>}
+          {written.length > 0 && <div><dt>What was written, for Ask</dt><dd>{written.join(", ")}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
           {connection.newestDay && <div><dt>Newest day</dt><dd>{day(connection.newestDay.day)}</dd></div>}
         </dl>

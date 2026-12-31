@@ -92,6 +92,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | --- | --- | --- | --- |
 | Numbers, Home, Ask, approved facts, the newest documents | Yes | Yes | Yes |
 | Customer quotes | Yes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
+| What was written in the CRM, found with Ask | Yes, and turn each kind on or off | Yes | No, unless an owner opens calls to readers |
 | Accounts: companies, deals, what happened | Yes | Yes | Yes, without contacts' names or the titles of meetings and calls |
 | Meeting briefs | Yes | Yes | No |
 | Follow-ups | Everyone's, and can mark them, set the rules and say who is who in the CRM | Their own, and can mark them | Their own, without titles and contacts' names. They can't mark them |
@@ -117,7 +118,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Problems and waiting work on Home | Yes | Some | No |
 | People, activity log, health, runs, backups, settings, the morning message, your data | Yes | No | No |
 
-Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity, and an export leaves out who did an activity.
+Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity. The one exception is Ask: if an owner turns it on, it finds what was written in notes, meetings, calls, and emails that belong to a deal, and never says who in your team wrote it. An export leaves out who did an activity.
 
 An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
 
@@ -196,7 +197,7 @@ Nothing else goes out by itself. An assistant that a person connected asks for w
 | Level | What | Rules |
 | --- | --- | --- |
 | Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, personal keys, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
-| Personal | Contacts, emails, calls, quotes, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
+| Personal | Contacts, emails, calls, quotes, what was written in the CRM, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
 | Company | Numbers, facts, documents, deals, settings | Only to people signed in. Never in a log |
 | Record | Activity log, errors, job results | Codes and IDs only |
 

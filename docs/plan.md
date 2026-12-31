@@ -240,7 +240,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 
 | Tool | What the owner makes | What it can do |
 | --- | --- | --- |
-| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with four rights, and two more if you want forms and emails | Read companies, contacts, deals, owners, pipelines and forms, and the headers of activity if an owner picks them |
+| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with four rights, and two more if you want forms and emails | Read companies, contacts, deals, owners, pipelines and forms, and the headers of activity if an owner picks them. What was written in it only if an owner turns that on too, one kind at a time |
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
@@ -308,6 +308,7 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `pipelines`, `stages` | external_id, name, position, is_active. A stage also has pipeline_id, is_open, is_won |
 | `forms` | external_id, name, kind, is_active |
 | `activities` | external_id, kind (email, call, meeting, note, task), direction, happened_at, owner_id, company_id, deal_id, person_id, outcome, subject. Never the text |
+| `activity_text` | activity_id, text, expires_at. What was written, for the kinds that an owner turned on. An email only if it belongs to a deal |
 | `settings_snapshots` | external_id, day, campaign_ref, name, status, budget |
 | `deal_events` | deal_id, field, old_value, new_value, happened_at, origin |
 | `daily_metrics` | day, source, metric, dimensions_json, value, is_final |
@@ -426,6 +427,7 @@ Each metric is defined once in code, with settings read from the brain. Every nu
 2. Code runs the lookup and hands back rows with IDs.
 3. The AI writes an answer with placeholders, and code fills in numbers and quotes.
 4. Every answer lists its sources. With none, it says "I can't find that here" and names the tool that would help.
+5. What was written in the CRM is off until an owner turns it on, one kind at a time. A search looks at texts about deals first, and at others only if too little matches. The text sits behind one small interface (`src/crm-text/store.ts`), so that a company's own warehouse can hold it later. Expiry, forgetting a person and deleting everything have to work there too before anyone is offered that.
 
 ### Voices
 
@@ -543,7 +545,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
 | Ask AI models the buyer questions that this month still lacks | Daily, each question once a month | Try tomorrow, at most 40 calls a month for each company. Stop on a wrong key or no credit, and say so |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |
-| Delete expired transcripts | Nightly | Red banner |
+| Delete expired transcripts, and what was written in the CRM as long ago | Nightly | Red banner |
 
 **Daylight saving.** When US clocks go forward, the hour from 2 to 3 AM doesn't exist, and when they go back, 1 to 2 AM happens twice. So no job runs between 1 and 3 AM. Test both weekends, plus Arizona, which mostly doesn't change its clocks.
 
@@ -704,7 +706,7 @@ This app holds customer records and call transcripts. All of these are MUST.
 4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, on top of keys that can only read.
 5. **Name every company that touches the data.** The Connections page lists Cloudflare and each tool, the privacy page adds the AI provider, and both say what each one sees.
 6. **No company between the hub and a tool.** For transcripts, always.
-7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes.
+7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes. What was written in the CRM is off by default, and is deleted on the same schedule.
 8. **Forget a person.** One action removes their records, words and quotes from both databases, the meaning index and files, and keeps a one-way fingerprint so a sync can't bring them back. Say when old backups and Cloudflare's undo window clear.
 9. **Outside text is untrusted.** Calls, CRM notes and web pages may try to give the AI orders. The AI can only use the fixed lookups, answers in a fixed shape, and its output is never treated as code or a link.
 10. **Proposals, not actions.** Any change to another tool needs a person's approval, every time.

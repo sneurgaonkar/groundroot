@@ -8,6 +8,7 @@ import { Browser, db, freshBackupCode, interrupt, OWNER_EMAIL, PASSWORD, SETUP, 
 import { getActor } from "../core/auth/index.ts";
 import { buildApp } from "../core/http.ts";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { crmText } from "../crm-text/store.ts";
 import * as schema from "../db/schema.ts";
 import { fillEveryTable, freshInstall, makeBackup } from "../ops/test-helpers.ts";
 import { runDueJobs } from "../ops/scheduler.ts";
@@ -40,7 +41,7 @@ async function left(): Promise<string[]> {
   const names: string[] = [];
   for (const [database, label] of [[env.DB, "DB"], [env.SEARCH, "SEARCH"]] as const) {
     for (const name of await tableNames(database)) {
-      if (label === "SEARCH" && name !== "search_text") continue;
+      if (label === "SEARCH" && name !== "search_text" && name !== "activity_search") continue;
       if ((await database.prepare(`SELECT count(*) AS n FROM "${name}"`).first<number>("n"))! > 0) names.push(`${label} ${name}`);
     }
   }
@@ -55,6 +56,12 @@ test("removes every row, file and search entry, and leaves an install that can b
   await loadSample(env, { timeZone: "America/Chicago" }, new Date());
   await updateIndex(env, 50);
   await csvFixture("hubspot", "contacts", "Record ID,Email,Create Date\n1,odalys@vantrell.example,1/4/2027\n");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO activities (id, created_at, updated_at, source_id, external_id, kind, happened_at) SELECT 'a1', 0, 0, id, 'note:1', 'note', 1 FROM sources LIMIT 1"),
+    env.DB.prepare("INSERT INTO activity_text (id, created_at, updated_at, activity_id, text, expires_at) VALUES ('x1', 0, 0, 'a1', 'Odalys Vantrell wrote this', 1)"),
+  ]);
+  await crmText.tidy(env);
+  expect(await left()).toEqual(expect.arrayContaining(["DB activity_text", "SEARCH activity_search"]));
   await env.FILES.put("exports/x/part", "x");
   await env.FILES.put("watched/w1.txt", "Quillmere");
   await makeBackup();
@@ -73,7 +80,7 @@ test("removes every row, file and search entry, and leaves an install that can b
   await runErase(env, starter.started[0]!.id, step, noSleep);
   // The activity log can't be deleted. It holds IDs and codes, and none of the words that were here.
   expect(await left()).toEqual(["DB audit_events"]);
-  const rest = (await everything()).filter(([place]) => !place.startsWith("SEARCH search_text_")).map(([, content]) => content).join("\n");
+  const rest = (await everything()).filter(([place]) => !/^SEARCH (search_text|activity_search)_/.test(place)).map(([, content]) => content).join("\n");
   expect(rest).not.toMatch(/quillmere|maya|vantrell|@/i);
   expect((await db.select().from(schema.auditEvents)).filter((event) => event.action.startsWith("workspace.")).map((event) => event.action).sort()).toEqual(["workspace.delete", "workspace.delete_finish"]);
 

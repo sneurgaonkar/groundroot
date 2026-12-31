@@ -41,6 +41,8 @@ export type Outcome = {
   kept: { missing: number; total: number } | null;
   /** The key may not read it. That is no failure: the page says what is missing because of it. */
   noRight: boolean;
+  /** The records came in, and the key may not read what was written in them. */
+  noTexts?: boolean;
 };
 
 function reason(code: string, tool: string): string {

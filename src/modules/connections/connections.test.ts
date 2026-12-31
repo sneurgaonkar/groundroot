@@ -56,7 +56,13 @@ test("a key with fewer rights: what is missing because of it, and which boxes to
   await db.update(sources).set({ route: "csv" });
   expect(await shown()).toMatchObject({ missing: null, activity: null });
   await db.update(sources).set({ route: "direct", missingRights: null, activityKinds: null });
-  expect(await shown()).toMatchObject({ missing: null, activity: expect.arrayContaining([{ kind: "note", label: "Notes", chosen: false }]) });
+  expect(await shown()).toMatchObject({ missing: null, activity: expect.arrayContaining([{ kind: "note", label: "Notes", chosen: false, text: false }, { kind: "task", label: "Tasks", chosen: false, text: null }]) });
+  // The records come in, and only what was written in them doesn't.
+  await db.update(sources).set({ missingRights: ["text_note", "text_email"], activityKinds: ["note", "note_text", "email", "email_text", "call"] });
+  const texts = await shown();
+  expect(texts.missing!.what).toEqual(["What was written in notes. The notes themselves come in.", "What was written in emails. The emails themselves come in."]);
+  expect(texts.missing!.steps[1]).toContain("tick crm.objects.contacts.read and sales-email-read. Then");
+  expect(texts.activity!.map((one) => [one.kind, one.text])).toEqual([["email", true], ["call", false], ["meeting", false], ["note", true], ["task", null]]);
 });
 
 test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {

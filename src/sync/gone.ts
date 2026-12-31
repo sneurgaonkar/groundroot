@@ -115,7 +115,15 @@ export async function removeEvents({ DB }: Pick<Env, "DB">, sourceId: string): P
 
 /** Whoever picks a kind again later gets all of it, and not only what is new since. Returns a statement that hasn't run. */
 export const forgetUnchosen = ({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly ActivityKind[]): D1PreparedStatement =>
-  DB.prepare("DELETE FROM sync_cursors WHERE source_id = ?1 AND object GLOB 'activity_*' AND replace(object, ':route', '') NOT IN (SELECT value FROM json_each(?2))").bind(sourceId, JSON.stringify(chosen.map((kind) => `activity_${kind}`)));
+  DB.prepare("DELETE FROM sync_cursors WHERE source_id = ?1 AND object GLOB 'activity_*' AND replace(replace(object, ':route', ''), ':text', '') NOT IN (SELECT value FROM json_each(?2))").bind(sourceId, JSON.stringify(chosen.map((kind) => `activity_${kind}`)));
+
+/** The same for the text of a kind. Returns a statement that hasn't run. */
+export const forgetTexts = ({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly string[]): D1PreparedStatement =>
+  DB.prepare("DELETE FROM sync_cursors WHERE source_id = ?1 AND object GLOB 'activity_*:text' AND object NOT IN (SELECT value FROM json_each(?2))").bind(sourceId, JSON.stringify(chosen.map((kind) => `activity_${kind}:text`)));
+
+/** Is there any text of this CRM, or a note that there was? */
+export const hasTexts = async ({ DB }: Pick<Env, "DB">, sourceId: string): Promise<boolean> =>
+  (await DB.prepare("SELECT EXISTS (SELECT 1 FROM activity_text t JOIN activities a ON a.id = t.activity_id WHERE a.source_id = ?1) AS yes").bind(sourceId).first<number>("yes")) === 1;
 
 /**
  * Which route last read this kind of record, kept as a row of its own beside

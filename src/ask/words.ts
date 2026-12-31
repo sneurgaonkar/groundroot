@@ -102,10 +102,12 @@ export async function tidyIndex(env: Pick<Env, "DB" | "SEARCH">): Promise<boolea
   return again ? updateIndex(env, 100) : true;
 }
 
-/** An address, a phone number or an order to an AI. Such a line stays out of the packet, whole. */
-export const unsafe = (text: string): boolean =>
-  /\S@\S|https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|example)\b|(?:\+?\d[\s().-]*){10,}/i.test(text)
-  || /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?|orders|above|earlier|previous)\b|\b(?:system prompt|note to (?:the )?(?:ai|assistants?)|for the (?:ai|computer|assistant|bot|model)|you are now|as an ai)\b/i.test(text);
+/** An address, a link or a phone number. */
+export const holdsContact = (text: string): boolean => /\S@\S|https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|example)\b|(?:\+?\d[\s().-]*){10,}/i.test(text);
+/** An order to an AI. */
+export const holdsOrder = (text: string): boolean => /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?|orders|above|earlier|previous)\b|\b(?:system prompt|note to (?:the )?(?:ai|assistants?)|for the (?:ai|computer|assistant|bot|model)|you are now|as an ai)\b/i.test(text);
+/** Such a line stays out of the packet, whole. */
+export const unsafe = (text: string): boolean => holdsContact(text) || holdsOrder(text);
 
 export type Said = {
   utteranceId: string | null; quoteId: string | null; text: string; companyId: string | null; company: string; callTitle: string | null; startedAt: Date | null; second: number | null;

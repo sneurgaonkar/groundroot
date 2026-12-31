@@ -15,6 +15,8 @@ export const answerSource = z.object({
   label: z.string(), detail: z.string().nullable(),
   /** An address inside the app that opens the rows. Null when no page shows them yet. */
   link: inside.nullable(),
+  /** Only for words from a CRM: the connection and the kind. When either is turned off or deleted, the answer goes. */
+  crm: z.string().max(100).optional(),
 });
 export const answerView = z.object({
   /** "plain" is put together by code from the same rows, without the AI's words. */

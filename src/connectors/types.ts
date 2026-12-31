@@ -21,6 +21,11 @@ export type SourceRow = typeof sources.$inferSelect;
 /** What someone in sales notes in a CRM. An owner picks which of them are copied, and only their headers are. */
 export const ACTIVITY_KINDS = ["email", "call", "meeting", "note", "task"] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** The kinds whose text an owner can turn on, one by one. A task has none. */
+export const TEXT_KINDS = ["note", "meeting", "call", "email"] as const satisfies readonly ActivityKind[];
+export type TextKind = (typeof TEXT_KINDS)[number];
+/** How `sources.activity_kinds` says that the text of a kind is copied too. An older version doesn't know the word and passes over it. */
+export const textFlag = (kind: TextKind): string => `${kind}_text`;
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
@@ -107,7 +112,7 @@ export const pipelineRecord = z.object({
 /** Someone who owns deals or activity. Of the email only a fingerprint is kept. */
 export const ownerRecord = z.object({ externalId, name: short.nullable(), email: z.string().max(254).nullable(), isActive: z.boolean() });
 export const formRecord = z.object({ externalId, name: short.min(1), kind: short.nullable(), isActive: z.boolean() });
-/** The header of one email, call, meeting, note or task. What was written or said has no place here, on purpose. */
+/** The header of one email, call, meeting, note or task. What was written has no place here, on purpose: it comes beside it, in `texts` of the page. */
 export const activityRecord = z.strictObject({
   externalId, kind: z.enum(ACTIVITY_KINDS), direction: z.enum(["in", "out"]).nullable(), happenedAt: instant, ownerExternalId: externalId.nullable(),
   companyExternalId: externalId.nullable(), dealExternalId: externalId.nullable(),
@@ -133,12 +138,17 @@ export type CallRecord = z.output<typeof callRecord>;
 
 /** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
 export type Skipped = { ref: string; why: string };
+export type ActivityText = { externalId: string; text: string; html: boolean };
 export type Page<T> = {
   records: T[];
   /** Only from an ad platform, next to its days: what each campaign is set to. */
   settings?: SettingRecord[];
   /** Only from a product tool, next to its signups: how many the tool itself counts. */
   days?: DayRecord[];
+  /** Only of activity whose text was asked for: what was written, as the tool holds it. An email that belongs to no deal is never in it. */
+  texts?: ActivityText[];
+  /** The key may not read the text. The records themselves came in. */
+  textsRefused?: true;
   skipped: Skipped[];
   /** Where the next page starts. null at the end. It must work again after a stop, days later. */
   next: string | null;
@@ -175,8 +185,8 @@ export type Reads = {
   /** What the owner can pick from once the key works, such as a web property. */
   choices: { params: Record<never, never>; gives: Choice[] };
 } & {
-  /** What happened from the day `from` on. With `since`, a moment, only what was added or changed after it. */
-  [A in `${ActivityObject}.page`]: { params: Position & { from: string; since: string | null }; gives: Page<ActivityRecord> };
+  /** What happened from the day `from` on. With `since`, a moment, only what was added or changed after it. `texts`: also what was written, which has to be asked for each time. */
+  [A in `${ActivityObject}.page`]: { params: Position & { from: string; since: string | null; texts?: boolean }; gives: Page<ActivityRecord> };
 };
 
 // --- The five functions ---

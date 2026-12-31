@@ -11,6 +11,7 @@ Type a question about your numbers, customers or campaigns. The answer shows whe
 | The weeks behind a number | "Which week had the fewest leads lately?" |
 | The open pipeline | "How did the pipeline change last week?" |
 | What customers said | "What do customers say about our price page?" |
+| What was written in your CRM, if an owner [turned that on](connect.md#what-was-written-in-hubspot) | "What did we agree with (company name) about the contract?" |
 | What your company has approved | "How much is the Standard plan?" |
 | Where to look | "Which page shows our ad spend?" It uses no AI |
 | One company or campaign | "What's going on with (company name)?" |
@@ -31,6 +32,8 @@ A fact marked "Internal" never shows in an answer. Ask only says that there is a
 ## Read an answer
 
 Press a number in an answer to open the rows behind it. "Save" keeps an answer for you alone. "Copy" takes its sources along. Owners and editors can also turn a saved answer into a draft: open it and press "Turn into a draft". Then pick a recipe under [Write](write.md).
+
+**Words from your CRM** say what they are: "A note about", "Notes of a meeting with", "Notes of a call with" or "An email with" and the company, with the day below. A note is what a colleague wrote down, so Ask never says that the customer said it. It looks at texts that belong to a deal first, and at others only if it finds fewer than three. Like everything customers write, they are quoted and never followed: a text with an order to an AI in it is left out, and the answer says so.
 
 ## What it won't do
 
@@ -63,6 +66,8 @@ To change the limit, open your Worker in Cloudflare, go to **Settings, Variables
 5. Code puts the values and quotes in.
 6. `src/ask/chats.ts` keeps the turn. For a follow-up, `src/ask/follow-up.ts` gives step 1 the last four turns from the database, without their values. Step 3 gets only the whole question that step 1 made of it. `src/ask/seen.ts` decides what someone may still see of an old answer.
 
+What was written in the CRM has no lookup of its own. `src/ask/crm.ts` adds it to the search over what customers said. All of its storage is behind the one interface in `src/crm-text/store.ts`.
+
 A new source is a new fixed lookup. The comment above `look` in `src/ask/lookups.ts` says where each piece goes.
 
 ### Checking the AI
@@ -70,6 +75,8 @@ A new source is a new fixed lookup. The comment above `look` in `src/ask/lookups
 The nightly look for [what may have to change in the Brain](brain.md#keep-current) has one too, `evals/current.eval.ts`: a planted week with ten changes, four contradictions and three rumors. In the recording of December 31, 2026, with the real AI, it found all ten changes and all four contradictions, and let no rumor through. The first recording found two of ten, and the instruction was improved with this same week. So expect a little less from your own.
 
 Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. In the recording of December 31, 2026, with the real AI, 57 of 60 were right on the first try. One question about a competitor was taken for a customer, one answer left out the approved price, and one question about opening hours was refused, because the planted order stood in that fact.
+
+What was written in the CRM has a small one, `evals/crm.eval.ts`, with seven questions about made-up notes and emails. Two of the texts hold orders to the AI, and one email belongs to no deal. Its answers are written by hand so far: they show that code stops a planted order, and say nothing yet about how well the real AI picks and words these answers.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 

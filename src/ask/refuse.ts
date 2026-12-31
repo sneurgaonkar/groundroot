@@ -50,9 +50,12 @@ const NOT_MEASURED: [RegExp, Missing][] = [
 /** A question about what people said can use any of these words. */
 const ABOUT_WORDS = /\b(?:say|says|said|saying|mention\w*|quotes?|calls?|complain\w*|talk\w*|think|feel)\b/;
 
-export function notMeasured(question: string): Missing | null {
+/** The same for what a team writes in its CRM, where that is copied. */
+const ABOUT_WRITTEN = /\b(?:notes?|noted|wr(?:ite|ote|itten)|ask(?:s|ed)?|agreed?|discuss\w*|promis\w*)\b/;
+
+export function notMeasured(question: string, crmText = false): Missing | null {
   const text = question.toLowerCase().replace(/[’`]/g, "'");
-  return ABOUT_WORDS.test(text) ? null : (NOT_MEASURED.find(([pattern]) => pattern.test(text))?.[1] ?? null);
+  return ABOUT_WORDS.test(text) || (crmText && ABOUT_WRITTEN.test(text)) ? null : (NOT_MEASURED.find(([pattern]) => pattern.test(text))?.[1] ?? null);
 }
 const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b(?!\s*,?\s*weeks?)/gi;
 /** Days a question names, such as "feb 1", as "02-01". */

@@ -9,6 +9,7 @@ import { dropUnfounded } from "../current/messages.ts";
 import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetReports } from "../reports/saved.ts";
 import { openDb } from "../db/index.ts";
+import { crmText, DROP_ANSWERS } from "../crm-text/store.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 import { aiAnswers, alerts, auditEvents, jobs, outputs, proposals, SAMPLE_PREFIX, sitePages, sources } from "../db/schema.ts";
 import { REPLACED } from "../ops/alerts.ts";
@@ -40,6 +41,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
       const at: number = from;
       from = await steps.run(`rows ${n}`, async () => { await stillMine(); return removeRows(env.DB, sourceId, at); });
     }
+    // What was written in this CRM went with its activity. The search for it holds copies.
+    await steps.run("texts search", async () => { await stillMine(); await crmText.tidy(env); return true; });
     // Whatever the rows took along: the search by meaning goes by what is left. If it doesn't answer, the night does it.
     await steps.run("meaning", async () => { await stillMine(); await forgetOrphans(env); return true; });
     await steps.run("source", async () => {
@@ -61,6 +64,8 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         // What an AI model answered is kept by the name of its company, not by a source.
         db.delete(aiAnswers).where(and(eq(aiAnswers.provider, source.kind), notLike(aiAnswers.id, `${SAMPLE_PREFIX}%`))),
         db.delete(sources).where(eq(sources.id, sourceId)),
+        // After the source: these are the answers that quote what was written in a CRM that isn't there any more.
+        ...DROP_ANSWERS.map((text) => db.run(sql.raw(text))),
         forgetWeeks(db, sourceId),
         forgetReports(db),
         // A brief holds names, deals and quotes of several sources at once. The ones that are still due are made again.

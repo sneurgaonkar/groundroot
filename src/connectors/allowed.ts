@@ -17,8 +17,10 @@ const ALLOWED = {
     ["GET", /^https:\/\/api\.hubapi\.com\/crm\/owners\/2026-09$/],
     // HubSpot has no dated version for forms yet.
     ["GET", /^https:\/\/api\.hubapi\.com\/marketing\/v3\/forms$/],
-    // Only a search, whose question names each field, so what an email or a note says is never sent to us.
+    // Only a search, whose question names each field. What an email or a note says is never among them.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes|tasks)\/search$/],
+    // What was written, for the kinds that an owner turned on. It names each record, so an email without a deal is never asked for. There is no such thing for tasks.
+    ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes)\/batch\/read$/],
     // Which records these belong to. "batch/read" only reads.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/associations\/2026-09\/(emails|calls|meetings|notes|tasks)\/(companies|deals|contacts)\/batch\/read$/],
   ],

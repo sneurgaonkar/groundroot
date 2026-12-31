@@ -32,4 +32,6 @@ In Cloudflare, open your Worker, then **Deployments**, and choose **Rollback** o
 
 **If you added Playbook facts** (a feature, a buyer's question or a message rule) and go back to a version without the Playbook: your data stays, and Numbers and the nightly work go on, but the Brain page can't open until you are on the newer version again. That older version also doesn't know what "internal" means, so its Ask, drafts and assistant could use internal facts. If you have any, switch off the AI and the assistant in Settings before you go back. From this version on, the Brain leaves out kinds of facts it doesn't know instead.
 
+**If you copy what was written in your CRM** and go back to a version without that: the texts stay stored, nothing searches them, and they aren't deleted by themselves until you are on the newer version again. Forgetting a person takes their name out of them. To delete them all, untick those kinds of activity under Connections before you go back.
+
 To go back to older data, see [Restore](restore.md).
