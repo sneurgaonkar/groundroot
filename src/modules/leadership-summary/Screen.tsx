@@ -143,8 +143,9 @@ function Edit({ summary, part, onClose, done }: { summary: Summary; part: Part; 
       <div className="wide">
         <Form submit="Save" busyLabel="Saving…" onCancel={onClose} onSubmit={async (read) => {
           await call("editSummary", { params: { id: summary.id }, body: { rev: summary.rev, section: part.id, text: toStored(read("text"), { tokens }) } });
-          onClose();
+          // The window closes last: an approval right after this has to name the new version.
           await done("Your wording is saved.");
+          onClose();
         }}>
           <p>Numbers can't be typed. Pick one from the list below, with its curly brackets, and it is filled in from the report. That way every number leads back to where it came from.</p>
           <TextAreaField name="text" label="Text, one line for each point" rows={7} defaultValue={texts[part.id]} hint={ASKS[part.id]} />
