@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { day, days, plural, when, words } from "../../web/format.ts";
 import { Button, Empty, type Row, Rows, Section, Tag } from "../../web/parts.tsx";
+import type { IconName } from "../../web/icons.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { countInWords, FOLLOWUPS } from "../follow-ups/count.tsx";
@@ -20,7 +21,7 @@ export default function Screen({ body }: ScreenProps<Body>) {
   if (body.empty) {
     return (
       <>
-      <Empty title="Nothing here yet" action={isOwner && <div className="actions"><Link className="button main" to="/settings#sample">Load the sample company</Link><Link className="button plain" to="/m/connections">Connect your tools</Link></div>}>
+      <Empty icon="home" title="Nothing here yet" action={isOwner && <div className="actions"><Link className="button main" to="/settings#sample">Load the sample company</Link><Link className="button plain" to="/m/connections">Connect your tools</Link></div>}>
         This page shows what stands out in your numbers, what waits for you and what changed, once there is something to show.{" "}
         {isOwner ? "A made-up company is the quickest way to look around." : "Ask an owner to load the sample company or to connect a tool."}
       </Empty>
@@ -31,25 +32,31 @@ export default function Screen({ body }: ScreenProps<Body>) {
   const numberLink = (metric: string) => (canOpen("numbers") ? `/m/numbers?metric=${metric}` : null);
   return (
     <>
-      <Standouts of={standouts} days={days(numbers.period)} to={numberLink} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
-      {canOpen("follow-ups") ? <WaitingToo waiting={body.waiting} /> : <Waiting waiting={body.waiting} followups={null} />}
       {numbers.cards.length > 0 && (
-        <Section title="Last week's numbers" note={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>
+        <Section open title="Last week's numbers" note={days(numbers.period)} aside={canOpen("numbers") && <Link to="/m/numbers">See all numbers</Link>}>
           <ul className="cards">
             {numbers.cards.map((card) => <li key={card.definition.id}><NumberCard card={card} to={numberLink(card.definition.id)} /></li>)}
           </ul>
         </Section>
       )}
-      <FirstSteps done={body.firstSteps} />
-      {changes.length > 0 && <Changes changes={changes} />}
-      {runs.length > 0 && (
-        <Section title="What's running" note="Work that is still going, or didn't finish.">
-          <Rows
-            empty=""
-            items={runs.map((item) => ({ id: item.id, title: words(item.module), detail: item.errorPlain, aside: <><Tag tone={RUN[item.status][0]}>{RUN[item.status][1]}</Tag>{when(item.started, workspace.timeZone)}</> }))}
-          />
-        </Section>
-      )}
+      <div className="columns">
+        <div>
+          <Standouts of={standouts} days={days(numbers.period)} to={numberLink} more={canOpen("weekly-review") && <p><Link to="/m/weekly-review">Read what may be behind it in the weekly review</Link></p>} />
+          {canOpen("follow-ups") ? <WaitingToo waiting={body.waiting} /> : <Waiting waiting={body.waiting} followups={null} />}
+        </div>
+        <div>
+          {changes.length > 0 && <Changes changes={changes} />}
+          <FirstSteps done={body.firstSteps} />
+          {runs.length > 0 && (
+            <Section title="What's running" note="Work that is still going, or didn't finish.">
+              <Rows
+                empty=""
+                items={runs.map((item) => ({ id: item.id, title: words(item.module), detail: item.errorPlain, aside: <><Tag tone={RUN[item.status][0]}>{RUN[item.status][1]}</Tag>{when(item.started, workspace.timeZone)}</> }))}
+              />
+            </Section>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -63,22 +70,22 @@ function WaitingToo({ waiting }: Pick<Body, "waiting">) {
 function Waiting({ waiting: { draftFacts, suggestions, review, meetings, questions, connections, signals, campaigns, problems }, followups }: Pick<Body, "waiting"> & { followups: string | null }) {
   const canOpen = useCanOpen();
   const brain = canOpen("brain") ? "/m/brain" : null;
-  const items: { id: string; text: string; detail?: string | null; to: string | null }[] = [
-    ...(problems ? [{ id: "problems", text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
-    ...(review && canOpen("weekly-review") ? [{ id: "review", text: `The weekly review of ${days(review)} is ready to check`, detail: "Others see it once you approve it.", to: `/m/weekly-review?review=${review.id}` }] : []),
-    ...(meetings && canOpen("accounts") ? [{ id: "meetings", text: `${plural(meetings.meetings, "meeting")} to prepare for tomorrow`, detail: "Each gets a half-page brief at 6 PM.", to: `/m/accounts?day=${meetings.day}` }] : []),
-    ...(followups ? [{ id: "followups", text: followups, detail: "Emails without an answer, meetings with nothing after them, and quiet deals.", to: FOLLOWUPS }] : []),
-    ...connections.map(({ id, label }) => ({ id, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
-    ...(questions.total > 0 ? [{ id: "questions", text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
-    ...(draftFacts > 0 ? [{ id: "facts", text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),
-    ...(suggestions > 0 ? [{ id: "suggestions", text: `${plural(suggestions, "suggested change")} to the Brain`, detail: "From new calls and updates. Nothing changes until you approve it.", to: brain && `${brain}/keep-current` }] : []),
-    ...(campaigns > 0 && canOpen("campaigns") ? [{ id: "campaigns", text: `${plural(campaigns, "planned campaign")} to get ready`, detail: "The first day is within a week or already past.", to: "/m/campaigns" }] : []),
-    ...(signals > 0 && canOpen("signals") ? [{ id: "signals", text: `${plural(signals, "change")} on pages you watch`, to: "/m/signals" }] : []),
+  const items: { id: string; icon: IconName; text: string; detail?: string | null; to: string | null }[] = [
+    ...(problems ? [{ id: "problems", icon: "/health" as const, text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
+    ...(review && canOpen("weekly-review") ? [{ id: "review", icon: "weekly-review" as const, text: `The weekly review of ${days(review)} is ready to check`, detail: "Others see it once you approve it.", to: `/m/weekly-review?review=${review.id}` }] : []),
+    ...(meetings && canOpen("accounts") ? [{ id: "meetings", icon: "calendar" as const, text: `${plural(meetings.meetings, "meeting")} to prepare for tomorrow`, detail: "Each gets a half-page brief at 6 PM.", to: `/m/accounts?day=${meetings.day}` }] : []),
+    ...(followups ? [{ id: "followups", icon: "follow-ups" as const, text: followups, detail: "Emails without an answer, meetings with nothing after them, and quiet deals.", to: FOLLOWUPS }] : []),
+    ...connections.map(({ id, label }) => ({ id, icon: "connections" as const, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
+    ...(questions.total > 0 ? [{ id: "questions", icon: "chat" as const, text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
+    ...(draftFacts > 0 ? [{ id: "facts", icon: "brain" as const, text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),
+    ...(suggestions > 0 ? [{ id: "suggestions", icon: "brain" as const, text: `${plural(suggestions, "suggested change")} to the Brain`, detail: "From new calls and updates. Nothing changes until you approve it.", to: brain && `${brain}/keep-current` }] : []),
+    ...(campaigns > 0 && canOpen("campaigns") ? [{ id: "campaigns", icon: "campaigns" as const, text: `${plural(campaigns, "planned campaign")} to get ready`, detail: "The first day is within a week or already past.", to: "/m/campaigns" }] : []),
+    ...(signals > 0 && canOpen("signals") ? [{ id: "signals", icon: "signals" as const, text: `${plural(signals, "change")} on pages you watch`, to: "/m/signals" }] : []),
   ];
   if (items.length === 0) return null;
   return (
     <Section title="Waiting for you">
-      <Rows empty="" items={items.map(({ id, text, detail, to }) => ({ id, title: to ? <Link to={to}>{text}</Link> : text, detail }))} />
+      <Rows empty="" items={items.map(({ id, icon, text, detail, to }) => ({ id, icon, title: to ? <Link to={to}>{text}</Link> : text, detail }))} />
     </Section>
   );
 }

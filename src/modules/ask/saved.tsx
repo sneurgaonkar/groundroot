@@ -32,8 +32,8 @@ function Kept({ item, onGone }: { item: Returns<"answers">["answers"][number]; o
           <AnswerBody answer={answer} />
           <div className="actions">
             <Copy answer={answer} />
-            {canWrite && <Link className="button" to={`/m/write?answer=${encodeURIComponent(item.id)}`}>Turn into a draft</Link>}
-            <Button onClick={() => setAsking(true)} label={`Delete the answer to: ${answer.question}`}>Delete</Button>
+            {canWrite && <Link className="button quiet" to={`/m/write?answer=${encodeURIComponent(item.id)}`}>Turn into a draft</Link>}
+            <Button kind="quiet" onClick={() => setAsking(true)} label={`Delete the answer to: ${answer.question}`}>Delete</Button>
           </div>
         </div>
       </details>

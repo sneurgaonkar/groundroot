@@ -70,11 +70,13 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
       {old && <LateNote title="This may be out of date.">We couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
       {making.running && <p className="making" role="status">A summary is being made. That takes up to a few minutes, and it shows up here by itself.</p>}
       {making.error && <div className="note warn"><p><strong>{making.error.what}</strong></p><p>{making.error.next}</p></div>}
+      <div className={summary ? "board" : undefined}>
       {summary && (
         <article className="summary" aria-label={`Leadership summary of ${summary.month}`}>
           <h2 className="print-only">{workspace.name}: leadership summary, {summary.month}</h2>
           <header className="review-head">
             <div>
+              <p className="paper-of no-print">{workspace.name}</p>
               <h2 className="no-print">{summary.month}</h2>
               <p className="review-state no-print">
                 <Status of={summary.status} />
@@ -102,11 +104,14 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
         </article>
       )}
       {!summary && <Nothing making={making.running} make={make} />}
+      <div className={summary ? "board-side" : undefined}>
       {summary && !draft && (
         <LinksPart thing="summary" links={summary.links} isOwner done={done} make={(showNames) => call("shareSummary", { params: { id: summary.id }, body: { showNames } })} end={(id) => call("endSummaryLink", { params: { id } })} />
       )}
       {summary && !making.running && <MakePart body={body} make={make} ask={() => setOpen({ kind: "make" })} />}
       {others.length > 0 && <Section title="Other months"><Rows empty="" items={others.map((other) => ({ id: other.id, title: <Link to={`${PAGE}?summary=${other.id}`}>{other.label}</Link>, aside: <>{other.version > 1 && `Version ${other.version}`}<Status of={other.status} /></> }))} /></Section>}
+      </div>
+      </div>
 
       {summary && open?.kind === "edit" && <Edit summary={summary} part={open.part} onClose={close} done={done} />}
       {summary && open?.kind === "approve" && (
@@ -166,7 +171,7 @@ function Nothing({ making, make }: { making: boolean; make: () => Promise<void> 
   return (
     <>
       {failure && <ErrorNote failure={failure} />}
-      <Empty title="No summary yet" action={!making && <Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(make)}>Make one now</Button>}>
+      <Empty icon="leadership-summary" title="No summary yet" action={!making && <Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(make)}>Make one now</Button>}>
         One is drafted on the first morning of each month, from your reports and the weekly reviews you approved. Only owners see it until you share it.
       </Empty>
     </>

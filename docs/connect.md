@@ -39,7 +39,7 @@ You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot
 
 ### Activity from HubSpot
 
-Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Choose activity** and ticks what to copy. [Follow-ups](follow-ups.md) needs emails and calls, and meetings unless a calendar is connected.
+Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Manage** at the tool, then **Choose activity**, and ticks what to copy. [Follow-ups](follow-ups.md) needs emails and calls, and meetings unless a calendar is connected.
 
 It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said.** The title of an email is its subject line, so it can say something too.
 
@@ -220,7 +220,7 @@ You can also upload transcripts as files. [Bring in your calls](calls.md) says h
 4. Under **Webhook URLs for Your Workspace**, copy the new address.
 5. In Groundroot, press **Connect** beside Slack, paste the address, and press **Connect and send a first note**.
 
-A first note arrives in the channel. **Send a test note** posts another one at any time. Everyone in that channel sees the notes. To use another channel, add a second webhook in the same Slack app, and press **Replace the address**.
+A first note arrives in the channel. **Send a test note** posts another one at any time. Everyone in that channel sees the notes. To use another channel, add a second webhook in the same Slack app, and press **Manage**, then **Replace the address**.
 
 ### One morning message
 
@@ -339,11 +339,11 @@ A finished week that is already saved doesn't change with it. Its number then sh
 - **The makers of Groundroot:** nothing.
 - **People in your workspace:** what their role allows. Only owners see the address of the service account, and nobody sees a key.
 
-Under each tool, **What is shared, and who sees it** says the same for that tool. The full list is in [what is stored and who touches it](privacy.md).
+At each tool you have connected, **Manage** opens **What is shared, and who sees it**. It says the same for that tool. The full list is in [what is stored and who touches it](privacy.md).
 
 ## Disconnect, and delete
 
-Press **Disconnect** at the tool. Then choose:
+Press **Manage** at the tool, then **Disconnect**. Then choose:
 
 - **Keep it:** nothing new comes in. What came before stays on every page, and you can connect again later.
 - **Delete it:** everything that came from this tool goes away, for everyone. You type the tool's name first, because it can't be undone. Backups made earlier still hold it until they are replaced.
@@ -364,7 +364,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 
 ## Replace a key
 
-Make a new key as above. Then press **Replace the key** at the tool, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
+Make a new key as above. Then press **Manage** at the tool, and **Replace the key**, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
 
 ## When something goes wrong
 

@@ -15,10 +15,11 @@ type Chat = Page["chats"][number];
 /** `open` is the chat on the screen. `onGone` hears of a deleted one, and `onNamed` of a new name. */
 export function Chats({ from, open, onGone, onNamed }: { from: Loaded<Page>; open: string | null; onGone: (id: string) => void; onNamed: (id: string, title: string) => void }) {
   return (
-    <Section id="chats" title="Your chats" note={from.data && `Only you can open these in Groundroot. An owner can't either. A chat is deleted ${plural(from.data.keepDays, "day")} after its last question.`}>
+    <Section id="chats" title="Your chats">
       <Load from={from} name="your chats" rows={3}>
         {(first) => first.chats.length === 0 ? <p className="muted">No chats yet. Ask something, and it is kept here so that you can go on later.</p> : <List key={JSON.stringify(first)} first={first} open={open} reload={from.reload} onGone={onGone} onNamed={onNamed} />}
       </Load>
+      {from.data && <p className="muted">Only you can open these in Groundroot. An owner can't either. A chat is deleted {plural(from.data.keepDays, "day")} after its last question.</p>}
     </Section>
   );
 }

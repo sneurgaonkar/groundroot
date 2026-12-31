@@ -27,7 +27,7 @@ export default function Activity() {
       {save.failure && <ErrorNote failure={save.failure} />}
       <Load from={first} name="the activity log" rows={8}>
         {(data) => data.events.length === 0
-          ? <Empty title="Nothing has happened yet">Sign-ins and changes show up here as they happen.</Empty>
+          ? <Empty icon="/activity" title="Nothing has happened yet">Sign-ins and changes show up here as they happen.</Empty>
           : <Events first={data} />}
       </Load>
     </>
@@ -53,11 +53,11 @@ function Events({ first }: { first: Returns<"audit"> }) {
 
   return (
     <>
-      <p className="muted">Times are in {zoneName(workspace.timeZone)} time.</p>
+      <p className="muted log-zone">Times are in {zoneName(workspace.timeZone)} time.</p>
       {[...days].map(([day, events]) => (
-        <section key={day} aria-label={day} className="day">
+        <section key={day} aria-label={day} className="log-day">
           <h2>{day}</h2>
-          <ol className="events">
+          <ol className="log">
             {events.map((event) => (
               <li key={event.id}>
                 <span className="event-time">{clock(event.happenedAt, workspace.timeZone)}</span>
@@ -66,7 +66,7 @@ function Events({ first }: { first: Returns<"audit"> }) {
                   {event.targetKind === "module" && event.targetId && `: ${words(event.targetId)}`}
                   {event.result !== "ok" && <Tag tone="bad">{event.result === "refused" ? "Refused" : "Failed"}</Tag>}
                 </span>
-                <span className="muted">{event.actorName ?? "No signed-in person"}</span>
+                <span className="log-who">{event.actorName ?? "No signed-in person"}</span>
               </li>
             ))}
           </ol>

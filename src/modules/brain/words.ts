@@ -5,6 +5,7 @@ import { formatExact } from "../../metrics/format.ts";
 import { type Plan, planShape } from "../../metrics/price.ts";
 import type { Body } from "./output.ts";
 import { STATE_NAMES } from "../../brain/playbook.ts";
+import type { IconName } from "../../web/icons.tsx";
 import { day, dollars, number, words } from "../../web/format.ts";
 
 export type Fact = Body["facts"][number];
@@ -18,6 +19,11 @@ export const TYPES: Record<FactType, { title: string; hint: string }> = {
   definition: { title: "How we count", hint: "What a lead or a won deal is" }, target: { title: "Targets", hint: "What you aim for each month" }, tone: { title: "How we write", hint: "Words to use and avoid" },
   feature: { title: "Features", hint: "What each part does, and whether it's live" }, buyer_question: { title: "Buyer questions", hint: "What buyers ask, and the line to say" },
   message_rule: { title: "Message rules", hint: "Your story, and words to use or avoid" },
+};
+/** A sign for each kind, so that a long list is quicker to look through. */
+export const TYPE_ICONS: Record<FactType, IconName> = {
+  company: "accounts", product: "product", ideal_customer: "home", persona: "/people", positioning: "signals", price: "file", competitor: "level", proof: "good",
+  definition: "steps", target: "numbers", tone: "write", feature: "activity", buyer_question: "chat", message_rule: "quote",
 };
 export const TYPE_ORDER = Object.keys(TYPES) as FactType[];
 export const DEFINITIONS: Record<string, string> = {

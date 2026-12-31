@@ -22,10 +22,10 @@ export function Calendar() {
     <Section title="Calendar" note="Pick a campaign to open it.">
       <div className="month-head">
         <h3 aria-live="polite">{monthName(month)}</h3>
-        <nav aria-label="Month" className="actions">
-          <Link to={`?month=${monthAfter(month, -1)}`} preventScrollReset>Previous month</Link>
-          {month !== monthOf(today) && <Link to="?" preventScrollReset>This month</Link>}
-          <Link to={`?month=${monthAfter(month, 1)}`} preventScrollReset>Next month</Link>
+        <nav aria-label="Month" className="month-nav">
+          <Link to={`?month=${monthAfter(month, -1)}`} className="button plain" preventScrollReset>Previous month</Link>
+          {month !== monthOf(today) && <Link to="?" className="button plain" preventScrollReset>This month</Link>}
+          <Link to={`?month=${monthAfter(month, 1)}`} className="button plain" preventScrollReset>Next month</Link>
         </nav>
         <div className="month-switch"><Button kind="quiet" onClick={() => setList(!list)}>{list ? "Show as a calendar" : "Show as a list"}</Button></div>
       </div>

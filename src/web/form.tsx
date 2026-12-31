@@ -13,9 +13,11 @@ type FormProps = {
   onCancel?: () => void;
   /** Colors the button as a warning, for what can't be undone. */
   danger?: boolean;
+  /** For a small form beside the page's main button. */
+  plain?: boolean;
   children: ReactNode;
 };
-export function Form({ submit, busyLabel, onSubmit, onCancel, danger, children }: FormProps) {
+export function Form({ submit, busyLabel, onSubmit, onCancel, danger, plain, children }: FormProps) {
   const { busy, failure, run } = useAction();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -39,7 +41,7 @@ export function Form({ submit, busyLabel, onSubmit, onCancel, danger, children }
       <FieldErrors value={failure?.fields ?? {}}>{children}</FieldErrors>
       <div className="actions">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" kind={danger ? "danger" : "main"} busy={busy} busyLabel={busyLabel}>{submit}</Button>
+        <Button type="submit" kind={danger ? "danger" : plain ? "plain" : "main"} busy={busy} busyLabel={busyLabel}>{submit}</Button>
       </div>
     </form>
   );
@@ -90,9 +92,9 @@ export function PasswordField({ label, hint, name, isNew }: Shared & { isNew?: b
   return (
     <div className="field">
       <label htmlFor={control.id}>{label}</label>
-      <div className="with-button">
+      <div className="with-button inside">
         <input {...control} type={shown ? "text" : "password"} autoComplete={isNew ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false} />
-        <Button onClick={() => setShown(!shown)} label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`}>{shown ? "Hide" : "Show"}</Button>
+        <Button kind="quiet" onClick={() => setShown(!shown)} label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`}>{shown ? "Hide" : "Show"}</Button>
       </div>
       {notes}
     </div>

@@ -70,13 +70,15 @@ export function Start({ view: { name, origin, recipe }, answer, topic }: { view:
     const error = failure?.fields[key];
     return { error, shown: error && <p id={`${key}-error`} className="field-error">{error}</p>, invalid: error ? (true as const) : undefined };
   };
+  const asks = recipe.ask.length > 0 || usesCampaign;
   return (
     <div className="write-start" ref={problem}>
       <p className="lead">{recipe.about}</p>
       {answer && <p className="fixed">Your answer from Ask goes in as material: its approved facts, and the quotes marked safe to use.</p>}
       {topic && <p className="fixed">The title and the brief of your topic go in as material.</p>}
+      <div className="columns">
+      <Section title={asks ? "Before you start" : "Ready to write"} note={asks ? "Leave out what you don't know. A few words are enough." : undefined}>
       <form className="stack" noValidate onSubmit={(event) => { event.preventDefault(); void start(withAi ? "ai" : "hand"); }}>
-        {(recipe.ask.length > 0 || usesCampaign) && <p className="muted">Leave out what you don't know. A few words are enough.</p>}
         {recipe.ask.map((question, i) => {
           const { shown, invalid } = field(`answers.${i}`);
           return (
@@ -123,6 +125,7 @@ export function Start({ view: { name, origin, recipe }, answer, topic }: { view:
         </div>
         <p role="status" className={busy === "ai" ? "muted" : "hidden"}>{busy === "ai" ? (slow ? "Still writing. The first version had weak spots, or the AI is slow today. Please keep this page open." : "Writing it and checking each claim. This can take a minute. Please keep this page open.") : ""}</p>
       </form>
+      </Section>
       <Section title="What this recipe does" note="A recipe can only read, think and draft.">
         <div className="stack">
           <div><h3>It reads</h3><ul className="plain-list">{reads.map((item) => <li key={item}>{item}</li>)}</ul></div>
@@ -135,6 +138,7 @@ export function Start({ view: { name, origin, recipe }, answer, topic }: { view:
           )}
         </div>
       </Section>
+      </div>
       {open === "edit" && <EditRecipe view={{ name, origin, recipe }} onClose={() => setOpen(null)} />}
       {open === "reset" && (
         <Confirm title={origin === "own" ? "Delete this recipe?" : "Go back to the original?"} yes={origin === "own" ? "Delete it" : "Go back"} busyLabel={origin === "own" ? "Deleting…" : "Going back…"} danger onClose={() => setOpen(null)}

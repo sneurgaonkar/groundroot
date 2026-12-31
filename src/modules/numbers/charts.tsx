@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { formatValue } from "../../metrics/format.ts";
 import { day } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Tag } from "../../web/parts.tsx";
 import type { Body } from "./output.ts";
 
@@ -32,16 +33,24 @@ export function TrendLine({ card }: { card: Trend }) {
   // A week we know nothing about leaves a gap instead of a line across it.
   const path = known.map(({ i, value }, n) => `${n > 0 && known[n - 1]!.i === i - 1 ? "L" : "M"}${x(i).toFixed(1)} ${y(value).toFixed(1)}`).join("");
   const last = known.at(-1)!;
+  // Only under one line without gaps, or the area would hide that a week is missing.
+  const area = known.length === last.i - known[0]!.i + 1 ? `${path}V34H${x(known[0]!.i).toFixed(1)}Z` : null;
   return (
     <svg className="trend" viewBox="0 0 160 40" role="img" aria-label={trendInWords(card)}>
       <line className="base" x1="6" x2="154" y1="34" y2="34" />
-      <path d={path} />
-      <circle cx={x(last.i)} cy={y(last.value)} r="4" />
+      {area && <path className="area" d={area} />}
+      <path className="line" d={path} />
+      <circle cx={x(last.i)} cy={y(last.value)} r="3" />
     </svg>
   );
 }
 
-const SIGNS = { above: "↑", below: "↓", usual: "≈", too_early: "", not_over: "", too_short: "", too_few: "", unknown: "" } as const;
+const VERDICTS: Partial<Record<Card["comparison"]["state"], ["up" | "down" | "level", string]>> = { above: ["up", "Above usual"], below: ["down", "Below usual"], usual: ["level", "As usual"] };
+/** The judgment in two words. The sentence with the numbers stands under it. */
+export function Verdict({ state }: { state: Card["comparison"]["state"] }) {
+  const verdict = VERDICTS[state];
+  return verdict ? <span className={`verdict ${state}`}><Icon name={verdict[0]} size={14} />{verdict[1]}</span> : null;
+}
 
 /** One number with its change and its last weeks. Home shows a few of the same. */
 export function NumberCard({ card, to }: { card: Card; to: string | null }) {
@@ -51,9 +60,10 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
     <article className={unusual ? "card unusual" : "card"}>
       <h3>{to ? <Link to={to}>{definition.title}</Link> : definition.title}</h3>
       {value === null ? <p className="card-none">Not known</p> : <p className="card-value">{shown(card, value)}</p>}
-      <p className="muted">{SIGNS[comparison.state] && <span aria-hidden="true">{SIGNS[comparison.state]} </span>}{value === null ? card.notes[0] ?? comparison.say : comparison.say}</p>
+      {value !== null && <Verdict state={comparison.state} />}
+      <p className="muted">{value === null ? card.notes[0] ?? comparison.say : comparison.say}</p>
       <TrendLine card={card} />
-      {(card.sample || unusual || late || (!complete && value !== null)) && <p className="actions">{card.sample && <Tag>Sample</Tag>}{unusual && <Tag tone="strong">Unusual</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
+      {(card.sample || late || (!complete && value !== null)) && <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
   );
 }
@@ -74,10 +84,11 @@ export function WeekColumns({ card }: { card: Weekly }) {
         <span aria-hidden="true">{point ? <><strong>{shown(card, point.value)}</strong> in the week of {day(point.weekStart)}{!point.complete && ", not complete"}</> : usual === null ? "One column for each week." : `The dashed line is the usual level, ${formatValue(usual, definition.unit, card.currency)}.`}</span>
       </figcaption>
       <svg viewBox="0 0 600 152" role="img" aria-label={`${definition.title}, week by week. ${trendInWords(card)}`} onPointerLeave={() => setAt(null)}>
+        {[14, 59, 105].map((height) => <line key={height} className="grid" x1="0" x2="600" y1={height} y2={height} />)}
         <line className="base" x1="0" x2="600" y1="150" y2="150" />
         {trend.map(({ weekStart, value, complete }, i) => {
           const height = value === null ? 0 : Math.max(value > 0 ? 2 : 0, 150 - y(value));
-          const width = Math.min(24, slot * 0.6);
+          const width = Math.min(56, slot * 0.62);
           const left = i * slot + (slot - width) / 2;
           return (
             <g key={weekStart} className={at === i || (at === null && i === trend.length - 1) ? "on" : undefined} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}>

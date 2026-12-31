@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { ApiFailure, call } from "../../web/api.ts";
 import type { Input } from "../../web/api.ts";
 import { day, words } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, ErrorNote, Load, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
@@ -68,12 +69,13 @@ function One({ quote, canEdit, canOpen }: { quote: Quote; canEdit: boolean; canO
   });
   return (
     <li>
+      <span className="quote-sign"><Icon name="quote" size={20} /></span>
       <blockquote aria-describedby={source}>{text}</blockquote>
       <p id={source} className="muted">{ours && "Your team, to "}{sourceOf(quote)}{!ours && aboutOf(quote) && <><br />{aboutOf(quote)}</>}</p>
       {summary && <p className="by-ai"><span className="muted">Written by AI:</span> {summary}</p>}
       <p className="tags">{topic && !ours && <Tag>{words(topic)}</Tag>}{about?.theme && <Tag>Theme: {about.theme}</Tag>}{about?.strong && <Tag tone="strong">Strong quote</Tag>}{about?.nameTaken && <Tag>A name was taken out</Tag>}{id === null && <Tag>A line from a call, not a picked quote</Tag>}{safe && <Tag tone="good">Safe to use</Tag>}</p>
       <div className="actions">
-        <Button kind="quiet" label={`Copy the ${its}`} onClick={copy}>Copy</Button>
+        <Button kind="quiet" label={`Copy the ${its}`} onClick={copy}><Icon name="copy" size={16} />Copy</Button>
         {canOpen && lineId && <Button kind="quiet" label={`${open ? "Hide" : "Show"} the lines around it: the ${its}`} expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the lines around it" : "Show the lines around it"}</Button>}
         {canEdit && id && !ours && <Button kind="quiet" label={safe ? `Not safe to use: the ${its}` : `Mark safe to use: the ${its}`} busy={busy} busyLabel="Saving…" onClick={mark}>{safe ? "Not safe to use" : "Mark safe to use"}</Button>}
       </div>

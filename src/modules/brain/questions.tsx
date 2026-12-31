@@ -22,11 +22,11 @@ export function Questions() {
     await done(message);
   };
   return (
-    <Section title="Needs your answer" note="The facts below stay in use until someone answers.">
+    <Section open title="Needs your answer" note="The facts below stay in use until someone answers.">
       {gone}
-      <ul className="questions">
+      <ul className="ask-you">
         {body.questions.map((item) => (
-          <li key={item.id} className="question" ref={item.id === wanted ? linked : undefined} tabIndex={item.id === wanted ? -1 : undefined}>
+          <li key={item.id} className="question on-card" ref={item.id === wanted ? linked : undefined} tabIndex={item.id === wanted ? -1 : undefined}>
             <h3>{item.question}</h3>
             {item.evidence.length > 0 && <dl className="details">{item.evidence.map((one, i) => <div key={i}><dt>{one.label}</dt><dd>{one.text}</dd></div>)}</dl>}
             <div className="sides">

@@ -38,6 +38,7 @@ function Whole({ data, status }: { data: Data; status: Campaign["status"] }) {
       <Section title="From the ad to the deal" note="Each person counts once at each step. Only what your CRM can prove is counted as coming from this campaign.">
         <Table label="From the ad to the deal" head={["Step", "How many", "Of the people"]} rows={data.steps.map((step) => ({ id: step.id, title: step.title, say: step.say, cells: [write(step.value, "count"), share(step.share)] }))} />
       </Section>
+      <div className="columns pair">
       <Section title="No meeting yet" note={waiting && waiting.total > 0 ? `${plural(waiting.total, "person", "people")} without a meeting, a call or a deal so far. The longest waiting come first.` : undefined}>
         {waiting === null ? <p className="muted">{data.waitingSay}</p> : (
           <>
@@ -48,6 +49,7 @@ function Whole({ data, status }: { data: Data; status: Campaign["status"] }) {
         )}
       </Section>
       {data.sizes.length > 0 && <Section title="Company size" note="Of everyone who left their details."><Rows empty="" items={data.sizes.map((size) => ({ id: size.label, title: size.label, aside: plural(size.people, "person", "people") }))} /></Section>}
+      </div>
       {deals && deals.total > 0 && (
         <Section title="Deals that came from it" note={`${formatValue(deals.open, "money", data.currency)} open, ${formatValue(deals.won, "money", data.currency)} won.`}>
           <Rows empty="" items={deals.rows.map((deal) => ({ id: deal.id, title: deal.name, detail: [deal.company !== deal.name && deal.company, deal.stage, `since ${day(deal.on)}`].filter(Boolean).join(" · "), aside: <>{deal.state !== "open" && <Tag tone={deal.state === "won" ? "good" : "plain"}>{deal.state === "won" ? "Won" : "Lost"}</Tag>}{deal.amount === null ? "No amount" : formatValue(deal.amount, "money", deal.currency)}</> }))} />

@@ -9,8 +9,10 @@ import { Field, Form, PasswordField } from "../form.tsx";
 import { Button, ErrorNote, PageHead } from "../parts.tsx";
 import { qrCode, qrPath } from "../qr.ts";
 import { useSession } from "../session.tsx";
+import { Trail } from "../trail.tsx";
 import { useAction } from "../use.ts";
 
+const STEPS = ["Password", "Phone", "Backup codes"];
 type Started = Returns<"startTwoStep">;
 
 export default function TwoStep() {
@@ -26,6 +28,7 @@ export default function TwoStep() {
   if (codes) {
     return (
       <>
+        <Trail steps={STEPS} at={2} />
         <PageHead key="codes" title="Save your backup codes" lead="Two-step sign-in is on. If you ever lose your phone, one of these codes gets you in." />
         <BackupCodes codes={codes} />
         <div className="actions">
@@ -37,6 +40,7 @@ export default function TwoStep() {
   if (started) {
     return (
       <>
+        <Trail steps={STEPS} at={1} />
         <PageHead key="scan" title="Add Groundroot to your app" lead="Then type the code it shows." />
         <Scan started={started} />
         <Form
@@ -52,6 +56,7 @@ export default function TwoStep() {
   }
   return (
     <>
+      <Trail steps={STEPS} at={0} />
       <PageHead
         key="start"
         title={person.twoStep ? "Use a new phone" : "Set up two-step sign-in"}

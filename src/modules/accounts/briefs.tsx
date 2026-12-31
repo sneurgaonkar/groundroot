@@ -5,6 +5,7 @@ import type { Returns } from "../../core/contract.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { clock, plural, when } from "../../web/format.ts";
+import { Icon } from "../../web/icons.tsx";
 import { Button, Empty, ErrorNote, Load } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
@@ -18,7 +19,7 @@ export function Briefs({ day, calendar }: { day: string; calendar: Body["calenda
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day));
   return (
     <div className="briefs">
-      <p className="back"><Link to="/m/accounts">All accounts</Link></p>
+      <p><Link className="back" to="/m/accounts"><Icon name="back" size={16} />All accounts</Link></p>
       {valid && <Head day={day} canPrint={(loaded.data?.briefs.length ?? 0) > 0} />}
       <CalendarNote state={calendar} />
       <FollowupsNote />
@@ -35,9 +36,9 @@ function Head({ day, canPrint }: { day: string; canPrint: boolean }) {
     <div className="briefs-head">
       <h2>{day === tomorrow ? "Tomorrow, " : day === today ? "Today, " : ""}{longDay(day)}</h2>
       <div className="actions">
-        {canPrint && <Button kind="main" onClick={() => window.print()}>Print</Button>}
-        <Link to={`/m/accounts?day=${addDays(day, -1)}`}>Day before</Link>
-        <Link to={`/m/accounts?day=${addDays(day, 1)}`}>Day after</Link>
+        <Link className="button plain" to={`/m/accounts?day=${addDays(day, -1)}`}>Day before</Link>
+        <Link className="button plain" to={`/m/accounts?day=${addDays(day, 1)}`}>Day after</Link>
+        {canPrint && <Button kind="main" onClick={() => window.print()}><Icon name="print" size={16} />Print</Button>}
       </div>
     </div>
   );
@@ -46,7 +47,7 @@ function Head({ day, canPrint }: { day: string; canPrint: boolean }) {
 function Day({ data: { briefs, unmatched, more } }: { data: Returns<"briefs"> }) {
   return (
     <>
-      {briefs.length === 0 && <Empty title="No meeting with a company we know">{unmatched > 0 ? "There are meetings on this day, but none of the guests belongs to a company in your CRM." : "Nothing is in the calendar for this day."}</Empty>}
+      {briefs.length === 0 && <Empty icon="calendar" title="No meeting with a company we know">{unmatched > 0 ? "There are meetings on this day, but none of the guests belongs to a company in your CRM." : "Nothing is in the calendar for this day."}</Empty>}
       {briefs.map((brief) => <One key={brief.meeting.id} from={brief} />)}
       {more && <p className="muted">There are more meetings on this day than fit here. The first {briefs.length} are shown.</p>}
       {briefs.length > 0 && unmatched > 0 && <p className="muted">{plural(unmatched, "more meeting has", "more meetings have")} guests whose company isn't in your CRM. We don't guess, so there's no brief.</p>}
@@ -69,12 +70,12 @@ function One({ from }: { from: Brief }) {
       </header>
       {brief.notes.length > 0 && <ul className="notes">{brief.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
       {brief.summary.length > 0 && <p className="brief-summary">{brief.summary.map((line, i) => <Fragment key={i}>{i > 0 && " "}<Parts brief={brief} line={line} /></Fragment>)}</p>}
-      {PARTS.map(([key, title]) => brief[key].length > 0 && (
+      <div className="brief-parts">{PARTS.map(([key, title]) => brief[key].length > 0 && (
         <div key={key}>
           <h4>{title}</h4>
           <ul>{brief[key].map((line, i) => <li key={i}><Parts brief={brief} line={line} />{key === "questions" && <From brief={brief} line={line} />}</li>)}</ul>
         </div>
-      ))}
+      ))}</div>
       {making.failure && <ErrorNote failure={making.failure} />}
       <div className="actions">
         {state !== "ready" && <Button busy={making.busy} busyLabel="Writing it. This can take a minute…" onClick={make} label={`${state === "none" ? "Make a brief now" : "Make it again"}: ${meeting.company}`}>{state === "none" ? "Make a brief now" : "Make it again"}</Button>}

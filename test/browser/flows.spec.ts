@@ -99,6 +99,7 @@ test("a reset link for someone is shown once, and copies", async ({ page, api, c
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const server = await api({ resetLink: { url: `/reset#${TOKEN}`, expiresAt: "2027-03-02T15:00:00.000Z" } });
   await page.goto("/people");
+  await page.getByRole("button", { name: "Manage Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Reset password of Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Make the link" }).click();
   await expect(page.getByLabel("Private link")).toHaveValue(`${new URL(page.url()).origin}/reset#${TOKEN}`);
@@ -116,6 +117,7 @@ test("changing a role and removing someone each take a second step", async ({ pa
   await page.goto("/people");
   // Nobody can lock themselves out here.
   await expect(page.getByRole("button", { name: /Maya Ortiz/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Manage Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Change role of Dev Kowalczyk" }).click();
   await expect(page.getByRole("radio", { name: "Editor" })).toBeChecked();
   await page.getByRole("radio", { name: "Reader" }).check();
@@ -123,6 +125,7 @@ test("changing a role and removing someone each take a second step", async ({ pa
   await expect(page.getByText("Dev Kowalczyk is now a reader.")).toBeVisible();
   expect(server.last("changeRole")).toMatchObject({ params: { id: "u2" }, body: { role: "reader" } });
 
+  await page.getByRole("button", { name: "Manage Priya Nair" }).click();
   await page.getByRole("button", { name: "Remove Priya Nair" }).click();
   expect(server.sent.map((item) => item.key)).not.toContain("removePerson");
   await page.getByRole("dialog", { name: "Remove Priya Nair?" }).getByRole("button", { name: "Remove" }).click();
@@ -134,6 +137,7 @@ test("changing a role and removing someone each take a second step", async ({ pa
 test("a refusal inside a dialog stays there, with the dialog open", async ({ page, api }) => {
   await api({ changeRole: new Refusal(409, "last_owner", "This is the only owner.", "Make someone else an owner first.") });
   await page.goto("/people");
+  await page.getByRole("button", { name: "Manage Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Change role of Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Save role" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Make someone else an owner first.");
@@ -276,6 +280,7 @@ test("if the list of devices fails to load, signing out everywhere still works",
 test("an owner signs someone out everywhere", async ({ page, api }) => {
   const server = await api({ endPersonSessions: DONE });
   await page.goto("/people");
+  await page.getByRole("button", { name: "Manage Dev Kowalczyk" }).click();
   await page.getByRole("button", { name: "Sign out Dev Kowalczyk everywhere" }).click();
   await expect(page.getByRole("dialog")).toContainText("Their password stays the same");
   await page.getByRole("button", { name: "Sign them out" }).click();
@@ -317,10 +322,11 @@ test("the menu keeps pages to read apart from pages to set up, and says what an 
   const tools = { ...home!, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
   await api({ session: { ...OWNER, modules: [home!, brain, tools] } });
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText(["Home", "BrainYour approved facts"]);
+  await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText(["Home", "Brain"]);
   const setUp = page.getByRole("navigation", { name: "Set up" });
   await expect(setUp.getByRole("link")).toHaveText(["Connections", "People", "Settings", "Activity log", "Health", "Runs"]);
   await expect(setUp.getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/m/connections");
+  await expect(page.getByRole("link", { name: "Brain", exact: true })).toHaveAccessibleDescription("Your approved facts");
 });
 
 test("the menu lists a module's other pages by section while it is open, and they open by keyboard", async ({ page, api }) => {
@@ -355,12 +361,22 @@ test("Settings: each link at the top leads to a part that is there, in the same 
   await expect(page.getByRole("heading", { name: "Backups" })).toBeInViewport();
 });
 
-test("the line in the menu runs from the top to the open page, without a gap or a piece of its own", async ({ page, api }) => {
+test("Settings: the list shows which part you are reading", async ({ page, api }) => {
+  await api();
+  await page.goto("/settings");
+  const here = page.getByRole("navigation", { name: "On this page" }).locator("[aria-current=location]");
+  await expect(here).toHaveText("Workspace");
+  await page.locator("#calls").evaluate((part) => part.scrollIntoView());
+  await expect(here).toHaveText("Calls");
+  await page.getByRole("link", { name: "Two-step sign-in", exact: true }).click();
+  await expect(here).toHaveText("Two-step sign-in");
+});
+
+test("the menu marks the open page, and only that one", async ({ page, api }) => {
   await api({ session: { ...OWNER, modules: [...OWNER.modules, { ...OWNER.modules[0]!, name: "write", title: "Write", menu: { group: "work", note: null } }] } });
   await page.goto("/settings");
-  await expect(page.locator(".trunk a[aria-current]")).toHaveText("Settings");
-  const green = await page.locator(".trunk .workspace, .trunk li, .trunk .nav-title").evaluateAll((all) => all.map((one) => [one.textContent, getComputedStyle(one, "::before").borderInlineStartColor] as const));
-  const [first] = green[0]!.slice(1), at = green.findIndex(([text]) => text === "Settings");
-  expect(at).toBeGreaterThan(4);
-  expect(green.map(([, color]) => color === first)).toEqual(green.map((_, i) => i < at));
+  await expect(page.locator(".nav a[aria-current]")).toHaveText("Settings");
+  // Seen too, and not only said: no other line has a background.
+  const marked = await page.locator(".nav a").evaluateAll((all) => all.filter((one) => getComputedStyle(one).backgroundColor !== "rgba(0, 0, 0, 0)").map((one) => one.textContent));
+  expect(marked).toEqual(["Settings"]);
 });

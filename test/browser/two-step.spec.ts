@@ -96,6 +96,7 @@ test("an owner without it sets it up before anything else, by keyboard, and keep
   await page.getByRole("textbox", { name: "Code" }).fill("123456");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Save your backup codes" })).toBeFocused();
+  await expect(page.getByRole("list", { name: "Step 3 of 3" }).locator("[aria-current=step]")).toHaveText("Backup codes");
   await expect(page.getByRole("list", { name: "Backup codes" }).getByRole("listitem")).toHaveText(CODES.backupCodes);
   expect(server.last("confirmTwoStep").body).toEqual({ sealed: STARTED.sealed, code: "123456" });
   await page.getByRole("button", { name: "Copy" }).click();
@@ -210,6 +211,7 @@ test("People shows who has it, and an owner resets someone else's after a second
   await page.goto("/people");
   await expect(page.getByText("Two-step sign-in is on")).toHaveCount(2);
   await expect(page.getByText("Two-step sign-in is off")).toHaveCount(1);
+  for (const name of ["Dev Kowalczyk", "Priya Nair"]) await page.getByRole("button", { name: `Manage ${name}` }).click();
   const reset = page.getByRole("button", { name: /^Reset two-step sign-in of/ });
   await expect(reset).toHaveCount(1);
   await reset.press("Enter");

@@ -61,7 +61,7 @@ export function CalendarFile({ tool, refresh, onClose }: { tool: ToolShown; refr
   const id = useId();
   if (done) {
     return (
-      <Step key="done" title="Your calendar is in">
+      <Step key="done" at={1} title="Your calendar is in">
         <p>{plural(done.meetings, "meeting")} with someone from outside, from the last week to the next two. {done.matched === done.meetings ? "Each one is with a company Groundroot knows." : `${done.matched} of them ${done.matched === 1 ? "is" : "are"} with a company Groundroot knows. The others get no brief, because it never guesses who a meeting is with.`}</p>
         <p>A file doesn't update by itself. Upload a new one each week, or when a meeting changes.</p>
         <div className="actions"><Button kind="main" onClick={onClose}>Done</Button></div>

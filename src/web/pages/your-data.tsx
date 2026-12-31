@@ -27,7 +27,7 @@ export default function YourData() {
   return (
     <>
       <PageHead title="Your data" lead="It belongs to your company. Take it with you, remove one person from it, or delete all of it." />
-      {isOwner ? <Owners onDeleted={setLeft} /> : <Empty title="Only owners can use this page">Ask an owner if you need a copy, or if someone wants to be removed.</Empty>}
+      {isOwner ? <Owners onDeleted={setLeft} /> : <Empty icon="/your-data" title="Only owners can use this page">Ask an owner if you need a copy, or if someone wants to be removed.</Empty>}
     </>
   );
 }
@@ -79,22 +79,24 @@ function Export({ view }: { view: Loaded<View> }) {
     <Section title="Take it with you" id="export" note="One .zip file that opens without Groundroot: every table as a spreadsheet file, your facts and documents as text, and the files you uploaded that are still stored.">
       <Load from={view} name="your export" rows={2}>
         {({ export: { readyAt, expiresAt, bytes: size, problem } }) => (
-          <>
-            {problem && <div className="note bad" role="alert"><p><strong>{problem.what}</strong></p><p>{problem.next}</p></div>}
-            {readyAt && expiresAt && size !== null ? (
-              <p>Ready since {when(readyAt, workspace.timeZone)}, {bytes(size)}. It is deleted by itself on {when(expiresAt, workspace.timeZone)}.</p>
-            ) : !problem && <p className="muted">{running ? "We're putting it together. You can leave this page and come back." : "No export yet. Making one takes from a few seconds to a few minutes."}</p>}
-            {(start.failure ?? save.failure) && <ErrorNote failure={(start.failure ?? save.failure)!} />}
-            <div className="actions">
-              {readyAt && <Button kind="main" busy={save.busy} busyLabel="Downloading…" onClick={() => void save.run(() => download("downloadExport", "groundroot-export.zip"))}>Download the export</Button>}
-              <Button busy={start.busy || running} busyLabel="Making the export…" onClick={() => void start.run(async () => { await call("startExport"); await reload(); })}>{readyAt ? "Make a new one" : "Make an export"}</Button>
+          <div className="split">
+            <div className="stack">
+              {problem && <div className="note bad" role="alert"><p><strong>{problem.what}</strong></p><p>{problem.next}</p></div>}
+              {readyAt && expiresAt && size !== null ? (
+                <p>Ready since {when(readyAt, workspace.timeZone)}, {bytes(size)}. It is deleted by itself on {when(expiresAt, workspace.timeZone)}.</p>
+              ) : !problem && <p className="muted">{running ? "We're putting it together. You can leave this page and come back." : "No export yet. Making one takes from a few seconds to a few minutes."}</p>}
+              {(start.failure ?? save.failure) && <ErrorNote failure={(start.failure ?? save.failure)!} />}
+              <div className="actions">
+                {readyAt && <Button kind="main" busy={save.busy} busyLabel="Downloading…" onClick={() => void save.run(() => download("downloadExport", "groundroot-export.zip"))}>Download the export</Button>}
+                <Button busy={start.busy || running} busyLabel="Making the export…" onClick={() => void start.run(async () => { await call("startExport"); await reload(); })}>{readyAt ? "Make a new one" : "Make an export"}</Button>
+              </div>
             </div>
             <ul className="notes">
               <li>Names and email addresses are readable in it, so keep it somewhere safe and delete it when you're done.</li>
               <li>Passwords, sign-ins and the keys to your tools are left out. So are chats with Ask and the answers people saved there, because only they may see those.</li>
               <li>Only owners can download it.</li>
             </ul>
-          </>
+          </div>
         )}
       </Load>
     </Section>
@@ -209,21 +211,25 @@ function DeleteEverything({ onDeleted }: { onDeleted: (left: string[]) => void }
   const { workspace, person } = useSignedIn();
   return (
     <Section title="Delete everything" id="delete" note="For when you're done with Groundroot. It can't be undone.">
-      <ul className="notes">
-        <li>All records, facts, documents, files, backups and saved keys are deleted, for everyone.</li>
-        <li>Everyone is signed out at once, and all accounts are deleted, yours too.</li>
-        <li>We then list the tools where the key itself still works, so that you can delete it there too.</li>
-        <li>Groundroot itself stays in your Cloudflare account, empty. You can set it up again with your setup code.</li>
-        <li>The activity log stays, without any names: it can't be changed by anyone, us included.</li>
-      </ul>
-      <p>Want a copy? Make an export first and download it.</p>
-      <Form submit="Delete everything" busyLabel="Deleting…" danger onSubmit={async (read) => {
-        const { left } = await call("deleteEverything", { body: { workspaceName: read("workspaceName"), password: read("password"), code: read("code") } });
-        onDeleted(left);
-      }}>
-        <Field name="workspaceName" label={`Type ${workspace.name} to confirm`} autoComplete="off" />
-        <Both email={person.email} />
-      </Form>
+      <div className="split danger-zone">
+        <div className="stack">
+        <ul className="notes">
+          <li>All records, facts, documents, files, backups and saved keys are deleted, for everyone.</li>
+          <li>Everyone is signed out at once, and all accounts are deleted, yours too.</li>
+          <li>We then list the tools where the key itself still works, so that you can delete it there too.</li>
+          <li>Groundroot itself stays in your Cloudflare account, empty. You can set it up again with your setup code.</li>
+          <li>The activity log stays, without any names: it can't be changed by anyone, us included.</li>
+        </ul>
+        <p><strong>Want a copy?</strong> Make an export first and download it.</p>
+        </div>
+        <Form submit="Delete everything" busyLabel="Deleting…" danger onSubmit={async (read) => {
+          const { left } = await call("deleteEverything", { body: { workspaceName: read("workspaceName"), password: read("password"), code: read("code") } });
+          onDeleted(left);
+        }}>
+          <Field name="workspaceName" label={`Type ${workspace.name} to confirm`} autoComplete="off" />
+          <Both email={person.email} />
+        </Form>
+      </div>
     </Section>
   );
 }

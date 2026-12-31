@@ -17,11 +17,12 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function Automations() {
   const { body: { automations } } = useCleanUp();
   const [adding, setAdding] = useState(false);
+  const add = <Button onClick={() => setAdding(true)}>Add an automation</Button>;
   return (
-    <Section title="Automations" id="automations" note="When something happens in Groundroot, do one small thing. They never change anything in your CRM.">
+    <Section title="Automations" id="automations" note="When something happens in Groundroot, do one small thing. They never change anything in your CRM." aside={automations.length > 0 && add}>
       {automations.length === 0 && <p>None yet. One could post to Slack when a large deal has gone quiet, for example.</p>}
       {automations.length > 0 && <ul className="rows">{automations.map((row) => <Automation key={row.id} row={row} />)}</ul>}
-      <div className="actions"><Button onClick={() => setAdding(true)}>Add an automation</Button></div>
+      {automations.length === 0 && <div className="actions">{add}</div>}
       {adding && <Add onClose={() => setAdding(false)} />}
     </Section>
   );

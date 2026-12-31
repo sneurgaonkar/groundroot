@@ -8,8 +8,8 @@ test("a card says its value, its change and its trend in words, and opens the ro
   const leads = page.getByRole("article").filter({ has: page.getByRole("link", { name: "Leads", exact: true }) });
   await expect(leads).toContainText("31");
   await expect(leads).toContainText("Below the usual 56.");
-  await expect(leads.getByText("Unusual")).toBeVisible();
-  await expect(page.getByRole("article").filter({ has: page.getByRole("link", { name: "Qualified leads", exact: true }) }).getByText("Unusual")).toHaveCount(0);
+  await expect(leads.getByText("Below usual", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article").filter({ has: page.getByRole("link", { name: "Qualified leads", exact: true }) }).getByText("As usual", { exact: true })).toBeVisible();
   await expect(leads.getByRole("img")).toHaveAccessibleName("The last 12 weeks, from 52 to 31. Lowest 31, highest 60.");
   // What isn't known is never a zero.
   await expect(page.getByRole("article").filter({ has: page.getByRole("link", { name: "Ad spend" }) })).toContainText("Not known");
@@ -115,11 +115,11 @@ test("Home shows what waits and links only to pages that are there", async ({ pa
   await expect(page.getByRole("link", { name: "See the fact in Brain" })).toHaveAttribute("href", "/m/brain?fact=definition.lead");
 });
 
-test("Home and Numbers lead with what stands out, and say so when nothing does or the data is late", async ({ page, api }) => {
+test("Home shows what stands out right after the numbers, and say so when nothing does or the data is late", async ({ page, api }) => {
   const server = await api({ session: withNumbers() });
   await page.goto("/");
   const standouts = page.getByRole("region", { name: "What stands out" });
-  await expect(page.locator("main h2").first()).toHaveText("What stands out");
+  await expect(page.locator("main h2").nth(1)).toHaveText("What stands out");
   await expect(standouts.getByRole("listitem")).toHaveCount(3);
   await expect(standouts.getByRole("listitem").first()).toContainText("Leads: 31, which is 25 (45%) below the usual 56.");
   await expect(standouts).toContainText("Most of the difference is in LinkedIn: 18 fewer than usual. The rest together: 7 fewer.");
@@ -154,12 +154,12 @@ test("Home shows five changes and more on request, and leaves out what is empty"
 
   server.now({ module: homePage({ body: { ...HOME, changes: [], runs: [], firstSteps: { crm: true, definitions: true, people: true }, waiting: { draftFacts: 0, suggestions: 0, review: null, meetings: null, signals: 0, campaigns: 0, connections: [], problems: 0, questions: { total: 0, newest: null } } } }) });
   await page.reload();
-  await expect(page.locator("main h2")).toHaveText(["What stands out", "Last week's numbers"]);
+  await expect(page.locator("main h2")).toHaveText(["Last week's numbers", "What stands out"]);
 
   // Nothing waits for a reader, who can't act on it.
   server.now({ session: withNumbers(READER), module: homePage({ body: READER_HOME }) });
   await page.reload();
-  await expect(page.locator("main h2")).toHaveText(["What stands out", "Last week's numbers", "What changed", "What's running"]);
+  await expect(page.locator("main h2")).toHaveText(["Last week's numbers", "What stands out", "What changed", "What's running"]);
 });
 
 test("a first tool next to the sample is told apart, calmly", async ({ page, api }) => {

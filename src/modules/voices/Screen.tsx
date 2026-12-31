@@ -74,24 +74,28 @@ function View({ view, asked, onRead }: { view: Body; asked: Asked; onRead: () =>
   const heard = topics.filter((one) => one.companies > 0);
   const quiet = topics.filter((one) => one.companies === 0).map((one) => one.topic);
   if (!narrowed && isEmpty(view)) return null; // the part about calls says what to do
+  const most = Math.max(1, ...heard.map((one) => one.companies));
   return (
     <>
+      <div className="voices-top">
       {main && (
-        <div className="lead-voice">
+        <div className="sheet lead-voice">
           <h2>{main.say}</h2>
           <p className="muted">{main.detail}</p>
-          {topic !== main.topic && <p><Link to={address({ when, topic: main.topic })}>Read what they said</Link></p>}
+          {topic !== main.topic && <p><Link className="button" to={address({ when, topic: main.topic })}>Read what they said</Link></p>}
         </div>
       )}
       {reading && <Reading reading={reading} onRead={onRead} />}
+      </div>
       {main && (
         <Section title="What they talk about" note={`${days(period)}. We count companies: a customer who says it nine times counts once.`}>
-          <ul className="topics">
+          <ul className="heard">
             {heard.map((one) => (
               <li key={one.topic}>
                 <Link to={address({ when, topic: one.topic, company })} aria-current={topic === one.topic ? "true" : undefined}>{words(one.topic)}</Link>
-                <strong>{plural(one.companies, "company", "companies")}{one.move !== "unclear" && <> <Tag tone="strong">{one.move === "more" ? "More than before" : "Fewer than before"}</Tag></>}</strong>
-                <span className="muted">{one.say}</span>
+                <svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="4" width={`${(one.companies / most) * 100}%`} /></svg>
+                <strong>{plural(one.companies, "company", "companies")}</strong>
+                <span className="muted">{one.move !== "unclear" && <><Tag tone="strong">{one.move === "more" ? "More than before" : "Fewer than before"}</Tag> </>}{one.say}</span>
               </li>
             ))}
           </ul>
@@ -100,6 +104,7 @@ function View({ view, asked, onRead }: { view: Body; asked: Asked; onRead: () =>
         </Section>
       )}
       <Section
+        open
         title={topic === PROMISE ? "What your team promised" : "In their own words"}
         note={topic === PROMISE ? "Said by your side, not by customers. It never counts as a customer's voice." : "Copied from the call, word for word. The AI only picks the lines. Where someone said a person's name, you see [name]."}
       >
@@ -151,15 +156,18 @@ function Filters({ view, asked }: { view: Body; asked: Asked }) {
           {promises ? <div className="field"><p className="muted">Promises are a plain list. They can't be searched by word.</p></div> : <Field name="words" type="search" label="Words" maxLength={200} defaultValue={asked.words} autoComplete="off" />}
           <SelectField name="topic" label="Topic" value={asked.topic ?? ""} groups={TOPIC_GROUPS(view.topics)} onChange={(topic) => setPromises(topic === PROMISE)} />
           <SelectField name="company" label="Company" value={asked.company ?? ""} options={[{ value: "", label: "Any company" }, ...view.companies.map(({ id, name }) => ({ value: id, label: name }))]} />
-          {view.canEdit && !promises && (
-            <>
+        </div>
+        {view.canEdit && !promises && (
+          <details className="more" open={FINER.some((key) => asked[key])}>
+            <summary>More filters</summary>
+            <div className="three">
               <SelectField name="theme" label="Theme" value={asked.theme ?? ""} options={choices("Any theme", THEMES, words)} />
               <SelectField name="role" label="Job of the speaker" value={asked.role ?? ""} options={choices("Any job", ROLE_GROUPS, words)} />
               <SelectField name="call" label="Said by" value={asked.call ?? ""} options={choices("Anyone", CALL_TYPES, (type) => words(CALLED[type]))} />
               <CheckField name="strong" label="Only strong quotes" checked={asked.strong === "yes"} />
-            </>
-          )}
-        </div>
+            </div>
+          </details>
+        )}
       </Form>
       {narrowed && <Button kind="quiet" onClick={() => { void navigate(address({ when: asked.when })); say("Showing everything."); }}>Show everything</Button>}
       {narrowed && view.quotes.length > 0 && <p role="status" className="muted">{view.more ? `The first ${number(view.quotes.length)}, and there are more.` : plural(view.quotes.length, "quote")}</p>}

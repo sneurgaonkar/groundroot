@@ -43,13 +43,12 @@ export function LinksPage({ body: first }: { body: LinksBody }) {
       {body.sample && body.canEdit && <p className="muted">To look at your own website, an owner picks it for Search Console under Connections. Without Search Console, approve a public fact named <code>company.website</code> in Brain. The list of its pages is read the night after.</p>}
       {body.links.length === 0 && <Empty title={body.canEdit ? "No links suggested yet" : "No approved links yet"}>{!body.canEdit ? "Once an owner or editor approves a suggested link, you'll see it here." : body.round.startedAt === null ? "Groundroot reads your pages and shows where a link to another of them would help. It never writes a word: it only picks some that are there." : "Nothing fit so far. That is fine if your pages link to each other already."}</Empty>}
       {open.length > 0 && (
-        <Section title="Would a link help here?" note={`Say yes to what a visitor would want to open. At most ${PER_PAGE} links on one page and ${PER_TARGET} to the same page, counting those you approved.`}>
+        <Section open title="Would a link help here?" note={`Say yes to what a visitor would want to open. At most ${PER_PAGE} links on one page and ${PER_TARGET} to the same page, counting those you approved.`}>
           <Links list={open} />
         </Section>
       )}
       {approved.length > 0 && (
-        <Section title="Approved" note="Add these on your website yourself. Groundroot can't change it. When it reads the page again, it sees whether the link is there.">
-          {body.canEdit && <div className="actions tools"><Download /></div>}
+        <Section open title="Approved" note="Add these on your website yourself. Groundroot can't change it. When it reads the page again, it sees whether the link is there." aside={body.canEdit && <Download />}>
           <Links list={approved} />
         </Section>
       )}
@@ -61,7 +60,7 @@ export function LinksPage({ body: first }: { body: LinksBody }) {
 const nameOf = (page: Link["from"]): string => page.title ?? pathOf(page.url);
 const pathOf = (url: string): string => (URL.canParse(url) ? new URL(url).pathname : url);
 function Links({ list }: { list: Link[] }) {
-  return <ul className="signals">{list.map((one) => <li key={one.id}><Suggestion link={one} /></li>)}</ul>;
+  return <ul className="link-cards">{list.map((one) => <li key={one.id}><Suggestion link={one} /></li>)}</ul>;
 }
 
 /** A page of your own website. The sample's lead nowhere. */
@@ -77,10 +76,10 @@ function Suggestion({ link }: { link: Link }) {
   const at = link.sentence.indexOf(link.phrase), about = `"${link.phrase}" to ${nameOf(link.to)}`;
   const decide = (to: Link["state"], said: string) => async () => { await call("decideLink", { params: { id: link.id }, body: { to } }); await done(said); };
   return (
-    <article className="signal">
+    <article className="sheet suggestion">
       <p className="muted">On <PageLink page={link.from} /></p>
       <blockquote>{at < 0 ? link.sentence : <>{link.sentence.slice(0, at)}<mark className="link-words">{link.phrase}</mark>{link.sentence.slice(at + link.phrase.length)}</>}</blockquote>
-      <p>Link to <PageLink page={link.to} /> {link.to.title && <span className="muted">{pathOf(link.to.url)}</span>}</p>
+      <p className="link-to">Link to <PageLink page={link.to} /> {link.to.title && <span className="muted">{pathOf(link.to.url)}</span>}</p>
       {link.onSite === "there" && <p><Tag tone="good">On your website</Tag></p>}
       {link.onSite === "gone" && <p><Tag tone="warn">The page changed</Tag> These words aren't on it any more, or they lead somewhere else. If the link isn't needed any more, say no.</p>}
       {link.state !== "open" && link.at && <p className="muted">{link.by ? `Decided by ${link.by}` : "Decided"}, {when(link.at, workspace.timeZone)}</p>}

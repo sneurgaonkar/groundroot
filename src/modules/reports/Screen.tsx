@@ -10,7 +10,7 @@ import { days, number, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
-import { WeekColumns } from "../numbers/charts.tsx";
+import { Verdict, WeekColumns } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
 import { GroupsPage } from "./Groups.tsx";
 import type { Body } from "./output.ts";
@@ -41,9 +41,9 @@ export default function Screen({ body }: ScreenProps<Body>) {
 
 function All({ reports }: { reports: Extract<Body, { page: "all" }>["reports"] }) {
   return (
-    <ul className="standouts">
+    <ul className="cards wide">
       {reports.map(({ report, main, period }) => (
-        <li key={report}>
+        <li key={report} className="card">
           <h2><Link to={`/m/reports/${report}`}>{TITLES[report]}</Link></h2>
           <p className="standout">{main}</p>
           <p className="muted">{days(period)}</p>
@@ -110,7 +110,7 @@ function One({ first }: { first: Saved }) {
 function Nothing({ say }: { say: string }) {
   const { isOwner, modules } = useSignedIn();
   const connect = isOwner && modules.some((module) => module.name === "connections" && module.enabled);
-  return <Empty title="Nothing to report yet" action={connect && <Link className="button main" to="/m/connections">Connect a tool</Link>}>{say}{!isOwner && " An owner can do that."}</Empty>;
+  return <Empty icon="reports" title="Nothing to report yet" action={connect && <Link className="button main" to="/m/connections">Connect a tool</Link>}>{say}{!isOwner && " An owner can do that."}</Empty>;
 }
 
 const address = (back: string, { show, part, from, to }: Opens): string => `${back}?${new URLSearchParams({ show, ...(part !== null && { part }), from, to })}`;
@@ -121,9 +121,10 @@ function Headline({ one, before, to }: { one: Report["numbers"][number]; before:
     <article className={unusual ? "card unusual" : "card"}>
       <h2 className="card-title">{one.value === null ? one.title : <Link to={to}>{one.title}</Link>}</h2>
       {one.value === null ? <p className="card-none">Not known</p> : <p className="card-value">{write(one.value, one.unit, one.currency)}</p>}
+      {one.value !== null && <Verdict state={one.state} />}
       <p className="muted">{one.before === null ? `Not known for ${before}.` : `${write(one.before, one.unit, one.currency)} in ${before}.`}</p>
       <p className="muted">{one.value === null ? one.notes[0] ?? one.say : one.say}</p>
-      {(one.sample || unusual || one.late || (!one.complete && one.value !== null)) && <p className="actions">{one.sample && <Tag>Sample</Tag>}{unusual && <Tag tone="strong">Unusual</Tag>}{one.late && <Tag tone="warn">Late</Tag>}{!one.complete && one.value !== null && <Tag>Not complete</Tag>}</p>}
+      {(one.sample || one.late || (!one.complete && one.value !== null)) && <p className="actions">{one.sample && <Tag>Sample</Tag>}{one.late && <Tag tone="warn">Late</Tag>}{!one.complete && one.value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
   );
 }
@@ -138,7 +139,7 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
           {rows.map((row) => (
             <tr key={`${row.label} ${row.note ?? ""} ${row.link ?? ""}`} className={row.total ? "sum" : undefined}>
               <th scope="row">{row.link ? <a href={row.link} target="_blank" rel="noreferrer">{row.label}<span className="hidden"> (opens in a new tab)</span></a> : row.label}{row.note && <span className="muted under">{row.note}</span>}</th>
-              {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="4" height="16" rx="3" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
+              {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="4" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
               {row.values.map((value, i) => {
                 const { unit, title: column } = columns[i]!, opens = row.opens[i];
                 const text = write(value, unit, currency);

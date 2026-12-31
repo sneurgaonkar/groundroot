@@ -1,4 +1,23 @@
+import type { IconName } from "../../web/icons.tsx";
 import type { Connection, ToolShown } from "./output.ts";
+
+type Kind = ToolShown["kind"];
+/** A sign for what a tool is, and never its maker's logo. */
+export const SIGN: Record<Kind, IconName> = {
+  hubspot: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
+  google_ads: "ads", ad_spend: "file", google_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
+  slack: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
+};
+/** The tools by what they are for, in the order that most people need them. */
+export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
+  { title: "Customers and deals", kinds: ["hubspot", "other_crm", "bigquery"] },
+  { title: "Website and search", kinds: ["google_analytics", "search_console", "seo_files"] },
+  { title: "Ads", kinds: ["google_ads", "ad_spend"] },
+  { title: "Calls and meetings", kinds: ["fireflies", "fathom", "google_calendar", "call_files"] },
+  { title: "Slack", kinds: ["slack", "slack_channels"] },
+  { title: "Your product", kinds: ["posthog", "other_product"] },
+  { title: "AI answers", kinds: ["openai", "anthropic", "perplexity"] },
+];
 
 export const isRunning = (connection: Connection | null): boolean => connection?.sync?.status === "running";
 
@@ -14,6 +33,13 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channel
   ? { label: "Tables", pick: "Name the tables", change: "Change tables or columns", left: "The key works. Name the tables it may read, and loading starts." }
   : choice?.what === "model" ? { label: "Model", pick: "Pick the model", change: "Change model", left: "The key works. Pick the model, and then switch it on under AI answers." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
+
+/** The steps of connecting, in one or two words each. */
+export function trailOf(tool: ToolShown, step: "paste" | "choose" | "file"): string[] {
+  if (step === "file") return tool.kind === "google_calendar" ? ["File", "Result"] : ["File", "Columns", "Result"];
+  if (!tool.choice) return [];
+  return ["Key", tool.choice.what === "steps" ? "What counts" : choiceWords(tool).label, ...(tool.choice.what === "channels" ? ["Notice"] : [])];
+}
 
 /** What is picked from a list, in the middle of a sentence. */
 export const picksWhat = ({ choice }: ToolShown): "ad account" | "model" | "website" => (choice?.what === "account" ? "ad account" : choice?.what === "model" ? "model" : "website");

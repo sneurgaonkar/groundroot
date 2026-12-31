@@ -6,6 +6,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 The groundwork. It isn't ready for real customer data yet.
 
+- A new look on every page, by one written design guideline (docs/design.md): a menu with icons, cards, clearer charts, and a short verdict beside each number, such as "Below usual". Home starts with last week's numbers.
 - Every AI feature was asked with the real AI, on the sample company. The look for what may have to change in the Brain now finds ten of ten planted changes. Before, it found two. The reasons beside articles are no longer thrown away because of the word "Please", and a sentence that ends in "data" isn't taken for a link.
 - Fixed: calls, meetings and other activity from HubSpot that belong to no deal, company or contact stopped the rest of their kind from coming in.
 - Fixed: activity from HubSpot that you pick while a sync is running now comes in right after that sync. Before, it waited until night.

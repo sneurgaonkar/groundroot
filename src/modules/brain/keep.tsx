@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { STATE_NAMES, stateOf } from "../../brain/playbook.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { day, dayOf, plural } from "../../web/format.ts";
-import { Button, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
+import { Button, Empty, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { EditFact } from "./edit.tsx";
 import { type Body, keepCurrent, type KeepCurrent } from "./output.ts";
@@ -19,6 +19,7 @@ const KIND: Record<Suggestion["kind"], string> = { new: "New fact", edit: "Chang
 const SAID: Record<NonNullable<Suggestion["saidBy"]>, string> = {
   product: "Said by someone who keeps your product facts", sales: "Said by someone in sales", team: "Said by someone on your team", customer: "Said by a customer", record: "From your notes or your CRM", website: "From your website",
 };
+const MORNING = "Each morning we look at last night's calls and updates. What may have to change in the Brain then waits here for you.";
 const FIRST = 10;
 const factLink = (key: string) => `/m/brain?${new URLSearchParams({ fact: key })}`;
 
@@ -53,12 +54,12 @@ export function Keep({ body: first }: { body: KeepCurrent }) {
           <ul className="unread">{body.unread.map(({ what, why }) => <li key={what}>{what}: {why}</li>)}</ul>
         </LateNote>
       )}
-      <p className="muted looked">{body.lookedAt ? `Last looked ${dayOf(body.lookedAt, timeZone)}. On a day with nothing new, this page stays as it is.` : "Each morning we look at last night's calls and updates. What may have to change in the Brain then waits here for you."}</p>
-      {nothing && <p>Nothing is waiting for you.</p>}
+      {!nothing && <p className="muted looked">{body.lookedAt ? `Last looked ${dayOf(body.lookedAt, timeZone)}. On a day with nothing new, this page stays as it is.` : MORNING}</p>}
+      {nothing && <Empty icon="good" title="Nothing is waiting for you.">{body.lookedAt ? `Last looked ${dayOf(body.lookedAt, timeZone)}. ` : ""}{MORNING}</Empty>}
       <Questions />
       {body.suggestions.length > 0 && (
-        <Section title="Suggested changes" note="Nothing changes until you approve it. An idea you reject doesn't come back.">
-          <ul className="questions suggested">{body.suggestions.map((one) => <Card key={one.id} one={one} />)}</ul>
+        <Section open title="Suggested changes" note="Nothing changes until you approve it. An idea you reject doesn't come back.">
+          <ul className="ask-you">{body.suggestions.map((one) => <Card key={one.id} one={one} />)}</ul>
         </Section>
       )}
       {body.passed.length > 0 && <Dates title="The expected day has passed" note="Is the feature live, or is there a new date?" items={body.passed} about={(since) => `It was expected on ${since}`} />}
@@ -78,10 +79,12 @@ function Card({ one }: { one: Suggestion }) {
   };
   const reject = async () => { await call("rejectChange", { params: { id: one.id } }); await done(`Rejected: ${name}. It isn't suggested again.`); };
   return (
-    <li className="question">
-      <h3><span className="muted">{TYPES[next.type].title}: </span>{name}</h3>
-      <div className="tags"><Tag>{KIND[one.kind]}</Tag>{now?.audience === "internal" && <Internal />}</div>
-      <div className="sides">
+    <li className="question on-card">
+      <div className="fact-head">
+        <h3><span className="muted">{TYPES[next.type].title}: </span>{name}</h3>
+        <div className="tags"><Tag>{KIND[one.kind]}</Tag>{now?.audience === "internal" && <Internal />}</div>
+      </div>
+      <div className="sides from-to">
         <div className="choose">
           <p className="muted">Now</p>
           {now ? <><p className="says">{now.statement}</p>{now.type === "feature" && <p>{STATE_NAMES[stateOf(now.value)]}</p>}{now.sayLine && <p>Line to say: {now.sayLine}</p>}</> : <p>No fact says this yet.</p>}

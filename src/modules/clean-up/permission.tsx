@@ -19,8 +19,7 @@ export function Permission() {
   const [open, setOpen] = useState<"allow" | "end" | null>(null);
   const on = tool?.writes ?? false;
   return (
-    <Section title="Permission to change deals" id="permission" note="Everywhere else, Groundroot only reads.">
-      <p className="tool-state"><Tag tone={on ? "strong" : "plain"}>{on ? "On" : "Off"}</Tag></p>
+    <Section title="Permission to change deals" id="permission" note="Everywhere else, Groundroot only reads." aside={<Tag tone={on ? "strong" : "plain"}>{on ? "On" : "Off"}</Tag>}>
       {on ? <p>Groundroot can change the close dates of deals in HubSpot. It does that only for the ones someone approves here, 100 at a time at most.</p>
         : tool ? <p>Groundroot can't change anything in HubSpot. {isOwner ? "You can let it change close dates that someone approves here. It never changes anything else." : "An owner can let it change close dates that someone approves here."}</p>
         : <p>This works with HubSpot, once it is connected with a key. {isOwner ? <Link to="/m/connections#hubspot">Connect HubSpot</Link> : "Only an owner can connect it."}</p>}

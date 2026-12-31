@@ -29,10 +29,10 @@ export function DraftPage({ id }: { id: string }) {
 function Reading({ draft }: { draft: Draft }) {
   const { workspace } = useSignedIn();
   return (
-    <article className="write-read">
+    <article className="sheet write-read">
       <div><h3>{draft.title}</h3><p className="muted">{draft.recipe}. Saved {when(draft.savedAt, workspace.timeZone)}{draft.by && ` by ${draft.by}`}</p></div>
       <Text>{draft.text}</Text>
-      <Copy text={draft.text} open={0} />
+      <div className="actions"><Copy text={draft.text} open={0} /></div>
     </article>
   );
 }
@@ -138,6 +138,7 @@ function Editor({ first }: { first: Draft }) {
           </p>
         )}
         {draft.notes.length > 0 && <ul className="notes">{draft.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+        <div className="sheet write-desk">
         <div className="field">
           <label htmlFor="draft-title">Name of this draft</label>
           <input id="draft-title" type="text" value={title} maxLength={120} autoComplete="off" aria-invalid={titleError ? true : undefined} aria-describedby={titleError ? "draft-title-error" : undefined} onChange={(event) => setTitle(event.target.value)} />
@@ -165,6 +166,7 @@ function Editor({ first }: { first: Draft }) {
             <p id="draft-text-hint" className="hint">## makes a heading, - a bullet and **two stars** bold. Fill in what stands in [square brackets].</p>
           </div>
         )}
+        </div>
       </div>
       <aside className="write-side" aria-label="Help with this draft">
         <Claims placed={placed} blanks={blanksIn(text)} checking={checked.text !== text && !checkFailed} failure={checkFailed} retry={() => { setCheckFailed(null); setAgain(again + 1); }} onShow={show}

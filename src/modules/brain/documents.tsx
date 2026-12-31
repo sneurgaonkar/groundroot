@@ -19,7 +19,7 @@ export function Documents() {
   return (
     <Section title="Documents" note="Longer texts, such as a messaging guide. Every saved version is kept.">
       <Rows empty="No documents yet." items={body.documents.map((item) => ({
-        id: item.slug, title: item.title,
+        id: item.slug, icon: "page" as const, title: item.title,
         detail: `Version ${item.version}, saved ${item.savedByName ? `by ${item.savedByName} ` : ""}on ${dayOf(item.savedAt, timeZone)}`,
         aside: <Button kind="quiet" label={`Read ${item.title}`} onClick={() => setReading(item.slug)}>Read</Button>,
       }))} />
