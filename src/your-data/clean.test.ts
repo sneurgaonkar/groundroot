@@ -70,3 +70,24 @@ test("the database finds every row that may hold them, also with other letters t
   const places = await env.DB.batch<{ hit: number | null }>(odd.map((text) => env.DB.prepare(`SELECT ${byName.where(`?${byName.values.length + 1}`)} AS hit`).bind(...byName.values, text)));
   expect(places.map(({ results }) => Boolean(results[0]!.hit))).toEqual([true, true, true, true, false, false]);
 });
+
+test("finds a copy wherever it starts, in lines of any length and next to words they use too", () => {
+  const lines = ["Zebra finches sing at dawn here", "Our shift leads swap mornings by hand on paper every week", "Payroll runs late when hours don't match the rota"];
+  const { text } = cleaner({ said: lines });
+  for (const line of lines) {
+    const words = line.split(" ");
+    for (let from = 0; from + Math.min(8, words.length) <= words.length; from++) {
+      const copy = words.slice(from, from + 8).join(" ");
+      // Words of their own just before and after the copy must neither hide it nor go with it.
+      for (let before = 0; before < 20; before++) for (const filler of ["other", "Late,"]) {
+        const lead = `${filler} `.repeat(before);
+        expect(text(`${lead}${copy.toUpperCase()}. Unseen it is`).value).toBe(`${lead}[removed]. Unseen it is`);
+      }
+    }
+  }
+  expect(text("Our shift leads swap mornings by pen, on foot").quoted).toBe(false);
+  // Other letters, and another way to type an apostrophe.
+  const other = cleaner({ said: ["Änderungen am Dienstplan können wir nicht jeden Tag prüfen", "We can't tell who's on until it's far too late", "Genau so war’s"] });
+  for (const copy of ["ÄNDERUNGEN am Dienstplan können wir nicht jeden Tag", "We can’t tell who’s on until it’s far", "can't tell—who's on… until it's far too"]) expect(other.text(`Then: “${copy}”.`).quoted).toBe(true);
+  expect(other.text("genau SO war's!").value).toBe("[removed]");
+});

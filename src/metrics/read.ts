@@ -157,10 +157,10 @@ export type Numbers = Map<MetricId, MetricValue[]>;
 /** Every asked number for every period, in the order asked. */
 export const readAll = async (ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<Numbers> => (await readWithBridge(ctx, setup, ids, periods)).numbers;
 
-/** The same, with the bridge of the first period from the same pass over the deals. No CRM, no bridge. */
-export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<{ numbers: Numbers; bridge: Bridge | null }> {
+/** The same, with the bridge of the first period and the sums themselves from the same pass over the deals. No CRM, no bridge. */
+export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], periods: readonly Period[]): Promise<{ numbers: Numbers; bridge: Bridge | null; /** `flows` by period, and in `open` the start and the end of each. */ deals: DealTotals | null }> {
   const [first] = periods;
-  if (!first) return { numbers: new Map(ids.map((id) => [id, []])), bridge: null };
+  if (!first) return { numbers: new Map(ids.map((id) => [id, []])), bridge: null, deals: null };
   const spans = periods.map((period) => spanOf(period, ctx.workspace.timeZone));
   const sums = await readSums(ctx, setup, ids, periods, spans);
   const numbers: Numbers = new Map(ids.map((id) => {
@@ -190,7 +190,7 @@ export async function readWithBridge(ctx: MetricsContext, setup: Setup, ids: rea
       };
     })];
   }));
-  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup, setup.sources.deals, sums.deals, first, spans[0]!) : null };
+  return { numbers, bridge: setup.sources.deals && sums.deals ? bridgeFrom(ctx, setup, setup.sources.deals, sums.deals, first, spans[0]!) : null, deals: sums.deals };
 }
 
 /** Next to a real tool, whatever comes from the sample has to say so itself. */

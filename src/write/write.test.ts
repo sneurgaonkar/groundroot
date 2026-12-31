@@ -74,7 +74,8 @@ describe("a draft", () => {
     expect(open(body)).toEqual([`Our customers cut overtime by ${claim}.`]);
     expect(body.claims.find((item: any) => item.why).why).toMatch(/nobody has approved it yet/);
     // It wasn't in the material, and the AI heard about it once before we took the draft with a mark.
-    expect(JSON.stringify(material(sent[0]!))).not.toMatch(/31/);
+    const { today: _today, ...given } = material(sent[0]!); // on the 31st, the date has that number too
+    expect(JSON.stringify(given)).not.toMatch(/31/);
     expect(sent).toHaveLength(2);
     expect(sent[1]!.messages.at(-1)!.content).toContain("No source for");
   });

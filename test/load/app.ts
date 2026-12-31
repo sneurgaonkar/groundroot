@@ -1,7 +1,7 @@
 // Runs the real built app on this computer, with its own port and its own
 // databases, and signs made-up people in over HTTP the way the screens do.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { closeSync, cpSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, symlinkSync } from "node:fs";
+import { closeSync, cpSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { codeFor, stepAt } from "../../src/core/auth/totp.ts";
@@ -10,10 +10,12 @@ export const ROOT = resolve(import.meta.dirname, "../..");
 const PORT = Number(process.env.LOAD_PORT ?? 4790);
 export const HUB = `http://localhost:${PORT}`;
 const STATE = join(ROOT, ".wrangler", `load-${PORT}`);
+/** Where the memory of the night's Worker can be asked for. */
+export const NIGHT_INSPECTOR = PORT + 1;
 const LOG = join(STATE, "server.log");
 /** The app runs from a copy, because Wrangler restarts it whenever a file changes, and a full run takes most of an hour. */
 const APP = join(STATE, "app");
-const COPIED = ["src", "sample", "scripts", "migrations", "migrations-search", "dist", "wrangler.jsonc", "package.json", "tsconfig.json"];
+const COPIED = ["src", "sample", "scripts", "migrations", "migrations-search", "dist", "wrangler.jsonc", "package.json", "tsconfig.json", "test/load"];
 const SETUP_CODE = "load-test-setup-code";
 /** Made up, and only ever used on this computer. */
 export const SECRET = "load-test-only-secret-long-enough-000";
@@ -42,10 +44,19 @@ export function prepareState(): { main: string; search: string } {
   return { main: holding("deal_events"), search: holding("search_text") };
 }
 
-export async function startApp(): Promise<void> {
+/** The same databases for the night's Worker, and nothing else that belongs to the app. */
+function nightConfig(): string {
+  const { name, compatibility_date, compatibility_flags, d1_databases } = JSON.parse(readFileSync(join(APP, "wrangler.jsonc"), "utf8").replaceAll(/^\s*\/\/.*$/gm, ""));
+  const file = join(APP, "night.json");
+  writeFileSync(file, JSON.stringify({ name, compatibility_date, compatibility_flags, d1_databases, main: "test/load/night-worker.ts" }));
+  return file;
+}
+
+export async function startApp(which: "app" | "night" = "app"): Promise<void> {
   const log = openSync(LOG, "a+");
+  const more = which === "night" ? ["--config", nightConfig(), "--inspector-port", String(NIGHT_INSPECTOR)] : [];
   // Its own process group, so that stopping it also stops the runtime it starts.
-  server = spawn(process.execPath, [WRANGLER, "dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--var", `SETUP_CODE:${SETUP_CODE}`, "--var", `ENCRYPTION_SECRET:${SECRET}`, "--show-interactive-dev-session=false"], { cwd: APP, env, stdio: ["ignore", log, log], detached: true });
+  server = spawn(process.execPath, [WRANGLER, "dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--var", `SETUP_CODE:${SETUP_CODE}`, "--var", `ENCRYPTION_SECRET:${SECRET}`, "--show-interactive-dev-session=false", ...more], { cwd: APP, env, stdio: ["ignore", log, log], detached: true });
   try {
     for (let tries = 0; tries < 240; tries++) {
       if (server.exitCode !== null) break;
@@ -80,9 +91,9 @@ export async function stopApp(): Promise<void> {
 }
 
 /** Between two runs nothing else may have the database files open. */
-export async function whileStopped(work: () => void): Promise<void> {
+export async function whileStopped(work: () => void | Promise<void>): Promise<void> {
   await stopApp();
-  work();
+  await work();
   await startApp();
 }
 
@@ -152,7 +163,7 @@ export async function signEveryoneUp(roles: readonly Role[]): Promise<Person[]> 
   for (const person of others) {
     const { url } = await first.must<{ url: string }>("POST", "/api/invites", { email: person.email, role: person.role });
     await person.must("POST", "/api/links/accept", { token: url.split("#")[1], name: person.name, password: PASSWORD });
-    if (person.role === "owner") await turnOnTwoStep(person);
+    if (person.role !== "reader") await turnOnTwoStep(person);
   }
   return people;
 }

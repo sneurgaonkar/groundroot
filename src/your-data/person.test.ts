@@ -20,6 +20,7 @@ import { addWorkspace, allTables, as, db, fillEveryTable, freshInstall, request,
 import { activity as crmActivity, company, contact, deal, owner as crmOwner, pipeline } from "../sync/fake-connector.ts";
 import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.ts";
 import { countForgotten, isForgotten, leaveOutForgotten } from "./forgotten.ts";
+import { goneOf, pointsTo } from "./person.ts";
 import { yourDataRoutes } from "./routes.ts";
 import { everything, tableNames, whereIs } from "./test-kit.ts";
 
@@ -204,6 +205,23 @@ test("a name in any text column of any table goes, also in tables that don't exi
   // Rows lose the name, and stay.
   const empty = (await Promise.all((await tableNames(env.DB)).map(async (name) => [name, await count(`"${name}"`)] as const))).filter(([, n]) => n === 0).map(([name]) => name);
   expect(empty.sort()).toEqual(["documents", "fact_sources", "facts", "proposed_changes", "report_cache", "search_rows", "site_pages", "team_messages", "watched_pages"]); // a fact with what was proposed for it, a document, a search, a watched page and a page of the own website whose short name or address is the person, the copies of reports, which are counted anew, and a sentence from the team chat about them
+});
+
+test("a daily number under their name loses it in both places, and keeps its value", async () => {
+  await freshInstall();
+  await fillEveryTable(1);
+  const dimensions = { campaign: `Dinner with ${NAME}` };
+  await env.DB.prepare("UPDATE daily_metrics SET dimensions_json = ?1, external_id = ?2, value = 7").bind(JSON.stringify(dimensions), JSON.stringify(["2027-01-05", "x", "sessions", ...Object.entries(dimensions).flat()])).run();
+  expect((await forget({ email: "", name: NAME, picked: [] })).status).toBe(200);
+  expect(await whereIs([NAME])).toEqual([]);
+  expect((await env.DB.prepare("SELECT value FROM daily_metrics").all()).results).toEqual([{ value: 7 }]);
+});
+
+test("a row that names something of theirs is found wherever the ID stands", () => {
+  const id = "k3v9q2m7x1c8b5n4";
+  const gone = goneOf(new Set([id, "short"]));
+  for (const text of [id, `/calls/a1#${id}`, `["other-id-1","${id}"]`, `${id}.`, `See ${id}`, `short and ${id}`, `${"a".repeat(64)}${id}`]) expect(pointsTo({ body: text }, gone), text).toBe(true);
+  for (const text of ["", "k3v", `x${id}`, `${id}x`, "k3v9 is not it", "in short, no"]) expect(pointsTo({ body: text, other: null }, gone), text).toBe(false);
 });
 
 test("their name leaves topics, comments on drafts and a colleague's stories, and the rest of those stays", async () => {

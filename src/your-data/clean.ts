@@ -42,6 +42,39 @@ function namePattern(names: readonly string[], emails: readonly string[]): RegEx
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu;
 const wordsIn = (text: string): string[] => (text.replaceAll("’", "'").match(WORD) ?? []).map((word) => word.toLowerCase());
 
+/** A number for the letters and digits from `from` to `to`, in any case. Two words can share one, so it only rules words out. */
+function numberOf(text: string, from: number, to: number): number {
+  let number = 7;
+  for (let i = from; i < to; i++) number = (Math.imul(number, 31) + (text.charCodeAt(i) | 32)) | 0;
+  return number;
+}
+const isPlain = (code: number) => (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 48 && code <= 57);
+
+const pairOf = (before: number, word: number): number => (Math.imul(before, 1_000_003) + word) | 0;
+
+/**
+ * Could this text hold `least` words in a row, each next to one it is known to follow, or nothing but such words? It
+ * goes through a long text many times as fast as taking it apart into words does, and it says yes too often rather
+ * than too seldom: whatever isn't a to z or a digit in there counts as known, and so do the letters next to it.
+ */
+function mayHoldRun(text: string, pairs: ReadonlySet<number>, least: number): boolean {
+  let inRow = 0, broken = false, before: number | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 127) { before = null; if (++inRow >= least) return true; continue; }
+    if (!isPlain(code)) continue;
+    const from = i;
+    while (i + 1 < text.length && isPlain(text.charCodeAt(i + 1))) i++;
+    const unsure = (from > 0 && text.charCodeAt(from - 1) > 127) || (i + 1 < text.length && text.charCodeAt(i + 1) > 127);
+    const word = unsure ? null : numberOf(text, from, i + 1);
+    if (before !== null && word !== null && !pairs.has(pairOf(before, word))) { inRow = 0; broken = true; }
+    before = word;
+    if (++inRow >= least) return true;
+  }
+  // The shortest line that counts has three.
+  return !broken && inRow >= 3;
+}
+
 export function cleaner({ names = [], emails = [], said = [] }: { names?: readonly string[]; emails?: readonly string[]; said?: readonly string[] }): Cleaner {
   const pattern = namePattern(names, emails);
   const runs = new Set<string>();
@@ -50,8 +83,11 @@ export function cleaner({ names = [], emails = [], said = [] }: { names?: readon
   const starts = new Map<string, Set<string>>();
   /** Lines too short for a run count only when they are the whole text. */
   const short = new Set<string>();
+  /** Every two words that follow each other in these, as a number. A word such as "don't" is two. */
+  const pairs = new Set<number>();
   for (const line of said) {
     const words = wordsIn(line);
+    words.flatMap((word) => word.match(/[a-z0-9]+/g) ?? []).map((part) => numberOf(part, 0, part.length)).forEach((number, i, all) => { if (i > 0) pairs.add(pairOf(all[i - 1]!, number)); });
     if (words.length < SHORTEST_LINE) { if (words.length >= 3) short.add(words.join(" ")); continue; }
     const size = Math.min(words.length, COPIED_WORDS);
     sizes.add(size);
@@ -61,8 +97,10 @@ export function cleaner({ names = [], emails = [], said = [] }: { names?: readon
     }
   }
 
+  const least = Math.min(...sizes);
+
   function withoutWords(value: string): string {
-    if (runs.size + short.size === 0) return value;
+    if (runs.size + short.size === 0 || !mayHoldRun(value, pairs, least)) return value;
     const words = wordsIn(value);
     if (words.length <= SHORTEST_LINE && short.has(words.join(" "))) return REMOVED;
     const copied = new Set<number>();
