@@ -341,3 +341,24 @@ test("an ad file without those columns, or an old one, says nothing about settin
   const { pages } = await imported("ad_spend", "days", "Day,Platform,Campaign,Spend\n2027-03-01,Meta,A,1\n");
   expect(pages.every((page) => !("settings" in page))).toBe(true);
 });
+
+test("links from an SEO tool", async () => {
+  const { records, skipped } = await imported("seo_files", "links", lines("Target URL,Referring domains", "https://quillmere.example/guides/a?x=1,12", "quillmere.example/b,3", "nothing here,2"));
+  expect(records).toEqual([{ page: "https://quillmere.example/guides/a", sites: 12, on: "2027-03-05" }, { page: "https://quillmere.example/b", sites: 3, on: "2027-03-05" }]);
+  expect(skipped).toHaveLength(1);
+});
+
+test("rankings are added up by week, with a total for each page and each search", async () => {
+  const { records, skipped } = await imported("seo_files", "searches", lines(
+    "Date,Keyword,URL,Position,Impressions,Clicks",
+    "2027-02-22,Shift planner,https://quillmere.example/a,12,100,2", "2027-02-24,shift planner,https://quillmere.example/a,6,300,8", "2027-02-24,rota,https://quillmere.example/a,3,,",
+    // This week isn't over, so it counts for the last whole one.
+    "2027-03-04,rota,https://quillmere.example/b,9,,", "2027-02-24,ana@quillmere.example,https://quillmere.example/a,1,5,5", "2026-01-05,rota,https://quillmere.example/a,1,5,5",
+  ));
+  expect(records.map((one) => [one.weekStart, one.page.slice(-2), one.query, one.clicks, one.impressions, one.position])).toEqual([
+    ["2027-02-22", "/a", "", 10, 400, 7.49], ["2027-02-22", "/b", "", 0, 0, 9],
+    ["2027-02-22", "", "shift planner", 10, 400, 7.5], ["2027-02-22", "", "rota", 0, 0, 6],
+    ["2027-02-22", "/a", "shift planner", 10, 400, 7.5], ["2027-02-22", "/a", "rota", 0, 0, 3], ["2027-02-22", "/b", "rota", 0, 0, 9],
+  ]);
+  expect(skipped.map(({ why }) => why)).toEqual([expect.stringContaining("someone's email or phone number")]);
+});

@@ -14,6 +14,8 @@ export const JOBS: Record<string, Words> = {
   morning_briefs: { title: "Morning meeting briefs", does: "Writes a brief for today's meetings with companies you know." },
   sync_calendars: { title: "Afternoon calendar sync", does: "Reads your calendar again, so that tomorrow's meetings are there." },
   sync_activity_07: ACTIVITY, sync_activity_11: ACTIVITY, sync_activity_15: ACTIVITY, sync_activity_19: ACTIVITY,
+  read_own_website: { title: "Look at your own website", does: "Reads the list of your website's pages, and some of the pages, for their titles, dates and length." },
+  check_page_groups: { title: "Check of your page groups", does: "Asks Google which pages of your page groups are in its index. It changes nothing on your website or at Google." },
   start_backup: { title: "Weekly backup", does: "Starts a backup of everything on Sunday mornings." },
   // Longer work, which a job or a person starts and which then runs by itself.
   backup: { title: "Backup", does: "Copies everything into one encrypted file, and keeps the newest eight." },
@@ -32,6 +34,7 @@ export const MODULE_JOBS: Record<string, string> = {
   brain: "Starts the nightly look for facts to update.",
   "clean-up": "Looks for deals and contacts to tidy up, and lists what it would change. A person approves each change.",
   "leadership-summary": "Starts the draft of last month's summary.",
+  reports: "Makes the content report again after the look at your website, and words the reasons in it.",
   signals: "Looks at each page you watch and notes what changed.",
   voices: "Starts reading the calls that are new.",
   "weekly-review": "Starts the draft of last week's review.",

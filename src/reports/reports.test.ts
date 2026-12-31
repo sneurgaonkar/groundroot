@@ -6,7 +6,7 @@ import { API } from "../core/contract.ts";
 import { appErrors, dailyMetrics, deals, facts, reportCache, sources, workspace } from "../db/schema.ts";
 import { openPages } from "../core/modules.ts";
 import { findPages } from "../core/find-pages.ts";
-import { reportsWith, type MetricsContext } from "../metrics/index.ts";
+import { REPORTS, reportsWith, type MetricsContext } from "../metrics/index.ts";
 import { job } from "../modules/reports/job.ts";
 import { output } from "../modules/reports/output.ts";
 import { addWorkspace, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
@@ -35,10 +35,10 @@ describe("with the sample company", () => {
     const read = async (page?: string) => output.parse(await job.read({ env, role: "reader", page, ...await at() }));
     expect(await read("website")).toMatchObject({ page: "website", old: true });
     expect(await saved()).toEqual([]);
-    for (const id of ["website", "paid", "pipeline", "funnel"] as const) expect(await refreshReport(await at(), id)).toMatchObject({ made: true, old: false });
+    for (const id of REPORTS) expect(await refreshReport(await at(), id)).toMatchObject({ made: true, old: false });
     expect(await read("website")).toMatchObject({ page: "website", old: false, builtAt: NOW.toISOString() });
     const all = await read();
-    expect(all.page === "all" && all.reports.map((one) => one.report)).toEqual(["website", "paid", "pipeline", "funnel"]);
+    expect(all.page === "all" && all.reports.map((one) => one.report)).toEqual(REPORTS.filter((id) => id !== "signups")); // the sample has no signups, so that one isn't offered
     const text = JSON.stringify((await db.select().from(reportCache)).map((row) => row.bodyJson));
     for (const table of ["companies", "people", "deals", "owners"]) {
       const { results } = await env.DB.prepare(`SELECT name FROM ${table} WHERE name IS NOT NULL`).all<{ name: string }>();
@@ -112,11 +112,11 @@ describe("with the sample company", () => {
     expect([reportsFor("owner", pages), reportsFor("editor", pages), reportsFor("reader", { ...pages, roles: ["owner"] })]).toEqual([["website", "pipeline"], ["website"], []]);
     for (const show of ["open_pipeline", "won_revenue", "win_rate", "stage_open", "bridge_new", "funnel_won", "ad_spend", "constructor"]) expect(mayLookUp("editor", show, pages), show).toBe(false);
     expect([mayLookUp("owner", "stage_open", pages), mayLookUp("editor", "visitors", pages), mayLookUp("editor", "sessions", pages)]).toEqual([true, true, true]);
-    for (const role of ["owner", "editor", "reader"] as const) expect(reportsFor(role)).toEqual(["website", "paid", "pipeline", "funnel", "signups"]);
+    for (const role of ["owner", "editor", "reader"] as const) expect(reportsFor(role)).toEqual([...REPORTS]);
   });
 
   test("every number that a report links to can be looked up by whoever sees the report", async () => {
-    for (const id of ["website", "paid", "pipeline", "funnel"] as const) {
+    for (const id of REPORTS) {
       const { report } = await readReport(await at(), id);
       const shows = new Set([...report.numbers.map((one) => one.opens.show), ...report.tables.flatMap((one) => one.rows.flatMap((row) => row.opens.flatMap((opens) => opens?.show ?? [])))]);
       for (const show of shows) expect(reportsWith(show), show).toContain(id);
@@ -125,7 +125,7 @@ describe("with the sample company", () => {
 
   test("the search box and Ask find each report by what is on it", async () => {
     const pages = await openPages(db, "reader");
-    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["deals by stage", "pipeline"], ["funnel", "funnel"], ["signups", "signups"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
+    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["deals by stage", "pipeline"], ["funnel", "funnel"], ["signups", "signups"], ["pages that compete", "search"], ["articles", "content"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
     expect(findPages(pages, "Which page shows our visitors by device?", { part: 0.6, most: 1 })[0]?.to).toBe("/m/reports/website");
   });
 
@@ -147,7 +147,8 @@ describe("after a sync", () => {
     await addSource("s1", { kind: "google_analytics" });
     const ran = await sync(script(), { twice: true });
     expect(ran.steps.slice(-2)).toEqual(["finish", "reports"]);
-    expect(await saved()).toEqual(["website"]);
+    // Visits are in the content report too.
+    expect(await saved()).toEqual(["content", "website"]);
     expect(await readReport(await at(later(0, 1)), "website")).toMatchObject({ old: false, report: { numbers: [{ value: null }, { value: 10 }, {}] } });
   });
 

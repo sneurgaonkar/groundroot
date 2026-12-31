@@ -18,12 +18,12 @@ type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 export type By = { actorId: string; ipHash?: string };
 
 /** Raise it when the sample's words or numbers change, so that an old copy is replaced. */
-const VERSION = 7;
-const ROWS_AT_ONCE = 500;
+const VERSION = 8;
+const ROWS_AT_ONCE = 1_000;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
 /** Every table that can hold sample rows. A table comes after the ones it points to. */
-const TABLES = ["sources", "syncCursors", "syncRuns", "companies", "people", "campaigns", "leads", "owners", "pipelines", "stages", "forms", "deals", "dealEvents", "activities", "dailyMetrics", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
+const TABLES = ["sources", "syncCursors", "syncRuns", "companies", "people", "campaigns", "leads", "owners", "pipelines", "stages", "forms", "deals", "dealEvents", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
 const COUNTED = ["companies", "people", "leads", "deals", "calls", "meetings", "campaigns", "facts", "documents", "quotes"] as const;
 
 /** One bound value, however many rows: D1 allows about 100 values and a string of 2 MB in one statement. */

@@ -38,6 +38,29 @@ The [weekly review](weekly-review.md) uses the same rules for its findings, and 
 
 With fewer than 20 contacts, nothing about contacts is compared, and the same goes for deals. One more or less would look like a big change.
 
+**Between two periods.** The lists of pages and searches in the [Search and Content reports](reports.md) put one period next to the one before. Both can be high or low by luck, and there are hundreds of rows, where a few would look unusual by luck alone. So a row counts as moved only when the change is at least five and at least 20%, and more than three times what luck alone brings: the change divided by the square root of both numbers together is 3 or more.
+
+## Searches by week
+
+Numbers by day say how many clicks came from Google. To say which page and which search they came with, Groundroot also keeps search numbers by week, for 26 weeks.
+
+**What is kept.** Each week has three kinds of rows that are never added to each other: a total for each page, a total for each search, and the two together. Google doesn't name rare searches, so the searches add up to less than the pages.
+
+**How much is kept.** At most 1,000 pages, 1,000 searches and 2,000 pairs of the two a week. Half of them are the ones with the most clicks. The other half are the most seen of the rest, because a page that is seen and never clicked is what someone can work on.
+
+| Why these limits | |
+| --- | --- |
+| What Google gives | At most 50,000 rows a day for each kind of search, sorted by clicks. One question returns up to 25,000 rows, and Groundroot asks three a week, for 10,000 each. That is far below [Google's limits](https://developers.google.com/webmaster-tools/limits) of 1,200 questions a minute for a website |
+| What the database holds | 4,000 rows a week make 104,000 in 26 weeks, about 55 MB with their indexes. D1 allows 10 GB, or 500 MB on Cloudflare's free plan |
+| What a night costs | One or two weeks are read again, so at most 8,000 rows are written. The first load writes all 26 weeks, one at a time |
+| What a person reads | A list in a report shows ten rows, or a hundred articles |
+
+**When a week was full,** a smaller page can be missing from it. It then had at most as many clicks as the last one that was kept for its clicks. Groundroot counts with that before it calls something a loss, so a page never looks like a loser only because it was left out. The report says when a week was full.
+
+**The newest week** can still go up for three days after it ends, and the reports mark it "Not final". It is read again each night until then. After that it stays as it is.
+
+A search with an email address or a long number in it is never kept. See [what is stored](privacy.md).
+
 ## The pipeline bridge
 
 It explains how the value of open deals went from the start of a period to its end:

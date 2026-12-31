@@ -2,8 +2,9 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, people, pipelines, quotes, settingsSnapshots, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import type { activities, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
 import { PLACES } from "../src/campaigns/links.ts";
+import { addArticles } from "./articles.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
@@ -25,6 +26,7 @@ export type SampleRows = {
   calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
   watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
+  searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
 };
 
@@ -204,6 +206,8 @@ const QUALIFIED = { LinkedIn: () => 4, "Google Ads": () => 3, "Organic search": 
 
 const SESSIONS = { LinkedIn: 520, "Google Ads": 910, "Organic search": 2_100, Referral: 380, Email: 290, Direct: 880 };
 const SEARCHES = { quillmere: 260, "quillmere shifts": 170, "clinic staff scheduling": 240, "nurse shift planner": 190, "medical office schedule template": 210, "staff scheduling software": 120 };
+/** What Google names of a common search. The rest of its clicks came with longer searches that hold the same words. */
+const NAMED = 0.4, OTHERS = "All other searches";
 /** Cents and clicks a week, and the budget for a day in cents. */
 const ADS = [
   { campaign: "linkedin-clinic-managers", source: "linkedin_ads", spend: 360_000, clicks: 430, budget: 60_000 },
@@ -348,12 +352,16 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       const total = paused && channel === "LinkedIn" ? 46 : steady(usual, week, n) * growth;
       eachDay(total, WEB_DAYS, (day, value) => { measure(day, "google_analytics", "sessions", { channel }, value); web.push({ day, metric: "sessions", channel, value }); });
     });
+    const others = new Map<number, number>();
     Object.entries(SEARCHES).forEach(([query, usual], n) => {
       eachDay(steady(usual, week, n) * growth, WEB_DAYS, (day, value) => {
-        measure(day, "search_console", "search_clicks", { query }, value);
-        measure(day, "search_console", "search_impressions", { query }, value * (query.includes("quillmere") ? 3 : 24) + (day % 5));
+        const isBrand = query.includes("quillmere"), named = isBrand ? value : Math.round(value * NAMED);
+        measure(day, "search_console", "search_clicks", { query }, named);
+        measure(day, "search_console", "search_impressions", { query }, named * (isBrand ? 3 : 24) + (day % 5));
+        if (!isBrand) others.set(day, (others.get(day) ?? 0) + value - named);
       });
     });
+    others.forEach((value, day) => { measure(day, "search_console", "search_clicks", { query: OTHERS }, value); measure(day, "search_console", "search_impressions", { query: OTHERS }, value * 24); });
     ADS.forEach(({ campaign, source, spend, clicks, budget }) => {
       const off = paused && source === "linkedin_ads";
       for (let n = 0; n < 7; n++) {
@@ -371,6 +379,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   for (const [key, count] of forms) { const [day, channel] = key.split("|"); measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
   addWeb(web, LAST_DAY, measure, split);
   addAds([...ads, ...platformLeads(leadRows, ADS)], LAST_DAY, measure, split);
+
+  const website = addArticles({ weeks: WEEKS, sourceId: SOURCE_ID, today, dayText, time, daily: metrics, steady });
 
   // Calls
   const callRows: SampleRows["calls"] = [];
@@ -557,6 +567,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
     owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,
+    ...website,
     forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
   };
 }

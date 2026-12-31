@@ -7,6 +7,7 @@ import { assistantApi } from "./api/assistant.ts";
 import { automationsApi } from "./api/automations.ts";
 import { callsApi } from "./api/calls.ts";
 import { campaignsApi } from "./api/campaigns.ts";
+import { groupsApi } from "./api/groups.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
@@ -49,10 +50,10 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"]);
+export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery"]);
 export const routeName = z.enum(["direct", "csv"]);
 const tableKind = z.enum(TABLE_KINDS);
-export const recordKind = z.enum(["companies", "contacts", "deals", "days", "meetings", "calls", "signups"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
 export const syncView = z.object({
@@ -348,6 +349,7 @@ export const API = {
   ...followupsApi,
   ...writeApi,
   ...campaignsApi,
+  ...groupsApi,
   ...signalsApi,
   ...cleanupApi,
   ...automationsApi,

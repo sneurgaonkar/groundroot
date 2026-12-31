@@ -34,3 +34,13 @@ export function compare(unit: Unit, value: number, before: readonly (number | nu
   const real = unit === "count" ? away >= 5 && away >= expected * 0.2 && chanceOf(now, expected) < 0.05 : away > 3 * spread * weeks && away >= expected * 0.01;
   return { state: !real ? "usual" : now > expected ? "above" : "below", usual };
 }
+
+/**
+ * Between two periods of the same length: did a count really move? Both can be high or low by luck, so both count. Lists look at
+ * hundreds of pages at once, where the 5% level would find some by luck each time. So this asks for three deviations.
+ */
+export function moved(now: number, before: number): "up" | "down" | null {
+  const away = Math.abs(now - before);
+  if (away < 5 || away < before * 0.2 || away / Math.sqrt(now + before) < 3) return null;
+  return now > before ? "up" : "down";
+}

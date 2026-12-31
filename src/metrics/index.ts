@@ -19,6 +19,11 @@ export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, typ
 export { settingChanges, type SettingChange } from "./settings.ts";
 export { buildReport, feeding, REPORT_VERSION, reportRows, REPORTS, reportsWith, type Report, type ReportId } from "./reports/index.ts";
 export { NO_CHANNEL } from "./read.ts";
+export { type Action } from "./content/rules.ts";
+export { type Judged as JudgedArticle } from "./content/articles.ts";
+export { readArticles, wordsOfVerdict } from "./reports/content.ts";
+export { membersOf, readGroup, readGroups, resultFor, sitesFor, type Group, type GroupDetail } from "./groups/read.ts";
+export { readRule } from "./groups/rule.ts";
 export { USUAL_WEEKS } from "./usual.ts";
 export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
 export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";

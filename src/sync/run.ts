@@ -10,6 +10,7 @@ import { z } from "zod";
 import { newestDays, RELOAD_DAYS, standardReload } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
+import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import { ACTIVITY_KINDS, isActivity, MissingRight, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { addDays, dayRange, localDay, localParts, weekdayOf, weekStart } from "../core/dates.ts";
@@ -60,6 +61,9 @@ const MESSAGE_OVERLAP_DAYS = 7;
 const HOUR = 60 * 60_000;
 /** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
 const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups"];
+/** Where a source brings nothing else, these are what its state goes by. Next to daily numbers they only add to them. */
+const ONLY_IF_ALONE: readonly ObjectName[] = ["searches", "links"];
+const decides = (object: ObjectName, all: readonly ObjectName[]): boolean => RECORDS.includes(object) || (ONLY_IF_ALONE.includes(object) && !all.some((one) => RECORDS.includes(one)));
 const NIGHTS_BEFORE_STOP = 3;
 const MONDAY = 1;
 
@@ -132,13 +136,13 @@ async function readAll(job: Job): Promise<SyncResult> {
     const read = await readObject(job, object, before, Math.floor(pagesLeft / weight));
     pagesLeft -= read.pages * weight;
     // Only names came in: that alone is no sync that worked.
-    progress ||= read.pages > 0 && (RECORDS.includes(object) || job.params.only === "activity");
+    progress ||= read.pages > 0 && (decides(object, plan.objects) || job.params.only === "activity");
     attention ??= read.attention;
     const { outcome } = read;
     if (outcome.code === null && !outcome.noRight) {
       try {
         // A calendar that is no longer shared takes its meetings along, and a channel its sentences. Of other records, a bad one could still be there.
-        outcome.kept = await dropGone(job, object, plan.listsEverything && (object === "meetings" || object === "messages" || outcome.skipped === 0));
+        outcome.kept = await dropGone(job, object, (plan.listsEverything || object === "searches") && (object === "meetings" || object === "messages" || outcome.skipped === 0));
       } catch (error) {
         outcome.code = codeOf(error);
         if (outcome.code === "sync_lost_lock") throw error;
@@ -265,7 +269,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = object === "days" && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -273,7 +277,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   try {
     connector = await job.open({ env, db }, source);
     const range = { position: here.at, from: here.from, to: here.to };
-    page = object === "days" ? await connector.read("days.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
+    page = object === "days" ? await connector.read("days.page", range) : object === "searches" ? await connector.read("searches.page", range) : object === "meetings" ? await connector.read("meetings.page", range)
       : object === "messages" ? await connector.read("messages.page", range) : object === "signups" ? await connector.read("signups.page", range)
       // Up to the end of today, so that "Sync now" brings this morning's call.
       : object === "calls" ? await connector.read("calls.page", { position: here.at, from: dayRange(here.from, zone).from.toISOString(), to: dayRange(addDays(here.to, 1), zone).to.toISOString() })
@@ -344,6 +348,10 @@ const customersCameLater = async ({ DB }: Env, { sourceId, runId }: SyncParams):
 const visitorsAreNew = async ({ DB }: Env, { id, kind }: SourceRow): Promise<boolean> =>
   kind === "google_analytics" && (await DB.prepare("SELECT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'sessions') AND NOT EXISTS (SELECT 1 FROM daily_metrics WHERE source_id = ?1 AND metric = 'device_sessions') AS yes").bind(id).first<number>("yes")) === 1;
 
+/** Does a saved week start on another day than weeks do now? Then none of them fits, and all are read again. */
+const weeksMoved = async ({ DB }: Env, sourceId: string, weekStartsOn: number): Promise<boolean> =>
+  (await DB.prepare("SELECT EXISTS (SELECT 1 FROM search_rows WHERE source_id = ?1 AND strftime('%w', week_start) <> ?2) AS yes").bind(sourceId, String(weekStartsOn % 7)).first<number>("yes")) === 1;
+
 /** On Monday night everything is read again, because a search can't say what was deleted. Otherwise only what is new. */
 function changedSince(lastRead: Date | null, now: Date, zone: string, byDay: boolean): string | null {
   if (!lastRead || (!byDay && localParts(now, zone).weekday === MONDAY)) return null;
@@ -355,6 +363,11 @@ function daysToRead(object: ObjectName, upload: boolean, today: string, lastRead
   if (object === "meetings") return meetingDays(today);
   // Once a week all that we keep, so that a message that was deleted at the tool goes here too.
   if (object === "messages") return { from: addDays(lastRead === null || weekdayOf(today) === MONDAY ? today : lastRead, lastRead === null || weekdayOf(today) === MONDAY ? -KEEP_MESSAGE_DAYS : -MESSAGE_OVERLAP_DAYS), to: today };
+  if (object === "searches") {
+    const now = weekStart(today, weekStartsOn), first = addDays(now, -7 * SEARCH_WEEKS);
+    const from = lastRead === null || upload ? first : weekStart(addDays(lastRead < today ? addDays(lastRead, 1) : today, -reload), weekStartsOn);
+    return { from: from < first ? first : from, to: addDays(now, -1) };
+  }
   if (upload) return { from: "2000-01-01", to: addDays(today, 1) };
   if (isActivity(object)) return { from: addDays(weekStart(today, weekStartsOn), -7 * FIRST_WEEKS), to: today };
   // Every time all of them, because a step can come weeks after the signup.
@@ -434,7 +447,7 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   const stop = attention !== null || (!byDay && status === "failed" && (await failedNights(db, sourceId, runId, zone, now)) >= NIGHTS_BEFORE_STOP);
   // A run that left out a bad record still read everything else, so its numbers are fresh. One that didn't get to
   // the end isn't. The numbers are as old as the start of the oldest read, which may lie in an earlier run.
-  const main = outcomes.filter(({ object }) => RECORDS.includes(object));
+  const main = outcomes.filter(({ object }, _i, all) => decides(object, all.map((one) => one.object)));
   const complete = main.length > 0 && main.every((one) => one.code === null);
   const asOf = complete ? new Date(Math.min(...main.map((one) => Date.parse(one.started!)))) : null;
   const tried = new Map(outcomes.map((one) => [one.object as string, one.noRight]));

@@ -2,6 +2,7 @@
 // at a time. What belongs to a source is read from the database itself, so a
 // new table can't be forgotten. Stopping and starting again is safe.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { forgetIndex } from "../groups/check.ts";
 import { removeTranscripts } from "../calls/remove.ts";
 import { AppError } from "../core/errors.ts";
 import { dropUnfounded } from "../current/messages.ts";
@@ -9,7 +10,7 @@ import { forgetWeeks } from "../metrics/snapshots.ts";
 import { forgetReports } from "../reports/saved.ts";
 import { openDb } from "../db/index.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
-import { alerts, auditEvents, jobs, outputs, proposals, sources } from "../db/schema.ts";
+import { alerts, auditEvents, jobs, outputs, proposals, SAMPLE_PREFIX, sitePages, sources } from "../db/schema.ts";
 import { REPLACED } from "../ops/alerts.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { keepLock } from "../ops/locks.ts";
@@ -42,7 +43,7 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
     // Whatever the rows took along: the search by meaning goes by what is left. If it doesn't answer, the night does it.
     await steps.run("meaning", async () => { await stillMine(); await forgetOrphans(env); return true; });
     await steps.run("source", async () => {
-      const [source] = await db.select({ id: sources.id }).from(sources).where(eq(sources.id, sourceId));
+      const [source] = await db.select({ id: sources.id, kind: sources.kind }).from(sources).where(eq(sources.id, sourceId));
       if (!source) return true; // this step was saved before, and is being repeated
       await stillMine();
       await db.batch([
@@ -54,6 +55,9 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         ...dropUnfounded(db, { decided: true }),
         // The note on a draft that an automation started names the deal. The draft stays, because someone may have worked on it.
         db.run(sql`update outputs set body_json = json_set(body_json, '$.notes', json('["An automation started this for a deal that was deleted since."]')) where module = 'write' and body_json ->> '$.notes[0]' like 'An automation started this:%The deal is "%'`),
+        // The counts from this file stand on our own pages, which have no source.
+        ...(source.kind === "seo_files" ? [db.update(sitePages).set({ linksIn: null, linksOn: null, updatedAt: sql`${sitePages.updatedAt}` }).where(sql`${sitePages.linksIn} is not null and ${sitePages.id} not glob ${`${SAMPLE_PREFIX}*`}`)] : []),
+        ...(source.kind === "search_console" ? forgetIndex(db) : []),
         db.delete(sources).where(eq(sources.id, sourceId)),
         forgetWeeks(db, sourceId),
         forgetReports(db),

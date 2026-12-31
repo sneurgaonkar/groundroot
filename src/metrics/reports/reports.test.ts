@@ -3,13 +3,13 @@ import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { totalsBetween } from "../../../sample/answer-key.ts";
 import { generateSample, type SampleRows } from "../../../sample/generate.ts";
 import { loadSample } from "../../../sample/load.ts";
-import { funnelKey, reportWeeks, stagesKey, websiteKey } from "../../../sample/report-key.ts";
+import { ARTICLE_KEY, funnelKey, reportWeeks, SEARCH_KEY, searchSum, stagesKey, websiteKey } from "../../../sample/report-key.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { openDb } from "../../db/index.ts";
 import { companies, dailyMetrics, deals, facts, leads, sources, workspace } from "../../db/schema.ts";
 import { readBoard } from "../board.ts";
 import type { MetricsContext } from "../types.ts";
-import { buildReport, reportRows } from "./index.ts";
+import { buildReport, reportRows, REPORTS } from "./index.ts";
 import { fiscalMonths } from "./funnel.ts";
 import type { Report } from "./shape.ts";
 
@@ -82,12 +82,41 @@ describe("the sample company", () => {
     }
   });
 
+  test("the search report finds what was planted, and nothing else", async () => {
+    const report = await buildReport(ctx, "search");
+    const labels = (id: string, keep: (values: (number | null)[]) => boolean = () => true) => table(report, id).rows.filter((row) => keep(row.values)).map((row) => row.label).sort();
+    expect(report.numbers.map((one) => one.id)).toEqual(["non_brand_clicks", "brand_clicks"]);
+    expect([labels("moved_pages", ([change]) => change! > 0), labels("moved_pages", ([change]) => change! < 0)]).toEqual([SEARCH_KEY.won, SEARCH_KEY.lost]);
+    expect(labels("next_page")).toEqual(SEARCH_KEY.nextPage.toSorted());
+    expect(labels("rarely_clicked")).toEqual(SEARCH_KEY.rarelyClicked);
+    expect(labels("competing")).toEqual(SEARCH_KEY.competing.toSorted());
+    for (const row of table(report, "moved_pages").rows) {
+      const page = `https://quillmere.example${row.label}`;
+      expect(row.values.slice(1, 3)).toEqual([searchSum(rows, page, "", period).clicks, searchSum(rows, page, "", before).clicks]);
+    }
+    expect(report.main).toMatch(/The nearest win: "clinic scheduling software checklist" is at place 11\.\d and was seen [\d,]+ times\.$/);
+    expect(report.notes.join(" ")).toMatch(/Not final: the week from Dec 21, 2026/);
+  });
+
+  test("the content report gives each of the 40 articles the action in the answer key", async () => {
+    const report = await buildReport(ctx, "content");
+    const got = Object.fromEntries(report.tables.map((one) => [one.id, one.rows.map((row) => row.link!.split("/").at(-1)!).sort()]));
+    expect(got).toEqual(Object.fromEntries(Object.entries(ARTICLE_KEY).map(([action, list]) => [action, list.toSorted()])));
+    expect(Object.values(got).flat()).toHaveLength(40);
+    expect(report.main).toBe("24 of your 40 articles need work: 6 to refresh, 5 to merge, 6 to promote, 4 to redirect, and 3 to remove.");
+    expect(report.period).toEqual({ from: addDays(period.to, -83), to: period.to });
+    for (const row of report.tables.flatMap((one) => one.rows)) {
+      expect(row.values.slice(0, 2), row.label).toEqual([searchSum(rows, row.link!, "", report.period).clicks, searchSum(rows, row.link!, "", report.before).clicks]);
+      expect(row.note, row.label).not.toMatch(/[{}]|undefined|null/);
+    }
+  });
+
   test("the rows behind every number and every cell are as many, or add up to as much, as it says", async () => {
-    for (const id of ["website", "pipeline", "funnel"] as const) {
+    for (const id of REPORTS) {
       const report = await buildReport(ctx, id);
       const cells = [...report.numbers.map((one) => ({ value: one.value, opens: one.opens, name: one.id })), ...report.tables.flatMap((one) => one.rows.flatMap((row) => row.values.map((value, i) => ({ value, opens: row.opens[i]!, name: `${one.id} ${row.label} ${i}` }))))];
       for (const { value, opens, name } of cells) {
-        if (!opens || opens.show === "win_rate") continue;
+        if (!opens || opens.show === "win_rate" || opens.show === "paid_cost") continue; // one number divided by another
         let total = 0, seen = 0, after: string | undefined;
         do {
           const found = await reportRows(ctx, opens.show, opens, { part: opens.part ?? undefined, after });
@@ -96,7 +125,7 @@ describe("the sample company", () => {
           if (!after) expect(found.total, name).toBe(seen);
           expect(found.number.text.length, name).toBeGreaterThan(20);
         } while (after);
-        expect(total, name).toBe(value);
+        expect(total, name).toBe(value ?? 0); // a number that nobody knows has no rows
       }
     }
   }, 120_000);

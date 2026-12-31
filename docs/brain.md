@@ -184,6 +184,10 @@ Each suggestion must quote the page word for word, and its numbers must stand in
 
 An owner's own version of the recipe is used in place of ours, but the rules about quotes, and about ignoring orders on a page, always stay.
 
+## Your website's address
+
+Groundroot keeps a list of your public pages for reports: address, title, dates and length. It takes the website you picked for Search Console. To name another one, or without Search Console, approve a public fact with the name `company.website`, such as "Our website is https://quillmere.example". It is read each night, politely: `robots.txt` first, public https pages only, and at most 100 pages a night. So a website with 2,000 pages takes three weeks the first time. Longer ones are read up to page 2,000.
+
 ## For developers
 
 | You need | Use |
@@ -193,4 +197,4 @@ An owner's own version of the recipe is used in place of ours, but the rules abo
 | To propose a fact | `proposeFact(db, {...})`. Proposing it again changes nothing |
 | To ask a person | `openDecision(db, {...})`. One question for each `about`, however often it is called |
 
-All three come from `src/brain/index.ts`. Approving lives in `src/brain/approval.ts`, which only `src/brain/routes.ts` may import. Link to a fact with `/m/brain?fact=<key>`. What a definition's value may hold is in `src/metrics/rules.ts`, for Brain and Numbers alike.
+All of these come from `src/brain/index.ts`. The website's pages come from `src/site/index.ts`: `listSitePages(db)` for the list, `lastSiteRead(db)` for what was left out, and `readSitePage(fetcher, address)` for one page's title, dates, word count and lines. Approving lives in `src/brain/approval.ts`, which only `src/brain/routes.ts` may import. Link to a fact with `/m/brain?fact=<key>`. What a definition's value may hold is in `src/metrics/rules.ts`, for Brain and Numbers alike.

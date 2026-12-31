@@ -32,6 +32,7 @@ const NOT_LOGGED = {
   suggestNames: "changes nothing. It reads one public page of a website that the tool lists",
 };
 const LOGGED: Record<string, string[]> = {
+  addPageGroup: ["page_group.add"], editPageGroup: ["page_group.edit"], deletePageGroup: ["page_group.delete"], decidePageGroup: ["page_group.decide"],
   ...(laterOnes(true) as Record<string, string[]>),
   setup: ["setup"], signIn: ["sign_in"], signInCode: ["sign_in"], signOut: ["sign_out"], signOutEverywhere: ["sign_out_everywhere"], endSession: ["session.end"], endPersonSessions: ["person.sign_out"],
   confirmTwoStep: ["two_step.on"], newBackupCodes: ["two_step.codes"], turnOffTwoStep: ["two_step.off"], resetTwoStep: ["two_step.reset"],

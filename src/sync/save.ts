@@ -3,7 +3,7 @@
 // because the Numbers page reads both.
 import { saveMessages } from "../current/messages.ts";
 import { matchCompanies, outsiders } from "../connectors/company-match.ts";
-import { isActivity, type ActivityRecord, type CompanyRecord, type ContactRecord, type DayRecord, type DealRecord, type FormRecord, type MeetingRecord, type MessageRecord, type ObjectName, type OwnerRecord, type Page, type PipelineRecord, type SettingRecord, type SignupRecord } from "../connectors/types.ts";
+import { isActivity, type ActivityRecord, type CompanyRecord, type ContactRecord, type DayRecord, type DealRecord, type FormRecord, type MeetingRecord, type MessageRecord, type ObjectName, type OwnerRecord, type Page, type LinkRecord, type PipelineRecord, type SearchRecord, type SettingRecord, type SignupRecord } from "../connectors/types.ts";
 import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { domainOf } from "../core/domains.ts";
@@ -12,6 +12,7 @@ import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
 import { activities, companies, dailyMetrics, dealEvents, deals, forms, leads, meetings, owners, people, pipelines, settingsSnapshots, stages } from "../db/schema.ts";
 import { saveSignups } from "../signups/save.ts";
 import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners } from "../your-data/forgotten.ts";
+import { saveLinks, saveSearches } from "./searches.ts";
 import { newNames, renameStages } from "./rename.ts";
 
 export type SaveContext = { env: Pick<Env, "DB" | "ENCRYPTION_SECRET">; sourceId: string; /** The source's kind. */ tool: string; now: Date; /** Email domains of the workspace's own team. */ ownDomains: ReadonlySet<string>; /** The saved records came by another route, which may word the same thing differently. */ rerouted: boolean };
@@ -31,6 +32,8 @@ export async function savePage(context: SaveContext, object: ObjectName, records
     case "contacts": return saveContacts(context, records as ContactRecord[]);
     case "deals": return saveDeals(context, records as DealRecord[]);
     case "days": return [...saveDays(context, records as DayRecord[]), ...saveSettings(context, settings)];
+    case "searches": return saveSearches(context, records as SearchRecord[]);
+    case "links": return saveLinks(context, records as LinkRecord[]);
     case "meetings": return saveMeetings(context, records as MeetingRecord[]);
     case "messages": return saveMessages(context.env, context.sourceId, records as MessageRecord[], context.now);
     case "signups": return [...await saveSignups(context, records as SignupRecord[]), ...saveDays(context, days)];

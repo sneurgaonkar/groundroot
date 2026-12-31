@@ -536,6 +536,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Meeting briefs | 6 PM, for tomorrow | Show the plain facts without a summary |
 | Weekly review | Monday, 6 AM | Fall back to the template |
 | Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
+| Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |
 | Delete expired transcripts | Nightly | Red banner |

@@ -200,6 +200,7 @@ const DEFAULTS: Answers = {
   health: HEALTH,
   runs: RUNS,
   callsState: CALLS_STATE,
+  pageGroups: { groups: [] },
   backups: BACKUPS,
   yourData: YOUR_DATA,
   assistant: ASSISTANT,

@@ -17,7 +17,7 @@ export const NAME_REMOVED = "Name removed";
 /** Apart from the fingerprint in `people`, so the two lists can't be laid side by side. */
 export const emailPrint = (secret: string, email: string): Promise<string> => fingerprint(secret, "forgotten.email", email.trim().toLowerCase());
 /** A deleted call is on the list too, so that the next sync doesn't bring it back. By tool and not by source, because both ways to connect a tool, and a new connection to it, know a record by the same ID. */
-export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | "signups" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
+export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | "signups" | "searches" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
 
 /** mergedFrom: a merge gives a contact a new ID, which must not bring back someone who was forgotten under an old one. */
 type Contact = { externalId: string; email: string | null; mergedFrom?: readonly string[] };
@@ -99,6 +99,13 @@ export async function guardNames({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: 
   const rows = await Promise.all(externalIds.map(async (externalId) => [externalId, await recordPrint(secret, tool, table, externalId)]));
   return [...jsonChunks(rows)].map((chunk) =>
     DB.prepare(`UPDATE ${table} SET ${NAME_OF[table]} = ?3 WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId, NAME_REMOVED));
+}
+
+/** For the end of the batch that saves searches: one that was deleted because it named someone doesn't come back. */
+export async function guardSearches({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, sourceId: string, searches: readonly string[]): Promise<D1PreparedStatement[]> {
+  const rows = await Promise.all(searches.map(async (one) => [one, await recordPrint(secret, tool, "searches", one)]));
+  return [...jsonChunks(rows)].map((chunk) =>
+    DB.prepare("DELETE FROM search_rows WHERE source_id = ?2 AND query IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)").bind(chunk, sourceId));
 }
 
 /** For the end of the batch that saves meetings: a guest on the list is no guest, and the title may name them. */

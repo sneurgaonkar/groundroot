@@ -1,5 +1,6 @@
 // What to do with records that a complete read no longer found in the tool.
 import { isActivity, type ActivityKind, type ObjectName } from "../connectors/types.ts";
+import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { addDays, utcRange } from "../core/dates.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 
@@ -17,6 +18,9 @@ const TABLES: Record<ObjectName, Table> = {
   contacts: { table: "people", present: "1", removable: "1" },
   deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
   days: { table: "daily_metrics", present: "1", removable: "1" },
+  searches: { table: "search_rows", present: "1", removable: "1" },
+  // These are kept with the page they are about, so none of them can be missing. See dropGone.
+  links: { table: "search_rows", present: "0", removable: "0" },
   meetings: { table: "meetings", present: "1", removable: "1" },
   // A sync reads only the newest calls, so an older one that it didn't see isn't gone.
   calls: { table: "calls", present: "1", removable: "0" },
@@ -30,14 +34,19 @@ const TABLES: Record<ObjectName, Table> = {
 };
 
 /** Only a part of these is read, so only that part can be missing. */
-const RANGE: Partial<Record<ObjectName, string>> = { days: " AND t.day BETWEEN ?3 AND ?4", meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4", messages: " AND t.said_at >= ?3 AND t.said_at < ?4", signups: " AND t.signed_up_at >= ?3 AND t.signed_up_at < ?4" };
+const RANGE: Partial<Record<ObjectName, string>> = {
+  days: " AND t.day BETWEEN ?3 AND ?4",
+  // Of a week that was read, only the rows that count most now. Weeks too old to be of use, and weeks that started on another day, go too.
+  searches: ` AND (t.week_start < date(?4, '-${7 * SEARCH_WEEKS - 1} days') OR strftime('%w', t.week_start) <> strftime('%w', ?3) OR t.week_start IN (SELECT n.week_start FROM search_rows n WHERE n.source_id = ?1 AND n.updated_at >= ?2))`,
+  meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4", messages: " AND t.said_at >= ?3 AND t.said_at < ?4", signups: " AND t.signed_up_at >= ?3 AND t.signed_up_at < ?4",
+};
 const rangeOf = (object: ObjectName): string => (isActivity(object) ? " AND t.happened_at >= ?3" : RANGE[object] ?? "");
 /** ?1 is the source and ?2 the start of the read. */
 const goneRows = (object: ObjectName): string => {
   const { table, present, removable } = TABLES[object];
   return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${rangeOf(object)}`;
 };
-const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" ? [read.from, read.to] : []), ...(object === "meetings" || object === "messages" ? Object.values(utcRange(read)).map((one) => one.getTime()) : []), ...(object === "signups" ? Object.values(utcRange({ ...read, from: addDays(read.from, 1) /* the first day begins later in the west */ })).map((one) => one.getTime()) : []), ...(isActivity(object) ? [Date.parse(read.from)] : [])];
+const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" || object === "searches" ? [read.from, read.to] : []), ...(object === "meetings" || object === "messages" ? Object.values(utcRange(read)).map((one) => one.getTime()) : []), ...(object === "signups" ? Object.values(utcRange({ ...read, from: addDays(read.from, 1) /* the first day begins later in the west */ })).map((one) => one.getTime()) : []), ...(isActivity(object) ? [Date.parse(read.from)] : [])];
 
 /** A brief says when and with whom, so it goes with its meeting. */
 export const BRIEFS_OF = "DELETE FROM outputs WHERE module = 'accounts' AND kind = 'brief' AND subject_ref IN";
@@ -52,6 +61,7 @@ export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object
   const total = all!.results[0]!.n;
   // Daily numbers can be read again at any time, so revised days only need one sign that the tool answers at all.
   if (object === "days") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
+  if (object === "searches") return { missing, total, tooMany: false };
   // A canceled meeting or a deleted message has to go, however many there are.
   if (object === "meetings" || object === "messages") return { missing, total, tooMany: false };
   return { missing, total, tooMany: missing > 10 && missing > 0.2 * total };

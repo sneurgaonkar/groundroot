@@ -14,6 +14,10 @@ import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
 import type { Report, ReportId } from "./shape.ts";
 import { signups, SIGNUP_SHOWS, signupRows, type SignupShow } from "./signups.ts";
+import { articleWeeks, content } from "./content.ts";
+import { search } from "./search.ts";
+import { readPart } from "./search-words.ts";
+import { searchSource, searchWeeks } from "../search/read.ts";
 import { website } from "./website.ts";
 import { isOwn, wordsOf, type OwnId } from "./words.ts";
 
@@ -21,15 +25,16 @@ export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
 export const REPORT_VERSION = 2;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, pipeline, funnel, signups };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, pipeline, funnel, signups };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
 /** Which sources fill it now, and when each last brought something. A copy made from others is no good any more. */
 export async function feeding(ctx: MetricsContext, id: ReportId): Promise<{ ids: string[]; lastOkAt: number | null }> {
   const { sources } = await pickSources(ctx, FAMILIES[id]);
-  const found = Object.values(sources).flatMap(allOf);
+  // Searches by week can come from another tool than the clicks by day: an uploaded list of rankings.
+  const found = [...Object.values(sources).flatMap(allOf), ...(id === "search" || id === "content" ? [await searchSource(ctx)] : [])].filter((one) => one != null);
   return { ids: [...new Set(found.map((one) => `${one.id}:${one.status === "disconnected"}`))].sort(), lastOkAt: found.length === 0 ? null : Math.max(...found.map((one) => one.lastOkAt ?? 0)) };
 }
 
@@ -44,8 +49,11 @@ export function reportsWith(show: string): ReportId[] {
   if (isStep(show)) return ["funnel"];
   if (isPaid(show) || show.startsWith("ad_keyword_") || show.startsWith("ad_term_") || show.startsWith("ad_page_")) return ["paid"];
   if (isSignups(show)) return ["signups"];
+  if (show === "found_clicks") return ["search", "content"];
+  if (show === "found_views") return ["search"];
+  if (show.startsWith("article_")) return ["content"];
   if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : ["website"];
-  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
+  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
 }
 
 /** What a number in a report means, and the rows behind it. */
@@ -81,6 +89,17 @@ async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part,
     if (show !== "stage_open") return deals(ctx, source.id, show.slice("bridge_".length) as BridgePart, period, { channel: part === NO_CHANNEL ? "" : part, after });
     if (part === undefined) throw new AppError("bad_input");
     return page(await stageRows(ctx, source.id, spanOf(period, zone).to, part, { after: numbered(after), size }), (row) => row.value, (row) => ({ id: row.id, kind: "deal", title: row.title, detail: [row.company, `${row.days} ${row.days === 1 ? "day" : "days"} in this stage`].filter(Boolean).join(" · "), on: localDay(new Date(row.at), zone), value: row.value }));
+  }
+  if (show === "found_clicks" || show === "found_views") {
+    const about = readPart(part ?? "");
+    if (!about) throw new AppError("bad_input");
+    // A period has at most as many weeks as fit on one page.
+    const weeks = await searchWeeks(ctx, show === "found_clicks" ? "clicks" : "impressions", about, period);
+    return { rows: weeks.map(({ id, week, value }) => ({ id, kind: "day", title: about.query || about.page, detail: about.query && about.page ? about.page : null, on: week, value })), total: weeks.length, next: null };
+  }
+  if (show === "article_clicks" || show === "article_views") {
+    const weeks = [...await articleWeeks(ctx, period, period.from)].map(([week, one]) => ({ week, value: show === "article_clicks" ? one.clicks : one.views })).filter((one) => one.value > 0).sort((a, b) => (a.week < b.week ? 1 : -1));
+    return { rows: weeks.map(({ week, value }) => ({ id: week, kind: "day", title: "All articles", detail: null, on: week, value })), total: weeks.length, next: null };
   }
   const { visits } = (await prepare(ctx, ["sessions"])).sources;
   if (!visits) return nothing;

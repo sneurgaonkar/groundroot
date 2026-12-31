@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, BEHIND, FUNNEL, NO_WEBSITE, PAID, PIPELINE, SIGNUPS, reportPage, WEBSITE, withReports } from "./report-answers.ts";
+import { allReports, BEHIND, CONTENT, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -64,6 +64,88 @@ test("paid media: the platform's own leads beside ours, and a platform opens its
   await expect(page.getByText("LinkedIn Ads").first()).toBeVisible();
 });
 
+test("the search report says what moved, with a sign, and an empty list says so in words", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(SEARCH) });
+  await page.goto("/m/reports/search");
+  await expect(page.getByRole("group", { name: "Pages that won or lost clicks" }).getByRole("row", { name: /on-call-schedules/ })).toContainText("+92180884.94.9");
+  await expect(page.getByRole("row", { name: /holiday-coverage/ })).toContainText("-28");
+  await expect(page.getByText("No two of your pages share a search.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Pages that compete for the same search" })).toHaveCount(0);
+});
+
+test("the content report has a reason for each article, a way to the article, and the length it covers", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(CONTENT) });
+  await page.goto("/m/reports/content");
+  await expect(page.locator(".report-main")).toHaveText("2 of your 3 articles need work: 1 to refresh and 1 to remove.");
+  await expect(page.getByRole("article").first()).toContainText("6,400 in the 84 days before.");
+  const first = page.getByRole("group", { name: "Refresh: 1" });
+  await expect(first).toContainText("Clicks from Google fell from 192 to 72 in 12 weeks.");
+  const link = first.getByRole("link", { name: /^How to plan shifts/ });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute("href", /^https:\/\/quillmere\.example\/guides\//);
+});
+
+test("a page group says whether its rule is met, and a person decides by keyboard", async ({ page, api }) => {
+  const server = await api({ session, subPage: ({ query }) => groupsPage(query.group ? GROUP : null), decidePageGroup: { ok: true } });
+  await page.goto("/m/reports/groups");
+  await expect(page.getByText("At that pace it takes about 1 more night.")).toBeVisible();
+  await page.getByRole("link", { name: GROUP.name }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: GROUP.name })).toBeVisible();
+  const rule = page.getByRole("region", { name: "Go on or stop?" });
+  await expect(rule.getByRole("listitem").first()).toContainText("Then: 11 of 18");
+  await expect(rule.getByRole("listitem").first()).toContainText("Not met");
+  await expect(rule.getByText("The rule only advises. You decide.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Jan 18, 2027/ }).first()).toContainText("83%");
+  await rule.getByRole("button", { name: "Pause" }).focus();
+  await page.keyboard.press("Enter");
+  server.now({ subPage: groupsPage({ ...GROUP, decision: { kind: "pause", by: "Maya Ortiz", at: "2027-03-01T15:00:00.000Z" } }) });
+  await page.getByRole("dialog").getByRole("button", { name: "Pause" }).click();
+  await expect(rule.getByText("Decided: Paused, by Maya Ortiz")).toBeVisible();
+  expect(server.last("decidePageGroup").body).toEqual({ decision: "pause" });
+  server.now({ subPage: groupsPage(null) });
+  await page.goto("/m/reports/groups?group=gone");
+  await expect(page.getByRole("heading", { name: "That page group isn't here any more" })).toBeVisible();
+});
+
+test("without a page group, only an owner is sent to Settings", async ({ page, api }) => {
+  const server = await api({ session, subPage: groupsPage(null, { groups: [] }) });
+  await page.goto("/m/reports/groups");
+  await expect(page.getByRole("main").getByRole("link", { name: "Add a page group" })).toHaveAttribute("href", "/settings#page-groups");
+  server.now({ session: withReports(READER) });
+  await page.reload();
+  await expect(page.getByText("An owner can add one in Settings.")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Add a page group" })).toHaveCount(0);
+});
+
+test("an owner adds a page group in Settings, with its rule, and a launched one keeps its rule", async ({ page, api }) => {
+  const one = { id: "g1", name: "Pages for each specialty", pattern: "/for/", urls: null, launchedOn: "2027-01-18", rule: { weeks: 4, indexed: 70, clicks: 40 }, launched: true, sample: false, seen: 5 };
+  const server = await api({ session, pageGroups: { groups: [] }, addPageGroup: REFUSED, editPageGroup: { ok: true } });
+  await page.goto("/settings#page-groups");
+  await page.getByRole("button", { name: "Add a page group" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Pages for each specialty");
+  await dialog.getByLabel("Their addresses start with").fill("/for/");
+  await dialog.getByLabel("Launch day").fill("2027-05-03");
+  await dialog.getByLabel("Clicks from Google").fill("40");
+  await dialog.getByRole("button", { name: "Add the group" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ addPageGroup: { id: "g1" }, pageGroups: { groups: [one] } });
+  await dialog.getByRole("button", { name: "Add the group" }).click();
+  await expect(page.getByRole("link", { name: "Pages for each specialty" })).toHaveAttribute("href", "/m/reports/groups?group=g1");
+  expect(server.last("addPageGroup").body).toEqual({ name: one.name, pattern: "/for/", urls: null, launchedOn: "2027-05-03", rule: { weeks: 4, indexed: 60, clicks: 40 } });
+  await page.getByRole("button", { name: "Edit Pages for each specialty" }).click();
+  await expect(dialog.getByText("This group has launched.")).toBeVisible();
+  await expect(dialog.getByLabel("Launch day")).toHaveCount(0);
+  await dialog.getByLabel("Name").fill("Specialties");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(server.last("editPageGroup").body).toMatchObject({ name: "Specialties", rule: one.rule, seen: 5 });
+  await page.getByRole("button", { name: "Add a page group" }).click();
+  await looksRight(page, "page-group-form", false);
+});
+
 test("the old copy stays while a new one is made, and also when that fails", async ({ page, api }) => {
   const old = { ...WEBSITE, old: true, report: { ...WEBSITE.report, main: "The old main point." } };
   const server = await api({ session, subPage: reportPage(old), refreshReport: NEVER });
@@ -107,6 +189,10 @@ for (const [name, path, answers] of [
   ["reports", "/m/reports", { module: allReports }],
   ["website", "/m/reports/website", { subPage: reportPage(WEBSITE) }],
   ["paid media", "/m/reports/paid", { subPage: reportPage(PAID) }],
+  ["search", "/m/reports/search", { subPage: reportPage(SEARCH) }],
+  ["content", "/m/reports/content", { subPage: reportPage(CONTENT) }],
+  ["groups", "/m/reports/groups", { subPage: groupsPage() }],
+  ["group", "/m/reports/groups?group=g1", { subPage: groupsPage(GROUP) }],
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],
@@ -116,7 +202,7 @@ for (const [name, path, answers] of [
   test(`the ${name} page looks right in light, dark and on a phone`, async ({ page, api }) => {
     await api({ session, ...answers });
     await page.goto(path);
-    await expect(page.locator(name === "rows" ? ".detail tbody tr" : name === "reports" ? ".standout" : name === "no website" ? ".empty" : ".report-main").first()).toBeVisible();
+    await expect(page.locator(name === "rows" ? ".detail tbody tr" : name === "reports" ? ".standout" : name === "groups" ? ".rows" : name === "no website" ? ".empty" : ".report-main").first()).toBeVisible();
     await looksRight(page, `report-${name}`, true);
   });
 }

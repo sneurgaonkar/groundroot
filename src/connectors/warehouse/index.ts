@@ -24,8 +24,8 @@ export function warehouseConnector({ tables = {} }: ConnectionSettings, warehous
     const wanted = upload.columns.flatMap(({ name }) => (Object.hasOwn(approved.match, name) ? [[name, approved.match[name]!] as const] : []));
     const columns = [...new Set(wanted.map(([, theirs]) => theirs))];
     const { rows, next } = await open.rows(approved.table, columns, position);
-    const { timeZone, currency } = await home();
-    const setting: Setting = { kind: "bigquery", upload, dates: dateReader(timeZone), currency, today: localDay(new Date(), timeZone), headingCurrency: {} };
+    const { timeZone, currency, weekStartsOn } = await home();
+    const setting: Setting = { kind: "bigquery", upload, dates: dateReader(timeZone), currency, weekStartsOn, today: localDay(new Date(), timeZone), headingCurrency: {} };
     const out: Page<unknown> = { records: [], skipped: [], next };
     rows.forEach((cells, i) => {
       const values = Object.fromEntries(wanted.map(([name, theirs]) => [name, (cells[columns.indexOf(theirs)] ?? "").trim()]));
