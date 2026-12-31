@@ -113,7 +113,7 @@ A company counts once for each step, on the first day it got there. Five contact
 
 ## Signups
 
-For companies whose product people can start by themselves. It needs [PostHog](connect.md#posthog), or a file from another product tool. Without one, the page isn't among the others under **All reports**.
+For companies whose product people can start by themselves. It needs [PostHog](connect.md#posthog), or a file from another product tool. Without one, the page isn't among the others under **All reports**. If your product doesn't send an event for real use yet, the report stops at the setup steps and leaves out who is stuck.
 
 - **How far they got** follows everyone who signed up in the 28 days: each setup step, first real use, and who came back. "Came back" means that they were there again a day or more after their first real use. People can skip a step, so a later one can be higher.
 - **Who is stuck** counts people who signed up at least seven days ago and haven't really used the product. The row is the last step they did.

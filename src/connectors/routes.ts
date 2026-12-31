@@ -457,16 +457,16 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const rules: SignupRules = { ...body, domains: [...new Set(body.domains)].sort(), testers };
         const set = db.update(workspace).set({ signupRulesJson: rules });
         if (source.kind === "posthog") {
-          if (!canAsk(rules)) throw new AppError("bad_input", { ...(rules.signup === null && { signup: "Pick the event that counts as a signup." }), ...(rules.use === null && { use: "Pick the event that counts as real use." }), ...(rules.steps.some((one) => one.event === null) && { steps: "Pick an event for each step." }) });
+          if (rules.steps.some((one) => one.event === null)) throw new AppError("bad_input", { steps: "Pick an event for each step." });
           const settings = await openSettings(env, source), key = settings.waiting?.key ?? settings.key;
           if (!key) throw new AppError("not_connected");
           const changed = JSON.stringify(rules) !== JSON.stringify(before);
           if (!settings.waiting && !changed && source.status === "connected") return { next: "done", id: source.id };
           // Those counted by the old rules go first, so that the two never mix.
           const old = changed ? [db.delete(signups).where(eq(signups.sourceId, source.id)), db.delete(dailyMetrics).where(and(eq(dailyMetrics.sourceId, source.id), eq(dailyMetrics.metric, TOTAL)))] : [];
-          return useChoice(ctx, source, { ...settings, key, choice: { id: projectOf(key), label: stepsLabel(rules) } }, { otherSite: false, otherWords: changed }, [set, ...old]);
+          return useChoice(ctx, source, { ...settings, key, choice: { id: projectOf(key), label: rules.signup === null ? "No signup event yet" : stepsLabel(rules) } }, { otherSite: false, otherWords: changed }, [set, ...old]);
         }
-        const [posthog] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "posthog"), eq(sources.status, "connected")));
+        const [posthog] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "posthog"), ne(sources.status, "disconnected")));
         if (posthog) throw new AppError("signups_at_posthog");
         const settings = await openSettings(env, source);
         const used = settings.file !== undefined && source.status !== "disconnected";

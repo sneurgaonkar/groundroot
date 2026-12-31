@@ -53,6 +53,8 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
   const source = sources.signups;
   const id = source?.id ?? "";
   const steps = await stepsIn(ctx, id);
+  // A file has a column for real use. In PostHog it is an event, and not every product has one yet.
+  const uses = source?.kind !== "posthog" || rules.use !== null;
   const usual = weeksUpTo(addDays(period.from, -7), USUAL_WEEKS), weeks = weeksUpTo(addDays(period.to, -6), TREND_WEEKS);
   const periods = [period, before, ...usual, ...weeks], spans = periods.map((one) => spanOf(one, timeZone));
   const counts = await db.all<{ show: SignupNumber; i: number; people: number }>(sql`
@@ -61,11 +63,12 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
   const first = await db.get<{ at: number | null }>(sql`select min(signed_up_at) as at from signups where source_id = ${id}`);
   const covers = periods.map((one, i) => {
     const cover = coverage(ctx, "signups", source, one, spans[i]!, without.signups);
+    if (!source && without.signups && rules.signup === null) return { ...cover, notes: [`${without.signups} is connected, and no event counts as a signup yet. An owner can pick one under Connections.`] };
     return first?.at && spans[i]!.to <= first.at ? { ...cover, known: false } : { ...cover, complete: cover.complete && !!first?.at && first.at <= spans[i]!.from };
   });
   const count = (show: SignupNumber, i: number) => (covers[i]!.known && !(show === "signups_set_up" && steps === 0) ? counts.find((row) => row.show === show && row.i === i)?.people ?? 0 : null);
 
-  const cards = words.filter(({ id: show }) => show !== "signups_set_up" || steps > 0).map((definition): ReportCard => {
+  const cards = words.filter(({ id: show }) => (show !== "signups_set_up" || steps > 0) && (show !== "signups_used" || uses)).map((definition): ReportCard => {
     const show = definition.id as SignupNumber;
     const card = {
       definition, period, currency: null, value: count(show, 0), parts: [], against: [], asOf: source?.lastOkAt ? new Date(source.lastOkAt).toISOString() : null, late: !!source && isLate(source, ctx.now), sample: source?.route === "sample",
@@ -77,21 +80,21 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
   });
   const standouts = standoutsOf(cards, SIGNUP_NUMBERS);
   const known = covers[0]!.known;
-  const [drop, stuck, left, crm] = known ? await Promise.all([dropTable(ctx, id, rules, steps, period), stuckTable(ctx, id, rules, steps, period), leftOutTable(ctx, id, source!.kind, source!.label, period), crmTable(ctx, id, period, sources.leads?.route === source!.route || (sources.leads?.route !== "sample" && source!.route !== "sample") ? sources.leads : undefined)]) : [null, null, null, null];
+  const [drop, stuck, left, crm] = known ? await Promise.all([dropTable(ctx, id, rules, steps, period, uses), uses ? stuckTable(ctx, id, rules, steps, period) : null, leftOutTable(ctx, id, source!.kind, source!.label, period), crmTable(ctx, id, period, sources.leads?.route === source!.route || (sources.leads?.route !== "sample" && source!.route !== "sample") ? sources.leads : undefined)]) : [null, null, null, null];
   return {
     report: "signups", period, before, currency, main: mainOf(cards[0]!, standouts, period),
     numbers: cards.map((card) => numberOf(card, covers[1]!.complete ? count(card.definition.id as SignupNumber, 1) : null)),
     trend: cards[0]!.trend.some((point) => point.value !== null) ? trendOf(cards[0]!, "People who signed up in each week.") : null,
     standouts, tables: [drop, stuck, left?.table, crm?.table].filter((one) => !!one), asOf: oldest(cards.slice(0, 1)),
-    notes: [...new Set([...notesOf(cards), ...(left?.notes ?? []), ...(crm?.notes ?? []), ...(known && source!.kind === "posthog" ? ["Charts that you saved in PostHog aren't read. A chart there with other events, filters or days can show another number."] : [])])],
+    notes: [...new Set([...notesOf(cards), ...(left?.notes ?? []), ...(crm?.notes ?? []), ...(source && !uses ? ["No event counts as real use yet, so this page stops at the setup steps. An owner can pick one under Connections."] : []), ...(known && source!.kind === "posthog" ? ["Charts that you saved in PostHog aren't read. A chart there with other events, filters or days can show another number."] : [])])],
   };
 }
 
 const opens = (show: SignupShow, part: string | null, days: Period): Opens => ({ show, part, ...days });
 
 /** Of everyone who signed up in these days, how many did each thing so far. */
-async function dropTable({ db, workspace: { timeZone } }: MetricsContext, id: string, rules: SignupRules, steps: number, period: Period): Promise<ReportTable | null> {
-  const span = spanOf(period, timeZone), all = REACHED(steps);
+async function dropTable({ db, workspace: { timeZone } }: MetricsContext, id: string, rules: SignupRules, steps: number, period: Period, uses: boolean): Promise<ReportTable | null> {
+  const span = spanOf(period, timeZone), all = REACHED(steps).filter((step) => uses || (step !== USE && step !== BACK));
   const row = await db.get<Record<string, number>>(sql`select ${sql.join(all.map((step) => sql`count(case when ${reachedIs(step)} then 1 end) as ${sql.identifier(step)}`), sql`, `)} from signups s where s.source_id = ${id} and s.left_out is null and s.signed_up_at >= ${span.from} and s.signed_up_at < ${span.to}`);
   const total = row?.[NOBODY] ?? 0;
   if (total === 0) return null;

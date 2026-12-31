@@ -111,6 +111,43 @@ test("PostHog: only a personal key and the address of a project at its own two c
   expect(await codeOf((await open()).read("signups.page", { position: null, from: "2027-01-01", to: "2027-01-12" }))).toBe("signups_no_steps");
 });
 
+test("PostHog without a signup event: the sync is fine, asks about nobody, and the report claims no number", async () => {
+  await setRules({ signup: null, steps: [], use: null });
+  const sent = onPosthog([[ID(1), "ann@wrenfield.example", unix(-20), 0, 0]]);
+  await addSource("s1", { kind: "posthog", label: "PostHog" }, settings);
+  expect((await sync({ open: openConnector, reads: [] })).status).toBe("ok");
+  expect(new Set(sent.map(({ body }) => body.query.query))).toEqual(new Set(["SELECT 1"]));
+  expect([await kept(), await db.select().from(dailyMetrics)]).toEqual([[], []]);
+  const report = await buildReport(await ctx(), "signups");
+  expect(report.numbers.map((one) => one.value)).toEqual(report.numbers.map(() => null));
+  expect(report.tables).toEqual([]);
+  expect(report.notes).toContain("PostHog is connected, and no event counts as a signup yet. An owner can pick one under Connections.");
+  // A key that stopped working still says so.
+  vi.restoreAllMocks();
+  onPosthog([], [], () => json({}, 401));
+  expect(await codeOf((await openConnector(context, await source("posthog", "direct", settings))).read("signups.page", { position: null, from: "2027-01-01", to: "2027-01-12" }))).toBe("posthog_key_wrong");
+  vi.restoreAllMocks();
+  // Nobody ever said anything: that is not the same as having none.
+  onPosthog([]);
+  await db.update(workspace).set({ signupRulesJson: null });
+  expect(await codeOf((await openConnector(context, await source("posthog", "direct", settings))).read("signups.page", { position: null, from: "2027-01-01", to: "2027-01-12" }))).toBe("signups_no_steps");
+});
+
+test("PostHog without an event for real use: people are counted, and nobody is called stuck", async () => {
+  await setRules({ use: null });
+  const sent = onPosthog([[ID(1), null, unix(-20), 0, 0, unix(-19), 0], [ID(2), null, unix(-20), 0, 0, 0, 0]]);
+  await addSource("s1", { kind: "posthog", label: "PostHog" }, settings);
+  expect((await sync({ open: openConnector, reads: [] })).status).toBe("ok");
+  const query: string = sent.at(-1)!.body.query.query;
+  expect(query).toContain("0 AS first_use, 0 AS last_use, ");
+  expect(query).toContain("event IN ('signed_up', 'staff_added', 'rota_built')");
+  const report = await buildReport(await ctx(), "signups");
+  expect(report.numbers.map((one) => [one.id, one.value])).toEqual([["signups", 2], ["signups_set_up", 0]]);
+  expect(table(report, "steps")).toEqual([["Signed up", 2], ["Added staff", 1], ["Built a rota", 0]]);
+  expect(table(report, "stuck")).toBeUndefined();
+  expect(report.notes.join(" ")).toContain("No event counts as real use yet");
+});
+
 // --- What is saved ---
 
 test("a signup finds its contact and company by email, never those of the sample, and says who is left out", async () => {

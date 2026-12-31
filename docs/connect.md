@@ -266,7 +266,7 @@ For companies whose product people can start by themselves. If yours is only sol
 2. Set **Query** to **Read** and leave everything else at **No access**. Limit the key to the one project, if you are offered that.
 3. Create it and copy it. It starts with `phx_`. The project key that starts with `phc_` can only send events, so it doesn't work here.
 4. In Groundroot, press **Connect** beside PostHog, and paste the key and the address of your project, such as `https://eu.posthog.com/project/12345`.
-5. Say what counts: the event for a signup, up to six setup steps, and the event for real use.
+5. Say what counts: the event for a signup, up to six setup steps, and the event for real use. If your product doesn't send one of them yet, choose **We don't have one yet** and save. Without a signup event, PostHog stays connected and nobody is counted. Without one for real use, the report stops at your setup steps. Pick them later with **Change the steps, or who counts**.
 6. Say who doesn't count. Everyone with the email domain of an owner here is left out already. Add other domains, and the addresses of testers. Testers are kept as fingerprints, so the list can't be shown again, only replaced.
 
 If you change what counts or who is left out, all signups are read again by the new rules. Another project needs its own start: disconnect, delete the data, then connect.

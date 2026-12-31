@@ -607,6 +607,7 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],
   ["PostHog key", {}, click("Connect: PostHog")],
   ["signup steps", { module: connectionsPage({ posthog: connection("posthog", { state: "needs_choice" }) }), signupRules: STEPS }, async (page) => { await click("Set the steps")(page); await expect(dialog(page).getByLabel("Name of step 1")).toBeVisible(); }],
+  ["signup steps without events", { module: connectionsPage({ posthog: connection("posthog", { state: "needs_choice" }) }), signupRules: { ...STEPS, events: [], rules: { signup: null, steps: [], use: null, domains: [] } } }, async (page) => { await click("Set the steps")(page); await expect(button(page, "Go on without one")).toBeVisible(); }],
   ["BigQuery key", {}, click("Connect: Google BigQuery")],
   ["warehouse tables", { module: connectionsPage({ bigquery: connection("bigquery", { state: "needs_choice", email: EMAIL }) }), tables: { email: EMAIL, tables: [] }, tableColumns: DEAL_COLUMNS }, async (page) => {
     await click("Name the tables")(page);
@@ -707,13 +708,30 @@ test("PostHog: paste the key and the address, then say what counts, by keyboard 
   await expect(dialog(page).getByText("2 testers are on the list.")).toBeVisible();
   await dialog(page).getByLabel("Testers to leave out").fill("tess@quillmere.example\nnot-an-address");
   await button(page, "Save").click();
-  await expect(dialog(page).getByText("Pick the event that counts as real use.")).toBeVisible();
   await dialog(page).getByLabel("First real use").selectOption("rota_shared");
   await button(page, "Save").click();
   await expect(dialog(page).getByText("Number 2 in your list isn't a full email address.")).toBeVisible();
   await dialog(page).getByLabel("Testers to leave out").fill("");
   await button(page, "Save").click();
   await expect.poll(() => server.lastBody("saveSignupRules")).toEqual({ signup: "signed_up", steps: [{ name: "Added staff", event: "staff_added" }], use: "rota_shared", domains: ["agency.example"], testers: null });
+});
+
+test("PostHog without the events: go on now, and pick them later", async ({ page, api }) => {
+  const NONE = { signup: null, steps: [], use: null, domains: [] };
+  const waiting = { posthog: connection("posthog", { state: "needs_choice" }) };
+  const server = await api({ session, module: connectionsPage(waiting), signupRules: { ...STEPS, events: ["$pageview", "book_opened"], rules: NONE, testers: 0 }, saveSignupRules: { next: "done", id: "src-posthog" } });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Set the steps" }).click();
+  await expect(dialog(page).getByLabel("Someone signed up").locator("option:checked")).toHaveText("We don't have one yet");
+  await expect(dialog(page).getByLabel("First real use").locator("option:checked")).toHaveText("We don't have one yet");
+  await button(page, "Save").click();
+  await expect.poll(() => server.lastBody("saveSignupRules")).toEqual({ ...NONE, testers: null });
+  // The same when PostHog has no events at all.
+  server.now({ signupRules: { ...STEPS, events: [], rules: { ...NONE, domains: ["agency.example"] }, testers: 0 } });
+  await page.reload();
+  await page.getByRole("button", { name: "Set the steps" }).click();
+  await button(page, "Go on without one").click();
+  await expect.poll(() => server.lastBody("saveSignupRules")).toEqual({ ...NONE, domains: ["agency.example"], testers: null });
 });
 
 test("BigQuery: name a table, check its columns, and allow it", async ({ page, api }) => {

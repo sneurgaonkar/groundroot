@@ -16,7 +16,7 @@ import { signupRecord, TryAgain, type Choice, type Connector, type ConnectionSet
 import { readPosthogKey } from "./key.ts";
 import { EVENTS_QUERY, PAGE_SIZE, signupsQuery, totalsQuery } from "./query.ts";
 
-export type SignupPlan = { rules: SignupRules; zone: string };
+export type SignupPlan = { /** null: nobody has saved any. */ rules: SignupRules | null; zone: string };
 
 const answer = z.object({ results: z.array(z.array(z.unknown())).nullish(), error: z.unknown().optional() });
 
@@ -60,7 +60,9 @@ export function posthogConnector(settings: ConnectionSettings, plan: () => Promi
       choices: async (): Promise<Choice[]> => (await ask(settings, EVENTS_QUERY)).flatMap(([name]) => (typeof name === "string" && EVENT_NAME.test(name) ? [{ id: name, label: name }] : [])),
       "signups.page": async ({ position, from, to }): Promise<Page<SignupRecord>> => {
         const { rules, zone } = await plan();
-        if (!canAsk(rules)) throw new AppError("signups_no_steps");
+        // An owner without a signup event yet. There is nobody to ask for, but the key still has to work.
+        if (rules?.signup === null) { await check(); return { ...collect([], signupRecord, toSignup, () => null), days: [], next: null }; }
+        if (!rules || !canAsk(rules)) throw new AppError("signups_no_steps");
         const days: DayRecord[] = [];
         if (position === null) {
           const ends = Array.from({ length: TOTAL_DAYS }, (_, i) => addDays(to, -1 - i));
