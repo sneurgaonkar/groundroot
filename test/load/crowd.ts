@@ -2,12 +2,11 @@
 // roles, addresses and pauses. They mostly read, and sometimes write. Every
 // answer that isn't a good one counts as an error, a "too many tries" included.
 import { sleep, type Answer, type Person, type Role } from "./app.ts";
-import { personEmail } from "./company.ts";
+import { DAY, dayOf, idOf, personEmail } from "./made-up.ts";
+import { REPORTS } from "./reads.ts";
 import { errorLine, timed, type Line } from "./report.ts";
 
 export const CROWD: Role[] = [...Array<Role>(3).fill("owner"), ...Array<Role>(8).fill("editor"), ...Array<Role>(14).fill("reader")];
-const DAY = 86_400_000;
-const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 /** The same choices on every run. */
 function dice(seed: number): () => number {
@@ -66,6 +65,28 @@ export async function measureCrowd(people: readonly Person[], ms: number): Promi
     { weight: 4, roles: EDITORS, run: (one) => open(one, "/api/modules/connections") },
     { weight: 5, roles: OWNERS, run: (one) => open(one, chosen(["/api/people", "/api/audit", "/api/health", "/api/your-data", "/api/backups"], one.roll)) },
     { weight: 1, roles: OWNERS, run: async (one) => { const answer = await one.ask("POST", "/api/your-data/look-up", { email: personEmail(Math.floor(one.roll() * 1_000)), name: "", picked: [] }); if (answer.status === 200) readTimes.push(answer.ms); } },
+    // What came after the first release.
+    { weight: 14, roles: ALL, run: async (one) => {
+      const id = chosen(REPORTS, one.roll);
+      await open(one, `/api/modules/reports/${id}`);
+      if (one.roll() < 0.3) await write(one, "POST", `/api/reports/${id}/refresh`);
+      if (one.roll() < 0.5) await read(one, `/api/reports/rows/${chosen(["signups", "funnel_lead", "funnel_deal", "paid_people"], one.roll)}?${days(28)}`);
+    } },
+    { weight: 6, roles: ALL, run: async (one) => {
+      const { status, body } = await write(one, "POST", "/api/ask/ready", { id: "leads_week" });
+      const chat = status === 200 ? (body as { chat?: { id: string } }).chat?.id : undefined;
+      if (!chat) return;
+      await sleep(2_000 + one.roll() * 2_000);
+      await write(one, "POST", "/api/ask/ready", { id: "pipeline_change", chat });
+    } },
+    { weight: 5, roles: ALL, run: (one) => open(one, `/api/modules/brain/${chosen(["message-guide", "product-tour", "buyer-questions", "competitors"], one.roll)}`) },
+    { weight: 4, roles: ALL, run: (one) => open(one, "/api/modules/weekly-review") },
+    { weight: 4, roles: ALL, run: (one) => open(one, "/api/followups") },
+    { weight: 4, roles: ALL, run: (one) => read(one, `/api/accounts/${idOf("company", Math.floor(one.roll() * 1_000))}`) },
+    { weight: 4, roles: ALL, run: (one) => open(one, "/api/modules/write/library") },
+    { weight: 4, roles: EDITORS, run: async (one) => { await open(one, "/api/modules/campaigns"); await read(one, `/api/campaigns/${idOf("campaign", Math.floor(one.roll() * 40))}/report`); } },
+    { weight: 3, roles: EDITORS, run: (one) => open(one, "/api/modules/clean-up") },
+    { weight: 3, roles: EDITORS, run: (one) => open(one, "/api/modules/write") },
   ];
 
   const until = Date.now() + ms;

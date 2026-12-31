@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { say } from "./company.ts";
+import { say } from "./made-up.ts";
 
 test("two people in the made-up company hardly ever say the same eight words in a row", () => {
   const saidBy = new Map<string, number>();

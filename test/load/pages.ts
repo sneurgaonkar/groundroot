@@ -2,6 +2,7 @@
 // the page's own content, with no loading shape left anywhere on it.
 import { chromium, type Page } from "@playwright/test";
 import { HUB, type Person } from "./app.ts";
+import { DAY, dayOf, idOf } from "./made-up.ts";
 import { timed, within, type Line } from "./report.ts";
 
 const TARGET_MS = 1_500;
@@ -30,6 +31,37 @@ export const PAGES: { name: string; path: string; shows: string }[] = [
   { name: "Health", path: "/health", shows: ".facts dd" },
   { name: "Runs", path: "/runs", shows: ".section-body > *" },
 ];
+/** What came after the first release. They aren't measured on the first day, because they don't wait for the finished weeks. */
+export const LATER: typeof PAGES = [
+  { name: "Reports, all of them", path: "/m/reports", shows: "#main li a" },
+  ...(["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "signups"] as const).map((id) => ({ name: `Report, saved copy: ${id}`, path: `/m/reports/${id}`, shows: "#main table tbody tr" })),
+  { name: "Report: page groups", path: "/m/reports/groups", shows: "#main table tbody tr, #main li a" },
+  { name: "Report: one page group", path: `/m/reports/groups?group=${idOf("group", 2)}`, shows: ".report-numbers .card" },
+  { name: "Report: pipeline and the deals in a stage", path: `/m/reports/pipeline?show=stage_open&part=${idOf("stage1-", 4)}&from=${dayOf(Date.now() - 28 * DAY)}&to=${dayOf(Date.now() - DAY)}`, shows: '[aria-label="Rows"] tbody tr' },
+  { name: "Playbook: message guide", path: "/m/brain/message-guide", shows: ".section-body li" },
+  { name: "Playbook: product tour", path: "/m/brain/product-tour", shows: "#main table, .fact-list li, .section-body li" },
+  { name: "Playbook: buyer questions", path: "/m/brain/buyer-questions", shows: ".fact-list li" },
+  { name: "Playbook: competitors", path: "/m/brain/competitors", shows: ".fact-list li" },
+  { name: "Playbook: keep current", path: "/m/brain/keep-current", shows: ".section-body > *" },
+  { name: "Weekly review", path: "/m/weekly-review", shows: "article.review .findings li" },
+  { name: "Leadership summary", path: "/m/leadership-summary", shows: "article.summary" },
+  { name: "Campaigns", path: "/m/campaigns", shows: ".section-body > *" },
+  { name: "Campaign: its plan", path: `/m/campaigns?campaign=${idOf("campaign", 3)}`, shows: ".section-body > *" },
+  { name: "Campaign: its report", path: `/m/campaigns?campaign=${idOf("campaign", 3)}&view=report`, shows: ".report-table tbody tr" },
+  { name: "Follow-ups", path: "/m/follow-ups", shows: ".section-body li" },
+  { name: "Follow-ups: activity", path: "/m/follow-ups/activity", shows: "article.card" },
+  { name: "Follow-ups: who is who", path: "/m/follow-ups/setup", shows: ".section-body > *" },
+  { name: "Clean-up", path: "/m/clean-up", shows: "#automations li" },
+  { name: "Write", path: "/m/write", shows: ".section-body li" },
+  { name: "Write: a draft", path: `/m/write?draft=${idOf("draft", 1)}`, shows: "textarea" },
+  { name: "Write: topics", path: "/m/write/topics", shows: ".rows.topics li" },
+  { name: "Write: library", path: "/m/write/library", shows: ".section-body li" },
+  { name: "Write: internal links", path: "/m/write/links", shows: ".signals li" },
+  { name: "Signals", path: "/m/signals", shows: ".section-body > *" },
+  { name: "AI answers", path: "/m/signals/answers", shows: ".report-table tbody tr" },
+  { name: "Accounts: one company", path: `/m/accounts?company=${idOf("company", 1)}`, shows: ".rows li" },
+  { name: "Ask: a chat with 49 questions", path: `/m/ask?chat=${idOf("chat0-", 0)}`, shows: "blockquote, .answer" },
+];
 
 /** Notes the moment at which the content is on the screen: the next frame after it is in the page. */
 const watch = (shows: string) => {
@@ -53,27 +85,30 @@ async function load(page: Page, name: string, path: string): Promise<number> {
     const { ready } = (globalThis as unknown as { loadTest: { ready: number | null } }).loadTest;
     // Still so a moment later: some content comes in a second step.
     return ready !== null && performance.now() - ready > 100 ? ready : false;
-  }, null, { timeout: 60_000, polling: 25 }).catch(async (error: unknown) => {
-    throw new Error(`${name} never showed its content. It says: ${(await page.locator("body").innerText()).slice(0, 600)}`, { cause: error });
+  }, null, { timeout: 30_000, polling: 25 }).catch(async (error: unknown) => {
+    throw new Error(`${name} never showed its content. It says: ${(await page.locator("#main").innerText()).slice(0, 400)}`, { cause: error });
   });
   return (await handle.jsonValue()) as number;
 }
 
 /** Takes turns between the pages, so that a busy moment on this computer doesn't fall on one of them. */
-export async function measurePages(owner: Person, loads: number, when: string, only: readonly string[] | null = null): Promise<Line[]> {
+export async function measurePages(owner: Person, loads: number, when: string, only: readonly string[] | null = null, list = [...PAGES, ...LATER]): Promise<Line[]> {
   const browser = await chromium.launch();
   try {
-    const pages = PAGES.filter(({ name }) => !only || only.some((part) => name.includes(part)));
+    const pages = list.filter(({ name }) => !only || only.some((part) => name.includes(part)));
     const open = await Promise.all(pages.map(async ({ shows }) => {
       const context = await browser.newContext();
       await context.addCookies([...owner.cookies].map(([name, value]) => ({ name, value, url: HUB })));
       await context.addInitScript(watch, shows);
       return context.newPage();
     }));
+    // The first load of each page fills the browser's cache with the screens. It doesn't count, but it tells whether every page works.
+    const broken: string[] = [];
+    for (const [i, { name, path }] of pages.entries()) await load(open[i]!, name, path).catch((error: Error) => broken.push(error.message));
+    if (broken.length > 0) throw new Error(broken.join("\n\n"));
     const measure = async (which: number[]): Promise<number[][]> => {
       const times: number[][] = pages.map(() => []);
-      // The first load of each page fills the browser's cache with the screens. It doesn't count.
-      for (let turn = -1; turn < loads; turn++) for (const i of which) { const ms = await load(open[i]!, pages[i]!.name, pages[i]!.path); if (turn >= 0) times[i]!.push(ms); }
+      for (let turn = 0; turn < loads; turn++) for (const i of which) times[i]!.push(await load(open[i]!, pages[i]!.name, pages[i]!.path));
       return times;
     };
     const first = await measure(pages.map((_, i) => i));
