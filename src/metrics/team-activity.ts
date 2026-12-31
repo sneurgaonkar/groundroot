@@ -27,11 +27,15 @@ async function see(ctx: MetricsContext): Promise<Seen & { sourceIds: string[] }>
 }
 
 type Count = { week: number; kind: ContactKind; owner: string; n: number };
-/** Emails that went out, calls and meetings that took place. A calendar notice is nobody's work. */
+/**
+ * Emails that went out, calls and meetings that took place. A calendar notice is nobody's work.
+ * "cross join" keeps the order: each owner's weeks by the index, and not the years before them.
+ */
 const count = ({ db, workspace }: MetricsContext, { sourceIds, through }: Pick<Knowledge, "sourceIds" | "through">, weeks: readonly Period[], owners: readonly string[]) => db.all<Count>(sql`
   select w.key as week, a.kind, a.owner_id as owner, count(*) as n
-  from json_each(${JSON.stringify(weeks.map((week) => spanOf(week, workspace.timeZone)))}) w join activities a on a.happened_at >= w.value ->> 'from' and a.happened_at < w.value ->> 'to'
-  where a.owner_id in (select value from json_each(${JSON.stringify(owners)})) and a.source_id in (select value from json_each(${JSON.stringify(sourceIds)})) and a.happened_at <= ${through?.getTime() ?? 0}
+  from json_each(${JSON.stringify(weeks.map((week) => spanOf(week, workspace.timeZone)))}) w cross join json_each(${JSON.stringify([...new Set(owners)])}) o
+    cross join activities a on a.owner_id = o.value and a.happened_at >= w.value ->> 'from' and a.happened_at < w.value ->> 'to'
+  where a.source_id in (select value from json_each(${JSON.stringify(sourceIds)})) and a.happened_at <= ${through?.getTime() ?? 0}
     and (a.kind = 'call' or (a.kind = 'email' and a.direction is not 'in' and not ${isNotice(sql`a.subject`)})
       or (a.kind = 'meeting' and not ${isOff(sql`a.outcome`)} and not exists (select 1 from activities b where b.owner_id = a.owner_id and b.kind = 'meeting' and not ${isOff(sql`b.outcome`)}
         and b.happened_at between a.happened_at - ${SAME_MS} and a.happened_at and (b.happened_at < a.happened_at or b.id < a.id))))

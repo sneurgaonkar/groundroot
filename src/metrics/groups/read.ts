@@ -112,10 +112,19 @@ const titleOf = (page: SitePage): string => STATES.find((one) => one.id === stat
 /** The list, with the main point of each. It reads searches only for a rule whose time is over and that isn't settled yet. */
 export async function readGroups(ctx: MetricsContext) {
   const { timeZone, weekStartsOn } = ctx.workspace, today = localDay(ctx.now, timeZone), siteOf = sitesFor(ctx);
-  return Promise.all((await listGroups(ctx)).map(async (group) => {
-    const { launched } = membersOf(group, await siteOf(group), timeZone);
+  const groups = (await listGroups(ctx)).map((group) => {
     const rule = readRule(group.ruleJson), on = rule && decideOn(group.launchedOn, rule.weeks, weekStartsOn);
-    const counted = rule?.result ?? factsFor(group, rule?.weeks ?? 0, launched, rule && on && today >= on ? await readWeeks(ctx, isSample(group), weekStart(group.launchedOn, weekStartsOn)) : null, weekStartsOn);
+    return { group, rule, on, due: rule !== null && !rule.result && on !== null && today >= on };
+  });
+  // Every page's weeks are a large read, so the groups share one that begins with the oldest launch.
+  const read = (sample: boolean) => {
+    const launches = groups.filter(({ group, due }) => due && isSample(group) === sample).map(({ group }) => group.launchedOn).sort();
+    return launches.length > 0 ? readWeeks(ctx, sample, weekStart(launches[0]!, weekStartsOn)) : null;
+  };
+  const [ownWeeks, sampleWeeks] = await Promise.all([read(false), read(true)]);
+  return Promise.all(groups.map(async ({ group, rule, on, due }) => {
+    const { launched } = membersOf(group, await siteOf(group), timeZone);
+    const counted = rule?.result ?? factsFor(group, rule?.weeks ?? 0, launched, due ? (isSample(group) ? sampleWeeks : ownWeeks) : null, weekStartsOn);
     const state = rule && on ? stateOf(today, group.launchedOn, on, judge(rule, counted).met) : today < group.launchedOn ? "ahead" : null;
     return { id: group.id, name: group.name, sample: isSample(group), launchedOn: group.launchedOn, decision: group.decision, main: mainOf({ ...counted, clicks: null, launchedOn: group.launchedOn, today, state, on, decision: group.decision }) };
   }));

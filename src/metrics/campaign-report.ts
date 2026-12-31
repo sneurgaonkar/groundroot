@@ -41,6 +41,10 @@ function pathOf(url: string): string | null {
   try { return new URL(url).pathname.replace(/(.)\/+$/, "$1"); } catch { return null; } // A link that isn't an address has no page.
 }
 
+/** One question for each way to know someone. As one question with "in", the database would go through every talk for every person. */
+const since = (day: "last" | "demo"): SQL =>
+  sql.raw(`(${["company_id", "person", "email_hash"].map((key) => `exists (select 1 from talks t where t.key = s.${key} and t.${day} >= s.day)`).join(" or ")})`);
+
 /**
  * Whom the campaign brought, and how far each of them got. A meeting or call counts from the local day of the first
  * contact on, because people often book before the CRM has them. `talks` is one row a company or a person.
@@ -66,8 +70,8 @@ const journeys = (crm: string, imports: boolean, labels: readonly string[], span
   brought as materialized (
     select d.* from firsts f cross join deals d on d.company_id = f.company_id and d.created_on >= f.day where +d.source_id = ${crm} and d.deleted_at is null),
   reached as materialized (
-    select s.*, exists (select 1 from talks t where t.key in (s.company_id, s.person, s.email_hash) and t.last >= s.day) as talked,
-      exists (select 1 from talks t where t.key in (s.company_id, s.person, s.email_hash) and t.demo >= s.day) or exists (select 1 from brought w where w.company_id = s.company_id and lower(w.stage) like '%demo%') as demo,
+    select s.*, ${since("last")} as talked,
+      ${since("demo")} or exists (select 1 from brought w where w.company_id = s.company_id and lower(w.stage) like '%demo%') as demo,
       exists (select 1 from brought w where w.company_id = s.company_id) as deal, exists (select 1 from brought w where w.company_id = s.company_id and w.is_won and not w.is_open) as customer
     from start s)`;
 

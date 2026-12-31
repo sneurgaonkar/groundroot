@@ -2,7 +2,8 @@
 import { addDays, formatDay } from "../core/dates.ts";
 import { CATALOG } from "./definitions.ts";
 import { daysIn, lastWeekStart, spanOf, weekFrom, weeksUpTo } from "./periods.ts";
-import { prepare, readAll, readWithBridge } from "./read.ts";
+import type { DealTotals } from "./deals.ts";
+import { prepare, readWithBridge } from "./read.ts";
 import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
 import { formatValue } from "./format.ts";
 import { tooFew } from "./sources.ts";
@@ -40,7 +41,10 @@ export function compared(card: Comparable, over: boolean, before: readonly (numb
   return { state, usual, say: `${word} the usual ${typical}${each}.${average}` };
 }
 
-export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], period: Period): Promise<Board> {
+export const readBoard = async (ctx: MetricsContext, ids: readonly MetricId[], period: Period): Promise<Board> => (await readBoardAnd(ctx, ids, period)).board;
+
+/** With one more period from the same read. `deals` has the board's period first and the other one second. */
+export async function readBoardAnd(ctx: MetricsContext, ids: readonly MetricId[], period: Period, other?: Period): Promise<{ board: Board; earlier: (id: MetricId) => MetricValue; deals: DealTotals | null }> {
   const setup = await prepare(ctx, ids);
   const last = lastWeekStart(ctx);
   // The trend ends with the period, or with the last whole week. "Usual" is the whole weeks before the period.
@@ -53,26 +57,25 @@ export async function readBoard(ctx: MetricsContext, ids: readonly MetricId[], p
   const whole = daysIn(period) === 7;
   const saved = await savedWeeks(ctx, setup, ids, [...new Set([...starts, ...(whole ? [period.from] : [])])]);
   const missing = unsaved(saved, ids, starts);
-  const { numbers, bridge } = await readWithBridge(ctx, setup, ids, [period, ...missing.map(weekFrom)]);
   const over = spanOf(period, ctx.workspace.timeZone).to <= ctx.now.getTime();
+  // Saved weeks hold totals only, and an unusual number is shown with the parts of its usual level. Only days that are over are compared.
+  const counted = [...new Set([...missing, ...(over ? before : [])])];
+  const { numbers, bridge, deals } = await readWithBridge(ctx, setup, ids, [period, ...(other ? [other] : []), ...counted.map(weekFrom)]);
+  const firstWeek = other ? 2 : 1;
+  const live = (id: MetricId, start: string) => (counted.includes(start) ? numbers.get(id)![firstWeek + counted.indexOf(start)] : undefined);
   const cards = ids.map((id): Card => {
-    const [now, ...live] = numbers.get(id)!;
-    const card = withCopyNote(now!, whole ? savedWeek(saved, period.from, id) : undefined);
-    const weeks = new Map(starts.map((start) => [start, weekPoint(setup, saved, id, start, live[missing.indexOf(start)])]));
+    const card = withCopyNote(numbers.get(id)![0]!, whole ? savedWeek(saved, period.from, id) : undefined);
+    const weeks = new Map(starts.map((start) => [start, weekPoint(setup, saved, id, start, live(id, start))]));
     return { ...card, comparison: compared(card, over, before.map((start) => weeks.get(start)!.value), tooFew(setup.sources, CATALOG[id].families)), against: [], trend: trend.map((start) => weeks.get(start)!) };
   });
 
-  // Saved weeks hold totals only, so the parts of the usual level take one more read, and only for what is unusual.
   const unusual = cards.filter(({ comparison: { state }, definition: { splitBy } }) => (state === "above" || state === "below") && (splitBy === "channel" || splitBy === "campaign"));
-  if (unusual.length > 0) {
-    const split = unusual.map((card) => card.definition.id);
-    const usual = await readAll(ctx, setup, split, before.map(weekFrom));
-    for (const card of unusual) {
-      const shares = usualParts(expected(card)!, usual.get(card.definition.id)!.map((week) => week.parts), card.definition.unit);
-      if (shares.length > 0) card.against = partMoves(card.parts, shares);
-    }
+  for (const card of unusual) {
+    const shares = usualParts(expected(card)!, before.map((start) => live(card.definition.id, start)!.parts), card.definition.unit);
+    if (shares.length > 0) card.against = partMoves(card.parts, shares);
   }
-  return { period, cards, standouts: standoutsOf(cards.map((card) => ({ ...card, expected: expected(card) }))), bridge };
+  const board: Board = { period, cards, standouts: standoutsOf(cards.map((card) => ({ ...card, expected: expected(card) }))), bridge };
+  return { board, earlier: (id) => numbers.get(id)![other ? 1 : 0]!, deals: deals && { ...deals, flows: deals.flows.slice(0, firstWeek), open: deals.open.slice(0, 2 * firstWeek) } };
 }
 
 /** The usual level for as many weeks as the number covers. */
