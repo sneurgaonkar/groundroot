@@ -50,6 +50,7 @@ export const OWN = {
   signups_used: plain("First real use", "count", "People who really used the product for the first time in these days, whenever they signed up. An owner sets what real use is."),
   signups_reached: plain("Did this step", "count", "People who signed up in these days and have done this so far. People can skip a step. \"Came back later\" means that they used the product again at least a day after their first real use."),
   signups_stuck: plain("Stuck", "count", "People who signed up at least 7 days ago and haven't really used the product yet, by the furthest setup step they did."),
+  event_count: plain("Events", "count", "How often something happened in your product or on your website, as PostHog counts it. One person can do the same thing many times. Everyone counts here, your own team and testers too. The 200 most frequent events are kept one by one, and the rest of each day as one row."),
 } as const satisfies Record<string, Plain>;
 export type OwnId = keyof typeof OWN;
 export const isOwn = (id: string): id is OwnId => Object.hasOwn(OWN, id);

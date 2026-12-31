@@ -13,6 +13,7 @@ const UNUSED_COMPANY = ["people", "leads", "deals", "calls", "meetings", "quotes
 const activity = (kind: ActivityKind): Table => ({ table: "activities", present: `t.kind = '${kind}'`, removable: "1" });
 /** These stay when they are gone at the tool, marked as no longer in use, because old deals still show their names. */
 const NAMES = ["pipelines", "owners", "forms"];
+const EVENT_ROWS = "t.metric IN ('event_count', 'event_people')";
 const TABLES: Record<ObjectName, Table> = {
   companies: { table: "companies", present: "1", removable: UNUSED_COMPANY },
   contacts: { table: "people", present: "1", removable: "1" },
@@ -30,12 +31,14 @@ const TABLES: Record<ObjectName, Table> = {
   // The words of a deleted or changed message go too, once its days are read again.
   messages: { table: "team_messages", present: "1", removable: "1" },
   signups: { table: "signups", present: "1", removable: "1" },
+  // The same table also holds what the tool itself counts as signups.
+  events: { table: "daily_metrics", present: EVENT_ROWS, removable: "1" },
   activity_email: activity("email"), activity_call: activity("call"), activity_meeting: activity("meeting"), activity_note: activity("note"), activity_task: activity("task"),
 };
 
 /** Only a part of these is read, so only that part can be missing. */
 const RANGE: Partial<Record<ObjectName, string>> = {
-  days: " AND t.day BETWEEN ?3 AND ?4",
+  days: " AND t.day BETWEEN ?3 AND ?4", events: " AND t.day BETWEEN ?3 AND ?4",
   // Of a week that was read, only the rows that count most now. Weeks too old to be of use, and weeks that started on another day, go too.
   searches: ` AND (t.week_start < date(?4, '-${7 * SEARCH_WEEKS - 1} days') OR strftime('%w', t.week_start) <> strftime('%w', ?3) OR t.week_start IN (SELECT n.week_start FROM search_rows n WHERE n.source_id = ?1 AND n.updated_at >= ?2))`,
   meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4", messages: " AND t.said_at >= ?3 AND t.said_at < ?4", signups: " AND t.signed_up_at >= ?3 AND t.signed_up_at < ?4",
@@ -46,7 +49,7 @@ const goneRows = (object: ObjectName): string => {
   const { table, present, removable } = TABLES[object];
   return `FROM ${table} t WHERE t.source_id = ?1 AND ${present} AND t.updated_at < ?2 AND ${removable}${rangeOf(object)}`;
 };
-const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" || object === "searches" ? [read.from, read.to] : []), ...(object === "meetings" || object === "messages" ? Object.values(utcRange(read)).map((one) => one.getTime()) : []), ...(object === "signups" ? Object.values(utcRange({ ...read, from: addDays(read.from, 1) /* the first day begins later in the west */ })).map((one) => one.getTime()) : []), ...(isActivity(object) ? [Date.parse(read.from)] : [])];
+const values = (sourceId: string, object: ObjectName, read: Read) => [sourceId, Date.parse(read.started), ...(object === "days" || object === "events" || object === "searches" ? [read.from, read.to] : []), ...(object === "meetings" || object === "messages" ? Object.values(utcRange(read)).map((one) => one.getTime()) : []), ...(object === "signups" ? Object.values(utcRange({ ...read, from: addDays(read.from, 1) /* the first day begins later in the west */ })).map((one) => one.getTime()) : []), ...(isActivity(object) ? [Date.parse(read.from)] : [])];
 
 /** A brief says when and with whom, so it goes with its meeting. */
 export const BRIEFS_OF = "DELETE FROM outputs WHERE module = 'accounts' AND kind = 'brief' AND subject_ref IN";
@@ -60,7 +63,7 @@ export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object
   const missing = gone!.results[0]!.n;
   const total = all!.results[0]!.n;
   // Daily numbers can be read again at any time, so revised days only need one sign that the tool answers at all.
-  if (object === "days") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
+  if (object === "days" || object === "events") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
   if (object === "searches") return { missing, total, tooMany: false };
   // A canceled meeting or a deleted message has to go, however many there are.
   if (object === "meetings" || object === "messages") return { missing, total, tooMany: false };
@@ -97,6 +100,16 @@ export const hasUnchosen = async ({ DB }: Pick<Env, "DB">, sourceId: string, cho
 export async function removeUnchosen({ DB }: Pick<Env, "DB">, sourceId: string, chosen: readonly string[]): Promise<boolean> {
   const kinds = JSON.stringify(chosen);
   const { meta } = await DB.prepare(`DELETE FROM activities WHERE id IN (SELECT id FROM activities WHERE source_id = ?1 AND kind NOT IN (SELECT value FROM json_each(?2)) LIMIT ${ROWS_AT_ONCE})`).bind(sourceId, kinds).run();
+  return meta.changes > 0;
+}
+
+/** Are there daily totals of events? For an owner who doesn't want them any more. */
+export const hasEvents = async ({ DB }: Pick<Env, "DB">, sourceId: string): Promise<boolean> =>
+  (await DB.prepare(`SELECT EXISTS (SELECT 1 FROM daily_metrics t WHERE t.source_id = ?1 AND ${EVENT_ROWS}) AS yes`).bind(sourceId).first<number>("yes")) === 1;
+
+/** Removes some of them. Returns whether there may be more. */
+export async function removeEvents({ DB }: Pick<Env, "DB">, sourceId: string): Promise<boolean> {
+  const { meta } = await DB.prepare(`DELETE FROM daily_metrics WHERE id IN (SELECT t.id FROM daily_metrics t WHERE t.source_id = ?1 AND ${EVENT_ROWS} LIMIT ${ROWS_AT_ONCE})`).bind(sourceId).run();
   return meta.changes > 0;
 }
 

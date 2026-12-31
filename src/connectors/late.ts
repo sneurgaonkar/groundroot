@@ -31,7 +31,7 @@ export type NewestDay = { day: string; stopped: boolean };
 export type NewestDays = ReadonlyMap<string, NewestDay>;
 
 /** Which numbers show that a day is there. */
-const SHOWN_BY: Partial<Record<ToolKind, readonly string[]>> = { google_analytics: ["sessions", "key_events"], search_console: ["search_clicks", "search_impressions"], google_ads: ["ad_spend", "ad_clicks"], ad_spend: ["ad_spend", "ad_clicks"] };
+const SHOWN_BY: Partial<Record<ToolKind, readonly string[]>> = { google_analytics: ["sessions", "key_events"], search_console: ["search_clicks", "search_impressions"], google_ads: ["ad_spend", "ad_clicks"], ad_spend: ["ad_spend", "ad_clicks"], posthog: ["event_count"] };
 const PAIRS = JSON.stringify(Object.entries(SHOWN_BY).flatMap(([kind, metrics]) => metrics.map((metric) => [kind, metric])));
 
 const HISTORY_WEEKS = 8;

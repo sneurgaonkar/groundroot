@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, ASSISTANTS, BEHIND, CONTENT, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
+import { allReports, ASSISTANTS, BEHIND, CONTENT, EVENTS, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -205,6 +205,7 @@ for (const [name, path, answers] of [
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],
+  ["product events", "/m/reports/events", { subPage: reportPage(EVENTS) }],
   ["rows", "/m/reports/website?show=sessions&part=LinkedIn&from=2027-02-01&to=2027-02-28", { subPage: reportPage(WEBSITE), reportRows: BEHIND }],
   ["no website", "/m/reports/website", { subPage: reportPage(NO_WEBSITE) }],
 ] as const) {

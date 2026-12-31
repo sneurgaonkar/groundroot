@@ -82,6 +82,16 @@ export const SIGNUPS: Saved = {
     ],
   },
 };
+export const EVENTS: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "events", main: "Nothing is out of the ordinary. Events: 18,420 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("event_count", "Events", 18_420, 17_900)], standouts: PIPELINE.report.standouts, notes: ["Only totals are kept, so nobody can see here who did something. Your own team and testers are in them."],
+    tables: [{ id: "events", title: "Every event", note: "Names are as your product sends them.", rowTitle: "Event", bars: true, columns: [{ title: "Times", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "People on an average day", unit: "place" }], rows: [
+      row("$pageview", [12_300, 11_950, 84.2], [opens("event_count", "$pageview"), null, null]), row("rota_shared", [310, 280, 9.5], [opens("event_count", "rota_shared"), null, null]), row("shift_swapped", [0, 44, 0], [null, null, null]), row("All others", [5_810, 5_626, null], [null, null, null]),
+    ] }],
+  },
+};
 const PLAN = "https://quillmere.example/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site";
 export const SEARCH: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
@@ -127,7 +137,7 @@ export const ASSISTANTS: Saved = {
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("assistants", "AI assistants", "Marketing", "Which AI assistants sent visits, where they started and what they led to."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("assistants", "AI assistants", "Marketing", "Which AI assistants sent visits, where they started and what they led to."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), sub("events", "Product events", "Marketing", "How often each event of your product happened."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {

@@ -55,7 +55,7 @@ function Rules({ id, found: { rules, testers, ownDomains, events }, go, onClose 
       if (Object.keys(missing).length > 0) throw checkFields(missing);
       const typed = lines(read("testers"));
       const checked = API.saveSignupRules.body.safeParse({
-        signup: (events && read("signup")) || null, use: (events && read("use")) || null, steps: steps.map(({ name, event }) => ({ name, event })), domains: lines(read("domains")),
+        signup: (events && read("signup")) || null, ...(events && { dailyTotals: read("dailyTotals") === "yes" }), use: (events && read("use")) || null, steps: steps.map(({ name, event }) => ({ name, event })), domains: lines(read("domains")),
         testers: typed.length > 0 ? typed : read("noTesters") === "yes" ? [] : null,
       });
       if (!checked.success) throw complain(checked.error.issues[0]!);
@@ -74,13 +74,14 @@ function Rules({ id, found: { rules, testers, ownDomains, events }, go, onClose 
         {count < MOST_STEPS && <Button onClick={() => setCount(count + 1)}>Add a step</Button>}
       </fieldset>
       {events && <SelectField name="use" label="First real use" options={orNone} value={rules.use ?? ""} hint="The event that shows your product did its job for someone, such as a finished rota. Coming back is counted by the same event. Without one, the report stops at your setup steps." />}
+      {events && <CheckField name="dailyTotals" label="Also keep daily totals of every event" checked={rules.dailyTotals} hint="How often each event happened on each day, and how many different people did it. Never who. It fills the Product events report, and works without a signup event. Turn it off, and the totals are deleted here." />}
       <h4>Who doesn't count</h4>
       {ownDomains.length > 0 && <p>Everyone at {new Intl.ListFormat("en-US").format(ownDomains)} is left out already, because that is your own team.</p>}
       <TextAreaField name="domains" label="Email domains to leave out" defaultValue={rules.domains.join("\n")} autoCapitalize="none" spellCheck={false} hint="One on each line, such as an agency you work with." />
       <TextAreaField name="testers" label="Testers to leave out" defaultValue="" autoCapitalize="none" spellCheck={false}
         hint={testers === 0 ? "One full email address on each line. They are kept as one-way fingerprints." : `${plural(testers, "tester is", "testers are")} on the list. They are kept as one-way fingerprints, so we can't show them. What you type here replaces the whole list.`} />
       {testers > 0 && <CheckField name="noTesters" label="Take all testers off the list" checked={false} />}
-      <p className="muted">{events ? "If you change something, all signups are read again, which can take a few minutes." : "This goes for the people in your newest file. Someone who was only in an older file stays as they were."}</p>
+      <p className="muted">{events ? "Daily totals count everyone, your team too. If you change something, all signups are read again, which can take a few minutes." : "This goes for the people in your newest file. Someone who was only in an older file stays as they were."}</p>
     </Form>
   );
 }

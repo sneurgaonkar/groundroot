@@ -104,6 +104,7 @@ async function findSignups(db: Db, id: string | undefined): Promise<Known> {
 }
 const rulesOf = async (db: Db): Promise<SignupRules> => readRules((await getWorkspace(db)).signupRulesJson);
 /** What Connections says is set for a product tool. */
+const totalsToo = ({ dailyTotals }: SignupRules) => (dailyTotals ? ", daily totals of all events" : "");
 const stepsLabel = ({ steps }: SignupRules) => (steps.length === 0 ? "No setup steps" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"}`);
 
 const uploadFor = (kind: ToolKind, object: TableKind) => TOOLS[kind].uploads.find((one) => one.object === object)!;
@@ -454,7 +455,8 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const source = await findSignups(db, ctx.params.id);
         const before = await rulesOf(db);
         const testers = body.testers === null ? before.testers : [...new Set(await Promise.all(body.testers.map((email) => emailFingerprint(env.ENCRYPTION_SECRET, email))))].sort();
-        const rules: SignupRules = { ...body, domains: [...new Set(body.domains)].sort(), testers };
+        const { signup, steps, use } = body;
+        const rules: SignupRules = { signup, steps, use, domains: [...new Set(body.domains)].sort(), dailyTotals: source.kind === "posthog" && (body.dailyTotals ?? before.dailyTotals), testers };
         const set = db.update(workspace).set({ signupRulesJson: rules });
         if (source.kind === "posthog") {
           if (rules.steps.some((one) => one.event === null)) throw new AppError("bad_input", { steps: "Pick an event for each step." });
@@ -462,9 +464,10 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           if (!key) throw new AppError("not_connected");
           const changed = JSON.stringify(rules) !== JSON.stringify(before);
           if (!settings.waiting && !changed && source.status === "connected") return { next: "done", id: source.id };
-          // Those counted by the old rules go first, so that the two never mix.
-          const old = changed ? [db.delete(signups).where(eq(signups.sourceId, source.id)), db.delete(dailyMetrics).where(and(eq(dailyMetrics.sourceId, source.id), eq(dailyMetrics.metric, TOTAL)))] : [];
-          return useChoice(ctx, source, { ...settings, key, choice: { id: projectOf(key), label: rules.signup === null ? "No signup event yet" : stepsLabel(rules) } }, { otherSite: false, otherWords: changed }, [set, ...old]);
+          // Those counted by the old rules go first, so that the two never mix. Daily totals follow no rule, and the sync takes them away once nobody wants them.
+          const recount = JSON.stringify({ ...rules, dailyTotals: false }) !== JSON.stringify({ ...before, dailyTotals: false });
+          const old = recount ? [db.delete(signups).where(eq(signups.sourceId, source.id)), db.delete(dailyMetrics).where(and(eq(dailyMetrics.sourceId, source.id), eq(dailyMetrics.metric, TOTAL)))] : [];
+          return useChoice(ctx, source, { ...settings, key, choice: { id: projectOf(key), label: `${rules.signup === null ? "No signup event yet" : stepsLabel(rules)}${totalsToo(rules)}` } }, { otherSite: false, otherWords: changed }, [set, ...old]);
         }
         const [posthog] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "posthog"), ne(sources.status, "disconnected")));
         if (posthog) throw new AppError("signups_at_posthog");

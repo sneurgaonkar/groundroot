@@ -1,20 +1,22 @@
 // PostHog with a personal key that may only run questions. It is asked for
-// signups, the setup steps an owner named, and real use, and for nothing else
-// that people did.
+// signups, the setup steps an owner named, and real use. If an owner wants it,
+// also for how often each event happened on each day, and never for who did it.
 //
 // Questions: https://posthog.com/docs/api/queries (240 a minute, 3 at a time, 10 seconds each)
 import { z } from "zod";
-import { addDays } from "../../core/dates.ts";
+import { addDays, daysBetween } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
 import { spanOf } from "../../metrics/periods.ts";
 import { canAsk, EVENT_NAME, type SignupRules } from "../../signups/shape.ts";
 import { reader } from "../reader.ts";
 import { collect, expectShape } from "../records.ts";
+import { isKept } from "../searches.ts";
 import { send, throwIfBusy } from "../send.ts";
 import { stateOf } from "../status.ts";
 import { signupRecord, TryAgain, type Choice, type Connector, type ConnectionSettings, type DayRecord, type Page, type SignupRecord } from "../types.ts";
+import { REST } from "../tools.ts";
 import { readPosthogKey } from "./key.ts";
-import { EVENTS_QUERY, PAGE_SIZE, signupsQuery, totalsQuery } from "./query.ts";
+import { dailyQuery, DAYS_AT_ONCE, EVENTS_QUERY, namesQuery, PAGE_SIZE, signupsQuery, totalsQuery } from "./query.ts";
 
 export type SignupPlan = { /** null: nobody has saved any. */ rules: SignupRules | null; zone: string };
 
@@ -34,6 +36,10 @@ async function ask(settings: ConnectionSettings, query: string): Promise<unknown
   if (!results) throw new TryAgain("tool_unavailable");
   return results;
 }
+
+const daily = z.array(z.tuple([z.number().int().nonnegative(), z.string().min(1), z.number().int().nonnegative(), z.number().int().nonnegative()]));
+/** The same events for the whole read, so that a day never misses one that its neighbor has. Also after a short night, by four weeks at least. */
+const NAMES_FROM_DAYS = 28;
 
 /** PostHog gives 0 for an event that never happened. */
 const time = (value: unknown): string | null => (typeof value === "number" && value > 0 ? new Date(value * 1000).toISOString() : null);
@@ -75,6 +81,26 @@ export function posthogConnector(settings: ConnectionSettings, plan: () => Promi
           ...collect(rows, signupRecord, toSignup, () => null), days,
           next: rows.length === PAGE_SIZE && typeof last === "string" ? last : null,
         };
+      },
+      // One question for each week, and nothing in the answer but a day, the name of an event and two counts.
+      "events.page": async ({ position, from, to }): Promise<Page<DayRecord>> => {
+        const { rules, zone } = await plan();
+        const start = position ?? from;
+        if (!rules?.dailyTotals || start > to) return { records: [], skipped: [], next: null };
+        const count = Math.min(DAYS_AT_ONCE, daysBetween(start, to) + 1);
+        const days = Array.from({ length: count }, (_, i) => addDays(start, i));
+        const early = addDays(to, 1 - NAMES_FROM_DAYS);
+        const names = (await ask(settings, namesQuery(spanOf({ from: from < early ? from : early, to }, zone))))
+          // Some products put an address or a number of a person into the name. Those count with the rest.
+          .flatMap(([name]) => (typeof name === "string" && EVENT_NAME.test(name) && isKept(name) ? [name] : []));
+        const rows = expectShape(daily, await ask(settings, dailyQuery(names, days.map((day) => spanOf({ from: day, to: day }, zone)))));
+        const records = rows.flatMap(([n, name, times, people]) => {
+          const day = days[n];
+          if (day === undefined || (name !== REST && !names.includes(name))) throw new AppError("tool_bad_answer");
+          return ([["event_count", times], ["event_people", people]] as const).map(([metric, value]): DayRecord => ({ day, source: "posthog", metric, dimensions: { event: name }, value, isFinal: true }));
+        });
+        const next = addDays(start, count);
+        return { records, skipped: [], next: next > to ? null : next };
       },
       count: async () => null,
     }),

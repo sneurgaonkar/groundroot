@@ -1,6 +1,6 @@
 # The reports
 
-Website, Paid media, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
 Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
@@ -123,6 +123,16 @@ For companies whose product people can start by themselves. It needs [PostHog](c
 Charts that you saved in PostHog aren't read, only its events. A chart there with other events, filters or days shows another number.
 
 If the CRM is late or missing, only that last part says so. If PostHog is late, the signup numbers say so and the CRM's own reports don't change.
+
+## Product events
+
+Needs PostHog, with [daily totals](connect.md#posthog) turned on. How often each event happened, such as page views and clicks, next to the 28 days before, and how many people did it on an average day.
+
+- **Only totals are kept.** Nobody can see here who did something, and Groundroot doesn't know either.
+- **People are never added up over days.** Someone who comes on two days would count twice, so the report shows an average day.
+- **Everyone counts,** your own team and testers too. The rules for signups don't apply here.
+- **The 200 most frequent events are kept by name,** and the rest of each day as "All others". So is an event whose name may hold someone's email or phone number. The report lists 50.
+- The first sync after you turn it on reads the last 26 weeks. Each later one reads the last days again, in case events came in late.
 
 ## How fresh it is
 

@@ -260,7 +260,9 @@ Whoever stands under "Who keeps it right" at a feature or a product fact in the 
 For companies whose product people can start by themselves. If yours is only sold in a demo, skip this.
 
 **Brings:** when each person signed up, did each setup step, first really used the product, and was last there. The [Signups report](reports.md#signups) is made of it. The first load covers 26 weeks, and after that it is read every few hours.
-**Leaves out:** everything else that people do in your product. Emails and PostHog's own IDs become one-way fingerprints at once, so nobody can be read back from them.
+**Daily totals, if you turn them on:** how often each event happened on each day, and how many different people did it. They are off at first. Tick **Also keep daily totals of every event** where you say what counts. They fill the [Product events report](reports.md#product-events) and need no signup event. Turn them off, and the next sync deletes them.
+
+**Leaves out:** everything else that people do in your product, and always who did what. Emails and PostHog's own IDs become one-way fingerprints at once, so nobody can be read back from them.
 
 1. In PostHog, open **Settings**, then **Personal API keys**, and press **Create personal API key**.
 2. Set **Query** to **Read** and leave everything else at **No access**. Limit the key to the one project, if you are offered that.

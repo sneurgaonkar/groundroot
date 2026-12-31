@@ -19,12 +19,12 @@ const shared = {
   domains: z.array(domain).max(50),
 };
 /** As it is saved. Testers are one-way fingerprints of their emails. */
-export const signupRules = z.object({ ...shared, testers: z.array(z.string()).max(MOST_TESTERS) });
+export const signupRules = z.object({ ...shared, /** Keep how often each event happened each day. Never set for a file. */ dailyTotals: z.boolean().default(false), testers: z.array(z.string()).max(MOST_TESTERS) });
 export type SignupRules = z.output<typeof signupRules>;
-/** As the owner sends it. `testers` null keeps the ones there are, because nobody can read them back. */
-export const newSignupRules = z.object({ ...shared, testers: z.array(z.email("Write one full email on each line.").max(254)).max(MOST_TESTERS).nullable() });
+/** As the owner sends it. `testers` null keeps the ones there are, because nobody can read them back. Without `dailyTotals`, that stays as it is. */
+export const newSignupRules = z.object({ ...shared, dailyTotals: z.boolean().optional(), testers: z.array(z.email("Write one full email on each line.").max(254)).max(MOST_TESTERS).nullable() });
 
-export const NO_RULES: SignupRules = { signup: null, steps: [], use: null, domains: [], testers: [] };
+export const NO_RULES: SignupRules = { signup: null, steps: [], use: null, domains: [], dailyTotals: false, testers: [] };
 /** What an owner saved, or null if nobody did or it can't be read. Then a tool isn't asked for anything, and says so. */
 export const savedRules = (saved: unknown): SignupRules | null => signupRules.safeParse(saved).data ?? null;
 export const readRules = (saved: unknown): SignupRules => savedRules(saved) ?? NO_RULES;
