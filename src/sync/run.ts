@@ -53,6 +53,8 @@ const MAX_PAGES = 1_500;
  * https://docs.fireflies.ai/fundamentals/limits. This leaves room for a second run and for other apps.
  */
 const MAX_CALL_PAGES = 300;
+/** Of contacts who are new since the night. Whoever is left after that comes in the next night. */
+const MAX_NEW_PAGES = 10;
 const FIRST_WEEKS = 26;
 /** A page of activity takes three requests more than one of records. */
 const ACTIVITY_WEIGHT = 2;
@@ -103,6 +105,7 @@ const NO_RIGHT = "no_right";
 type Failed = { state: "failed"; code: string; attention: boolean; counts: Counts | null };
 type Read = { state: "more" | "read"; counts: Counts };
 type Counted = { state: "counted"; gap: boolean };
+type Added = { state: "added"; next: string | null };
 
 type Job = { env: Env; db: Db; params: SyncParams; steps: Steps; open: OpenConnector; now: () => Date };
 
@@ -147,6 +150,7 @@ async function readAll(job: Job): Promise<SyncResult> {
   for (let n = 1, more = plan.unwantedEvents; more; n++) {
     more = await steps.run(`no daily totals ${n}`, async () => { const { source, dailyTotals } = await load(job); return !dailyTotals && removeEvents(job.env, source.id); });
   }
+  if (job.params.only === "activity" && plan.code === null) await readNewContacts(job);
   let pagesLeft = plan.objects.includes("calls") ? MAX_CALL_PAGES : MAX_PAGES;
 
   for (const object of plan.objects) {
@@ -192,7 +196,7 @@ async function readAll(job: Job): Promise<SyncResult> {
   const status = plan.code || (failed.length > 0 && !progress) ? "failed"
     : failed.length > 0 || outcomes.some((one) => one.skipped > 0 || one.kept) ? "partial" : "ok";
   await steps.run("finish", () => finish(job, { status, outcomes, attention, planCode: plan.code, gap }));
-  // Activity is in no report.
+  // The days of the reports are over by then, so what comes in by day is in them after the next night.
   if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
   // A run that failed would only fail again.
   if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity), outcomes.filter((one) => one.code === null && !one.noRight).map(({ object }) => object)));
@@ -265,9 +269,9 @@ async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEveryth
 }
 
 /** Repeats a step for as long as the tool asks us to wait, up to five tries. Waiting is a sleep, so it costs nothing. */
-async function patiently<T extends Read | Counted>(job: Job, name: string, work: () => Promise<T | Failed>): Promise<T | Failed> {
+async function patiently<T extends Read | Counted | Added>(job: Job, name: string, work: () => Promise<T | Failed>): Promise<T | Failed> {
   for (let tries = 1; ; tries++) {
-    const result: Read | Counted | Failed | Waiting = await job.steps.run(tries === 1 ? name : `${name}, try ${tries}`, async (): Promise<Read | Counted | Failed | Waiting> => {
+    const result: Read | Counted | Added | Failed | Waiting = await job.steps.run(tries === 1 ? name : `${name}, try ${tries}`, async (): Promise<Read | Counted | Added | Failed | Waiting> => {
       try {
         return await work();
       } catch (error) {
@@ -308,6 +312,49 @@ async function readObject(job: Job, object: ObjectName, before: { rowsIn: number
     counts = result.counts ?? counts;
     if (result.state === "failed") return end(result.code, result.attention, pages);
     if (result.state === "read") return end(null, false, pages + 1);
+  }
+}
+
+/**
+ * By day, the contacts who are new since the last time all of them were read, ahead of the activity that belongs to them.
+ * So a new lead is here within hours. It only adds: who is gone, and what changed on the others, is for the night, and the
+ * place where that read stands stays as it is. If it can't be done, the activity is read all the same.
+ */
+async function readNewContacts(job: Job): Promise<void> {
+  const { env, db, params } = job;
+  try {
+    for (let n = 1, at: string | null = null; n <= MAX_NEW_PAGES; n++) {
+      const read: Added | Failed = await patiently<Added>(job, `new contacts ${n}`, async () => {
+        const { source, ownerEmails } = await load(job);
+        const rows = await db.select().from(syncCursors).where(and(eq(syncCursors.sourceId, source.id), inArray(syncCursors.object, ["contacts", routeRow("contacts")])));
+        const cursor = rows.find((row) => row.object === "contacts");
+        // Before the first whole read there is nothing to add to. The same if that one came by another route.
+        if (!cursor?.updatedThrough || rows.find((row) => row.object === routeRow("contacts"))?.position !== routeOf(source)) return { state: "added", next: null };
+        const createdSince = new Date(cursor.updatedThrough.getTime() - OVERLAP_HOURS * HOUR).toISOString();
+        let page: Page<ContactRecord>;
+        try {
+          page = await (await job.open({ env, db }, source)).read("contacts.page", { position: at, createdSince });
+        } catch (error) {
+          if (error instanceof TryAgain) throw new Waits(error, null);
+          if (error instanceof MissingRight) return { state: "failed", code: "hubspot_needs_contacts", attention: false, counts: null };
+          if (!(error instanceof AppError)) throw error;
+          return { state: "failed", code: error.code, attention: false, counts: null };
+        }
+        const records = await leaveOutForgotten(env, source.kind, page.records);
+        await env.DB.batch([
+          stillMine(env, params, "contacts", cursor.position),
+          ...(await savePage({ env, sourceId: source.id, tool: source.kind, now: job.now(), ownDomains: ownDomainsOf(ownerEmails), rerouted: false }, "contacts", records)),
+        ]);
+        return { state: "added", next: page.next };
+      });
+      if (read.state === "failed") { await job.steps.run("new contacts failed", async () => { await recordError(db, read.code, "job:sync", params.runId); return true; }); return; }
+      if (read.next === null) return;
+      at = read.next;
+    }
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === "sync_lost_lock") throw error;
+    await job.steps.run("new contacts failed", async () => { await recordError(db, code, "job:sync", params.runId); return true; });
   }
 }
 
@@ -552,7 +599,7 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   const asOf = complete ? new Date(Math.min(...main.map((one) => Date.parse(one.started!)))) : null;
   const tried = new Map(outcomes.map((one) => [one.object as string, one.noRight]));
   const refused = outcomes.flatMap(({ object, noTexts }) => (noTexts ? [object.replace("activity_", "text_")] : []));
-  // By day, only activity is tried. What was found about the rest at night stays.
+  // By day, only activity is tried, and new contacts next to it. What was found about the rest at night stays.
   const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object) && !object.startsWith("text_")), ...refused, ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
   const errorPlain = planCode ? `${new AppError(planCode).what} ${new AppError(planCode).next}` : missingText(kindOf(source), outcomes);
   const mine = exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), eq(jobs.lockToken, runId))));

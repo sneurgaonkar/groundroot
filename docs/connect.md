@@ -43,7 +43,7 @@ Groundroot can note when someone wrote, called or met: emails, calls, meetings, 
 
 It copies when it took place, whose contact, company and deal it was with, who in your team did it, which way it went, its title and how it ended. **It never asks for what was written or said,** unless an owner [turns that on](#what-was-written-in-hubspot). The title of an email is its subject line, so it can say something too.
 
-- The last 26 weeks come in first. After that, new ones come in every few hours during the day, and each night. One that was deleted in HubSpot goes on the next Monday night.
+- The last 26 weeks come in first. After that, new ones come in every few hours during the day, and each night. New contacts come along with them, so that a new lead doesn't wait for the night. Changes to contacts you already have, companies and deals come in at night. One that was deleted in HubSpot goes on the next Monday night.
 - If you untick a kind, what was copied of it is deleted here. HubSpot keeps its own.
 - The box `sales-email-read` would also let someone who has your key read the text of emails. Tick it only if you want emails.
 

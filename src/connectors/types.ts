@@ -161,7 +161,8 @@ type Position = { position: string | null };
 /** `from` and `to` are days, both included. For meetings they are days in UTC. */
 export type Reads = {
   "companies.page": { params: Position; gives: Page<CompanyRecord> };
-  "contacts.page": { params: Position; gives: Page<ContactRecord> };
+  /** `createdSince`: only those who were new at that moment or later. A tool that can't tell is never asked for it. */
+  "contacts.page": { params: Position & { createdSince?: string }; gives: Page<ContactRecord> };
   "deals.page": { params: Position; gives: Page<DealRecord> };
   /** `assistantsFrom`: the first day on which visits from AI assistants get a channel of their own. Left out, no day does. */
   "days.page": { params: Position & { from: string; to: string; assistantsFrom?: string }; gives: Page<DayRecord> };
