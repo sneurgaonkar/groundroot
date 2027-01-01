@@ -1,6 +1,6 @@
 {
   "name": "groundroot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "An open-source home for a go-to-market team's numbers, knowledge and customer conversations.",
   "license": "MIT",
@@ -68,6 +68,10 @@
     "wrangler": "4.177.0"
   },
   "overrides": {
-    "playwright-core": "1.63.0"
+    "playwright-core": "1.63.0",
+    "ws": "8.23.4",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
   }
 }
