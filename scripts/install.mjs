@@ -33,11 +33,22 @@ export function readOptions(args) {
   return options;
 }
 
+/** Null when there is no such file. */
+function textOf(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 const KEYS = /^(SETUP_CODE|ENCRYPTION_SECRET)=(.+)$/gm;
 /** The keys from an earlier run, or new ones. They are on the disk before Cloudflare gets them, so a try that breaks off can't lose them. */
 export function keysIn(file, given = {}) {
-  if (existsSync(file)) {
-    const found = Object.fromEntries([...readFileSync(file, "utf8").matchAll(KEYS)].map(([, name, value]) => [name, value.trim()]));
+  const text = textOf(file);
+  if (text !== null) {
+    const found = Object.fromEntries([...text.matchAll(KEYS)].map(([, name, value]) => [name, value.trim()]));
     if (!found.SETUP_CODE || !found.ENCRYPTION_SECRET) throw new DeployError(`The file ${file} should hold SETUP_CODE and ENCRYPTION_SECRET, and doesn't. Put them back, or move the file away if you have never installed Groundroot. Nothing was changed.`);
     return found;
   }
@@ -58,7 +69,7 @@ export async function install({ root, home, options = { yes: false }, env, run, 
   const wrangler = (...args) => run("wrangler", args, { quiet: true, env: { WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false" } });
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const choicesFile = join(home, "choices.json"), keysFile = join(home, "keys.txt");
-  const saved = existsSync(choicesFile) ? JSON.parse(readFileSync(choicesFile, "utf8")) : null;
+  const saved = JSON.parse(textOf(choicesFile) ?? "null");
 
   // --- Who ---
   const who = async () => json((await wrangler("whoami", "--json")).stdout);
@@ -96,13 +107,14 @@ export async function install({ root, home, options = { yes: false }, env, run, 
   // --- Where ---
   /** Asks until there is an address we may use. Answers the host, or null for the free one. */
   async function pick({ given, before, question, isOurs }) {
-    let typed = given ?? (before === undefined ? undefined : before ?? FREE);
+    // Ours since an earlier run, even if it doesn't answer right now.
+    const ours = before === undefined || before === null || before === FREE ? null : cleanHost(before);
+    if (before !== undefined && (given === undefined || given === ours)) return { host: ours, mayReplace: ours !== null };
+    let typed = given;
     for (;;) {
       typed ??= options.yes ? FREE : (await ask(question)).trim() || FREE;
       if (typed === FREE) return { host: null, mayReplace: false };
       const host = cleanHost(typed);
-      // It is ours since an earlier run, even if it doesn't answer right now.
-      if (host && host === before) return { host, mayReplace: true };
       const again = (why) => { if (options.yes) throw new DeployError(`${why} Nothing was changed.`); say(why); typed = undefined; };
       if (!host) { again(`"${typed}" isn't an address we can use. Type it like groundroot.example.com.`); continue; }
       if (await isOnCloudflare(host, resolver) === false) { again(`${host} isn't on a domain that Cloudflare looks after. Add the domain to your Cloudflare account first, or press Enter for the free address.`); continue; }

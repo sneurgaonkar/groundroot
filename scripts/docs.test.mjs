@@ -34,7 +34,9 @@ test("every page is made, and every link and heading link in it leads somewhere"
   }
   const guide = readdirSync(join(repo, "docs/guide")).filter((file) => file !== "README.md").map((file) => `/${file.slice(0, -3)}`);
   for (const path of guide) assert.ok(pages.has(path), path);
-  assert.match(readFileSync(join(out, "sitemap.xml"), "utf8"), /https:\/\/docs\.example\.com\/get-started/);
+  const listed = [...readFileSync(join(out, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => new URL(address));
+  assert.ok(listed.every(({ origin }) => origin === "https://docs.example.com"));
+  assert.ok(listed.some(({ pathname }) => pathname === "/get-started"));
 });
 
 test("text is written as text, and links stay on the website where they can", async () => {
@@ -64,7 +66,7 @@ function world(t, { taken = false, answer = () => new Response("", { headers: { 
   const start = (options = {}) => deployDocs({
     root, sleep: async () => {}, say: (line) => state.said.push(line),
     resolver: { resolve4: taken ? async () => ["192.0.2.1"] : none, resolve6: none, resolveCname: none },
-    fetch: async (address) => (String(address).startsWith(FREE) ? answer() : new Response("A shop")),
+    fetch: async (address) => (new URL(address).origin === FREE ? answer() : new Response("A shop")),
     build: async ({ domain }) => { state.built.push(domain); return { version: "0.1.0", count: 3 }; },
     run: async (_command, args, { env }) => {
       state.config = JSON.parse(readFileSync(args[args.indexOf("--config") + 1], "utf8"));
