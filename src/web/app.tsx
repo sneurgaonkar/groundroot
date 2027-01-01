@@ -8,6 +8,8 @@ import { Entry } from "./entry.tsx";
 import { later } from "./later.tsx";
 import { SignIn } from "./pages/sign-in.tsx";
 import { ErrorNote, PageHead, Skeleton } from "./parts.tsx";
+import { questionsOf, startQuestions } from "./questions.ts";
+import { screens } from "./screens.ts";
 import { Said, SessionProvider, useSession } from "./session.tsx";
 
 const pages = {
@@ -33,14 +35,21 @@ const modulePage = later(() => import("./pages/module.tsx"));
 
 const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step"];
 
-/** Fetches the opened page's code while we ask who is signed in, not after. */
-export function startPage(path: string): void {
+/** What almost everyone's menu starts with. We only know for sure once we know who is signed in. */
+const LIKELY_FIRST = "home";
+/** Fetches the opened page, and what is on it, while we ask who is signed in, not after. Someone who isn't gets the sign-in page all the same: the server gives them nothing. */
+export function startPage(url: Pick<URL, "pathname" | "search">): void {
+  startCode(url.pathname);
+  // The other pages are only for some roles, and we don't know this one yet.
+  if (url.pathname === "/" || url.pathname.startsWith("/m/")) startQuestions(questionsOf(url, LIKELY_FIRST));
+}
+export function startCode(path: string): void {
   if (path !== "/sign-in") void loadRest().catch(() => undefined); // it is tried again when it is needed
   if (path === "/" || path.startsWith("/m/") || path.startsWith("/help/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
   if (path === "/invite" || path === "/reset") privateLink.start();
   else if (path === "/shared") sharedPage.start();
   else if (path === "/shared-summary") sharedSummaryPage.start();
-  else if (path === "/" || path.startsWith("/m/")) modulePage.start();
+  else if (path === "/" || path.startsWith("/m/")) { modulePage.start(); screens.get(path === "/" ? LIKELY_FIRST : path.split("/")[2]!)?.start(); }
   else if (path.startsWith("/help/")) pages["/help"].start();
   else if (path in pages) pages[path as keyof typeof pages].start();
 }
@@ -124,7 +133,7 @@ export function App() {
               <Route path="/shared-summary" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedSummaryPage.Page /></Wait></main>} />
               <Route path="/shared" element={<main id="main" tabIndex={-1} className="page"><Wait><sharedPage.Page /></Wait></main>} />
               <Route element={<OnlySignedIn />}>
-                <Route element={<Suspense fallback={opening}><shell.Page><Wait><Outlet /></Wait></shell.Page></Suspense>}>
+                <Route element={<Suspense fallback={opening}><shell.Page start={startCode}><Wait><Outlet /></Wait></shell.Page></Suspense>}>
                   <Route path="/" element={<modulePage.Page />} />
                   <Route path="/m/:name" element={<modulePage.Page />} />
                   <Route path="/m/:name/:page" element={<modulePage.Page />} />

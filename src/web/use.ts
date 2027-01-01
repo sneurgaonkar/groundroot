@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Returns } from "../core/contract.ts";
 import { ApiFailure, call, TAKEN_AWAY, type Input, type Key } from "./api.ts";
-import { forgotten, keep, look, nameOf } from "./kept.ts";
+import { forgotten, justCame, keep, look, nameOf, onItsWay } from "./kept.ts";
 
 /** Anything unexpected still becomes words, never a frozen page. */
 export const asFailure = (error: unknown): ApiFailure =>
@@ -21,29 +21,36 @@ type State<T> = Omit<Loaded<T>, "reload">;
  * `data` stays while it reloads, and stays next to `failure` if that reload
  * fails, unless the server took the page away. It also reloads whenever `again`
  * changes. Without `on` it asks nothing, for what this person may not see.
+ * `came` is the answer to this very question that came with the page, so it
+ * isn't asked until someone picks something else or calls `reload`.
  */
-export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">, again?: string, on = true): Loaded<Returns<K>> {
+export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">, again?: string, on = true, came: Returns<K> | null = null): Loaded<Returns<K>> {
   type T = Returns<K>;
   const asked = JSON.stringify(input ?? {});
   const name = nameOf(key, asked);
-  const [state, setState] = useState<State<T>>(() => ({ data: on ? (look(name) as T | null) : null, failure: null, busy: on, other: false }));
+  const [state, setState] = useState<State<T>>(() => { const data = on ? (came ?? (look(name) as T | null)) : null; return { data, failure: null, busy: on && came === null, other: false }; });
   const current = useRef<AbortController>(null);
   /** The question that `state.data` answers. */
   const answers = useRef(name);
+  /** The question that `came` answers. null once anything was asked here, which is newer. */
+  const cameFor = useRef(came === null ? null : name);
 
-  const reload = useCallback(async () => {
+  const ask = useCallback(async (opening: boolean) => {
+    cameFor.current = null;
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
     const since = forgotten();
     const had = look(name) as T | null;
     if (had !== null) answers.current = name;
+    if (opening && had !== null && justCame(name)) return setState({ data: had, failure: null, busy: false, other: false });
     setState((old) => {
       const data = had ?? old.data;
       return { data, failure: old.failure, busy: true, other: data !== null && answers.current !== name };
     });
     try {
-      const data = await (call as (key: K, input: unknown) => Promise<T>)(key, { ...JSON.parse(asked), signal: controller.signal });
+      const early = opening ? (onItsWay(name) as Promise<T> | undefined) : undefined;
+      const data = await (early ?? (call as (key: K, input: unknown) => Promise<T>)(key, { ...JSON.parse(asked), signal: controller.signal }));
       keep(key, name, data, since);
       if (controller.signal.aborted) return;
       answers.current = name;
@@ -55,11 +62,15 @@ export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">,
       setState((old) => ({ ...old, ...(TAKEN_AWAY.has(failure.code) && { data: null, other: false }), failure, busy: false }));
     }
   }, [key, asked, name]);
+  const reload = useCallback(() => ask(false), [ask]);
 
+  const before = useRef(again);
   useEffect(() => {
-    if (on) void reload();
+    if (on && came !== null && cameFor.current === name) setState((old) => (old.data === came ? old : { ...old, data: came }));
+    else if (on) void ask(before.current === again);
+    before.current = again;
     return () => current.current?.abort();
-  }, [reload, again, on]);
+  }, [ask, again, on, came, name]);
   return { ...state, reload };
 }
 

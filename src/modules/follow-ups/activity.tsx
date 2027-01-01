@@ -14,10 +14,10 @@ type Kind = Own["kinds"][number]["kind"];
 const TITLES = { email: "Emails sent", call: "Calls", meeting: "Meetings", won: "Deals won" } as const;
 const knownOf = (kinds: Own["kinds"]): Kind[] => kinds.filter((one) => one.state === "ok").map((one) => one.kind);
 
-export function Activity() {
+export function Activity({ own: came, team }: { own: Own | null; team: Team | null }) {
   const { isOwner } = useSignedIn();
-  const own = useLoad("ownActivity");
-  return <><Load from={own} name="your activity">{(data) => <Mine data={data} />}</Load>{isOwner && <TeamPart />}</>;
+  const own = useLoad("ownActivity", undefined, undefined, true, came);
+  return <><Load from={own} name="your activity">{(data) => <Mine data={data} />}</Load>{isOwner && <TeamPart came={team} />}</>;
 }
 
 function Mine({ data }: { data: Own }) {
@@ -72,8 +72,8 @@ function Missing({ kinds }: Pick<Own, "kinds">) {
   );
 }
 
-function TeamPart() {
-  const loaded = useLoad("teamActivity");
+function TeamPart({ came }: { came: Team | null }) {
+  const loaded = useLoad("teamActivity", undefined, undefined, true, came);
   return <Load from={loaded} name="the team's activity">{(data) => <TeamWeeks data={data} />}</Load>;
 }
 function TeamWeeks({ data: { least, kinds, weeks } }: { data: Team }) {

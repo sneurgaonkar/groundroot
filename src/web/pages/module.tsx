@@ -1,23 +1,19 @@
 // The one page every module shares. It handles the four states, so that a
 // module's own Screen.tsx only draws data that passed its checks.
-import { Suspense, useEffect, useState, type ComponentType } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import type { ScreenProps } from "../../core/module.ts";
 import { kindsInWords } from "../../core/page-list.ts";
 import { when } from "../format.ts";
-import { later } from "../later.tsx";
 import { Empty, LateNote, Load, PageHead, Skeleton } from "../parts.tsx";
+import { firstModule, moduleQuestion } from "../questions.ts";
+import { screens } from "../screens.ts";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
 
-const found = import.meta.glob<{ default: ComponentType<ScreenProps<unknown>> }>(["../../modules/*/Screen.tsx", "!../../modules/_*/Screen.tsx"]);
-const screens = new Map(Object.entries(found).map(([file, load]) => [file.split("/").at(-2)!, later(load)]));
-
-/** The first module in the menu is the first page. */
 export default function ModulePage() {
   const { modules, person, isOwner } = useSignedIn();
   const { name: asked, page } = useParams();
-  const name = asked ?? modules.find((module) => module.enabled && module.roles.includes(person.role))?.name;
+  const name = asked ?? firstModule(modules, person.role);
   if (!name) {
     return (
       <>
@@ -36,7 +32,8 @@ function Module({ name, sub }: { name: string; sub: string | undefined }) {
   // As it was when the page opened. What someone picks after that, the page asks for itself.
   const { search } = useLocation();
   const [query] = useState(() => Object.fromEntries(new URLSearchParams(search)));
-  const page = useLoad(sub === undefined ? "module" : "subPage", { params: { name, ...(sub !== undefined && { page: sub }) }, query });
+  const question = moduleQuestion(name, sub, query);
+  const page = useLoad(question.key, question.input);
   const module = page.data?.module ?? modules.find((module) => module.name === name);
   const about = sub === undefined ? module : page.data?.page ?? module?.pages.find((one) => one.name === sub);
   const screen = screens.get(name);

@@ -1,7 +1,7 @@
 // Follow-ups: the list, taking someone off it, what the page says when it can't know, and who is who.
 import type { Returns } from "../../src/core/contract.ts";
 import { looksRight } from "./looks.ts";
-import { EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
+import { EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers, type Api_, type Asked } from "./mock.ts";
 
 type List = Returns<"followups">;
 const setupPage = { name: "setup", title: "Who is who", description: "Which person here is which owner in the CRM.", section: "Set up", needs: [], reads: [], dataReady: true };
@@ -24,12 +24,30 @@ const starts = Array.from({ length: 13 }, (_, i) => new Date(Date.parse("2026-12
 const seen = { sample: false, late: false, through: "2027-03-01T14:10:00.000Z", kinds: (["email", "call", "meeting"] as const).map((kind) => ({ kind, state: "ok" as const })) };
 const OWN: Returns<"ownActivity"> = { linked: "yes", ...seen, weeks: starts.map((weekStart, i) => ({ weekStart, complete: i < 12, email: 10 + i, call: i % 4, meeting: 2, won: i === 11 ? 1 : 0 })) };
 const TOTALS: Returns<"teamActivity"> = { least: 4, ...seen, weeks: starts.slice(0, 12).map((weekStart, i) => ({ weekStart, email: 90 + i, call: i === 11 ? null : 40, meeting: null })) };
-const page_ = (name?: string): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: {} });
-const answers: Answers = { session: withFollowUps(EDITOR), module: ({ params }) => (params.name === "home" ? homePage() : page_()), subPage: ({ params }) => page_(params.page), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null }, ownActivity: OWN, teamActivity: TOTALS };
+type Body = { list: List | null; setup: Returns<"followupSetup"> | null; own: Returns<"ownActivity"> | null; team: Returns<"teamActivity"> | null };
+const page_ = (name: string | undefined, body: Partial<Body>): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: { list: null, setup: null, own: null, team: null, ...body } });
+const answers: Answers = { session: withFollowUps(EDITOR), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null }, ownActivity: OWN, teamActivity: TOTALS };
+type Start = (given?: Answers) => Promise<Api_>;
+/** Each page comes with what it starts with. Here it is the same as what it gets when it asks again. */
+const pagesOf = (api: Start): Start => async (given = {}) => {
+  const now: Answers = { ...answers, ...given };
+  const whole = (one: unknown) => one instanceof Refusal || one === NEVER;
+  const the = <K extends "followups" | "followupSetup" | "ownActivity" | "teamActivity">(key: K, asked: Asked) => { const answer = now[key] as Returns<K> | ((asked: Asked) => Returns<K>); return typeof answer === "function" ? (answer as (asked: Asked) => Returns<K>)(asked) : answer; };
+  const server = await api({
+    ...now,
+    module: (asked) => { if (asked.params.name === "home") return homePage(); const list = the("followups", asked); return whole(list) ? (list as unknown as Refusal) : page_(undefined, { list }); },
+    subPage: (asked) => {
+      const [first, second] = asked.params.page === "setup" ? [the("followupSetup", asked), null] : [the("ownActivity", asked), the("teamActivity", asked)];
+      if (whole(first)) return first as unknown as Refusal;
+      return page_(asked.params.page, asked.params.page === "setup" ? { setup: first as Returns<"followupSetup"> } : { own: first as Returns<"ownActivity">, team: (now.session as Returns<"session">).person?.role === "owner" ? second : null });
+    },
+  });
+  return { ...server, now: (more) => { Object.assign(now, more); server.now(more); } };
+};
 const ok = { ok: true } as const;
 
 test("three reasons, in words that blame nobody, and Done takes someone off with the keyboard", async ({ page, api }) => {
-  const server = await api({ ...answers, markFollowup: ok, unmarkFollowup: ok });
+  const server = await pagesOf(api)({ markFollowup: ok, unmarkFollowup: ok });
   await page.goto("/m/follow-ups");
   for (const name of ["Waiting for an answer", "After a meeting", "Gone quiet"]) await expect(page.getByRole("heading", { name })).toBeVisible();
   const first = page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 1" });
@@ -50,7 +68,7 @@ test("three reasons, in words that blame nobody, and Done takes someone off with
 });
 
 test("later asks for a day, and says what is wrong with one", async ({ page, api }) => {
-  const server = await api({ ...answers, markFollowup: new Refusal(400, "followup_until", "It can't wait until that day.", "Pick a day after today, at most 90 days from now.") });
+  const server = await pagesOf(api)({ markFollowup: new Refusal(400, "followup_until", "It can't wait until that day.", "Pick a day after today, at most 90 days from now.") });
   await page.goto("/m/follow-ups");
   await page.getByRole("button", { name: "Later: Aspenfield Clinic 2" }).click();
   const dialog = page.getByRole("dialog");
@@ -65,7 +83,7 @@ test("later asks for a day, and says what is wrong with one", async ({ page, api
 });
 
 test("a failed Done keeps the line and says so", async ({ page, api }) => {
-  await api({ ...answers, markFollowup: REFUSED });
+  await pagesOf(api)({ markFollowup: REFUSED });
   await page.goto("/m/follow-ups");
   await page.getByRole("button", { name: "Done: Aspenfield Clinic 1" }).click();
   await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
@@ -74,7 +92,7 @@ test("a failed Done keeps the line and says so", async ({ page, api }) => {
 
 test("without the CRM's activity it says that it can't know, and lists nobody", async ({ page, api }) => {
   const none = { ...LIST, items: [], total: 0, through: null };
-  const server = await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: { ...none, state: "off", missing: ["email", "call"] } });
+  const server = await pagesOf(api)({ session: withFollowUps(WITH_CONNECTIONS), followups: { ...none, state: "off", missing: ["email", "call"] } });
   await page.goto("/m/follow-ups");
   await expect(page.getByText("We can't tell who is waiting")).toBeVisible();
   await expect(page.locator("main")).toContainText("Your CRM doesn't share emails and calls with Groundroot. Someone may well have answered");
@@ -92,7 +110,7 @@ test("without the CRM's activity it says that it can't know, and lists nobody", 
 });
 
 test("while it loads, when it fails, for someone the CRM doesn't know, and for a reader", async ({ page, api }) => {
-  const server = await api({ ...answers, followups: NEVER });
+  const server = await pagesOf(api)({ followups: NEVER });
   await page.goto("/m/follow-ups");
   await expect(page.locator(".skeleton").first()).toBeVisible();
   server.now({ followups: REFUSED });
@@ -109,7 +127,7 @@ test("while it loads, when it fails, for someone the CRM doesn't know, and for a
 });
 
 test("an owner sees everyone's, picks one person, and says who is who", async ({ page, api }) => {
-  const server = await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: ({ query }) => ({ ...TEAM, who: query.who ?? "all" }), linkOwner: ok, saveFact: { id: "f1" } });
+  const server = await pagesOf(api)({ session: withFollowUps(WITH_CONNECTIONS), followups: ({ query }) => ({ ...TEAM, who: query.who ?? "all" }), linkOwner: ok, saveFact: { id: "f1" } });
   await page.goto("/m/follow-ups");
   await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("Nobody owns it in the CRM");
   await page.getByLabel("Whose list").selectOption("Bea Lund");
@@ -132,7 +150,7 @@ test("an owner sees everyone's, picks one person, and says who is who", async ({
 });
 
 test("your activity: your own weeks, and the team only for an owner", async ({ page, api }) => {
-  const server = await api(answers);
+  const server = await pagesOf(api)();
   await page.goto("/m/follow-ups/activity");
   const emails = page.getByRole("article").filter({ hasText: "Emails sent" });
   await expect(emails).toContainText("21");
@@ -148,7 +166,7 @@ test("your activity: your own weeks, and the team only for an owner", async ({ p
 });
 
 test("your activity while it loads, when it fails, and when something can't be known", async ({ page, api }) => {
-  const server = await api({ ...answers, ownActivity: NEVER });
+  const server = await pagesOf(api)({ ownActivity: NEVER });
   await page.goto("/m/follow-ups/activity");
   await expect(page.locator(".skeleton").first()).toBeVisible();
   server.now({ ownActivity: REFUSED });
@@ -169,7 +187,7 @@ test("your activity while it loads, when it fails, and when something can't be k
 });
 
 test("Home counts them, and says so when it couldn't", async ({ page, api }) => {
-  const server = await api(answers);
+  const server = await pagesOf(api)();
   await page.goto("/");
   await expect(page.getByRole("link", { name: "3 customers wait to hear from you" })).toHaveAttribute("href", "/m/follow-ups");
   server.now({ followupCount: { mine: 0, all: null } });
@@ -183,7 +201,7 @@ test("Home counts them, and says so when it couldn't", async ({ page, api }) => 
 
 for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup", "/m/follow-ups/setup"], ["follow-ups-activity", "/m/follow-ups/activity"]] as const) {
   test(`${name} is accessible in light and dark, and fits a phone`, async ({ page, api }) => {
-    await api({ ...answers, session: withFollowUps(WITH_CONNECTIONS), followups: TEAM });
+    await pagesOf(api)({ session: withFollowUps(WITH_CONNECTIONS), followups: TEAM });
     await page.goto(path);
     await expect(page.locator(".inbox > li, .rows > li, .card").first()).toBeVisible();
     await looksRight(page, name, true);

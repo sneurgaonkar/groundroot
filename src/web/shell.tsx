@@ -6,11 +6,13 @@ import type { AskPanelProps } from "../core/module.ts";
 import { fixedFor, GROUPS } from "../core/page-list.ts";
 import { Account } from "./account.tsx";
 import { call } from "./api.ts";
+import { startEarly } from "./early.ts";
 import { helpFor } from "./guide.ts";
 import { Icon, iconFor } from "./icons.tsx";
 import { later } from "./later.tsx";
 import { nameOf, Palette, pressable, remember } from "./palette.tsx";
 import { Button, Mark, markArrived, Skeleton } from "./parts.tsx";
+import { firstModule } from "./questions.ts";
 import { useDark } from "./theme.ts";
 import { Said, useSignedIn, type Session } from "./session.tsx";
 import { useAction, useLoad } from "./use.ts";
@@ -24,7 +26,7 @@ const ROOM = "(min-width: 64rem)";
 /** Eight seconds. Counted, because the clock of a computer can jump. */
 const LOOKS = 80, LOOK_EVERY_MS = 100;
 
-export default function Shell({ children }: { children: ReactNode }) {
+export default function Shell({ start, children }: { /** Fetches the code of the page at an address. */ start: (path: string) => void; children: ReactNode }) {
   const { person, workspace, modules, sampleLoaded, sampleMixed, isOwner, say, refresh } = useSignedIn();
   const { pathname } = useLocation();
   const go = useNavigate();
@@ -34,6 +36,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const { run: leave } = leaving;
   const signOut = useCallback(() => void leave(async () => { await call("signOut"); await refresh(); }), [leave, refresh]);
   const [open, setOpen] = useState(false);
+  const first = firstModule(modules, person.role);
+  useEffect(() => startEarly(first, start), [first, start]);
   const came = useRef(pathname);
   // Runs before the new page looks at it, because layout effects come first.
   useLayoutEffect(() => {
