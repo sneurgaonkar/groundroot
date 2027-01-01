@@ -13,7 +13,9 @@ test("the changelog splits into versions", () => {
 });
 
 test("a new version gets a tag and its own notes", () => {
-  assert.deepEqual(planRelease({ version: "0.0.2", changelog, commit: a, tagged: null }), { tag: "v0.0.2", notes: "- Fixed a thing", isTagged: false });
+  assert.deepEqual(planRelease({ version: "0.0.2", changelog, commit: a, tagged: null }), { tag: "v0.0.2", title: "Groundroot 0.0.2 (alpha)", isAlpha: true, notes: "- Fixed a thing", isTagged: false });
+  const later = planRelease({ version: "1.0.0", changelog: "## 1.0.0 - 2028-01-01\n\n- Ready\n", commit: a, tagged: null });
+  assert.deepEqual([later.title, later.isAlpha], ["Groundroot 1.0.0", false], "from 1.0 on it is no alpha");
 });
 
 test("a second run on the same commit is harmless, and a tag never moves", () => {

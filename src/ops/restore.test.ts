@@ -240,7 +240,7 @@ test("a backup from an older version gets defaults for newer columns, and loses 
 test("a backup from a newer version is refused if it holds something this one can't keep", async () => {
   const tables = basics();
   expect(await code(await build({ ...tables, newer_table: { columns: ["id"], rows: [] } }, "99.0.0"))).toBe("backup_newer");
-  expect(await code(await build({ ...tables, user: { columns: [...tables.user!.columns, "newer"], rows: [[...tables.user!.rows[0]!, 1]] } }, "0.0.2"))).toBe("backup_newer");
+  expect(await code(await build({ ...tables, user: { columns: [...tables.user!.columns, "newer"], rows: [[...tables.user!.rows[0]!, 1]] } }, "99.0.0"))).toBe("backup_newer");
   expect(await code(await build(tables, "99.0.0", 2))).toBe("backup_newer");
   expect((await restore(await build(tables, "99.0.0"))).status).toBe(200);
 });
