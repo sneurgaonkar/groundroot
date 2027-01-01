@@ -6,12 +6,14 @@ const everyone = ["owner", "editor", "reader"] as const;
 const id = z.string().min(1).max(64);
 const ok = z.object({ ok: z.literal(true) });
 /** "deal:" and the ID of the record it is about. */
-const item = z.string().regex(/^(email|meeting|deal):[\w-]{1,64}$/, "This isn't something from the list.");
+const item = z.string().regex(/^(email|lead|meeting|deal):[\w-]{1,64}$/, "This isn't something from the list.");
 /** Longer than this isn't putting something off, it is forgetting it. */
 export const LONGEST_SNOOZE_DAYS = 90;
 export const MOST_FOLLOWUPS = 100;
+/** Of these at most so many are new leads, so that a good week doesn't push everyone else off the page. */
+export const MOST_LEADS = 40;
 
-const rules = z.object({ replyDays: z.number(), meetingDays: z.number(), quietDays: z.number() });
+const rules = z.object({ replyDays: z.number(), meetingDays: z.number(), quietDays: z.number(), leadHours: z.number() });
 const rulesFrom = z.enum(["standard", "fact", "unreadable"]);
 const state = z.enum(["ok", "none", "off", "reading"]);
 const missing = z.array(z.enum(["email", "call", "meeting"]));
@@ -19,6 +21,8 @@ export const followupsView = z.object({
   /** Without "ok" there is no list, because we can't know: no CRM that tells, kinds that aren't copied, or a first copy under way. */
   state, missing, through: z.iso.datetime().nullable(), late: z.boolean(), sample: z.boolean(),
   rules, rulesFrom,
+  /** Can we know who didn't come to a meeting? Only the CRM's own meetings say so. */
+  noShows: z.boolean(),
   /** Does the CRM know this person? */
   linked: z.boolean(),
   /** Whose list this is: "mine", "all", or an owner in the CRM. */
@@ -27,11 +31,13 @@ export const followupsView = z.object({
   people: z.array(z.object({ id, name: z.string() })).nullable(),
   canMark: z.boolean(), total: z.number(), today: z.iso.date(),
   items: z.array(z.object({
-    item: z.string(), kind: z.enum(["answer", "meeting", "deal"]),
+    item: z.string(), kind: z.enum(["answer", "lead", "no_show", "meeting", "deal"]),
     company: z.object({ id, name: z.string() }).nullable(), deal: z.object({ id, name: z.string(), stage: z.string() }).nullable(),
     /** Both are null for a reader. */
     person: z.string().nullable(), title: z.string().nullable(),
     since: z.iso.date().nullable(),
+    /** Only for a new lead: what the CRM says brought them, and the working hours without an answer. */
+    lead: z.object({ channel: z.string().nullable(), hours: z.number() }).nullable(),
     /** Only on the list of everyone. */
     owners: z.array(z.string()).nullable(),
   })),

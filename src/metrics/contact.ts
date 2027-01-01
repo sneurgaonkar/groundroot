@@ -15,8 +15,11 @@ const NOTICES = [
   "new time proposed:", "proposed new time:", "notification:", "automatic reply:", "auto-reply:", "autoreply:", "out of office:",
 ];
 export const isNotice = (subject: SQL): SQL => sql`coalesce(exists (select 1 from json_each(${JSON.stringify(NOTICES)}) n where instr(lower(trim(${subject})), n.value) = 1), 0)`;
+const NO_SHOW = "no show";
+/** The guest didn't come. */
+export const isNoShow = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) = ${NO_SHOW}, 0)`;
 /** A meeting that didn't take place. */
-export const isOff = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) in ('canceled', 'cancelled', 'rescheduled', 'no show'), 0)`;
+export const isOff = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) in ('canceled', 'cancelled', 'rescheduled', ${NO_SHOW}), 0)`;
 
 export const CONTACT_KINDS = ["email", "call", "meeting"] as const;
 export type ContactKind = (typeof CONTACT_KINDS)[number];
@@ -30,6 +33,8 @@ export type Knowledge = {
   sourceIds: string[];
   /** Kinds that nobody picked, or that the key may not read. */
   missing: ContactKind[];
+  /** Kinds that every one of them brings, and of which the first copy is finished. */
+  told: ContactKind[];
   /** Up to when all of it is known. Nothing after this moment can be missed, so rules look no further. */
   through: Date | null;
   late: boolean;
@@ -49,12 +54,15 @@ export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "no
       .where(and(inArray(sources.kind, able satisfies ToolKind[]), eq(sources.route, "direct"), ne(sources.status, "disconnected"))),
     db.select({ sourceId: syncCursors.sourceId, object: syncCursors.object, through: syncCursors.updatedThrough }).from(syncCursors).where(like(syncCursors.object, "activity_%")),
   ]);
-  if (isSample) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], through: now, late: false };
-  const nothing = { sample: false, sourceIds: found.map((one) => one.id), through: null, late: false };
+  if (isSample) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], told: [...CONTACT_KINDS], through: now, late: false };
+  const isPicked = (kind: ContactKind) => found.length > 0 && found.every((one) => one.kinds?.includes(kind) && !one.noRight?.includes(`activity_${kind}`));
+  const timesOf = (kind: ContactKind) => found.map(({ id }) => cursors.find((one) => one.sourceId === id && one.object === `activity_${kind}`)?.through?.getTime() ?? null);
+  const told = CONTACT_KINDS.filter((kind) => isPicked(kind) && !timesOf(kind).includes(null));
+  const nothing = { sample: false, sourceIds: found.map((one) => one.id), told, through: null, late: false };
   if (found.length === 0) return { ...nothing, state: "none", missing: [...wanted] };
-  const missing = wanted.filter((kind) => !found.every((one) => one.kinds?.includes(kind) && !one.noRight?.includes(`activity_${kind}`)));
+  const missing = wanted.filter((kind) => !isPicked(kind));
   if (missing.length > 0) return { ...nothing, state: "off", missing };
-  const times = found.flatMap(({ id }) => wanted.map((kind) => cursors.find((one) => one.sourceId === id && one.object === `activity_${kind}`)?.through?.getTime() ?? null));
+  const times = wanted.flatMap(timesOf);
   if (times.includes(null)) return { ...nothing, state: "reading", missing: [] };
   const through = Math.min(now.getTime(), ...(times as number[]));
   return { ...nothing, state: "ok", missing: [], through: new Date(through), late: now.getTime() - through > LATE_MS };

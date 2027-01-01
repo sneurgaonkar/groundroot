@@ -5,8 +5,8 @@ import { waitingOn, type Waiting } from "../../sample/answer-key.ts";
 import { generateSample } from "../../sample/generate.ts";
 import { loadSample } from "../../sample/load.ts";
 import { addBusinessDays } from "../core/dates.ts";
-import { facts, sources, syncCursors, workspace } from "../db/schema.ts";
-import { add, addCall, addCompany, addDeal, addPerson, addTeam, addToCalendar, at, db, NOW, read, ZONE } from "../followups/test-kit.ts";
+import { deals, facts, people, sources, syncCursors, workspace } from "../db/schema.ts";
+import { add, addCall, addCompany, addDeal, addLead, addPerson, addTeam, addToCalendar, at, db, NOW, read, ZONE } from "../followups/test-kit.ts";
 import { FOLLOWUP_KEY, lastContacts, readFollowups } from "./index.ts";
 
 const ctx = async (now = NOW) => ({ db, workspace: (await db.select().from(workspace))[0]!, now });
@@ -20,11 +20,12 @@ test("the sample's list is the one in the answer key, on every day of a week", a
     await loadSample(env, { timeZone: ZONE }, now);
     const { items, knowledge } = await readFollowups(await ctx(now));
     expect(knowledge).toMatchObject({ state: "ok", sample: true });
-    const contacts = await lastContacts(await ctx(now), knowledge, items.map((one) => one.deal!.id));
-    const found = items.map((one): Waiting => ({ dealId: one.deal!.id, kind: one.kind, owner: one.ownerIds[0]!, day: one.since ?? contacts.get(one.deal!.id) ?? null }));
-    const order = (rows: Waiting[]) => rows.sort((a, b) => (a.dealId < b.dealId ? -1 : 1));
-    const key = waitingOn(generateSample(today, ZONE), ZONE, today);
+    const contacts = await lastContacts(await ctx(now), knowledge, items.flatMap((one) => one.deal?.id ?? []));
+    const found = items.map((one): Waiting => ({ company: one.company!.id, kind: one.kind, owner: one.ownerIds[0] ?? null, day: one.since ?? contacts.get(one.deal?.id ?? "") ?? null }));
+    const order = (rows: Waiting[]) => rows.sort((a, b) => (a.company < b.company ? -1 : 1));
+    const key = waitingOn(generateSample(today, ZONE), ZONE, now);
     expect(key.length).toBeGreaterThan(10);
+    for (const kind of ["lead", "no_show", "deal"]) expect(key.some((one) => one.kind === kind), `${today} ${kind}`).toBe(true);
     expect(order(found), today).toEqual(order(key));
   }
 }, 60_000);
@@ -105,6 +106,93 @@ describe("an email that waits for an answer", () => {
   });
 });
 
+describe("a new lead", () => {
+  beforeEach(addTeam);
+  const leads = async (now = NOW) => (await readFollowups(await ctx(now))).items.filter((one) => one.kind === "lead").map((one) => one.item.replace("lead:p-", ""));
+  test("counts once the working hours have passed, and a night or a weekend isn't one", async () => {
+    await read(at("03-10 14:00"));
+    await addLead("night", "03-09 22:00"); await addLead("friday", "03-05 16:30");
+    expect(await leads(at("03-08 12:29"))).toEqual([]);
+    expect(await leads(at("03-08 12:30"))).toEqual(["friday"]);
+    expect(await leads(at("03-10 12:59"))).toEqual(["friday"]);
+    // The newest comes first.
+    const { items } = await readFollowups(await ctx(at("03-10 14:00")));
+    expect(items).toMatchObject([
+      { item: "lead:p-night", person: "night contact", company: null, deal: null, since: "2027-03-09", ownerIds: [], lead: { channel: "Website", hours: 5, lateAt: at("03-10 13:00").getTime() } },
+      { item: "lead:p-friday", since: "2027-03-05", lead: { hours: 21.5 } },
+    ]);
+  });
+  test("is off the list after an email, a call or a meeting with them, and not because they wrote, someone made a note or an invitation was accepted", async () => {
+    for (const name of ["mailed", "called", "met", "booked", "guest", "wrote", "noted", "accepted", "first"]) await addLead(name, "03-09 10:00");
+    const alone = (name: string) => ({ companyId: null, dealId: null, personId: `p-${name}` });
+    await add("email", "03-09 11:00", "mailed", alone("mailed")); await add("call", "03-09 11:00", "called", alone("called"));
+    await add("meeting", "03-09 15:00", "met", alone("met")); await add("meeting", "03-20 15:00", "booked", alone("booked")); await addToCalendar("m1", "03-15 10:00", ["guest"]);
+    await add("email", "03-10 10:00", "wrote", { ...alone("wrote"), direction: "in" }); await add("note", "03-09 11:00", "noted", alone("noted"));
+    await add("email", "03-09 11:00", "accepted", { ...alone("accepted"), subject: "Accepted: Planning" });
+    // Written to in the morning, and put in the CRM afterwards.
+    await add("email", "03-09 08:00", "first", alone("first"));
+    expect((await leads()).sort()).toEqual(["accepted", "noted", "wrote"]);
+  });
+  test("an email to their company is an answer too, but not to everyone with the same mail service", async () => {
+    await addCompany("harbor", { deal: false }); await addCompany("mail", { domain: "gmail.com", deal: false });
+    await addLead("ana", "03-09 10:00", { companyId: "c-harbor" }); await addLead("bo", "03-09 10:00", { companyId: "c-mail" });
+    expect((await leads()).sort()).toEqual(["ana", "bo"]);
+    await add("email", "03-09 12:00", "harbor", { dealId: null }); await add("email", "03-09 12:00", "mail", { dealId: null });
+    expect(await leads()).toEqual(["bo"]);
+  });
+  test("with an open deal it is one line, on the list of the deal's owner", async () => {
+    await addCompany("harbor", { owner: "rea", created: at("03-09 12:00") });
+    await addLead("ana", "03-09 10:00", { companyId: "c-harbor" });
+    expect((await readFollowups(await ctx())).items).toMatchObject([{ kind: "lead", deal: { id: "d-harbor" }, ownerIds: ["rea"], covers: ["lead:p-ana", "deal:d-harbor"] }]);
+    await db.update(deals).set({ isOpen: false, closedAt: at("03-09 15:00") });
+    expect(await leads()).toEqual([]);
+  });
+  test("an import, a colleague, someone who was there before and one nobody can match are left out", async () => {
+    await addLead("imported", "03-09 10:00", { createdByImport: true });
+    await addLead("colleague", "03-09 10:00"); await db.update(people).set({ isInternal: true }).where(eq(people.id, "p-colleague"));
+    await addLead("old", "01-09 10:00"); await addLead("again", "03-09 10:00"); await db.update(people).set({ emailHash: "hash-old" }).where(eq(people.id, "p-again"));
+    await addLead("blank", "03-09 10:00"); await db.delete(people).where(eq(people.id, "p-blank"));
+    expect(await leads()).toEqual([]);
+  });
+  test("the owner's hours count, and while the CRM is silent nobody waits longer", async () => {
+    await addLead("ana", "03-09 10:00");
+    await db.insert(facts).values({ id: "f1", key: FOLLOWUP_KEY, type: "definition", statement: "Soon.", status: "approved", valueJson: { reply_business_days: 1, meeting_business_days: 3, quiet_days: 7, lead_hours: 8 } });
+    expect(await leads(at("03-10 09:59"))).toEqual([]);
+    expect(await leads(at("03-10 10:00"))).toEqual(["ana"]);
+    await read(at("03-09 20:00"));
+    expect(await leads(at("03-10 10:00"))).toEqual([]);
+  });
+});
+
+describe("a meeting where the guest didn't come", () => {
+  beforeEach(addTeam);
+  const NO_SHOW = { outcome: "No show" };
+  test("counts from the next day, until someone gets in touch or a new one is booked", async () => {
+    for (const name of ["harbor", "mailed", "booked"]) { await addCompany(name); await add("meeting", "03-09 10:00", name, NO_SHOW); }
+    expect(await waiting(at("03-09 23:00"))).not.toContain("no_show harbor");
+    await add("email", "03-09 10:20", "mailed"); await add("meeting", "03-20 10:00", "booked");
+    expect(await waiting()).toEqual(["no_show harbor"]);
+  });
+  test("the copy in a calendar neither took place nor answers it", async () => {
+    await addCompany("harbor");
+    await addToCalendar("m1", "03-04 10:05", ["harbor"]); await add("meeting", "03-04 10:00", "harbor", NO_SHOW);
+    const { items } = await readFollowups(await ctx());
+    expect(items).toMatchObject([{ kind: "no_show", since: "2027-03-04", ownerIds: ["ed"] }]);
+    expect(items[0]!.covers.filter((id) => id.startsWith("meeting:"))).toHaveLength(2);
+  });
+  test("a colleague who noted that it took place is right", async () => {
+    await addCompany("harbor");
+    await add("meeting", "03-09 10:00", "harbor", NO_SHOW); await add("meeting", "03-09 10:00", "harbor", { outcome: "Completed" });
+    expect(await waiting()).toEqual([]);
+  });
+  test("can't be known from a calendar", async () => {
+    const told = async () => (await readFollowups(await ctx())).knowledge.told;
+    expect(await told()).toContain("meeting");
+    await db.update(sources).set({ activityKinds: ["email", "call"] }).where(eq(sources.id, "crm"));
+    expect(await told()).not.toContain("meeting");
+  });
+});
+
 describe("an open deal", () => {
   beforeEach(addTeam);
   test("counts after seven days without contact, unless it is new or has a meeting ahead", async () => {
@@ -173,5 +261,5 @@ test("the numbers come from the approved fact, and the standard ones count when 
   await db.insert(facts).values({ ...fact, valueJson: { reply_business_days: 1, meeting_business_days: 3, quiet_days: 5 } });
   expect(await waiting()).toEqual(["deal harbor"]);
   await db.update(facts).set({ valueJson: { quiet_days: "soon" } });
-  expect(await readFollowups(await ctx())).toMatchObject({ rulesFrom: "unreadable", rules: { quietDays: 7 }, items: [] });
+  expect(await readFollowups(await ctx())).toMatchObject({ rulesFrom: "unreadable", rules: { quietDays: 7, leadHours: 4 }, items: [] });
 });

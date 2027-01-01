@@ -23,7 +23,7 @@ const STRICT: { [K in keyof typeof RULES]: (value: FactValue) => string } = {
   "definition.lost": () => "Groundroot can count only deals that your CRM marks as Closed lost.",
   "definition.brand_search_terms": ({ contains: words }) =>
     !Array.isArray(words) || words.length === 0 ? "Enter at least one word." : words.length > 20 ? "Enter 20 words or fewer." : "Use 100 characters or fewer for each word.",
-  "definition.follow_up": () => "Enter whole numbers: 1 to 20 business days for an answer and after a meeting, and 2 to 90 days for a quiet deal.",
+  "definition.follow_up": () => "Enter whole numbers: 1 to 20 business days for an answer and after a meeting, 2 to 90 days for a quiet deal, and 1 to 80 working hours for a new lead.",
 };
 /** A target is a count, or money in whole cents. */
 const TARGET: z.ZodType<FactValue> = z.union([z.strictObject({ per_month: goal }), z.strictObject({ cents_per_month: goal })]);

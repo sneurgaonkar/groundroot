@@ -523,6 +523,37 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     }));
   });
 
+  // Most new leads hear from us, the quick ones within minutes and the slow ones after days. A few never do. The stale deals stay
+  // quiet, and so does the customer whose email waits for an answer. Two guests didn't come to their first meeting.
+  const hello = chance("first answers");
+  const quiet = new Set(plans.flatMap((plan, i) => (plan.kind === "stale" || i === 0 ? [companyRows[i]!.id] : [])));
+  const withDeal = new Set(dealRows.map((deal) => deal.companyId));
+  const firsts = new Map<string, { at: Date; outcome: string | null; kind: "email" | "meeting"; subject: string }[]>();
+  const newest = new Map<string, number>();
+  for (const lead of [...leadRows].sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime())) {
+    if (!lead.companyId || quiet.has(lead.companyId)) continue;
+    newest.set(lead.companyId, lead.day);
+    let wait = hello.pick([6, 12, 20, 35, 50, 75, 110, 160, 230, 330, 560, 1_100]);
+    if (hello.next() < 0.08) continue;
+    // Only time between 9 and 5 on a weekday is work.
+    let day = lead.day, minute = Math.round((lead.createdOn.getTime() - time(day, 12 * 60).getTime()) / 60_000) + 12 * 60;
+    while (toWeekday(day) !== day || minute >= 17 * 60 || Math.max(minute, 9 * 60) + wait >= 17 * 60) {
+      if (toWeekday(day) === day && minute < 17 * 60) wait -= 17 * 60 - Math.max(minute, 9 * 60);
+      day++; minute = 0;
+    }
+    if (day >= monday(WEEKS + 1)) continue;
+    firsts.set(lead.companyId, [...firsts.get(lead.companyId) ?? [], { kind: "email", at: time(day, Math.max(minute, 9 * 60) + wait), outcome: null, subject: hello.pick(ACTIVITY.hello) }]);
+  }
+  const friday = monday(WEEKS) + 4;
+  [...firsts].filter(([company, all]) => !withDeal.has(company) && newest.get(company)! >= friday - 20 && newest.get(company)! <= friday - 7 && all.at(-1)!.at < time(friday - 3, 0)).slice(0, 2).forEach(([, all], n) =>
+    all.push({ kind: "meeting", at: time(friday - 1 + n, 11 * 60), outcome: "No show", subject: "First call" }));
+  for (const [company, all] of firsts) {
+    const i = companyRows.findIndex((one) => one.id === company);
+    all.sort((a, b) => a.at.getTime() - b.at.getTime()).forEach(({ kind, at: happenedAt, outcome, subject }, n) => activityRows.push({
+      ...synced(`${id("activity", 501 + i)}_${String(n + 1).padStart(2, "0")}`), kind, direction: kind === "email" ? "out" : null, happenedAt, outcome, subject, ownerId: ownerRows[i % reps.length]!.id, companyId: company, dealId: null, personId: contacts[i]!.id,
+    }));
+  }
+
   // The log of changes. Weeks 20, 25 and 26 are left empty on purpose.
   const change = (day: number, kind: string, title: string, channel: string | null, origin: string) => ({ day, kind, title, channel, origin });
   const changeRows = [
