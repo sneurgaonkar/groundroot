@@ -128,6 +128,26 @@ test("the open phone menu passes too, and controls are big enough to tap", async
   expect(small).toEqual([]);
 });
 
+test("the left side stays still while the page scrolls, and only a menu that doesn't fit scrolls by itself", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await api();
+  await page.goto("/people");
+  await settled(page);
+  await page.locator("main").evaluate((main) => { (main as HTMLElement).style.paddingBottom = "3000px"; });
+  const logo = page.getByRole("link", { name: "Groundroot, first page" }), nav = page.locator(".nav");
+  const before = [await logo.boundingBox(), await nav.boundingBox()];
+  await page.evaluate(() => window.scrollTo(0, 800));
+  expect(await page.evaluate(() => window.scrollY)).toBe(800);
+  expect([await logo.boundingBox(), await nav.boundingBox()]).toEqual(before);
+  expect(await nav.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+
+  await page.setViewportSize({ width: 1440, height: 300 });
+  expect(await nav.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(true);
+  await nav.evaluate((box) => box.scrollTo(0, box.scrollHeight));
+  await expect(nav.getByRole("link").last()).toBeInViewport({ ratio: 1 });
+  await expect(logo).toBeInViewport();
+});
+
 test("signing in loads under 130 KB of JavaScript, and nothing from another website", async ({ page, api, baseURL }) => {
   await api({ session: VISITOR });
   const sizes: Promise<number>[] = [];
