@@ -90,7 +90,7 @@ Deals that were deleted before Groundroot was connected can't be seen, so older 
 
 ## When two tools have the same thing
 
-Only one tool is used for each kind of number, so nothing counts twice. A real tool wins over the sample company, one that is connected over one that isn't, HubSpot over another CRM, and then the one you connected first. The page names the tool it uses.
+Only one tool is used for each kind of number, so nothing counts twice. A real tool wins over the sample company, one that is connected over one that isn't, HubSpot over Salesforce and Salesforce over another CRM, and then the one you connected first. The page names the tool it uses.
 
 While the sample company is still loaded, the numbers that your tools don't bring yet come from it and are marked "Sample". They are never added to yours. A number that would need both, such as cost per qualified lead with your contacts and the sample's spend, isn't worked out. "What stands out" looks at your own numbers only.
 

@@ -84,13 +84,16 @@ function Shown({ list, onCleared }: { list: List; onCleared: (one: Cleared) => P
         const own = items.filter((one) => one.kind === kind);
         return own.length > 0 && <Section key={kind} title={KINDS[kind].title} note={KINDS[kind].note(list.rules)}><Items items={own} list={list} onCleared={onCleared} /></Section>;
       })}
-      {!list.noShows && <p className="muted">We can't know who didn't come to a meeting, because your CRM's meetings aren't copied. A calendar doesn't say it. {isOwner ? "You can choose to copy them in Connections, under HubSpot." : "An owner can choose to copy them in Connections, under HubSpot."}</p>}
-      {!list.sample && list.through && <p className="muted">HubSpot is read every few hours, not all the time. This is what it showed on {when(list.through, workspace.timeZone)}.</p>}
+      {!list.noShows && (list.silent.length > 0
+        ? <p className="muted">We can't know who didn't come to a meeting, because {names(list.silent)} {list.silent.length > 1 ? "don't" : "doesn't"} tell us. A meeting that a guest missed may stand under {KINDS.meeting.title}.</p>
+        : <p className="muted">We can't know who didn't come to a meeting, because your CRM's meetings aren't copied. A calendar doesn't say it. {isOwner ? "You" : "An owner"} can choose to copy them in Connections, under your CRM.</p>)}
+      {!list.sample && list.through && <p className="muted">{list.crms.length > 0 ? names(list.crms) : "Your CRM"} {list.crms.length > 1 ? "are" : "is"} read every few hours, not all the time. This is what we saw on {when(list.through, workspace.timeZone)}.</p>}
       <How list={list} />
     </>
   );
 }
 
+const names = (all: readonly string[]): string => new Intl.ListFormat("en-US").format(all);
 function CantKnow({ list: { state, missing } }: { list: List }) {
   const { isOwner } = useSignedIn();
   const canOpen = useCanOpen();
@@ -99,13 +102,13 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
   if (state === "none") {
     return (
       <Empty icon="connections" title="We can't tell who is waiting" action={fix("Open Connections")}>
-        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot, connected with a key, tells us that. Uploaded files don't.
+        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't.
       </Empty>
     );
   }
   return (
     <Empty icon="connections" title="We can't tell who is waiting" action={fix("Choose what to copy")}>
-      Your CRM doesn't share {kindsInWords(missing)} with Groundroot. Someone may well have answered, so nobody is listed here. {isOwner ? "In Connections, under HubSpot, choose which activity to copy." : "An owner can choose to copy them in Connections, under HubSpot."} We copy that something took place, who it was with and its title, and never what was written or said.
+      Your CRM doesn't share {kindsInWords(missing)} with Groundroot. Someone may well have answered, so nobody is listed here. {isOwner ? "In Connections, under your CRM, choose which activity to copy." : "An owner can choose to copy them in Connections, under your CRM."} We copy that something took place, who it was with and its title, and never what was written or said.
     </Empty>
   );
 }

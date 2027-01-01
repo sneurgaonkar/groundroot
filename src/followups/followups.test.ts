@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { API } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
-import { auditEvents, deals, followupMarks, owners, user } from "../db/schema.ts";
+import { auditEvents, deals, followupMarks, owners, sources, user } from "../db/schema.ts";
 import { request as send } from "../ops/test-helpers.ts";
 import { countFollowups, listFollowups, markFollowup, oldMarks, unmarkFollowup } from "./list.ts";
 import { linkOwner, showOwners } from "./people.ts";
@@ -173,6 +173,11 @@ test("a flood of new leads leaves room for everyone else, and a reader gets no n
   expect(items[0]).toMatchObject({ kind: "lead", person: expect.stringContaining("contact"), lead: { channel: "Website", hours: 9 } });
   await addCompany("pond", { owner: "rea" }); await addLead("lea", "03-09 10:00", { companyId: "c-pond" });
   expect((await listFollowups(await as("reader"))).items.find((one) => one.kind === "lead")).toMatchObject({ person: null, company: { name: "pond Clinic" } });
+});
+test("with a CRM whose meetings don't say who came, the page says that it can't know", async () => {
+  expect(await listFollowups(await as("editor"))).toMatchObject({ noShows: true, silent: [], crms: ["HubSpot"] });
+  await db.update(sources).set({ kind: "salesforce" }).where(eq(sources.id, "crm"));
+  expect(await listFollowups(await as("editor"))).toMatchObject({ state: "ok", noShows: false, silent: ["Salesforce"], crms: ["Salesforce"], total: 1 });
 });
 test("the page knows the usual hours for a new lead", () => expect(USUAL_LEAD_HOURS).toBe(STANDARD_RULES.leadHours));
 test("two open deals of one company are two lines", async () => {

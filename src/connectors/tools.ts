@@ -1,6 +1,6 @@
 // What each tool is, how it can be connected and what it brings. Plain facts
 // only: nothing here talks to the outside. The wording is what the owner reads.
-import type { ActivityKind, ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
+import { ACTIVITY_KINDS, TEXT_KINDS, type ActivityKind, type ObjectName, type RouteName, type TableObject, type TextKind, type ToolKind } from "./types.ts";
 
 export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** What to do if no column holds it, behind "Pick the column that holds this." */ ifMissing?: string; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
 export type Upload = { object: TableObject; title: string; columns: readonly Column[] };
@@ -23,7 +23,11 @@ export type Tool = {
    */
   daysBehind?: number;
   /** It can also tell when someone wrote, called or met, if an owner picks that. */
-  activity?: true;
+  activity?: readonly ActivityKind[];
+  /** Its meetings don't say whether the guest came. */
+  silentMeetings?: true;
+  /** The kinds whose text can be copied too. */
+  texts?: readonly TextKind[];
   /** Its key is for a Google Sheet that is read each night in place of a file, by the same rules. */
   sheet?: true;
 };
@@ -84,7 +88,13 @@ export const TOOLS: Record<ToolKind, Tool> = {
   hubspot: {
     kind: "hubspot", title: "HubSpot", description: "Your CRM: companies, contacts and deals.",
     brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
-    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals", "forms"], choice: null, uploads: CRM_UPLOADS, activity: true,
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals", "forms"], choice: null, uploads: CRM_UPLOADS, activity: ACTIVITY_KINDS, texts: TEXT_KINDS,
+  },
+  salesforce: {
+    kind: "salesforce", title: "Salesforce", description: "Your CRM: accounts, contacts, leads and opportunities.",
+    brings: "Leads, qualified leads, pipeline, won revenue and the history of every opportunity.",
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS, activity: ["email", "call", "meeting", "task"],
+    silentMeetings: true, // A standard event has no field for how it ended.
   },
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
@@ -157,7 +167,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     ] }],
   },
   other_crm: {
-    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file, such as Salesforce.",
+    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file.",
     brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
     routes: ["csv", "direct"], sheet: true, objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
   },

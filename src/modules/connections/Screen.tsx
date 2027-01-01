@@ -266,7 +266,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
       {!problem && state === "connected" && sync?.status === "failed" && <LateNote title="The last update didn't finish.">{sync.missing ?? "Nothing that was here before is lost."}</LateNote>}
-      {missing && !problem && <Missing tool={tool} missing={missing} />}
+      {missing && !problem && <Missing missing={missing} />}
       {sync?.status === "partial" && state !== "disconnected" && (
         <LateNote title="Some of the last update is missing.">
           {sync.missing} {sync.rowsSkipped > 0 && `${plural(sync.rowsSkipped, "record was", "records were")} left out.`}{" "}
@@ -378,7 +378,7 @@ function WhoSees() {
     <Section title="Who sees your data" id="who" note="Every company between a tool and this page.">
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
-        <div><dt>The tools themselves</dt><dd>HubSpot, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for, and if you connect its channels, one notice in each. The data comes straight from them to you, with no other company in between.</dd></div>
+        <div><dt>The tools themselves</dt><dd>HubSpot, Salesforce, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for, and if you connect its channels, one notice in each. The data comes straight from them to you, with no other company in between.</dd></div>
         <div><dt>AI</dt><dd>No company that makes AI models gets any of your data. Cloudflare runs the models in your own account. Only if an owner connects OpenAI, Anthropic or Perplexity and switches it on does that company get something: the questions on your list under AI answers, and nothing with them. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. With Slack channels, it reads the kept sentences once, at night. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>

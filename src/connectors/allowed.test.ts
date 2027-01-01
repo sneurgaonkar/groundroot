@@ -15,6 +15,8 @@ const DATA = "https://analyticsdata.googleapis.com/v1beta";
 const ADS = "https://googleads.googleapis.com/v26";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
 const SHEET = "https://sheets.googleapis.com/v4/spreadsheets/1MadeUpSheetForTests0001", ONE_TAB = "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
+const SF = "https://harborlane.my.salesforce.com/services";
+const asking = (question: string, path = "query") => `${SF}/data/v68.0/${path}?${new URLSearchParams({ q: question })}`;
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
@@ -26,6 +28,17 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     "GET https://api.hubapi.com/crm/owners/2026-09/1", "POST https://api.hubapi.com/crm/owners/2026-09", ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} https://api.hubapi.com/marketing/v3/forms`, `${method} https://api.hubapi.com/marketing/v3/forms/1`]),
     "GET https://api.hubapi.com/form-integrations/v1/submissions/forms/1",
     `GET ${HUB}/tickets`, "POST https://api.hubapi.com/crm/pipelines/2026-09/deals", "POST https://api.hubapi.com/marketing/v3/emails", "DELETE https://api.hubapi.com/crm/pipelines/2026-09/deals/1",
+  ],
+  salesforce: [
+    ...["Account", "Contact", "Lead", "Opportunity", "Task"].flatMap((object) => [`POST ${SF}/data/v68.0/sobjects/${object}`, `GET ${SF}/data/v68.0/sobjects/${object}`, `GET ${SF}/data/v68.0/sobjects/${object}/001Kx0000000001`, ...["PATCH", "DELETE"].map((method) => `${method} ${SF}/data/v68.0/sobjects/${object}/001Kx0000000001`)]),
+    ...["composite", "composite/batch", "composite/tree/Lead", "jobs/ingest", "jobs/query", "process/rules", "actions/standard/emailSimple", "graphql", "query"].map((path) => `POST ${SF}/data/v68.0/${path}`),
+    ...["search?q=x", "limits", "sobjects", "sobjects/User/describe", "tooling/query?q=SELECT+Id+FROM+ApexClass", "query/01gMADEUP-2000", "analytics/reports", "query", "queryAll"].map((path) => `GET ${SF}/data/v68.0/${path}`),
+    `POST ${SF}/Soap/u/68.0`, `GET ${SF}/oauth2/token`, `POST ${SF}/oauth2/revoke`, `GET ${SF}/oauth2/userinfo`, `POST ${SF}/apexrest/x`, `POST ${SF}/oauth2/token?grant_type=password`, `GET ${SF}/data/v60.0/query?q=SELECT+Id+FROM+Lead+ORDER+BY+Id+LIMIT+1`,
+    // Questions that bring text that people wrote, leave a trace, or are more than one.
+    ...["SELECT Id, Description FROM Task ORDER BY Id LIMIT 1", "SELECT Id, TextBody FROM EmailMessage ORDER BY Id LIMIT 1", "SELECT Id, HtmlBody FROM EmailMessage ORDER BY Id LIMIT 1", "SELECT Id, Headers FROM EmailMessage ORDER BY Id LIMIT 1", "SELECT Id FROM Lead WHERE Description = 'x' ORDER BY Id LIMIT 1", "SELECT FIELDS(ALL) FROM Lead ORDER BY Id LIMIT 1",
+      "SELECT Id FROM Lead ORDER BY Id LIMIT 1 FOR VIEW", "SELECT Id FROM Lead WHERE Name = 'x' FOR REFERENCE", "SELECT Id FROM Lead WHERE Name = 'x' UPDATE TRACKING", "SELECT Id FROM Case ORDER BY Id LIMIT 1", "SELECT Id FROM ContentNote ORDER BY Id LIMIT 1", "SELECT Id FROM Attachment ORDER BY Id LIMIT 1",
+      "SELECT Id, (SELECT Id FROM Contacts) FROM Account ORDER BY Id LIMIT 1", "SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Case)", "SELECT Id, Owner.Email FROM Account ORDER BY Id LIMIT 1", "DELETE FROM Lead", "select Id from Lead", "SELECT Id FROM Lead\n"].map((question) => `GET ${asking(question)}`),
+    `GET ${asking("SELECT Id FROM Lead ORDER BY Id LIMIT 1")}&q=x`, `GET ${asking("SELECT Id FROM Lead ORDER BY Id LIMIT 1")}&explain=x`, `GET ${SF}/data/v68.0/sobjects/Lead/describe?x=1`,
   ],
   google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
   google_analytics: [
@@ -68,7 +81,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
@@ -157,4 +170,39 @@ test("BigQuery gets named columns of one whole table, with a limit on the cost, 
   expect(await ask()).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await ask(right)).toBeNull();
+});
+
+describe("Salesforce, where every company has an address of its own", () => {
+  const TOKEN = "/services/oauth2/token";
+  const attemptAt = (host: string) => send("salesforce", `https://${host}${TOKEN}`, { method: "POST", form: { grant_type: "client_credentials", client_id: "made-up", client_secret: "made-up" } }).then(() => null, (error: { code: string }) => error.code);
+
+  test.each(["harborlane", "h", "harbor-lane-2", "harborlane--uat.sandbox", "harborlane-dev-ed.develop", "harborlane.scratch", "harborlane.trailblaze", `${"a".repeat(63)}`])("%s.my.salesforce.com is one", async (name) => {
+    const sent = answerWith(() => json({}));
+    expect(await attemptAt(`${name}.my.salesforce.com`)).toBeNull();
+    expect(sent[0]!.url.href).toBe(`https://${name}.my.salesforce.com${TOKEN}`);
+  });
+
+  test.each([
+    ["another ending", ["harborlane.my.salesforce.com.evil.example", "harborlane.my.salesforce.co", "harborlane.my.salesforce.community", "harborlane.my-salesforce.com", "harborlane.mysalesforce.com", "harborlane.my.salesforce.com-evil.example", "evilsalesforce.com", "harborlane.evil.my.salesforce.com", "a.b.sandbox.my.salesforce.com"]],
+    ["an address at Salesforce that is no company's own", ["login.salesforce.com", "test.salesforce.com", "my.salesforce.com", "salesforce.com", ".my.salesforce.com", "harborlane.lightning.force.com", "harborlane.my.site.com", "harborlane.my.salesforce-setup.com", "-harborlane.my.salesforce.com", "harborlane-.my.salesforce.com", `${"a".repeat(64)}.my.salesforce.com`]],
+    ["a name or a password in it", ["harborlane.my.salesforce.com@evil.example", "me@harborlane.my.salesforce.com", "me:pass@harborlane.my.salesforce.com", "evil.example@harborlane.my.salesforce.com", "@harborlane.my.salesforce.com", ":@harborlane.my.salesforce.com"]],
+    ["a port", ["harborlane.my.salesforce.com:8443", "harborlane.my.salesforce.com:443", "harborlane.my.salesforce.com:", "harborlane.my.salesforce.com:80"]],
+    ["a dot that is written in another way", ["harborlane%2emy.salesforce.com", "harborlane.my%2Esalesforce.com", "harborlane。my.salesforce.com", "harborlane．my.salesforce.com", "evil.example%2f.my.salesforce.com", "evil.example%00.my.salesforce.com", "harborlane%252emy.salesforce.com"]],
+    ["letters that only look the same", ["hаrborlane.my.salesforce.com", "harborlane.my.sаlesforce.com", "ｈarborlane.my.salesforce.com"]],
+    ["capitals", ["HarborLane.my.salesforce.com", "harborlane.my.SALESFORCE.com"]],
+    ["a dot at the end", ["harborlane.my.salesforce.com.", "harborlane.my.salesforce.com.."]],
+    ["a path or a question in front", ["evil.example/harborlane.my.salesforce.com", "evil.example?harborlane.my.salesforce.com", "evil.example#harborlane.my.salesforce.com", "evil.example\\harborlane.my.salesforce.com", "evil.example\\@harborlane.my.salesforce.com", "harborlane.my.salesforce.com/..", "harborlane.my.salesforce.com/%2e%2e/x/..", "harborlane.\tmy.salesforce.com", " harborlane.my.salesforce.com"]],
+  ])("%s is refused, and nothing is sent", async (_trick, hosts) => {
+    const sent = answerWith(() => json({}));
+    // The key itself would leave with this request.
+    for (const host of hosts) expect(await attemptAt(host), host).toBe("tool_action_refused");
+    expect(sent).toEqual([]);
+  });
+
+  test("the questions we ask may leave", async () => {
+    answerWith(() => json({}));
+    for (const question of ["SELECT COUNT() FROM Lead WHERE IsConverted = false", "SELECT Id, Name FROM Account WHERE Id > '001Kx0000000001AAA' ORDER BY Id LIMIT 200", "SELECT Id FROM Task WHERE TaskSubtype = 'Call' AND (ActivityDate >= 2027-01-01 OR CreatedDate >= 2027-01-01T00:00:00Z) ORDER BY Id LIMIT 200"]) {
+      for (const path of ["query", "queryAll"]) expect(await attempt("salesforce", `GET ${asking(question, path)}`), question).toBeNull();
+    }
+  });
 });

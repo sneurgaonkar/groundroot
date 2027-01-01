@@ -12,7 +12,7 @@ import { openConnector, openSettings, routeOf, type OpenConnector } from "../con
 import { kindOf } from "../connectors/settings.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { readsSheet, TOOLS } from "../connectors/tools.ts";
-import { ACTIVITY_KINDS, isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
+import { isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { cleanText } from "../crm-text/clean.ts";
 import { crmText, dropAnswers, textsRow, type TextRow } from "../crm-text/store.ts";
 import { addDays, dayRange, localDay, localParts, weekdayOf, weekStart } from "../core/dates.ts";
@@ -239,10 +239,10 @@ async function load({ db, params, now }: Job): Promise<{ source: SourceRow; zone
 }
 
 /** Only kinds that this version knows. */
-const chosenKinds = (source: SourceRow) => ACTIVITY_KINDS.filter((kind) => TOOLS[kindOf(source)].activity && source.activityKinds?.includes(kind));
+const chosenKinds = (source: SourceRow) => (TOOLS[kindOf(source)].activity ?? []).filter((kind) => source.activityKinds?.includes(kind));
 
 /** The kinds whose text is copied too. */
-const chosenTexts = (source: SourceRow) => TEXT_KINDS.filter((kind) => chosenKinds(source).includes(kind) && source.activityKinds?.includes(textFlag(kind)));
+const chosenTexts = (source: SourceRow) => (TOOLS[kindOf(source)].texts ?? []).filter((kind) => chosenKinds(source).includes(kind) && source.activityKinds?.includes(textFlag(kind)));
 
 async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there text to read, or was there any? */ texts: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
   const { source, zone, dailyTotals } = await load(job);
@@ -257,7 +257,7 @@ async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEveryth
     const objects = all.filter((object) => object !== "events" || dailyTotals);
     const chosen = chosenKinds(source);
     if (activity) await job.env.DB.batch([forgetUnchosen(job.env, source.id, chosen), forgetTexts(job.env, source.id, chosenTexts(source))]);
-    return { ...plan, texts: activity === true && (chosenTexts(source).length > 0 || await hasTexts(job.env, source.id)), unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
+    return { ...plan, texts: activity !== undefined && (chosenTexts(source).length > 0 || await hasTexts(job.env, source.id)), unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity !== undefined, unchosen: activity !== undefined && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
   }
   try {
     const settings = await openSettings(job.env, source), from = sheet ? settings.sheet : settings.file;

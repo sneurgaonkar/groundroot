@@ -40,7 +40,7 @@ How it counts:
 
 - A person came from the campaign only if your CRM says so: their first contact carries one of the campaign's names. Someone who sends a form three times counts once.
 - A deal came from it only if the company was new to your CRM with this campaign. If it was there before, the report says how many such deals it left out.
-- A meeting or a call counts from the day the person came, if your calendar, your call tool or HubSpot's activity has it. Without any of these, the report says that it can't know.
+- A meeting or a call counts from the day the person came, if your calendar, your call tool or your CRM's activity has it. Without any of these, the report says that it can't know.
 - A demo is a meeting, a call or a stage of a deal with "demo" in its name.
 - Visits are all visits that started on the page your tagged link leads to, from anywhere.
 - Your CRM doesn't tell us which form a contact sent, or what their job is. So the report names the campaign's forms without counting them, and shows no job titles.

@@ -107,7 +107,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 
 | If you connect | It sees |
 | --- | --- |
-| HubSpot, Google, Fireflies or Fathom, with a key | It has the data already. It sees that Groundroot asks for it |
+| HubSpot, Salesforce, Google, Fireflies or Fathom, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
 | Google Sheets, with a key | The same. Whoever holds the key can read every spreadsheet that was shared with it, all tabs included. Groundroot asks for the one tab an owner picked. All its cells arrive, and the columns nobody matched are deleted right after. The copy of the last reading stays in your file storage, encrypted, until the next one or until you disconnect |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
@@ -166,7 +166,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
-- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Google Cloud, in Fireflies, in Fathom, in your Slack app, or at the AI company. [Connect your tools](connect.md#disconnect-and-delete) says where.
+- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Salesforce, in Google Cloud, in Fireflies, in Fathom, in your Slack app, or at the AI company. [Connect your tools](connect.md#disconnect-and-delete) says where.
 - **One call:** open it on the Voices page and delete it, with everything taken from it. [Bring in your calls](calls.md#delete-one-call) says what goes.
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.

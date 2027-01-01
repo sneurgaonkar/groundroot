@@ -13,6 +13,7 @@ const KEYS: [RegExp, string][] = [
   [/(?<![A-Za-z0-9])(?:AIza[\w-]{30}|ya29\.[\w-]{10}|GOCSPX-[\w-]{10})/, "a Google key"],
   [/(?<![A-Za-z0-9])(?:[rsp]k_(?:live|test)_\w{10}|whsec_\w{10})/, "a Stripe key"],
   [/(?<![A-Za-z0-9])pat-[a-z]{2,3}\d-[\da-f-]{10}/i, "a HubSpot key"],
+  [/(?<![A-Za-z0-9])3MVG[\w.]{20}/, "a Salesforce key"],
   [/(?<![A-Za-z0-9])grk_\w{10}/, "a Groundroot key"],
   [/(?<![A-Za-z0-9])(?:sk-[\w-]{16}|glpat-[\w-]{10}|npm_\w{20}|hf_\w{16}|shp(?:at|ss|ca)_\w{16}|lin_api_\w{10}|ntn_\w{20}|figd_[\w-]{10}|dop_v1_\w{10}|SG\.[\w-]{10,60}\.[\w-]{10})/, KEY],
   [/(?<![\w-])eyJ[\w-]{8,4000}\.eyJ[\w-]{8}/, "a sign-in token"],

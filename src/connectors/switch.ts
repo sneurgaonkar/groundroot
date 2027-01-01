@@ -54,7 +54,7 @@ export async function addSource({ env, db }: ConnectorContext, id: string, kind:
   await changeIf(db, { ...checks, connection_changed: notExists(db.select({ id: sources.id }).from(sources).where(eq(sources.kind, kind))) }, [db.insert(sources).values(row), ...alongside]);
   return (await db.select().from(sources).where(eq(sources.id, id)))[0]!;
 }
-const allowedActions = (kind: ToolKind): string[] => {
+export const allowedActions = (kind: ToolKind): string[] => {
   const { objects, choice } = TOOLS[kind];
   return [...objects.map((object) => `${object}.page`), ...(objects.length > 0 ? ["count"] : []), ...(choice ? ["choices"] : [])];
 };
@@ -84,6 +84,8 @@ type SwitchOptions = {
   openConnector: OpenConnector;
   /** The daily numbers saved so far are about another website, so they go in the same step. */
   otherSite?: boolean;
+  /** The same records from another tool's connection. Everything is read again, and nothing that is here goes. */
+  otherTool?: boolean;
   /** Everything is read again, which replaces the old split day by day. */
   otherWords?: boolean;
   checks?: Record<string, SQL>;
@@ -97,14 +99,14 @@ export async function switchRoute(
   context: ConnectorContext,
   source: SourceRow,
   next: { route: RouteName; settings: ConnectionSettings },
-  { alongside, openConnector, otherSite = false, otherWords = false, checks }: SwitchOptions,
+  { alongside, openConnector, otherSite = false, otherWords = false, otherTool = false, checks }: SwitchOptions,
 ): Promise<SourceRow> {
   const { db } = context;
   const { pending: _pending, waiting: _waiting, key, ...settings } = next.settings;
   const before = routeOf(source);
   const moves = before !== next.route;
   // A place in one route's pages means nothing to another.
-  const startOver = moves || otherSite || otherWords;
+  const startOver = moves || otherSite || otherWords || otherTool;
   const old = moves && before === "csv" ? await openConnector(context, source) : null;
   const saved = await saveSource(context, source, {
     // The second key belongs to the account that was connected until now.

@@ -16,6 +16,8 @@ import { accountEmail, tidyGoogleKey } from "./google/key.ts";
 import { directApi, directLine } from "./hubspot/direct.ts";
 import { hubspotReads } from "./hubspot/read.ts";
 import { accountOf } from "./hubspot/links.ts";
+import { tidySalesforceKey } from "./salesforce/key.ts";
+import { salesforceConnector } from "./salesforce/read.ts";
 import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { getWorkspace } from "../core/settings.ts";
 import { savedRules } from "../signups/shape.ts";
@@ -60,6 +62,7 @@ function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionS
   const { db } = context;
   if (TOOLS[kind].sheet) return sheetConnector(context, { id: source.id, kind }, settings);
   if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
+  if (kind === "salesforce") return salesforceConnector(db, settings);
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);
@@ -75,8 +78,8 @@ const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "goog
 /** One Google key can serve every one of these. */
 const GOOGLE_KEYS: readonly ToolKind[] = [...GOOGLE, ...Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind)];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
-export const tidyKey = (kind: ToolKind, pasted: string, address?: string): string =>
-  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+export const tidyKey = (kind: ToolKind, pasted: string, address?: string, clientId?: string): string =>
+  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
 /** The same file from Google, whose address also has to name the project that pays. */
 function tidyWarehouseKey(pasted: string): string {
   const key = tidyGoogleKey(pasted);

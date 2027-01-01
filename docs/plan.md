@@ -241,6 +241,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Tool | What the owner makes | What it can do |
 | --- | --- | --- |
 | HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with four rights, and two more if you want forms and emails | Read companies, contacts, deals, owners, pipelines and forms, and the headers of activity if an owner picks them. What was written in it only if an owner turns that on too, one kind at a time |
+| Salesforce | An app of their own ([external client app](https://help.salesforce.com/s/articleView?id=xcloud.external_client_apps.htm&type=5)) that acts as an integration user | Read accounts, contacts, leads, opportunities and their history, users and stages, and the headers of activity if an owner picks them. Never what was written |
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
@@ -274,7 +275,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
 | Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
 | Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
-| Salesforce | CSV first, then our own connector | Add when a pilot team asks |
+| Salesforce | The consumer key and secret of an app that the admin makes, which acts as a user who can only read. Or CSV | The API needs Enterprise, Unlimited, Performance or Developer Edition, or an add-on for Professional. Each company has its own address, so the list of requests has a strict pattern for it. Not yet tried with a real account |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 

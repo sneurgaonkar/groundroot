@@ -8,6 +8,9 @@ import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
 import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
+import { sealSettings } from "../src/connectors/index.ts";
+import { onSalesforce, settings as SALESFORCE, sfId, type Options, type Records } from "../src/connectors/salesforce/test-fake.ts";
+import { json } from "../src/connectors/test-helpers.ts";
 import { TryAgain } from "../src/connectors/types.ts";
 import { sendAlerts } from "../src/ops/alerts.ts";
 import { recordError } from "../src/ops/errors.ts";
@@ -235,6 +238,48 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
       await go(env, {});
     })).toEqual([]);
     expect(await db.select({ id: sources.id }).from(sources)).toHaveLength(2); // HubSpot really went
+  });
+
+  test("Salesforce itself, with customers in every field and in every refusal", async () => {
+    await seed();
+    const db = openDb(env), at = "2027-02-01T15:00:00Z", said = `${NAME} <${EMAIL}>: ${LINE}`;
+    await db.insert(sources).values({ id: "salesforce", kind: "salesforce", route: "direct", label: "Salesforce", status: "connected", allowedActions: [], activityKinds: ["email", "call", "meeting", "task"], secretEncrypted: await sealSettings(env, "salesforce", SALESFORCE) });
+    const task = (n: number, TaskSubtype: string) => ({ Id: sfId("00T", n), TaskSubtype, Subject: said, Status: LINE, CallDisposition: LINE, CreatedDate: at, WhoId: sfId("003", 1), WhatId: sfId("006", 1), AccountId: sfId("001", 1), OwnerId: sfId("005", 1), Description: said });
+    const records: Records = {
+      Account: [{ Id: sfId("001", 1), Name: NAME, Website: "leakprobe.example", Industry: LINE }], User: [{ Id: sfId("005", 1), Name: NAME, Email: EMAIL, IsActive: true }],
+      OpportunityStage: [{ Id: sfId("01J", 1), ApiName: LINE, MasterLabel: LINE, SortOrder: 1, IsActive: true, IsClosed: false, IsWon: false }],
+      Lead: [{ Id: sfId("00Q", 1), Name: NAME, Email: EMAIL, LeadSource: LINE, CreatedDate: at }, { Id: sfId("00Q", 2), Name: NAME, Email: said, LeadSource: LINE, CreatedDate: LINE }], Contact: [{ Id: sfId("003", 1), Name: NAME, Email: EMAIL, AccountId: sfId("001", 1), LeadSource: LINE, CreatedDate: at }],
+      Opportunity: [1, 2].map((n) => ({ Id: sfId("006", n), Name: said, StageName: LINE, Amount: n === 1 ? 10 : LINE, CloseDate: n === 1 ? "2027-03-01" : LINE, AccountId: sfId("001", 1), OwnerId: sfId("005", 1), LeadSource: LINE, CreatedDate: at, IsClosed: false, IsWon: false })),
+      OpportunityHistory: [{ Id: sfId("008", 1), OpportunityId: sfId("006", 1), StageName: LINE, Amount: 10, CloseDate: "2027-03-01", CreatedDate: at }],
+      Task: [task(1, "Call"), task(2, "Email"), task(3, "Task")], Event: [{ Id: sfId("00U", 1), Subject: said, StartDateTime: at, Location: said, Description: said, WhatId: sfId("001", 1), OwnerId: sfId("005", 1) }],
+      EmailMessage: [{ Id: sfId("02s", 1), Subject: said, MessageDate: at, TextBody: said, RelatedToId: sfId("006", 1), CreatedById: sfId("005", 1) }],
+    };
+    const ways: Options[] = [
+      {}, { instead: () => json([{ message: said, errorCode: "MALFORMED_QUERY" }], 400) }, { instead: () => json([{ message: said, errorCode: LINE }], 403) }, { instead: () => new Response(said, { status: 500 }) }, { instead: () => new Response(said) },
+      { instead: () => json({ records: [{ Id: LINE, Name: NAME }], done: LINE }) }, { instead: () => { throw new Error(said); } }, { token: () => json({ error: "invalid_grant", error_description: said }, 400) }, { token: () => json({ access_token: LINE, instance_url: `https://${LINE}.example` }) },
+    ];
+    let now = new Date("2027-02-08T09:00:00Z").getTime(), fine = "";
+    expect(await leaksFrom(async () => {
+      const steps: Steps = { sleep: async () => {}, run: async (name, work) => {
+        try { const result = await work(); console.log(name, JSON.stringify(result)); return result; } catch (error) { throw new Error((error as { code?: string }).code ?? "internal"); }
+      } };
+      for (const way of ways) {
+        onSalesforce(records, way);
+        now += 2 * 60 * 60_000;
+        const started: SyncParams[] = [];
+        // A refused key stops the tool. The next round starts from a working one again.
+        await db.update(sources).set({ status: "connected" });
+        await startSync({ ...env, SYNC: { create: async ({ params }: { params: SyncParams }) => void started.push(params) } } as unknown as Env, db, "salesforce", new Date(now));
+        expect(started).toHaveLength(1);
+        await runSync(env, started[0]!, steps, undefined, () => new Date(now)).then((result) => { fine ||= JSON.stringify(result); console.log(JSON.stringify(result)); }, (error: unknown) => console.error(error));
+      }
+    })).toEqual([]);
+    vi.restoreAllMocks();
+    // The customers did come in, so there was something to leak.
+    expect(fine).toMatch(/"(ok|partial)"/);
+    expect((await db.select().from(companies)).filter(({ sourceId }) => sourceId === "salesforce")).toHaveLength(1);
+    expect((await db.select().from(activities)).filter(({ sourceId }) => sourceId === "salesforce").length).toBeGreaterThan(3);
+    expect(JSON.stringify(await db.select().from(activityText))).not.toContain("salesforce");
   });
 
   test("the queue, with messages nobody expects", async () => {

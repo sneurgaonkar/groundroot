@@ -78,6 +78,19 @@ test("a key with fewer rights: what is missing because of it, and which boxes to
   expect(texts.activity!.map((one) => [one.kind, one.text])).toEqual([["email", true], ["call", false], ["meeting", false], ["note", true], ["task", null]]);
 });
 
+test("a Salesforce user with fewer permissions: what is missing because of it, and where to tick", async () => {
+  const shown = async () => (await read()).tools.find(({ kind }) => kind === "salesforce")!.connection!;
+  await db.insert(sources).values(source("s1", "salesforce", { missingRights: ["owners", "activity_call", "something_newer"], activityKinds: ["call"] }));
+  const { missing, activity } = await shown();
+  expect(missing).toMatchObject({ title: "The Salesforce user can't read everything", what: [expect.stringContaining("Owners"), expect.stringContaining("Calls")] });
+  expect(missing!.steps.join(" ")).toMatch(/View All Users.*Access Activities/);
+  expect(JSON.stringify(missing)).not.toContain("HubSpot");
+  // No notes, and nothing that was written.
+  expect(activity).toEqual([["email", "Emails"], ["call", "Calls"], ["meeting", "Meetings"], ["task", "Tasks"]].map(([kind, label]) => ({ kind, label, chosen: kind === "call", text: null })));
+  await db.update(sources).set({ missingRights: [] });
+  expect((await shown()).missing).toBeNull();
+});
+
 test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {
   for (const { kind, title, routes } of (await read()).tools) {
     const help = routes.find((way) => way.route === "direct")?.needsKey;
@@ -85,7 +98,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|help\.salesforce\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));

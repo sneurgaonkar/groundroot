@@ -5,7 +5,7 @@ import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/no
 import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
 type Way = Omit<ToolShown["routes"][number], "access">;
-type Help = Omit<KeyHelp, "shared" | "copy" | "address"> & { how: string; copy?: KeyHelp["copy"]; address?: KeyHelp["address"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+type Help = Omit<KeyHelp, "shared" | "copy" | "address" | "clientId"> & { how: string; copy?: KeyHelp["copy"]; address?: KeyHelp["address"]; clientId?: KeyHelp["clientId"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
 
 export const fileWay = (kind: ToolKind): Way => ({
   route: "csv", title: "Use a file", needsKey: null,
@@ -58,11 +58,30 @@ const HUBSPOT_RIGHTS: Record<string, MissingRight> = {
   text_email: { what: "What was written in emails. The emails themselves come in.", box: "sales-email-read" },
   ...Object.fromEntries(["call", "meeting", "note"].map((kind) => [`text_${kind}`, { what: `What was written in ${kind}s. The ${kind}s themselves come in.`, box: "crm.objects.contacts.read" }])),
 };
+/** The same for Salesforce, whose user gets a permission and not its key. */
+const SALESFORCE_RIGHTS: Record<string, MissingRight> = {
+  owners: { what: "Owners. Your deals show no owner.", box: "View All Users" },
+  activity_email: { what: "Emails. You picked them, but none come in.", box: "Access Activities" },
+  ...Object.fromEntries(["call", "meeting", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "Access Activities" }])),
+};
 export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
+  if (kind === "salesforce") {
+    const lost = rights.flatMap((right) => (Object.hasOwn(SALESFORCE_RIGHTS, right) ? [SALESFORCE_RIGHTS[right]!] : []));
+    return lost.length === 0 ? null : {
+      title: "The Salesforce user can't read everything", how: "To add it, give the integration user one more permission. The key stays the same, so there is nothing to paste here.",
+      stillWorks: "Accounts, contacts, leads and opportunities come in as usual. These don't:", what: lost.map(({ what }) => what),
+      steps: [
+        "In Salesforce, open Setup, then Permission Sets, and click the one you made for Groundroot.",
+        `Open System Permissions, press Edit, and tick ${[...new Set(lost.map(({ box }) => box))].join(", and ")}. Press Save.`,
+        "Come back here and press Sync now.",
+      ],
+    };
+  }
   const found = kind === "hubspot" ? rights.flatMap((right) => (Object.hasOwn(HUBSPOT_RIGHTS, right) ? [HUBSPOT_RIGHTS[right]!] : [])) : [];
   if (found.length === 0) return null;
   const boxes = [...new Set(found.map(({ box }) => box))];
   return {
+    title: "Your key can't read everything", how: "To add it, change the key in HubSpot. The key itself stays the same, so there is nothing to paste here.",
     stillWorks: "Companies, contacts and deals come in as usual. These don't:", what: found.map(({ what }) => what),
     steps: [
       "In HubSpot, open Development, then Keys and Service keys. Click the name of your key, and press Edit.",
@@ -111,6 +130,29 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "See the steps with pictures at HubSpot", url: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys" }],
   },
   ad_spend: SHEET, other_crm: SHEET, seo_files: SHEET, other_product: SHEET,
+  salesforce: {
+    label: "Consumer secret", heading: "Make an app that can only read, then paste its key", submit: "Connect", isFile: false, letIn: null,
+    how: "You make an app in Salesforce that signs in as a user who can only read. A Salesforce admin needs about 20 minutes. You need Enterprise, Unlimited, Performance or Developer Edition, or Professional with the API added.",
+    steps: [
+      "In Salesforce, open Setup, then Users, and press New User. Pick the license Salesforce Integration and the profile Minimum Access - API Only Integrations. Name it Groundroot, and save.",
+      "Open that user. Under Permission Set License Assignments, press Edit Assignments, tick Salesforce API Integration, and save.",
+      "In Setup, open Permission Sets and press New. Name it Groundroot read only, choose the license Salesforce API Integration, and save.",
+      "Open Object Settings there. For Accounts, Contacts, Leads and Opportunities, press Edit and tick Read and View All Records, and no box that creates, edits or deletes. Further down, tick Read Access for the fields that Groundroot reads. The guide below lists them.",
+      "Press Manage Assignments, and add the user Groundroot.",
+      "In Setup, open External Client App Manager and press New External Client App. Name it Groundroot, enter your email, and leave Distribution State on Local.",
+      "Open API (Enable OAuth Settings) and tick Enable OAuth. Enter your own Salesforce address as Callback URL, which nothing uses. Pick only the scope Manage user data via APIs (api), tick Enable Client Credentials Flow, and press Create.",
+      "In the app, open Policies and press Edit. Under OAuth Policies, tick Enable Client Credentials Flow, and under Run As enter the username of the user Groundroot. Press Save.",
+      "Open Settings, then OAuth Settings, and press Consumer Key and Secret. Copy both, and paste them below. A new app can take 10 minutes until it works.",
+    ],
+    links: [{ title: "Read Salesforce's guide", url: "https://help.salesforce.com/s/articleView?id=xcloud.configure_client_credentials_flow_for_external_client_apps.htm&type=5" }],
+    clientId: { label: "Consumer key", hint: "The longer one of the two. It starts with 3MVG." },
+    address: { label: "Address of your Salesforce", hint: "Copy it from the browser. Such as https://harborlane.lightning.force.com or https://harborlane.my.salesforce.com." },
+    trouble: [
+      { title: "I uploaded files from Salesforce before", text: "They stay. If the files stand under Another CRM and come from this same Salesforce, Groundroot moves them here when you connect, and the history goes on. Salesforce then replaces what the file said about a deal now.", links: [] },
+      { title: "The numbers look too low", text: "The user then sees only some records. Salesforce doesn't tell us that, so check the permission set: View All Records has to be ticked for Accounts, Contacts, Leads and Opportunities. Press Save, then Sync now.", links: [] },
+      { title: "We have no API", text: "Close this and use a file instead. You can change to the connection at any time, and what you uploaded stays.", links: [] },
+    ],
+  },
   google_analytics: google(
     "Google Analytics",
     [api("Google Analytics Admin API", "analyticsadmin"), api("Google Analytics Data API", "analyticsdata")],
@@ -308,5 +350,5 @@ export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = n
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
   const { how, sharing, ...rest } = help;
-  return { route: "direct", title: help === SHEET ? `Read a Google Sheet for ${tool}` : `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+  return { route: "direct", title: help === SHEET ? `Read a Google Sheet for ${tool}` : `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, clientId: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

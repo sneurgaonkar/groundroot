@@ -21,8 +21,10 @@ export const followupsView = z.object({
   /** Without "ok" there is no list, because we can't know: no CRM that tells, kinds that aren't copied, or a first copy under way. */
   state, missing, through: z.iso.datetime().nullable(), late: z.boolean(), sample: z.boolean(),
   rules, rulesFrom,
-  /** Can we know who didn't come to a meeting? Only the CRM's own meetings say so. */
-  noShows: z.boolean(),
+  /** Can we know who didn't come to a meeting? Only the CRM's own meetings say so, and not in every CRM: `silent` names those that don't. */
+  noShows: z.boolean(), silent: z.array(z.string()),
+  /** The names of the CRMs that this list comes from. */
+  crms: z.array(z.string()),
   /** Does the CRM know this person? */
   linked: z.boolean(),
   /** Whose list this is: "mine", "all", or an owner in the CRM. */

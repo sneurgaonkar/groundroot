@@ -8,8 +8,8 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
-| **A file** (HubSpot, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
+| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
+| **A file** (HubSpot, Salesforce, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -65,6 +65,25 @@ No more boxes are needed for notes, meetings and calls. Emails need `sales-email
 Apart from `forms`, these boxes can only read. If you want Groundroot to change close dates for you, [Clean-up](clean-up.md#let-groundroot-change-close-dates) needs a second one.
 
 To move to a different HubSpot account, disconnect first and choose **Delete it**. Otherwise records of both accounts end up side by side.
+
+## Salesforce
+
+**Brings:** leads, qualified leads, pipeline, won revenue and the history of every opportunity.
+**Shares:** accounts, contacts, leads, opportunities, and the names of your stages and users. Contacts' and leads' emails are encrypted in your database.
+
+[Connect Salesforce](guide/salesforce.md) has every step. In short: a Salesforce admin makes a user who can only read, and an app that acts as this user. You paste the app's consumer key, its consumer secret and the address of your Salesforce.
+
+- **A permission is missing?** Groundroot looks at each kind of record and each field before it connects, and names the one that is missing.
+- **View All Records** is the one it can't check. Without it, Salesforce leaves records out and doesn't say so, and your numbers are too low.
+- **One person counts once.** Salesforce keeps a converted lead next to the contact it became. Groundroot counts only the contact, from the day the lead came in. It counts as qualified on the day it was converted.
+- **Money** stays in the currency of each opportunity.
+- **Earlier owners** of an opportunity come in only if your company tracks that field, and only as far back as Salesforce keeps it. Otherwise a new owner shows from the next night on.
+- **Activity:** emails, calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Never what was written. Notes aren't offered, because Salesforce keeps most of them as files. Emails that Einstein Activity Capture shows aren't stored in Salesforce, so they can't come in either.
+- **New leads and contacts** come in every few hours along with the activity, so that [Follow-ups](follow-ups.md) can say who waits for a first answer. Everything else comes in at night.
+- **Clean-up never changes anything in Salesforce.** It lists what it finds.
+- **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/salesforce.md#when-you-used-files-before).
+
+To move to a different Salesforce, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
 
 ## Google Analytics, Search Console, Ads and Calendar
 
@@ -425,6 +444,7 @@ You can also keep it now and press **Delete its data** later.
 Groundroot forgets the key at once. The key itself keeps working until you delete it where you made it:
 
 - **HubSpot:** Development, Keys, Service keys.
+- **Salesforce:** Setup, External Client App Manager, your app, Delete. If nothing else uses the user you made for it, also deactivate that one.
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
@@ -446,6 +466,9 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | A HubSpot key doesn't work | Copy it again, whole. If it was deleted or replaced in HubSpot, make a new one |
 | A HubSpot key can't read something | In HubSpot, open the key and add the permission that the message names. Then paste the key again |
 | **Your key can't read everything** at HubSpot | Everything else comes in as usual. Open it to see what is missing and which boxes to tick |
+| The Salesforce user isn't allowed to read something, or can't see a field | In Salesforce, open the permission set for Groundroot and tick what the message names. Then try again. The key stays the same |
+| Salesforce knows the app, but doesn't let it sign in | In the app, open **Policies**. **Run As** must name the user you made, and that user must be active |
+| Salesforce's limit for today is used up | It counts all programs of your company together. Groundroot goes on tomorrow. If it happens often, ask your Salesforce admin which program uses so many |
 | "That isn't the key of a Google service account" | Choose the file that Google downloaded under **Keys**. Other files from Google Cloud look alike, such as the one for an OAuth client |
 | A Google API is turned off | Turn on the ones listed [above](#1-make-the-service-account-and-its-key), in the project of the key. Wait a few minutes, then try again |
 | Google no longer accepts the key | It was deleted or turned off, or its account was. Make a new key |

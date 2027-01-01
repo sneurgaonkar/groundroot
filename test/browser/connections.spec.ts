@@ -46,7 +46,7 @@ test("with only the sample, no tool counts as connected and the page says where 
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
-  await expect(page.locator(".offer")).toHaveCount(19);
+  await expect(page.locator(".offer")).toHaveCount(20);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -62,7 +62,7 @@ test("every tool of a company shows its logo, in light and dark, and a screen re
   await api({ session: WITH_CONNECTIONS, module: connectionsPage({ hubspot: connection("hubspot") }) });
   await page.goto("/m/connections");
   await expect(page.getByRole("heading", { name: "HubSpot" })).toBeVisible();
-  const withLogo = ["hubspot", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
+  const withLogo = ["hubspot", "salesforce", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
   for (const kind of withLogo) {
     const logo = page.locator(`#${kind} .logo`);
     await logo.scrollIntoViewIfNeeded();
@@ -94,7 +94,7 @@ test("a tool is found by its name or by what it brings, and nothing found says w
   await search.fill("zzz");
   await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
   await search.fill("");
-  await expect(found).toHaveCount(18);
+  await expect(found).toHaveCount(19);
 });
 
 test("a link to one tool leads to its name", async ({ page, api }) => {
@@ -279,6 +279,8 @@ test("another website warns that the old numbers go", async ({ page, api }) => {
 const KINDS = [["email", "Emails"], ["call", "Calls"], ["meeting", "Meetings"], ["note", "Notes"], ["task", "Tasks"]] as const;
 const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, label, chosen: chosen.includes(kind), text: kind === "task" ? null : chosen.includes(`${kind}_text`) }));
 
+const SALESFORCE_KINDS = KINDS.filter(([kind]) => kind !== "note").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
+
 test("an owner picks the activity to copy, by keyboard, and an editor only sees it", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
   await page.goto(PATH);
@@ -366,6 +368,31 @@ test("a pasted key: steps, a wrong one, one without permission, and one that wor
   await expect(tool(page, "HubSpot").getByText("Connected", { exact: true })).toBeVisible();
   expect(server.last("connect").body).toEqual({ kind: "hubspot", route: "direct", key: "made-up-key" });
   await expect(page.locator("body")).not.toContainText("made-up-key");
+});
+
+test("Salesforce: both halves of the key and the address, a permission that is missing, then connected", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "salesforce_needs_lead", "The Salesforce user isn't allowed to read leads.", "In Salesforce, open Setup, then Permission Sets and the one you made for Groundroot.") });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Salesforce" }).press("Enter");
+  await expect(dialog(page).getByRole("link", { name: /with the list of fields/ })).toHaveAttribute("href", "/help/salesforce");
+  await dialog(page).getByLabel("Consumer secret", { exact: true }).fill("made-up-secret");
+  await dialog(page).getByLabel("Address of your Salesforce").fill("https://harborlane.lightning.force.com/");
+  await button(page, "Connect").press("Enter");
+  await expect(dialog(page).getByLabel("Consumer key", { exact: true })).toHaveAccessibleDescription(/Paste it here/);
+  await dialog(page).getByLabel("Consumer key", { exact: true }).fill("3MVGmadeup");
+  await button(page, "Connect").press("Enter");
+  await expect(dialog(page).getByRole("alert")).toContainText("isn't allowed to read leads");
+  await expect(dialog(page).getByLabel("Consumer key", { exact: true })).toHaveValue("3MVGmadeup");
+  server.now({ connect: { next: "syncing", id: "src-salesforce" }, module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS }) }) });
+  await button(page, "Connect").press("Enter");
+  await expect(tool(page, "Salesforce").getByText("Connected", { exact: true })).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "salesforce", route: "direct", key: "made-up-secret", address: "https://harborlane.lightning.force.com/", clientId: "3MVGmadeup" });
+  await expect(page.locator("body")).not.toContainText("made-up-secret");
+  // Activity: no notes, and nothing to turn on that copies what was written.
+  await manage(page, "Salesforce");
+  await page.getByRole("button", { name: "Choose activity: Salesforce" }).press("Enter");
+  await expect(dialog(page).getByRole("checkbox")).toHaveCount(4);
+  await expect(dialog(page)).not.toContainText("sales-email-read");
 });
 
 test("a recorder waits for the consent, then loads calls", async ({ page, api }) => {
@@ -756,6 +783,9 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Slack address", {}, async (page) => { await page.getByRole("button", { name: "Connect: Slack", exact: true }).click(); }],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],
   ["pasting", {}, click("Connect: HubSpot")],
+  ["Salesforce key", {}, click("Connect: Salesforce")],
+  ["what the Salesforce user can't read", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS, missing: missingHelp("salesforce", ["owners", "activity_call"]) }) }) }, async (page) => { await tool(page, "Salesforce").getByText("The Salesforce user can't read everything").click(); }],
+  ["Salesforce activity", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS }) }) }, async (page) => { await manage(page, "Salesforce"); await click("Choose activity: Salesforce")(page); }],
   ["Fathom key", {}, click("Connect: Fathom")],
   ["Slack channels to connect", {}, click("Connect: Slack channels")],
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],

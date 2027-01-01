@@ -95,7 +95,7 @@ async function saveActivity(context: SaveContext, records: ActivityRecord[]): Pr
 
 /** Whoever asked to be forgotten is left out by the caller. The guard at the end is for someone who asks while this page is being saved. */
 async function saveContacts(context: SaveContext, records: ContactRecord[]): Promise<D1PreparedStatement[]> {
-  const { env: { DB, ENCRYPTION_SECRET: secret }, sourceId, now, ownDomains } = context;
+  const { env: { DB, ENCRYPTION_SECRET: secret }, sourceId, tool, now, ownDomains } = context;
   const contacts = once(records, (one) => one.externalId);
   const ids = contacts.map((one) => one.externalId);
   const saved = await readSaved<{ external_id: string; id: string }>(DB, "SELECT external_id, id FROM people", sourceId, ids);
@@ -116,23 +116,33 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
   // A merge makes one contact of several, under a new ID. Its old leads would count the same person again.
   const here = new Set(ids);
   const merged = [...new Set(contacts.flatMap((one) => one.mergedFrom))].filter((id) => !here.has(id));
+  // The old people go too, and what they did is theirs under the new ID. The rest of the batch comes first, because the new one may not be there yet.
+  const moved = contacts.flatMap((one) => one.mergedFrom.filter((id) => !here.has(id)).map((id) => [id, one.externalId]));
+  const isOld = "SELECT o.id FROM json_each(?2) j JOIN people o ON o.source_id = ?1 AND o.external_id = j.value ->> 0";
+  const movePeople = [...jsonChunks(moved)].flatMap((chunk) => [
+    DB.prepare(`UPDATE activities SET person_id = (SELECT n.id FROM json_each(?2) j JOIN people o ON o.source_id = ?1 AND o.external_id = j.value ->> 0 JOIN people n ON n.source_id = ?1 AND n.external_id = j.value ->> 1 WHERE o.id = activities.person_id) WHERE person_id IN (${isOld})`).bind(sourceId, chunk),
+    DB.prepare(`DELETE FROM people WHERE id IN (${isOld})`).bind(sourceId, chunk),
+  ]);
+  // Salesforce knows when a lead was converted, and not what a file said before about how good it was or where it came from.
+  const keepIfEmpty = tool === "salesforce" ? ["qualifiedOn", "campaign"] : [];
   return [
     ...[...jsonChunks(merged)].map((chunk) => DB.prepare("DELETE FROM leads WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
     ...markSeen(DB, people, sourceId, ids, now), ...saveRows(DB, people, personRows, { links: { companyId: companies }, noisy: ["emailEncrypted"] }),
-    ...markSeen(DB, leads, sourceId, ids, now), ...saveRows(DB, leads, leadRows, { links: { companyId: companies } }),
+    ...markSeen(DB, leads, sourceId, ids, now), ...saveRows(DB, leads, leadRows, { links: { companyId: companies }, keepIfEmpty }),
+    ...movePeople,
     ...(await guardContacts(context.env, context.tool, contacts.map(({ externalId, email, mergedFrom }, i) => ({ externalId, email, mergedFrom, ids: [leadRows[i]!.id, ...(saved.has(externalId) ? [] : [personRows[i]!.id])] })))),
   ];
 }
 
-type SavedDeal = { external_id: string; stage: string; amount: number | null; close_date: string | null; owner_ref: string | null; is_open: number; is_won: number; deleted_at: number | null };
+type SavedDeal = { external_id: string; stage: string; amount: number | null; close_date: string | null; owner_ref: string | null; owner: string | null; is_open: number; is_won: number; deleted_at: number | null };
 type Field = "created" | "stage" | "amount" | "close_date" | "owner";
 type Change = { field: Field; oldValue: string | null; newValue: string | null; happenedAt: Date; origin: "crm" | "upload" };
 
 async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D1PreparedStatement[]> {
-  const { env: { DB }, sourceId, now, rerouted } = context;
+  const { env: { DB }, sourceId, tool, now, rerouted } = context;
   const all = await withNames(context, once(records, (one) => one.externalId));
   const ids = all.map((one) => one.externalId);
-  const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, is_open, is_won, deleted_at FROM deals", sourceId, ids);
+  const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, (SELECT o.external_id FROM owners o WHERE o.id = deals.owner_id) AS owner, is_open, is_won, deleted_at FROM deals", sourceId, ids);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
     createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
@@ -140,7 +150,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
   }));
   const eventId = (deal: DealRecord, { field, happenedAt }: Pick<Change, "field" | "happenedAt">) => `${deal.externalId}|${field}|${happenedAt.toISOString()}`;
   const events = all.flatMap((deal) => {
-    const changes = deal.history ? fromHistory(deal, deal.history) : fromComparing(deal, saved.get(deal.externalId), now, rerouted);
+    const changes = deal.history ? [...fromHistory(deal, deal.history, !ownerIsToday(deal) || !saved.get(deal.externalId)?.owner_ref), ...ownerChange(deal, saved.get(deal.externalId), now, rerouted)] : fromComparing(deal, saved.get(deal.externalId), now, rerouted);
     // Two changes of one field in the same moment are one change.
     return once(changes, (one) => `${one.field}|${one.happenedAt.getTime()}`).map((one) => ({ ...synced(context, eventId(deal, one)), dealId: deal.externalId, ...one }));
   });
@@ -153,9 +163,17 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     // A deal that is back was never really gone.
     ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at)),
     // What an upload could only guess at gives way to the tool's own history.
-    ...removeEvents("origin = 'upload'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
+    ...removeEvents("origin = 'upload' AND field <> 'owner'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
+    ...removeEvents("origin = 'upload' AND field = 'owner'", all.filter((one) => one.history && one.ownerHistory === undefined && saved.has(one.externalId)).map((one) => one.externalId)),
+    // Some tools keep changes of the owner only for a while. What we knew of the time before that stays, unless the tool knows the first owner too.
+    ...[...jsonChunks(all.flatMap((one) => { const first = one.ownerHistory && saved.has(one.externalId) ? one.history?.find(({ field }) => field === "owner") : undefined; return first ? [[one.externalId, first.happenedAt <= one.createdAt ? 0 : Date.parse(first.happenedAt)]] : []; }))].map((chunk) =>
+      DB.prepare("DELETE FROM deal_events WHERE origin = 'upload' AND field = 'owner' AND EXISTS (SELECT 1 FROM json_each(?2) j JOIN deals d ON d.source_id = ?1 AND d.external_id = j.value ->> 0 WHERE d.id = deal_events.deal_id AND deal_events.happened_at >= j.value ->> 1)").bind(sourceId, chunk)),
     ...[...jsonChunks(noChange)].map((chunk) => DB.prepare("DELETE FROM deal_events WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
-    ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, { links: { companyId: companies, ownerId: owners, pipelineId: pipelines, stageId: stages } }),
+    ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, {
+      links: { companyId: companies, ownerId: owners, pipelineId: pipelines, stageId: stages },
+      // Every deal in Salesforce has an owner. None here means that the user may not see names, and then the last one we knew stays.
+      keepIfEmpty: tool === "salesforce" ? ["ownerRef"] : [],
+    }),
     ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
     ...saveRows(DB, dealEvents, events, { links: { dealId: deals }, keepIfEmpty: ["oldValue"] }),
@@ -185,10 +203,18 @@ async function withNames({ env: { DB }, sourceId }: SaveContext, all: readonly D
 const currentValues = (deal: DealRecord): [Exclude<Field, "created">, string | null][] =>
   [["stage", deal.stage], ["amount", deal.amount === null ? null : String(deal.amount)], ["close_date", deal.closeDate], ["owner", deal.ownerRef]];
 
-function fromHistory(deal: DealRecord, history: NonNullable<DealRecord["history"]>): Change[] {
+const ownerIsToday = (deal: DealRecord): boolean => deal.ownerHistory === false;
+/** For a tool that says only who the owner is now: another one than last time is a change. Owners are compared by their ID, so a new name is none. */
+function ownerChange(deal: DealRecord, saved: SavedDeal | undefined, now: Date, rerouted: boolean): Change[] {
+  if (!ownerIsToday(deal) || rerouted || deal.ownerRef === null || !saved?.owner_ref || saved.owner_ref === deal.ownerRef || (saved.owner !== null && saved.owner === deal.ownerExternalId)) return [];
+  return [{ field: "owner", oldValue: saved.owner_ref, newValue: deal.ownerRef, happenedAt: now, origin: "crm" }];
+}
+
+/** `ownerToo`: false if what is saved about the owner is more than the tool says. */
+function fromHistory(deal: DealRecord, history: NonNullable<DealRecord["history"]>, ownerToo: boolean): Change[] {
   const created = new Date(deal.createdAt);
   // A field the tool has no history for has held its value since the start.
-  const start = currentValues(deal).filter(([field]) => !history.some((one) => one.field === field)).map(([field, value]) => ({ field, value, when: created }));
+  const start = currentValues(deal).filter(([field]) => (field !== "owner" || ownerToo) && !history.some((one) => one.field === field)).map(([field, value]) => ({ field, value, when: created }));
   const steps = [...start, ...history.map((one) => ({ field: one.field, value: one.value, when: new Date(one.happenedAt) }))].sort((a, b) => a.when.getTime() - b.when.getTime());
   const state = new Map<string, string | null>();
   const changes: Change[] = [{ field: "created", oldValue: null, newValue: null, happenedAt: created, origin: "crm" }];

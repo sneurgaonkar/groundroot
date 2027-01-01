@@ -1,5 +1,5 @@
 // Every request that a connector may send, and nothing else can leave. All of
-// them read, except two that post to Slack: Groundroot's own notes, and the one
+// them read or ask for a token that can, except two that post to Slack: Groundroot's own notes, and the one
 // fixed notice that a channel is read from now on.
 //
 // At the end is a second list, for the copy to the company's own BigQuery. It
@@ -12,6 +12,15 @@ import { CHANNEL_ID, CHANNEL_NOTICE } from "./slack-channels/notice.ts";
 import { MOST_BYTES } from "./warehouse/limits.ts";
 
 type Rule = readonly [method: "GET" | "POST", address: RegExp];
+
+/**
+ * Each company's Salesforce has an address of its own, such as harborlane.my.salesforce.com. So this is a pattern and not a
+ * name: one part that the company picked, for a test copy the kind of copy, and then always the same end.
+ * https://help.salesforce.com/s/articleView?id=xcloud.domain_name_url_formats.htm
+ */
+const SALESFORCE_NAME = String.raw`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.(?:sandbox|develop|scratch|demo|trailblaze|free|patch))?\.my\.salesforce\.com`;
+export const SALESFORCE_HOST = new RegExp(`^${SALESFORCE_NAME}$`);
+const salesforce = (path: string) => new RegExp(`^https://${SALESFORCE_NAME}${path}$`);
 
 /** The whole address before the question mark has to match, so a key only goes where it belongs. */
 const ALLOWED = {
@@ -52,6 +61,12 @@ const ALLOWED = {
   ],
   // The names of a spreadsheet's tabs, and the cells of one tab. What is asked is checked too: see onlyOneTab.
   google_sheets: [["GET", /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/[\w-]{20,100}$/], ["GET", /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/[\w-]{20,100}\/values\/[^/]{1,2000}$/]],
+  // The one post swaps the app's key for a token that lasts a while. What is asked with it is checked too: see onlyAsksSalesforce.
+  salesforce: [
+    ["POST", salesforce("/services/oauth2/token")],
+    ["GET", salesforce(String.raw`/services/data/v68\.0/(?:query|queryAll)`)],
+    ["GET", salesforce(String.raw`/services/data/v68\.0/sobjects/(?:Account|Contact|Lead|Opportunity)/describe`)],
+  ],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
@@ -109,6 +124,17 @@ function onlyOneTab({ pathname, searchParams }: URL): boolean {
 function decoded(text: string): string {
   try { return decodeURIComponent(text); } catch { return ""; }
 }
+/** Named fields of one kind of record. No list inside a list, no field of something else, and no end but the order by ID. */
+const SALESFORCE_QUESTION = /^SELECT (?:COUNT\(\)|[A-Za-z]+(?:, [A-Za-z]+)*) FROM (?:Account|Contact|Lead|Opportunity|OpportunityHistory|OpportunityFieldHistory|OpportunityStage|User|Task|Event|TaskRelation|EventRelation|EmailMessage|EmailMessageRelation)(?: WHERE [\w .:,()'=<>!-]+)?(?: ORDER BY Id LIMIT \d{1,4})?$/;
+/** "FOR VIEW" and "UPDATE TRACKING" would note something in Salesforce. The others are where it keeps what people wrote. */
+const SALESFORCE_NEVER = /\b(?:FOR|UPDATE|USING|WITH|\w*Description|\w*Body|Headers|Comments)\b/i;
+function onlyAsksSalesforce(address: string, url: URL): boolean {
+  // The address has to be written just as it is read, without capitals, codes for letters or a port that are tidied away on the way.
+  if (address.split("?")[0] !== url.origin + url.pathname) return false;
+  if (!/\/query(?:All)?$/.test(url.pathname)) return !address.includes("?");
+  const question = [...url.searchParams];
+  return question.length === 1 && question[0]![0] === "q" && SALESFORCE_QUESTION.test(question[0]![1]) && !/\bSELECT\b.*\bSELECT\b/i.test(question[0]![1]) && !SALESFORCE_NEVER.test(question[0]![1]);
+}
 
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
@@ -141,7 +167,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

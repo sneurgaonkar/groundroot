@@ -157,7 +157,7 @@ export async function readCampaignReport(ctx: MetricsContext, id: string, names:
   ];
 
   const firstTalk = talkers?.first ?? null;
-  const noTalks = "Connect a calendar, call recordings or HubSpot's activity to see who had a meeting.";
+  const noTalks = "Connect a calendar, call recordings or your CRM's activity to see who had a meeting.";
   const step = (id: StepRow["id"], title: string, value: number | null, say: string, base = true): StepRow => ({ id, title, value, say, share: base && people && value !== null ? value / people : null });
   const got = (value: keyof Totals) => (known ? totals![value] : null);
   const steps_: StepRow[] = [

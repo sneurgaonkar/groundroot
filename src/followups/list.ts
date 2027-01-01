@@ -52,7 +52,7 @@ export async function listFollowups(ctx: ListContext, asked?: string): Promise<R
   const names = new Map(crm.map((one) => [one.id, nameOfOwner(one)]));
   const canRead = role !== "reader";
   return {
-    state: knowledge.state, missing: knowledge.missing, through: knowledge.through?.toISOString() ?? null, late: knowledge.late, sample: knowledge.sample, rules, rulesFrom, noShows: knowledge.told.includes("meeting"),
+    state: knowledge.state, missing: knowledge.missing, through: knowledge.through?.toISOString() ?? null, late: knowledge.late, sample: knowledge.sample, rules, rulesFrom, noShows: knowledge.told.includes("meeting") && knowledge.silent.length === 0, silent: knowledge.silent, crms: knowledge.tools,
     linked: own.length > 0, who, canMark: canRead, total: items.length, today: localDay(now, workspace.timeZone),
     people: role === "owner" ? crm.filter((one, i) => crm.findIndex((other) => (one.personId ? other.personId === one.personId : other.id === one.id)) === i).map((one) => ({ id: one.id, name: names.get(one.id)! })) : null,
     items: shown.map(({ item, kind, company, deal, person, title, lead, since, ownerIds }) => ({

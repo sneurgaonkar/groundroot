@@ -35,6 +35,9 @@ export type Knowledge = {
   missing: ContactKind[];
   /** Kinds that every one of them brings, and of which the first copy is finished. */
   told: ContactKind[];
+  /** The names of those that bring it, and of those among them whose meetings don't say whether the guest came. */
+  tools: string[];
+  silent: string[];
   /** Up to when all of it is known. Nothing after this moment can be missed, so rules look no further. */
   through: Date | null;
   late: boolean;
@@ -50,15 +53,16 @@ export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "no
   const able = Object.values(TOOLS).filter((tool) => tool.activity).map((tool) => tool.kind);
   const [wanted, isSample, found, cursors] = await Promise.all([
     asked, onlySample(db),
-    db.select({ id: sources.id, kinds: sources.activityKinds, noRight: sources.missingRights }).from(sources)
+    db.select({ id: sources.id, kind: sources.kind, kinds: sources.activityKinds, noRight: sources.missingRights }).from(sources)
       .where(and(inArray(sources.kind, able satisfies ToolKind[]), eq(sources.route, "direct"), ne(sources.status, "disconnected"))),
     db.select({ sourceId: syncCursors.sourceId, object: syncCursors.object, through: syncCursors.updatedThrough }).from(syncCursors).where(like(syncCursors.object, "activity_%")),
   ]);
-  if (isSample) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], told: [...CONTACT_KINDS], through: now, late: false };
+  if (isSample) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], told: [...CONTACT_KINDS], tools: [], silent: [], through: now, late: false };
   const isPicked = (kind: ContactKind) => found.length > 0 && found.every((one) => one.kinds?.includes(kind) && !one.noRight?.includes(`activity_${kind}`));
   const timesOf = (kind: ContactKind) => found.map(({ id }) => cursors.find((one) => one.sourceId === id && one.object === `activity_${kind}`)?.through?.getTime() ?? null);
   const told = CONTACT_KINDS.filter((kind) => isPicked(kind) && !timesOf(kind).includes(null));
-  const nothing = { sample: false, sourceIds: found.map((one) => one.id), told, through: null, late: false };
+  const tools = found.map((one) => TOOLS[one.kind as ToolKind]);
+  const nothing = { sample: false, sourceIds: found.map((one) => one.id), told, tools: tools.map(({ title }) => title), silent: tools.filter((one) => one.silentMeetings).map(({ title }) => title), through: null, late: false };
   if (found.length === 0) return { ...nothing, state: "none", missing: [...wanted] };
   const missing = wanted.filter((kind) => !isPicked(kind));
   if (missing.length > 0) return { ...nothing, state: "off", missing };

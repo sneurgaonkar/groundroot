@@ -13,6 +13,7 @@ Short pages for the people who use it. You don't need to be technical. The same 
 
 - [Build your knowledge base](brain.md)
 - [Connect your tools](connections.md)
+- [Connect Salesforce](salesforce.md)
 - [See your numbers](numbers.md)
 - [Ask a question](ask.md)
 - [Hear what customers say](voices.md)

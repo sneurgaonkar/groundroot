@@ -17,6 +17,17 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Only what you tick when you make the key. The box for emails shows the text of all of them, and Groundroot asks for that only if an owner turns it on, and only for emails that belong to a deal. The box for forms would also allow changes to them, which Groundroot never makes. To end the access for good, also delete the key in HubSpot.",
   },
+  salesforce: {
+    company: "Salesforce",
+    reads: [
+      "Accounts: name, website domain, number of employees and industry",
+      "Contacts and leads: name, email, company, created date, converted date and lead source. A lead that became a contact counts as one person",
+      "Opportunities: name, account, owner, stage, amount, dates, source, and earlier values of stage, amount, close date and, if your company tracks it, owner",
+      "Names of your stages and users. A user's email is kept only as a one-way fingerprint",
+      "Only if an owner of Groundroot picks it: that an email, call, meeting or task took place, when, with whom, its title and how it ended. Never what was written",
+    ],
+    wider: "What the user you made for Groundroot may see. Give that user only Read and View All Records, and then the app can change nothing, whoever has its key. To end the access for good, also delete the app in Salesforce.",
+  },
   google_analytics: {
     company: "Google",
     reads: ["Visits and key actions per day and channel. Totals only, nothing about single visitors", "The names of your properties, so that you can pick one"],
