@@ -8,7 +8,17 @@ It is being built for US B2B companies of about 5 to 300 people, where one or tw
 
 **Alpha. Don't use it with real customer data yet.** [Version 0.1.0](CHANGELOG.md) is the first release. It is tested with the made-up company, and with test accounts of HubSpot, PostHog, Google Analytics and Search Console. The other connections still need a try with a real account. An outside security test and a few companies trying it out come before we call it ready.
 
-**No Deploy button yet.** It arrives here once a full install from this release has passed on a clean account. Until then, run it on your laptop as shown below. [How installing works](docs/install.md) is written down already.
+## Install it
+
+One line in a terminal puts Groundroot into your own Cloudflare account. It asks for an address, makes the keys and, if you like, puts the docs on an address such as `docs.example.com` too. You need [Node](https://nodejs.org) and a Cloudflare account with R2 turned on.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sneurgaonkar/groundroot/main/install.sh | bash
+```
+
+[Install](docs/install.md) has each step. Run the same line again to upgrade. A Deploy button, for people who don't want a terminal, comes once a full install with it has passed on a clean account.
+
+## How to help now
 
 What helps most right now:
 

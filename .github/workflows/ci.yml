@@ -132,6 +132,8 @@ jobs:
         run: npx wrangler deploy --dry-run --env ""
       - name: Try a staging deploy without sending it
         run: npx wrangler deploy --dry-run --env staging
+      - name: Make the docs website
+        run: npm run docs
 
   secret-scan:
     name: secret scan

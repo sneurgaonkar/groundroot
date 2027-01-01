@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { addressState, cleanHost, isApp } from "./address.mjs";
 import { isPlaceholder, readConfig, section } from "./config.mjs";
 import { smoke } from "./smoke.mjs";
 
@@ -33,7 +34,7 @@ export function explain(output) {
     return "File storage (R2) isn't turned on in your Cloudflare account. In Cloudflare, open R2, turn it on, then run this again. It's free up to 10 GB, but Cloudflare asks for a payment method.";
   }
   if (/code: (10000|7403|9109)\b|authentication error|not authorized|not have permission|\b403 Forbidden/i.test(output)) {
-    return "Cloudflare refused, because the key used for this deploy isn't allowed to do that. In Cloudflare, open My Profile, then API Tokens, and edit the token this Worker's builds use. Add these under Account: Workers Scripts (Edit), D1 (Edit), Queues (Edit), Workers R2 Storage (Edit) and, for the search by meaning, Vectorize (Edit). Save it, then run the deploy again.";
+    return "Cloudflare refused, because the key used for this deploy isn't allowed to do that. In Cloudflare, open My Profile, then API Tokens, and edit the token this Worker's builds use. Add these under Account: Workers Scripts (Edit), D1 (Edit), Queues (Edit), Workers R2 Storage (Edit) and, for the search by meaning, Vectorize (Edit). For an address of your own, add under Zone: Workers Routes (Edit) and Zone (Read). Save it, then run the deploy again.";
   }
   if (/CLOUDFLARE_API_TOKEN|not logged in|code: 10001\b/i.test(output)) {
     return "There's no Cloudflare key for this deploy. Run it from Cloudflare's builds, or sign in first with: npx wrangler login";
@@ -98,7 +99,7 @@ export async function checkHealth({ url, version, fetch, sleep, tries, inARow = 
  * `run(command, args, { env, quiet })` answers { code, output, stdout }. Everything that
  * touches the outside comes in as a parameter, so the tests can play each failure.
  */
-export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, run, fetch, sleep, say }) {
+export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, /** An address of their own, beside the free one. */ domain = null, /** A person said yes to taking over an address that is in use. */ mayReplace = false, resolver, run, fetch, sleep, say }) {
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const config = readConfig(join(root, "wrangler.jsonc"));
   const settings = section(config, environment);
@@ -237,7 +238,25 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (result.code !== 0) say(`We couldn't update the alert about failed updates in the app. The deploy isn't affected.\n${explain(result.output)}`);
   }
 
+  /** Cloudflare's tool would take over an address that is in use, and ask nobody. */
+  async function connectDomain(previous) {
+    if (!domain) return;
+    const state = mayReplace ? "free" : await addressState({ host: domain, isOurs: isApp, fetch, resolver });
+    if (state === "taken" || state === "unknown") {
+      const why = state === "taken" ? `${domain} leads to something that doesn't answer as Groundroot` : `We couldn't check whether ${domain} is free`;
+      if (!previous?.isGroundroot) throw new DeployError(`${why}, so we stopped. Nothing changed. ${state === "taken" ? "Pick another address, or remove that one in Cloudflare under DNS first." : "Check your internet connection, then try again."}`);
+      // A broken app may be exactly what this upgrade repairs. Without a word about addresses, the ones it has stay as they are.
+      say(`${why}, so we leave the addresses as they are. The upgrade goes on.`);
+      return;
+    }
+    own = `https://${domain}`;
+    settings.routes = [{ pattern: domain, custom_domain: true }];
+    useChangedConfig();
+  }
+
   let previous;
+  /** The address to show. The checks use the free one, which works sooner. */
+  let own = null;
   try {
     say(`Building Groundroot ${version}.`);
     const built = await run("npm", ["run", "build"]);
@@ -248,6 +267,7 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (short.length > 0) {
       throw new DeployError(`${short.map((name) => `${name} is too short: it needs at least ${SECRETS[name]} characters.`).join("\n")}\nNothing was changed. Save a longer random value where this deploy gets its keys, then run it again.`);
     }
+    await connectDomain(previous);
     await resolveDatabases();
 
     // Written down before anything changes. docs/restore.md says how to use it.
@@ -293,12 +313,13 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
 
     say(`Checking ${url}`);
     // A brand new workers.dev address can take a few minutes to start working.
+    own ??= url;
     const health = await checkHealth({ url, version, fetch, sleep, tries: previous?.isGroundroot ? 24 : 60 });
     if (health.behindAccess) {
       if (withSmoke) throw new DeployError(`Groundroot ${version} is deployed to ${url}, but Cloudflare Access guards that address, so the live test couldn't run. The new version is live and unchecked.`);
       say(`Groundroot ${version} is deployed to ${url}, but Cloudflare Access guards that address, so its health was NOT checked. Open it and look for yourself.`);
       await tellOwner(UPGRADE_WORKED);
-      return { url, version, checked: false };
+      return { url: own, version, checked: false };
     }
     if (!health.ok) throw await goBack(previous, url, `Groundroot ${version} was put live but failed its health check. ${health.reason}`);
     if (withSmoke) {
@@ -306,8 +327,8 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
       if (problems.length > 0) throw await goBack(previous, url, `Groundroot ${version} was put live but failed the live test.\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
     }
     await tellOwner(UPGRADE_WORKED);
-    say(`Groundroot ${version} is live and healthy: ${url}`);
-    return { url, version, checked: true };
+    say(`Groundroot ${version} is live and healthy: ${own}`);
+    return { url: own, version, checked: true };
   } catch (error) {
     try {
       // A failed build stops before anyone asked what runs now. On a first install the answer was null.
@@ -341,6 +362,14 @@ export function runCommand(command, args, { env, quiet = false } = {}) {
   });
 }
 
+/** Empty when nobody set one, which is how GitHub passes a missing variable. */
+function domainFrom(text) {
+  if (!text) return null;
+  const host = cleanHost(text);
+  if (!host) throw new DeployError(`APP_DOMAIN is "${text}", which isn't an address we can use. Write it like groundroot.example.com. Nothing was changed.`);
+  return host;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const environment = args.includes("--env") ? args[args.indexOf("--env") + 1] : "";
@@ -355,6 +384,7 @@ async function main() {
     environment,
     withSmoke: args.includes("--smoke"),
     secrets: process.env,
+    domain: domainFrom(process.env.APP_DOMAIN),
     run: runCommand,
     fetch: globalThis.fetch,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
