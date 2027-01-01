@@ -15,7 +15,7 @@ import { checkValue, cleanText, sameValue, type FactValue } from "./values.ts";
 
 export type Fact = typeof facts.$inferSelect;
 export type FactType = (typeof FACT_TYPES)[number];
-export type FactSource = { kind: "person" | "website" | "document" | "call" | "import"; ref: string; quote?: string };
+export type FactSource = { kind: "person" | "website" | "document" | "call" | "import" | /** Someone else's website. */ "web"; ref: string; quote?: string };
 export type FactView = z.output<typeof factView>;
 
 const MOST = 1000;
@@ -137,7 +137,7 @@ export async function viewFacts(db: Db, where: SQL | undefined, order: SQL, limi
       createdAt: fact.createdAt.toISOString(), questioned: questioned && fact.status === "approved", newest,
       sources: sources.filter(({ source }) => source.factId === fact.id).map(({ source, title }) => ({
         kind: source.kind, quote: source.quote, seenAt: source.seenAt.toISOString(),
-        link: source.kind === "website" && URL.canParse(source.ref) && new URL(source.ref).protocol === "https:" ? source.ref : null,
+        link: (source.kind === "website" || source.kind === "web") && URL.canParse(source.ref) && new URL(source.ref).protocol === "https:" ? source.ref : null,
         label: source.kind === "person" ? people.get(source.ref) ?? UNKNOWN : source.kind === "document" ? title ?? "A document" : source.kind === "call" ? "A customer call" : source.ref,
       })),
     };

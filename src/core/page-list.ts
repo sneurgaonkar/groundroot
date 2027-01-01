@@ -42,7 +42,7 @@ export function pagesFor(role: Role, modules: readonly View[]): Page[] {
 export function actionsFor(role: Role, modules: readonly View[]): (Page & { /** The name of the button. null only opens the page. */ press: string | null })[] {
   const section = "Do something";
   return [
-    ...modules.filter((module) => module.enabled && module.roles.includes(role)).flatMap(({ name, actions }) => actions.map(({ title, button = title, page, words = "" }) => ({ to: `/m/${name}${page ? `/${page}` : ""}`, title, section, description: words, reads: [], press: button }))),
+    ...modules.filter((module) => module.enabled && module.roles.includes(role)).flatMap(({ name, actions }) => actions.map(({ title, button = title, page, section: part, words = "" }) => ({ to: `/m/${name}${page ? `/${page}` : ""}${part ? `?section=${part}` : ""}`, title, section, description: words, reads: [], press: button }))),
     ...fixedFor(role).flatMap(({ to, actions = [] }) => actions.filter((one) => !one.roles || one.roles.includes(role)).map(({ title, part, words = "" }) => ({ to: part ? `${to}#${part}` : to, title, section, description: words, reads: [], press: part === undefined ? title : null }))),
   ];
 }

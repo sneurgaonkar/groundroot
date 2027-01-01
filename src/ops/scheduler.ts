@@ -17,6 +17,7 @@ import { dropOldMessages } from "../current/messages.ts";
 import { openDb, type Db } from "../db/index.ts";
 import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { retireOldConnections } from "../connectors/index.ts";
+import { dropOldFiles } from "../learn/files.ts";
 import { modules } from "../modules/index.gen.ts";
 import { handleDeadRuns, syncActivity, syncAll, syncSignups } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
@@ -56,7 +57,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); } },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "search_text", "vectors"], run: expireCalls },
   // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
   { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "sources", "chat_turns", "outputs"], run: expireCrmTexts },

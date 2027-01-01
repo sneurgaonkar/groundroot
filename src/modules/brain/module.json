@@ -18,8 +18,8 @@
   ],
   "actions": [
     { "title": "Add a fact", "words": "new, knowledge", "min_role": "editor" },
-    { "title": "Suggest facts from your website", "button": "Suggest from your website", "words": "import, read website", "min_role": "editor" },
+    { "title": "Read your website, help docs or files for the Brain", "button": "Read website or files", "words": "set up, knowledge base, scrape, crawl, pdf, help center, faq, competitors", "min_role": "editor" },
     { "title": "Import facts", "button": "Import", "words": "upload, file, csv", "min_role": "editor" },
-    { "title": "Add a document", "words": "upload, file, note", "min_role": "editor" }
+    { "title": "Add a document", "section": "documents", "words": "upload, file, note", "min_role": "editor" }
   ]
 }

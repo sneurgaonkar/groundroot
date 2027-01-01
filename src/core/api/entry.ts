@@ -25,7 +25,7 @@ export const workspaceView = z.object({ name: z.string(), currency: z.string(), 
 const dataKinds = z.array(z.string());
 export const pageView = z.object({ name: z.string(), title: z.string(), section: z.string(), description: z.string(), needs: dataKinds, reads: dataKinds, dataReady: z.boolean() });
 /** `pages` has only those that the person may open. */
-export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: dataKinds, reads: dataKinds, pages: z.array(pageView), actions: z.array(z.object({ title: z.string(), button: z.string().nullable().optional(), page: z.string().optional(), words: z.string().optional() })) });
+export const moduleView = z.object({ name: z.string(), title: z.string(), description: z.string(), menu: z.object({ group: z.enum(MENU_GROUPS), note: z.string().nullable() }), release: z.number(), roles: z.array(role), enabled: z.boolean(), dataReady: z.boolean(), needs: dataKinds, reads: dataKinds, pages: z.array(pageView), actions: z.array(z.object({ title: z.string(), button: z.string().nullable().optional(), page: z.string().optional(), section: z.string().optional(), words: z.string().optional() })) });
 
 export const entryApi = {
   session: { method: "GET", path: "/api/session", access: "public", returns: z.object({

@@ -18,6 +18,8 @@ export const sticksOut = (page: Page): Promise<string[]> => page.evaluate(() => 
 /** With SHOTS=<folder> it also leaves pictures there, to look at. */
 export async function looksRight(page: Page, name: string, fullPage: boolean): Promise<void> {
   const shoot = async (how: string) => {
+    // From the top. A button that is half under the bar there counts as too small, but one scroll brings it out.
+    await page.evaluate(() => window.scrollTo(0, 0));
     const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
     expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
     expect(await squeezed(page), how).toEqual([]);

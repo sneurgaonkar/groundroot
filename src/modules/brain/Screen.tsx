@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { ApiFailure, call, download } from "../../web/api.ts";
-import { Button, Empty, ErrorNote, LateNote } from "../../web/parts.tsx";
+import { Button, Dialog, Empty, ErrorNote, LateNote, Load } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction } from "../../web/use.ts";
+import { LearnForm, useLearn } from "../../web/learn.tsx";
 import { PriceCalculator } from "./calculator.tsx";
 import { Documents } from "./documents.tsx";
 import { EditFact } from "./edit.tsx";
@@ -14,7 +15,8 @@ import { type Body, type Calculator, type KeepCurrent, main, type Playbook } fro
 import { PlaybookPage } from "./playbook.tsx";
 import { Questions } from "./questions.tsx";
 import { BrainContext } from "./shared.tsx";
-import { FromWebsite, ImportFiles } from "./transfer.tsx";
+import { ImportFiles } from "./transfer.tsx";
+import { Setup, SetupState } from "./setup.tsx";
 import { TYPES } from "./words.ts";
 
 export default function Screen({ body }: ScreenProps<Body | Calculator | KeepCurrent | Playbook>) {
@@ -29,7 +31,7 @@ function Main({ body: first }: { body: Body }) {
   const asked = useSearchParams()[0].get("add");
   const [body, setBody] = useState(first);
   const [old, setOld] = useState(false);
-  const [open, setOpen] = useState<{ kind: "add"; key?: string } | { kind: "import" | "website" } | null>(() => (first.canEdit && asked && asked in TYPES ? { kind: "add", key: `${asked}.` } : null));
+  const [open, setOpen] = useState<{ kind: "add"; key?: string } | { kind: "import" | "learn" } | null>(() => (first.canEdit && asked && asked in TYPES ? { kind: "add", key: `${asked}.` } : null));
   const saving = useAction();
   /** The change itself is saved by now, so a failure here only means that the page is out of date. */
   const reread = useCallback(async (): Promise<Body | null> => {
@@ -48,15 +50,26 @@ function Main({ body: first }: { body: Body }) {
   const done = useCallback(async (message: string) => { say(message); await reread(); }, [say, reread]);
   const brain = useMemo(() => ({ body, done, reread }), [body, done, reread]);
   const close = () => setOpen(null);
+  // How the reading of the website stands. Its drafts come onto the page while it goes on.
+  const learn = useLearn(body.canEdit);
+  const run = learn.data?.run ?? null, drafted = run?.found.reduce((sum, { drafts }) => sum + drafts, 0) ?? 0;
+  const seen = useRef<string>(undefined);
+  useEffect(() => {
+    if (!run) return;
+    const now = `${run.id} ${drafted} ${run.state}`;
+    if (seen.current !== undefined && seen.current !== now) void reread();
+    seen.current = now;
+  }, [run, drafted, reread]);
   const empty = body.facts.length + body.drafts.length + body.questions.length + body.documents.length === 0;
-  const add = <Button kind="main" onClick={() => setOpen({ kind: "add" })}>Add a fact</Button>;
+  const reading = run?.state === "running";
+  const add = (kind: "main" | "plain") => <Button kind={kind} onClick={() => setOpen({ kind: "add" })}>Add a fact</Button>;
   return (
     <BrainContext value={brain}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
-      {body.canEdit && (
+      {body.canEdit && !(empty && !reading) && (
         <div className="actions tools bar-tools">
-          {!empty && add}
-          <Button onClick={() => setOpen({ kind: "website" })}>Suggest from your website</Button>
+          {add("main")}
+          {!reading && <Button onClick={() => setOpen({ kind: "learn" })}>Read website or files</Button>}
           <Button onClick={() => setOpen({ kind: "import" })}>Import</Button>
           {!empty && <Button busy={saving.busy} busyLabel="Exporting…" onClick={() => void saving.run(async () => {
             await download("exportBrain", "brain.zip");
@@ -65,19 +78,26 @@ function Main({ body: first }: { body: Body }) {
         </div>
       )}
       {saving.failure && <ErrorNote failure={saving.failure} />}
-      {empty ? (
-        <Empty icon="brain" title="Nothing here yet" action={body.canEdit && add}>
-          {body.canEdit ? "The brain holds what your company says is true: what it sells, what a lead is, how it writes. Start with one fact." : "Once an owner or editor approves a fact, you'll find it here."}
-        </Empty>
-      ) : (
+      {run && <SetupState run={run} />}
+      {reading && learn.failure && <LateNote title="We can't see how far it is.">The reading goes on without this page. <Button onClick={() => void learn.reload()}>Try again</Button></LateNote>}
+      {!empty ? (
         <>
           <Questions />
           <Facts onAdd={(key) => setOpen({ kind: "add", key })}><Documents /></Facts>
         </>
+      ) : !body.canEdit ? (
+        <Empty icon="brain" title="Nothing here yet">Once an owner or editor approves a fact, you'll find it here.</Empty>
+      ) : !reading && (
+        <Setup learn={learn}>{add("plain")}<Button onClick={() => setOpen({ kind: "import" })}>Import</Button></Setup>
       )}
       {open?.kind === "add" && <EditFact from={null} suggest={open.key} onClose={close} />}
       {open?.kind === "import" && <ImportFiles onClose={close} />}
-      {open?.kind === "website" && <FromWebsite onClose={close} />}
+      {open?.kind === "learn" && (
+        <Dialog title="Read your website, help docs or files" onClose={close}>
+          <p className="before-form">AI drafts facts from what it reads, each with the words it comes from. Nothing counts until you approve it.</p>
+          <Load from={learn} name="your website">{(data) => <LearnForm learn={data} submit="Start reading" onCancel={close} onStarted={async () => { await learn.reload(); close(); }} />}</Load>
+        </Dialog>
+      )}
     </BrainContext>
   );
 }

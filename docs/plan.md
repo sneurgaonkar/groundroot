@@ -540,6 +540,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Meeting briefs | 6 PM, for tomorrow | Show the plain facts without a summary |
 | Weekly review | Monday, 6 AM | Fall back to the template |
 | Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
+| Build the Brain from a website, help docs, files and public pages of others | When someone starts it, one at a time | Keep what was found, and say which part is missing and why |
 | Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
 | Look for places for internal links, up to 200 pages a round | Daily until the round is done, a new one each month after someone started the first | The page waits for the next morning, and says what wasn't read |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
@@ -743,7 +744,7 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 4. Open the new address, enter the setup code and look around the sample company.
 5. Make a key in HubSpot and one in Google, following the steps on the page.
 6. Paste each one, or upload a CSV.
-7. Confirm which stages mean qualified, won and lost, then approve the brain facts suggested from your website.
+7. Confirm which stages mean qualified, won and lost, then go through the parts of the brain that were drafted from your website and files, and approve what is right.
 
 **ASSUMPTION:** the Deploy button creates the databases, bucket, queue, Workflows, schedule and search index in one go. Cloudflare's page names all of these except Workflows and schedules. Test it in Phase 0.
 

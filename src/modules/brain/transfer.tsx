@@ -101,33 +101,3 @@ function Choose({ preview, back, onClose }: { preview: Preview; back: () => void
     </div>
   );
 }
-
-export function FromWebsite({ onClose }: { onClose: () => void }) {
-  const { done } = useBrain();
-  const [found, setFound] = useState<Returns<"suggestFacts"> | null>(null);
-  if (!found) {
-    return (
-      <Dialog title="Suggest facts from your website" onClose={onClose}>
-        <Form submit="Read the website" busyLabel="Reading, this can take a minute…" onCancel={onClose} onSubmit={async (read) => {
-          const answer = await call("suggestFacts", { body: { address: read("address") } });
-          await done(answer.added > 0 ? `${plural(answer.added, "draft")} added from the website.` : "No new facts from the website.");
-          setFound(answer);
-        }}>
-          <p>AI reads up to five public pages and drafts facts from them, each with the words it comes from. Nothing counts until you approve it.</p>
-          <Field name="address" label="Your website" placeholder="https://" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} />
-        </Form>
-      </Dialog>
-    );
-  }
-  return (
-    <Dialog title="Suggest facts from your website" onClose={onClose}>
-      <div className="stack">
-        <p><strong>{found.added > 0 ? `${plural(found.added, "new draft")} to look at.` : "No new facts this time."}</strong></p>
-        {found.known > 0 && <p>{plural(found.known, "fact")} {found.known === 1 ? "was" : "were"} already here or set aside before.</p>}
-        {found.dropped > 0 && <p>{plural(found.dropped, "suggestion")} {found.dropped === 1 ? "was" : "were"} dropped, because the page doesn't say {found.dropped === 1 ? "it" : "them"} word for word.</p>}
-        <ul className="sources">{found.pages.map((page) => <li key={page.url}><code>{page.url}</code> <span className="muted">{page.read ? "Read." : page.note}</span></li>)}</ul>
-        <div className="actions"><Button kind="main" onClick={onClose}>{found.added > 0 ? "Look at the drafts" : "Close"}</Button></div>
-      </div>
-    </Dialog>
-  );
-}

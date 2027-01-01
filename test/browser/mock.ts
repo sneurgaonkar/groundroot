@@ -179,6 +179,7 @@ export const NO_COPY: Returns<"copyOut"> = { state: "off", running: false, datas
 export const COPY_ON: Returns<"copyOut"> = { ...NO_COPY, state: "on", dataset: "harborlane-data.groundroot", location: "US", quotes: true, tables: 14, lastOkAt: at("2027-03-01", "11:42") };
 
 const DEFAULTS: Answers = {
+  learn: { ai: "on", website: null, run: null },
   session: OWNER,
   module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : params.name === "ask" ? askPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   subPage: ({ params }) => homePage({ page: homeModule.pages.find((page) => page.name === params.page), body: null }),

@@ -5,7 +5,7 @@ import { API, type Api } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
 import { facts, user, workspace } from "../db/schema.ts";
-import { buildBrainRoutes } from "./routes.ts";
+import { brainRoutes } from "./routes.ts";
 
 export const ORIGIN = "https://hub.example";
 export const db = openDb(env);
@@ -22,15 +22,14 @@ export async function seedPeople(): Promise<void> {
 export const approved = (key: string, statement: string, more: Partial<typeof facts.$inferInsert> = {}) =>
   db.insert(facts).values({ id: `id-${key}`, key, type: key.split(".")[0] as "price", statement, status: "approved", approvedBy: "owner", approvedAt: new Date(0), reviewBy: "2099-01-01", ...more });
 
-type Key = "saveFact" | "approveFact" | "retireFact" | "confirmFact" | "acceptChange" | "rejectChange" | "shareCalculator" | "factHistory" | "answerDecision" | "document" | "saveDocument" | "exportBrain" | "previewImport" | "importBrain" | "suggestFacts";
-export const BRAIN_KEYS: Key[] = ["saveFact", "approveFact", "retireFact", "confirmFact", "acceptChange", "rejectChange", "shareCalculator", "factHistory", "answerDecision", "document", "saveDocument", "exportBrain", "previewImport", "importBrain", "suggestFacts"];
-const nothing: Parameters<typeof buildBrainRoutes>[0] = { ask: () => { throw new Error("no AI here"); }, fetcher: () => { throw new Error("no network here"); } };
+type Key = "saveFact" | "approveFact" | "retireFact" | "confirmFact" | "acceptChange" | "rejectChange" | "shareCalculator" | "factHistory" | "answerDecision" | "document" | "saveDocument" | "exportBrain" | "previewImport" | "importBrain" | "approveFacts";
+export const BRAIN_KEYS: Key[] = ["saveFact", "approveFact", "approveFacts", "retireFact", "confirmFact", "acceptChange", "rejectChange", "shareCalculator", "factHistory", "answerDecision", "document", "saveDocument", "exportBrain", "previewImport", "importBrain"];
 
 /** `as` is a role, which is also the person's id. */
-export async function call(key: Key, input: { as?: Role | null; id?: string; body?: unknown; raw?: BodyInit; query?: string } = {}, parts = nothing) {
+export async function call(key: Key, input: { as?: Role | null; id?: string; body?: unknown; raw?: BodyInit; query?: string } = {}) {
   const { as = "owner", id = "none", body, raw, query = "" } = input;
   const { method, path } = API[key] as Api[Key];
-  const app = buildApp(buildBrainRoutes(parts), { getActor: async () => as && { id: as, name: NAMES[as], email: `${as}@harborlane.example`, role: as, sessionId: "s1", twoStep: true } });
+  const app = buildApp(brainRoutes, { getActor: async () => as && { id: as, name: NAMES[as], email: `${as}@harborlane.example`, role: as, sessionId: "s1", twoStep: true } });
   const ctx = createExecutionContext();
   const response = await app.fetch(new Request(ORIGIN + path.replace(/:\w+/, encodeURIComponent(id)) + query, {
     method, headers: { origin: ORIGIN, "content-type": raw ? "application/octet-stream" : "application/json" }, ...(method !== "GET" && { body: raw ?? JSON.stringify(body ?? {}) }),

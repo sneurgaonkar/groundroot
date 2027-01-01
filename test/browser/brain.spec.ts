@@ -57,12 +57,28 @@ const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({
 const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
   session: owner, module: pageOf(body), saveFact: { id: "new" }, approveFact: { ok: true }, retireFact: { ok: true }, answerDecision: { ok: true }, document: DOC, saveDocument: { version: 4 }, previewImport: PREVIEW,
   importBrain: { facts: 2, approved: 1, documents: 1 }, factHistory: { versions: [FACTS[1]!, { ...FACTS[1]!, id: "old", status: "retired", statement: "The Standard plan is $7 per person per month.", value: { cents_per_person: 700 }, approvedAt: at("2026-02-01") }] },
-  suggestFacts: { added: 2, known: 1, dropped: 3, pages: [{ url: "https://quillmere.example/", read: true, note: null }, { url: "https://quillmere.example/pricing", read: false, note: "The website asks programs not to read this page." }] },
+  learn: { ai: "on", website: null, run: null }, startLearning: { ok: true }, approveFacts: { approved: 2 },
   exportBrain: file("groundroot-brain.zip", "PK"), ...more,
 });
 const press = (within: Page | Locator, name: string) => within.getByRole("button", { name, exact: true }).click();
-/** Opens a closed group of facts by keyboard. */
-const unfold = (page: Page, group: string) => page.locator("summary", { has: page.getByRole("heading", { name: group, exact: true }) }).press("Enter");
+/** Goes to another part of the Brain by keyboard. */
+const part = (page: Page, name: string) => page.getByRole("navigation", { name: "Parts of the Brain" }).getByRole("link", { name: new RegExp(`^${name}`) }).press("Enter");
+type Run = NonNullable<Returns<"learn">["run"]>;
+const RUNNING: Run = {
+  id: "r1", state: "running", startedAt: at("2027-03-01"), finishedAt: null, dropped: 0, problem: null, found: [{ section: "product", drafts: 1 }],
+  parts: [
+    { part: "website", about: "https://quillmere.example/", state: "reading", read: 12, total: 38, notes: [] }, { part: "docs", about: "https://help.quillmere.example/", state: "waiting", read: 0, total: 0, notes: [] },
+    { part: "web", about: "What others say about you and your competitors", state: "waiting", read: 0, total: 0, notes: [] },
+  ],
+};
+const READ: Run = {
+  ...RUNNING, state: "done", finishedAt: at("2027-03-01"), dropped: 3, found: [{ section: "product", drafts: 1 }, { section: "gtm", drafts: 1 }],
+  parts: [
+    { part: "website", about: "https://quillmere.example/", state: "done", read: 38, total: 38, notes: ["12 more pages were left out. Groundroot reads the ones that say most about your product."] },
+    { part: "docs", about: "https://help.quillmere.example/", state: "done", read: 9, total: 9, notes: [] },
+    { part: "web", about: "What others say about you and your competitors", state: "skipped", read: 0, total: 1, notes: ["Cloudflare didn't search the web, because your account has no AI Gateway credits. To add them, open AI Gateway in Cloudflare and load credits."] },
+  ],
+};
 const dialog = (page: Page) => page.getByRole("dialog");
 const said = (page: Page) => page.locator(".said");
 
@@ -75,7 +91,7 @@ test("loading, an error with another try, and an empty brain each say what to do
   await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
   server.now({ module: pageOf(EMPTY) });
   await press(page, "Try again");
-  await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Build your knowledge base" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
   await press(page, "Add a fact");
   await expect(dialog(page).getByLabel("The fact, in a sentence")).toBeVisible();
@@ -84,10 +100,10 @@ test("loading, an error with another try, and an empty brain each say what to do
 test("a reader finds approved facts and documents, and nothing to change", async ({ page, api }) => {
   await api(answers({ ...FULL, canEdit: false, drafts: [], questions: [], people: [] }, { session: reader }));
   await page.goto("/m/brain");
-  await expect(page.getByRole("heading", { name: "Prices" })).toBeVisible();
-  await expect(page.locator("main button")).toHaveText(["Read"]);
-  await expect(page.getByText("Being questioned")).toBeHidden();
-  await unfold(page, "Prices");
+  // Only what there is, and nothing about a setup.
+  await expect(page.getByRole("navigation", { name: "Parts of the Brain" }).getByRole("link")).toHaveText(["Overview 1", "Product 1", "How we count 3", "Documents 1"]);
+  await expect(page.locator("main button")).toHaveCount(0);
+  await part(page, "Product");
   await expect(page.getByText("Being questioned")).toBeVisible();
   await expect(page.getByText("Review due")).toHaveCount(1);
 });
@@ -103,14 +119,12 @@ test("search finds words, details and types", async ({ page, api }) => {
   await expect(page.getByText("1 fact found")).toBeVisible();
   await box.fill("zebra");
   await expect(page.getByText("0 facts found")).toBeVisible();
-  // Without a search, the groups are closed again, each with its count.
+  // Without a search, the parts are back, each with its count.
   await box.fill("");
-  await expect(page.locator("main details.kind")).toHaveText([/^Company1 fact/, /^Prices1 fact/, /^How we count2 facts/, /^Targets1 fact/]);
-  await expect(page.locator("main details.kind[open]")).toHaveCount(0);
-  await unfold(page, "How we count");
+  await expect(page.getByRole("navigation", { name: "Parts of the Brain" }).getByRole("link")).toHaveText(["Overview 1", "Product 1 1 new", "Features", "FAQ", "Sales enablement", "Competitors", "Go-to-market 1 new", "How we count 3", "Documents 1"]);
+  await part(page, "How we count");
   await expect(page.getByText("nobody imported")).toBeVisible();
-  await unfold(page, "How we count");
-  await expect(page.getByText("nobody imported")).toBeHidden();
+  await expect(page).toHaveURL(/section=counting/);
 });
 
 test("a link to a fact goes straight to it, and one to a missing fact offers to add it", async ({ page, api }) => {
@@ -143,15 +157,34 @@ test("a draft is approved by keyboard, next to what it replaces", async ({ page,
   await expect(page.getByRole("heading", { name: "Drafts to approve" })).toHaveCount(0);
 });
 
-test("many drafts show three first", async ({ page, api }) => {
-  const drafts = [1, 2, 3, 4, 5].map((n) => fact(`tone.rule_${n}`, `Rule number ${n}.`, { id: `d${n}`, newest: `d${n}`, status: "draft", approvedAt: null, approvedByName: null }));
-  await api(answers({ ...FULL, drafts }));
+test("the drafts of one part are approved together, and those from other websites one by one", async ({ page, api }) => {
+  const draft = (n: number, kind: "website" | "web"): Fact => fact(`price.plan_${n}`, `Plan ${n} costs $${n}.`, { id: `d${n}`, newest: `d${n}`, status: "draft", approvedAt: null, approvedByName: null, sources: [{ kind, label: `https://site-${n}.example/`, link: `https://site-${n}.example/`, quote: `Plan ${n} costs $${n}.`, seenAt: at("2027-02-26") }] });
+  const server = await api(answers({ ...FULL, drafts: [DRAFT, draft(2, "website"), draft(3, "web")] }));
+  await page.goto("/m/brain?section=product");
+  await expect(page.getByRole("heading", { name: "3 drafts to approve" })).toBeVisible();
+  await expect(page.getByText("One comes from other websites and needs a look of its own.")).toBeVisible();
+  await page.getByRole("button", { name: "Approve 2 together" }).press("Enter");
+  await expect(dialog(page)).toContainText("One replaces a fact that is in use.");
+  await press(dialog(page), "Approve them");
+  await expect(said(page)).toHaveText("Approved 2 facts.");
+  expect(server.last("approveFacts").body).toEqual({ facts: [{ id: "d1", replaces: "f-price.standard" }, { id: "d2", replaces: null }] });
+});
+
+test("an editor doesn't approve features in one go, because only an owner or a feature's keeper says it's live", async ({ page, api }) => {
+  const drafts = [1, 2].map((n) => fact(`feature.part_${n}`, `Part ${n} works.`, { id: `d${n}`, newest: `d${n}`, status: "draft", value: { state: "live" } }));
+  await api(answers({ ...FULL, drafts }, { session: { ...owner, person: { ...owner.person!, role: "editor" } } }));
   await page.goto("/m/brain");
-  const list = page.getByRole("region", { name: "Drafts to approve" });
-  await expect(list.locator(".fact")).toHaveCount(3);
-  await list.getByRole("button", { name: "Show 2 more drafts" }).press("Enter");
-  await expect(list.locator(".fact")).toHaveCount(5);
-  await expect(list.getByRole("button", { name: "Show fewer drafts" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "2 drafts to approve" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Approve (all|\d)/ })).toHaveCount(0);
+});
+
+test("a question is its own title, and its answer shows once", async ({ page, api }) => {
+  const answer = "Yes. Every plan has a free trial of 14 days.";
+  await api(answers({ ...FULL, drafts: [], facts: [fact("buyer_question.free_trial", answer, { value: { question: "Can I try it first?" }, sayLine: answer })] }));
+  await page.goto("/m/brain?section=faq");
+  await expect(page.getByRole("heading", { name: "Can I try it first?" })).toBeVisible();
+  await expect(page.getByText(answer)).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Open the buyer questions" })).toHaveAttribute("href", "/m/brain/buyer-questions");
 });
 
 test("a refused approval says why, in its place", async ({ page, api }) => {
@@ -189,8 +222,7 @@ test("facts that numbers count by have their own forms", async ({ page, api }) =
   const server = await api(answers());
   await page.goto("/m/brain");
   const last = () => server.last("saveFact").body as { value: unknown; approve: boolean };
-  await unfold(page, "How we count");
-  await unfold(page, "Targets");
+  await part(page, "How we count");
   await press(page, "Edit: New lead");
   await dialog(page).getByLabel("Contacts that someone imported").selectOption("nothing");
   await dialog(page).getByLabel("I approve this").check();
@@ -216,7 +248,7 @@ test("facts that numbers count by have their own forms", async ({ page, api }) =
 test("when someone else was faster, you see theirs, keep your text, and can save on top", async ({ page, api }) => {
   const server = await api(answers({ ...FULL, drafts: [] }, { saveFact: new Refusal(409, "fact_changed", "Someone else changed this fact while you had it open.", "Your text is still here.") }));
   await page.goto("/m/brain");
-  await unfold(page, "Company");
+  await part(page, "Overview");
   await press(page, "Edit: What we do");
   await dialog(page).getByLabel("The fact, in a sentence").fill("My words.");
   server.now({ module: pageOf({ ...FULL, drafts: [], facts: [fact("company.what_we_do", "Their words.", { id: "theirs", newest: "theirs" })] }) });
@@ -232,7 +264,7 @@ test("when someone else was faster, you see theirs, keep your text, and can save
 test("a saved change still counts as saved when the page can't refresh", async ({ page, api }) => {
   const server = await api(answers());
   await page.goto("/m/brain");
-  await unfold(page, "Targets");
+  await part(page, "How we count");
   await press(page, "Retire: Leads");
   server.now({ module: REFUSED });
   await press(dialog(page), "Retire it");
@@ -247,7 +279,7 @@ test("a saved change still counts as saved when the page can't refresh", async (
 test("history shows each version, and Escape gives focus back", async ({ page, api }) => {
   await api(answers());
   await page.goto("/m/brain");
-  await unfold(page, "Prices");
+  await part(page, "Product");
   const open = page.getByRole("button", { name: "History: Standard" });
   await open.press("Enter");
   await expect(dialog(page).getByText("The Standard plan is $7 per person per month.")).toBeVisible();
@@ -275,6 +307,7 @@ test("a question is answered by choosing a side, or closed with a reason", async
 test("a document is drawn safely: no HTML from it, and no link that runs something", async ({ page, api }) => {
   const server = await api(answers());
   await page.goto("/m/brain");
+  await part(page, "Documents");
   await press(page, "Read Messaging guide");
   const paper = page.locator(".paper");
   await expect(paper.getByRole("heading", { name: "Who we talk to" })).toBeVisible();
@@ -293,6 +326,7 @@ test("a document is drawn safely: no HTML from it, and no link that runs somethi
 test("a new document gets its address from its title", async ({ page, api }) => {
   const server = await api(answers(FULL, { saveDocument: new Refusal(409, "document_exists", "There is already a document at this address.", "Choose another title.") }));
   await page.goto("/m/brain");
+  await part(page, "Documents");
   await press(page, "Add a document");
   await dialog(page).getByLabel("Title").fill("FAQ for clinics & nurses");
   await press(dialog(page), "Save");
@@ -330,45 +364,107 @@ test("export downloads, and a refusal shows on the page", async ({ page, api }) 
   await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
 });
 
-test("website suggestions say what was found, and say plainly when the AI is off", async ({ page, api }) => {
-  const server = await api(answers(FULL, { suggestFacts: new Refusal(409, "ai_off", "AI is switched off.", "Add a key in Settings, or add facts by hand.") }));
+test("the first page after setup starts with the website, and goes to the Brain", async ({ page, api }) => {
+  const session = { ...OWNER, sampleLoaded: false, modules: [...OWNER.modules, { ...OWNER.modules[0]!, name: "brain", title: "Brain", description: "What your company agreed on." }] };
+  const server = await api({ ...answers(EMPTY), session });
+  await page.goto("/welcome");
+  await page.getByLabel("Your website").fill("quillmere.example");
+  await page.getByLabel("Also look at what others say").uncheck();
+  server.now({ learn: { ai: "on", website: null, run: RUNNING } });
+  await page.getByRole("button", { name: "Build my knowledge base" }).press("Enter");
+  await expect(page).toHaveURL(/\/m\/brain$/);
+  await expect(page.getByRole("heading", { name: "Building your knowledge base" })).toBeVisible();
+  expect(server.last("startLearning").body).toMatchObject({ website: "quillmere.example", web: false, files: [] });
+});
+
+test("when the page loses sight of a reading, it says so and can ask again", async ({ page, api }) => {
+  const server = await api(answers(EMPTY, { learn: { ai: "on", website: null, run: RUNNING } }));
   await page.goto("/m/brain");
-  await press(page, "Suggest from your website");
-  await dialog(page).getByLabel("Your website").fill("quillmere.example");
-  await press(dialog(page), "Read the website");
-  await expect(dialog(page).getByRole("alert")).toContainText("AI is switched off.");
-  server.now({ suggestFacts: answers().suggestFacts });
-  await press(dialog(page), "Read the website");
-  await expect(dialog(page)).toContainText("2 new drafts to look at.");
-  await expect(dialog(page)).toContainText("3 suggestions were dropped");
-  await expect(dialog(page)).toContainText("asks programs not to read");
-  await press(dialog(page), "Look at the drafts");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText("12 of 38 pages")).toBeVisible();
+  server.now({ learn: REFUSED });
+  await expect(page.getByText("We can't see how far it is.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("12 of 38 pages")).toBeVisible();
+  server.now({ learn: { ai: "on", website: null, run: RUNNING } });
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByText("We can't see how far it is.")).toBeHidden();
+});
+
+test("an empty Brain is set up from one address, and fills while it reads", async ({ page, api }) => {
+  const server = await api(answers(EMPTY, { learn: { ai: "on", website: "https://quillmere.example", run: null }, uploadToLearn: { id: "file-000001", name: "deck.pdf", texts: 2, cut: false } }));
+  await page.goto("/m/brain");
+  await expect(page.getByLabel("Your website")).toHaveValue("https://quillmere.example");
+  await page.getByLabel("Help docs").fill("help.quillmere.example");
+  await page.getByLabel("Files (optional)").setInputFiles({ name: "deck.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
+  await expect(page.getByLabel("Keep what is in the files inside the team")).toBeChecked();
+  server.now({ learn: { ai: "on", website: null, run: { ...RUNNING, found: [] } } });
+  await page.getByRole("button", { name: "Build my knowledge base" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Building your knowledge base" })).toBeVisible();
+  expect(server.last("startLearning").body).toEqual({ website: "https://quillmere.example", docs: "help.quillmere.example", files: ["file-000001"], teamOnly: true, web: true });
+  await expect(page.getByText("12 of 38 pages")).toBeVisible();
+  server.now({ learn: { ai: "on", website: null, run: READ }, module: pageOf(FULL) });
+  await expect(page.getByText("Groundroot read your sources and added 2 drafts")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "1 draft to approve" })).toBeVisible();
+  await expect(page.getByText("no AI Gateway credits")).toBeVisible();
+  await expect(page.getByText("3 suggestions were left out")).toBeVisible();
+});
+
+test("a file that can't be read is named, and isn't sent twice when it can", async ({ page, api }) => {
+  const server = await api(answers(FULL, { uploadToLearn: new Refusal(400, "learn_file_kind", "We can't read this kind of file.", "Use a PDF.") }));
+  await page.goto("/m/brain");
+  await press(page, "Read website or files");
+  const form = dialog(page), file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("x") });
+  await form.getByLabel("Files (optional)").setInputFiles(file("old.key"));
+  await press(form, "Start reading");
+  await expect(form.getByText("old.key: We can't read this kind of file. Use a PDF.")).toBeVisible();
+  server.now({ uploadToLearn: { id: "file-000002", name: "faq.txt", texts: 1, cut: false }, startLearning: new Refusal(400, "website_address", "We can't read that address.", "Enter another.", { docs: "Enter the address of a public page." }) });
+  await form.getByLabel("Files (optional)").setInputFiles(file("faq.txt"));
+  await press(form, "Start reading");
+  await expect(form.getByText("Enter the address of a public page.")).toBeVisible();
+  const uploads = () => server.sent.filter(({ key }) => key === "uploadToLearn").length, sent = uploads();
+  server.now({ startLearning: { ok: true } });
+  await press(form, "Start reading");
+  await expect(form).toHaveCount(0);
+  expect(uploads()).toBe(sent);
+});
+
+test("without AI the setup says so, and facts can still be added by hand", async ({ page, api }) => {
+  await api(answers(EMPTY, { learn: { ai: "off", website: null, run: null } }));
+  await page.goto("/m/brain");
+  await expect(page.getByText("can't read your website while the AI is off")).toBeVisible();
+  await expect(page.getByLabel("Your website")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add a fact" })).toBeVisible();
+});
+
+test("a setup that read nothing says why", async ({ page, api }) => {
+  await api(answers(FULL, { learn: { ai: "on", website: null, run: { ...READ, state: "failed", found: [], problem: { what: "We couldn't read any page of that website.", next: "Check the address." } } } }));
+  await page.goto("/m/brain");
+  await expect(page.getByRole("note")).toContainText("We couldn't read any page of that website.");
 });
 
 // --- How it looks and reads ---
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
-const looks: [name: string, body: Body, open: (page: Page) => Promise<unknown>][] = [
-  ["page", FULL, async (page) => { await page.getByText("Where it comes from").first().click(); await unfold(page, "Prices"); }],
+const looks: [name: string, body: Body, open: (page: Page) => Promise<unknown>, more?: Answers][] = [
+  ["page", FULL, async (page) => { await part(page, "Product"); await page.getByText("Where it comes from").first().click(); }],
   ["empty", EMPTY, async () => undefined],
-  ["edit", FULL, async (page) => { await unfold(page, "Prices"); await press(page, "Edit: Standard"); }],
+  ["edit", FULL, async (page) => { await part(page, "Product"); await press(page, "Edit: Standard"); }],
   ["add", FULL, async (page) => { await press(page, "Add a fact"); await press(dialog(page), "Add a detail"); await press(dialog(page), "Save"); }],
-  ["history", FULL, async (page) => { await unfold(page, "Prices"); await press(page, "History: Standard"); }],
-  ["document", FULL, (page) => press(page, "Read Messaging guide")],
+  ["history", FULL, async (page) => { await part(page, "Product"); await press(page, "History: Standard"); }],
+  ["document", FULL, async (page) => { await part(page, "Documents"); await press(page, "Read Messaging guide"); }],
   ["import", FULL, async (page) => { await press(page, "Import"); await dialog(page).getByLabel("File").setInputFiles({ name: "brain.zip", mimeType: "application/zip", buffer: Buffer.from("PK") }); await press(dialog(page), "Look at it first"); await dialog(page).getByText("facts/broken.md").waitFor(); }],
-  ["website", FULL, async (page) => { await press(page, "Suggest from your website"); await dialog(page).getByLabel("Your website").fill("quillmere.example"); await press(dialog(page), "Read the website"); await dialog(page).getByText("2 new drafts").waitFor(); }],
+  ["reading", { ...FULL, facts: [], questions: [], documents: [], drafts: [DRAFT] }, async (page) => { await page.getByText("12 of 38 pages").waitFor(); }, { learn: { ai: "on", website: null, run: RUNNING } }],
+  ["website", FULL, async (page) => { await page.getByText("no AI Gateway credits").waitFor(); await press(page, "Read website or files"); await dialog(page).getByLabel("Your website").waitFor(); }, { learn: { ai: "on", website: null, run: READ } }],
 ];
-for (const [name, body, open] of looks) {
+for (const [name, body, open, more] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {
-    await api(answers(body));
+    await api(answers(body, more));
     await page.goto("/m/brain");
-    await page.locator(".tools").waitFor();
+    await page.getByRole("button", { name: "Add a fact" }).waitFor();
     await open(page);
     const shoot = async (how: string) => {
       const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
-      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage: name === "page" || name === "empty" });
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage: ["page", "empty", "reading"].includes(name) });
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
     await shoot("light");

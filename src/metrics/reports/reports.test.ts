@@ -96,6 +96,14 @@ describe("the sample company", () => {
     }
   });
 
+  test("on the first days of a fiscal year, where companies stop still has last year in it", async () => {
+    const report = await buildReport({ ...ctx, now: new Date("2027-01-01T18:00:00Z") }, "funnel");
+    const drop = table(report, "drop");
+    expect(drop.note).toContain("since Jan 1, 2026");
+    expect(drop.rows.map((row) => row.values[0])).toEqual(funnelKey(rows, zone).reached("2026-01-01", "2027-01-01"));
+    expect(drop.rows[0]!.opens[0]).toMatchObject({ from: "2026-01-01", to: "2027-01-01" });
+  });
+
   test("the search report finds what was planted, and nothing else", async () => {
     const report = await buildReport(ctx, "search");
     const labels = (id: string, keep: (values: (number | null)[]) => boolean = () => true) => table(report, id).rows.filter((row) => keep(row.values)).map((row) => row.label).sort();

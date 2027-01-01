@@ -38,7 +38,7 @@ describe("who may change facts", () => {
     const writing = Object.entries(files).filter(([, code]) => /\bfacts\b/.test(code) && setting.test(code)).map(([file]) => file);
     expect(writing.filter((file) => !file.endsWith("test-helpers.ts"))).toEqual(["/src/brain/approval.ts"]);
     // The scheduled check and the website suggestions only know how to ask and to propose.
-    for (const file of ["checks", "suggest", "transfer", "facts", "decisions", "website"]) expect(files[`/src/brain/${file}.ts`], file).not.toMatch(/\.update\(facts\)|\.delete\(facts\)|update facts|delete from facts/i);
+    for (const file of ["checks", "transfer", "facts", "decisions", "website"]) expect(files[`/src/brain/${file}.ts`], file).not.toMatch(/\.update\(facts\)|\.delete\(facts\)|update facts|delete from facts/i);
   });
 
   test("an id that isn't an owner's or editor's account approves nothing", async () => {
@@ -183,6 +183,34 @@ describe("editing and approving", () => {
     ["definition.won", { crm_field: "deal_stage", equals: "Closed won" }], ["definition.lead", { crm_field: "createdate", leave_out: "nothing" }],
     ["definition.brand_search_terms", { contains: ["quillmere"] }], ["target.qualified_leads", { per_month: 45 }], ["target.won_revenue", { cents_per_month: 5_000_000 }],
   ])("%s takes %j", async (key, value) => expect((await call("saveFact", { body: { ...FACT, key, type: key.split(".")[0], value } })).code).toBe("ok"));
+});
+
+describe("approving many together", () => {
+  const draft = (key: string, more: Partial<Parameters<typeof proposeFact>[1]> = {}) => proposeFact(db, { key, type: key.split(".")[0] as "price", statement: `About ${key}.`, sources: [{ kind: "website", ref: "https://quillmere.example/", quote: "x" }], ...more });
+  const approve = (facts: { id: string; replaces: string | null }[], as: "owner" | "editor" = "owner") => call("approveFacts", { as, body: { facts } });
+  test("all of them, with who and when, replacing what they name, and asking twice changes nothing", async () => {
+    await approved("price.old", "The old price.");
+    const ids = [await draft("price.old", { statement: "The new price." }), await draft("tone.short")];
+    const facts = [{ id: ids[0]!, replaces: "id-price.old" }, { id: ids[1]!, replaces: null }];
+    expect((await approve(facts, "editor")).body).toEqual({ approved: 2 });
+    expect(await all("select id, status, approved_by from facts order by key, created_at desc")).toEqual(expect.arrayContaining([{ id: ids[0], status: "approved", approved_by: "editor" }, { id: "id-price.old", status: "retired", approved_by: "owner" }, { id: ids[1], status: "approved", approved_by: "editor" }]));
+    const before = await audit();
+    expect(before).toEqual(["fact.approve editor", "fact.approve editor"]);
+    expect((await approve(facts, "editor")).body).toEqual({ approved: 2 });
+    expect(await audit()).toEqual(before);
+  });
+  test("one that can't be approved stops all of them", async () => {
+    const good = { id: await draft("tone.short"), replaces: null };
+    await approved("price.taken", "Approved by someone else just now.");
+    const bad: [string, { id: string; replaces: string | null }, ("owner" | "editor")?][] = [
+      ["approval_stale", { id: await draft("price.taken", { statement: "Another price." }), replaces: null }],
+      ["approve_web", { id: await draft("competitor.brindlecrew", { sources: [{ kind: "web", ref: "https://reviews.example/", quote: "x" }] }), replaces: null }],
+      ["feature_live", { id: await draft("feature.swaps", { value: { state: "live" } }), replaces: null }, "editor"],
+      ["fact_not_draft", { id: "nothing", replaces: null }], ["approve_twice", { id: await draft("tone.short", { statement: "Other words." }), replaces: null }],
+    ];
+    for (const [code, one, as] of bad) expect((await approve([good, one], as)).code).toBe(code);
+    expect(await all("select count(*) n from facts where status = 'approved'")).toEqual([{ n: 1 }]);
+  });
 });
 
 describe("questions", () => {

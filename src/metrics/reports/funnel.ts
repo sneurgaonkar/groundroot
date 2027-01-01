@@ -56,6 +56,8 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
   const usual = weeksUpTo(addDays(period.from, -7), USUAL_WEEKS), weeks = weeksUpTo(addDays(period.to, -6), TREND_WEEKS);
   const thisYear = fiscalMonths(now, fiscalYearStartMonth), firstDay = thisYear[0]!.from;
   const years = [thisYear, fiscalMonths(addDays(firstDay, -1), fiscalYearStartMonth)];
+  // In the first month of a fiscal year hardly anyone has had the time to get further, so last year stays in.
+  const since = thisYear.length > 1 ? firstDay : years[1]![0]!.from;
   const periods = [period, before, ...usual, ...weeks, ...years.flat()];
   const spans = periods.map((one) => spanOf(one, timeZone));
   const [{ sources, without, from }, words] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS)]);
@@ -93,13 +95,13 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
   const opens = (show: Step, days: Period): Opens => ({ show, part: null, ...days });
   const columns = [{ title: OWN.funnel_lead.title, unit: "count" as const }, { title: OWN.funnel_qualified.title, unit: "count" as const }, { title: OWN.funnel_deal.title, unit: "count" as const }, { title: OWN.funnel_won.title, unit: "count" as const }];
   const tables: ReportTable[] = [];
-  const cohort = half || !from.leads || from.leads !== from.deals ? null : await reached(ctx, from, spanOf({ from: firstDay, to: now }, timeZone));
+  const cohort = half || !from.leads || from.leads !== from.deals ? null : await reached(ctx, from, spanOf({ from: since, to: now }, timeZone));
   if (cohort && cohort[0]! > 0) {
     const shown = (step: Step) => OWN[step].title;
     tables.push({
-      id: "drop", title: "Where companies stop", note: `Companies that became a lead since ${formatDay(firstDay)}, and how many of them have got further so far. Newer ones may still.`, rowTitle: "Step", bars: true,
+      id: "drop", title: "Where companies stop", note: `Companies that became a lead since ${formatDay(since)}, and how many of them have got further so far. Newer ones may still.`, rowTitle: "Step", bars: true,
       columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }],
-      rows: STEPS.map((step, i) => ({ label: shown(step), values: [cohort[i]!, cohort[i]! / cohort[0]!, i === 0 || cohort[i - 1] === 0 ? null : cohort[i]! / cohort[i - 1]!], opens: [i === 0 ? opens(step, { from: firstDay, to: now }) : null, null, null] })),
+      rows: STEPS.map((step, i) => ({ label: shown(step), values: [cohort[i]!, cohort[i]! / cohort[0]!, i === 0 || cohort[i - 1] === 0 ? null : cohort[i]! / cohort[i - 1]!], opens: [i === 0 ? opens(step, { from: since, to: now }) : null, null, null] })),
     });
   }
   let at = 2 + USUAL_WEEKS + TREND_WEEKS;
