@@ -4,6 +4,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 ## 0.1.2 (Unreleased)
 
+- The app's files come from a Cloudflare location near you again, and no longer make the trip to where your database is. The first page opens sooner, above all far from it.
 - Connections shows the logo of each tool.
 - The logo and the menu on the left stay where they are while a page scrolls.
 

@@ -1,5 +1,7 @@
-// Serves the built screens. The Worker sees every request first, so that a
-// password never travels over plain http and a missing file is never cached.
+// Serves the built screens. Files that exist never get here: Cloudflare sends
+// them from near the visitor (see "assets" in wrangler.jsonc). Everything else
+// does, so that a password never travels over plain http and a missing file is
+// never kept.
 import { API_HEADERS } from "./http.ts";
 import { AppError, defineErrors } from "./errors.ts";
 import { newId } from "./ids.ts";
@@ -44,11 +46,16 @@ export const isApi = (request: Request): boolean => /^\/(api(\/|$)|healthz$|mcp$
 
 /** The headers of these answers come from src/web/public/_headers. */
 export async function servePage(request: Request, env: Env): Promise<Response> {
-  const response = await env.ASSETS.fetch(request);
-  // An unknown address gets the app's start page. That is right for a page, but
-  // a script that an update removed must be missing, not a page kept for a year.
-  if (new URL(request.url).pathname.startsWith("/assets/") && response.headers.get("content-type")?.startsWith("text/html")) {
-    return new Response("Not found. Reload the page.", { status: 404, headers: { ...API_HEADERS, "content-type": "text/plain; charset=utf-8" } });
-  }
-  return response;
+  const url = new URL(request.url);
+  const found = await env.ASSETS.fetch(request);
+  if (found.status !== 404) return found;
+  // A script that an update removed has to be missing, not a page that the browser keeps for a year.
+  if (url.pathname.startsWith("/assets/")) return new Response("Not found. Reload the page.", { status: 404, headers: { ...API_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+  // Every page of the app is the same file. The screens read the address and show the right one.
+  const page = await env.ASSETS.fetch(new Request(new URL("/", url), { method: request.method, headers: request.headers }));
+  // That file has the headers of "/". Some addresses have more, such as the ones that search engines must leave out.
+  const headers = new Headers(page.headers);
+  const robots = found.headers.get("x-robots-tag");
+  if (robots) headers.set("x-robots-tag", robots);
+  return new Response(page.body, { status: page.status, headers });
 }

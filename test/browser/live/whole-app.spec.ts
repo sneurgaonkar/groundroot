@@ -36,6 +36,25 @@ function watch(page: Page): Page {
   page.on("response", (response) => { if (response.status() >= 500) problems.push(`${response.status()} ${new URL(response.url()).pathname}`); });
   return page;
 }
+
+// The made-up answers of the other browser tests don't go through the Worker, so only this sees how files, pages and the API share the addresses.
+test("files, pages and the API each answer as they should", async ({ request }) => {
+  const get = async (path: string, headers = {}) => { const answer = await request.get(HUB + path, { headers, maxRedirects: 0 }); return { status: answer.status(), headers: answer.headers(), text: await answer.text() }; };
+  const start = await get("/");
+  const script = /src="(\/assets\/[^"]+\.js)"/.exec(start.text)![1]!;
+  expect(await get(script)).toMatchObject({ status: 200, headers: { "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" } });
+  // As a browser asks for a page, which Cloudflare may treat in its own way.
+  const gone = await get("/assets/gone-1a2b.js", { "sec-fetch-mode": "navigate" });
+  expect(gone).toMatchObject({ status: 404, headers: { "cache-control": "no-store" } });
+  for (const path of ["/people", "/m/numbers?metric=leads", "/shared"]) {
+    const page = await get(path, { "sec-fetch-mode": "navigate" });
+    expect(page).toMatchObject({ status: 200, text: start.text, headers: { "cache-control": "no-cache", "content-security-policy": start.headers["content-security-policy"] } });
+    expect(page.headers["x-robots-tag"] ?? null).toBe(path === "/shared" ? "noindex, nofollow, noarchive" : null);
+  }
+  expect((await request.post(`${HUB}/people`, { data: "a=b" })).status()).toBe(405);
+  expect(await get("/api/nothing", { "sec-fetch-mode": "navigate" })).toMatchObject({ status: 404, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+});
+
 async function signIn(page: Page, person: typeof OWNER) {
   await page.getByLabel("Email").fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
