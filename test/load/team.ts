@@ -10,7 +10,7 @@ import { DAY, dayOf, idOf, pick, rare, say, spread, text, THINGS, word, writer, 
 
 export type TeamSize = { contacts: number; companies: number; signups: number; messages: number };
 const MOST_TOPICS = 500, MOST_DRAFTS = 300, MOST_FILES = 300, MOST_VERSIONS = 10, MOST_TURNS = 50;
-export const RULES = { signup: "signed_up", steps: [{ name: "Made a schedule", event: "schedule_made" }, { name: "Invited the team", event: "team_invited" }, { name: "Published a week", event: "week_published" }], use: "shift_filled", domains: ["harborlane.example"], testers: [] };
+export const RULES = { signup: "signed_up", steps: [{ name: "Made a schedule", event: "schedule_made" }, { name: "Invited the team", event: "team_invited" }, { name: "Published a week", event: "week_published" }], use: "shift_filled", domains: ["harborlane.example"], testers: [], dailyTotals: true };
 
 export async function fillTeam(insert: Insert, size: TeamSize, now: number, secret: string): Promise<void> {
   const addSignup = insert("signups", "id source_id external_id signed_up_at last_seen_at company_id lead_id steps_json left_out");

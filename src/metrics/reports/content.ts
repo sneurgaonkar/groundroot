@@ -33,7 +33,7 @@ const LIST = new Intl.ListFormat("en-US");
 
 export async function content(ctx: MetricsContext): Promise<Report> {
   const { period, before } = windows(ctx, CONTENT_WEEKS);
-  const [{ articles, searches, pages, read }, site] = await Promise.all([readContent(ctx, { period, before }), lastSiteRead(ctx.db)]);
+  const [{ articles, searches, pages, read, site: listed }, site, weeks] = await Promise.all([readContent(ctx, { period, before }), lastSiteRead(ctx.db), articleWeeks(ctx, period)]);
   const empty: Report = { report: "content", period, before, currency: ctx.workspace.currency, main: "", numbers: [], trend: null, standouts: { state: "nothing", say: "Nothing to compare yet.", held: [], found: [] }, tables: [], notes: [], asOf: null };
   if (articles.length === 0) {
     return { ...empty, main: pages === 0
@@ -43,7 +43,6 @@ export async function content(ctx: MetricsContext): Promise<Report> {
   }
   if (!searches) return { ...empty, main: `Your website has ${articles.length} ${articles.length === 1 ? "article" : "articles"}. To say what to do with them, Groundroot needs search numbers. Connect Google Search Console, or upload rankings.` };
 
-  const weeks = await articleWeeks(ctx, period);
   const totals = (field: "clicks" | "views", half: 0 | 1) => articles.reduce((sum, one) => sum + one[field][half], 0);
   const cards = (["article_clicks", "article_views"] as const).filter((id) => id === "article_clicks" || searches.hasViews).map((id): ReportCard => {
     const field = id === "article_clicks" ? "clicks" : "views";
@@ -66,7 +65,7 @@ export async function content(ctx: MetricsContext): Promise<Report> {
     : `${busy} of your ${articles.length} articles ${busy === 1 ? "needs" : "need"} work: ${LIST.format(work.map((action) => `${by.get(action)!.length} ${TABLES[action].short}`))}.`;
 
   const linked = articles.filter((one) => one.linksIn !== null).length;
-  const linksOn = linked === 0 ? null : (await listSitePages(ctx.db)).map((page) => page.linksOn).filter((day) => day !== null).sort()[0] ?? null;
+  const linksOn = linked === 0 ? null : listed.map((page) => page.linksOn).filter((day) => day !== null).sort()[0] ?? null;
   return {
     ...empty, main, numbers: cards.map((card, i) => numberOf(card, searches.whole[1] ? totals(i === 0 ? "clicks" : "views", 1) : null)),
     trend: trendOf(cards[0]!, "Clicks from Google on all articles together, in each week."), standouts: standoutsOf(cards, ["article_clicks", "article_views"]),

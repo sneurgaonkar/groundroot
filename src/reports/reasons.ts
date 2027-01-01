@@ -97,10 +97,10 @@ async function reasons(db: Db): Promise<Map<string, string>> {
 }
 
 type Shown = Pick<Report, "report"> & { tables: { rows: { note?: string | undefined; link?: string | undefined }[] }[] };
+/** Only the Content report has any. */
+export const reasonsFor = async (db: Db, report: Report["report"]): Promise<ReadonlyMap<string, string>> => (report === "content" ? reasons(db) : new Map());
 /** Puts each reason in the place of code's sentence, where the two still belong together. */
-export async function withReasons<R extends Shown>(db: Db, report: R): Promise<R> {
-  if (report.report !== "content") return report;
-  const known = await reasons(db);
+export function withReasons<R extends Shown>(report: R, known: ReadonlyMap<string, string>): R {
   if (known.size === 0) return report;
   return { ...report, tables: report.tables.map((table) => ({ ...table, rows: table.rows.map((row) => ({ ...row, note: (row.note && row.link && known.get(keyOf(row.link, row.note))) || row.note })) })) };
 }

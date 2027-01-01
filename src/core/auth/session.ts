@@ -6,8 +6,9 @@ import { isAPIError } from "better-auth/api";
 import { makeSignature } from "better-auth/crypto";
 import { betterAuth } from "better-auth/minimal";
 import { twoFactor as twoFactorPlugin } from "better-auth/plugins/two-factor";
-import { and, eq, gt, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, lte, or, relations, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { drizzle } from "drizzle-orm/d1";
 import { openDb, type Db } from "../../db/index.ts";
 import { account, attempts, session, twoFactor, user, verification } from "../../db/schema.ts";
 import { auditInsert } from "../audit.ts";
@@ -55,13 +56,17 @@ function cookiesFor(request: Request) {
 /** How long someone has for the second step. */
 export const CODE_STEP_LIFE = 10 * 60_000;
 
-export async function openAuth(db: Db, env: Env, request: Request) {
+/** What the library needs to ask for a session and its person in one trip. Every request starts with that question. */
+const LINKED = { user, session, ofSession: relations(session, ({ one }) => ({ user: one(user, { fields: [session.userId], references: [user.id] }) })) };
+
+/** `inOneTrip` is only for reading a session: the rest of the library asks for links that LINKED doesn't name. */
+export async function openAuth(db: Db, env: Env, request: Request, inOneTrip = false) {
   const cookies = cookiesFor(request);
   return betterAuth({
     baseURL: originOf(request),
     secret: await deriveSecret(env.ENCRYPTION_SECRET, "sessions"),
     // D1 has no open-ended transactions.
-    database: drizzleAdapter(db, { provider: "sqlite", schema: { user, session, account, verification, twoFactor }, transaction: false }),
+    database: drizzleAdapter(inOneTrip ? drizzle(db.$client, { schema: LINKED }) : db, { provider: "sqlite", schema: { user, session, account, verification, twoFactor }, transaction: false }),
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12, maxPasswordLength: 128 },
     user: { additionalFields: { role: { type: ["owner", "editor", "reader"], required: true, input: false } } },
     // No cached copy in the cookie, so a new role or an ended session counts on the very next request.
@@ -71,7 +76,7 @@ export async function openAuth(db: Db, env: Env, request: Request) {
     plugins: [twoFactorPlugin({ issuer: "Groundroot", accountLockout: { enabled: false }, twoFactorCookieMaxAge: CODE_STEP_LIFE / 1000 })],
     databaseHooks: { session: { create: { before: async () => ({ data: { ipAddress: null, userAgent: null } }) } } },
     advanced: {
-      database: { generateId: () => newId() },
+      database: { generateId: () => newId(), joins: inOneTrip },
       ipAddress: { disableIpTracking: true },
       // The "__Host-" name is set here, because Better Auth would add its own "__Secure-" in front.
       useSecureCookies: false,
@@ -88,7 +93,7 @@ export async function getActor(request: Request, env: Env): Promise<Actor | null
   const cookies = request.headers.get("cookie");
   if (!cookies?.includes(cookiesFor(request).session)) return null;
   const db = openDb(env);
-  const auth = await openAuth(db, env, request);
+  const auth = await openAuth(db, env, request, true);
   const found = await auth.api.getSession({ headers: new Headers({ cookie: cookies }) });
   if (!found) return null;
 

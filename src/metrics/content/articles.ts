@@ -10,16 +10,19 @@ import type { MetricsContext, Period } from "../types.ts";
 import { decide, type Article, type Setting, type Verdict } from "./rules.ts";
 
 export type Judged = Article & { key: string; /** The one address that Google knows it by, or null if there are several or none. */ foundAs: string | null; verdict: Verdict };
-export type Content = { articles: Judged[]; searches: Searches | null; /** Of all pages the website lists. */ pages: number; /** Pages that were read at least once, so we know what they are. */ read: number };
+export type Content = { articles: Judged[]; searches: Searches | null; site: SitePage[]; /** Of all pages the website lists. */ pages: number; /** Pages that were read at least once, so we know what they are. */ read: number };
 
 const addPair = ([a, b]: readonly [number, number], [c, d]: readonly [number, number]): [number, number] => [a + c, b + d];
 
 export async function readContent(ctx: MetricsContext, periods: { period: Period; before: Period }): Promise<Content> {
-  const [site, found, { sources: { visits } }] = await Promise.all([listSitePages(ctx.db), readSearches(ctx, periods, ["pages", "pairs"]), pickSources(ctx, ["visits"])]);
+  const [site, found, { visits, rows }] = await Promise.all([
+    listSitePages(ctx.db), readSearches(ctx, periods, ["pages", "pairs"]),
+    pickSources(ctx, ["visits"]).then(async ({ sources: { visits } }) => ({ visits, rows: visits ? await daySums(ctx, [{ metric: "page_sessions", sourceId: visits.id }], [periods.period], null) : [] })),
+  ]);
   // The sample's pages with a real tool's numbers would mean nothing, and the other way around.
   const isSample = site.some((page) => page.sample);
   const searches = found && found.source.sample === isSample ? found : null;
-  const counted = visits && (visits.route === "sample") === isSample ? await daySums(ctx, [{ metric: "page_sessions", sourceId: visits.id }], [periods.period], null) : [];
+  const counted = visits && (visits.route === "sample") === isSample ? rows : [];
   const visitsOf = new Map<string, number>();
   for (const { label, value } of counted) { const path = label.replace(/\/+$/, "") || "/"; visitsOf.set(path, (visitsOf.get(path) ?? 0) + value); }
 
@@ -61,7 +64,7 @@ export async function readContent(ctx: MetricsContext, periods: { period: Period
     to: periods.period.to, whole: searches?.whole.every(Boolean) ?? false, hasViews: searches?.hasViews ?? false,
     knowsAll: searches?.source.kind !== "seo_files", trend: before === 0 ? 1 : Math.min(1, now / before),
   };
-  return { articles: articles.map((one) => ({ ...one, verdict: decide(one, setting) })), searches, pages: site.length, read: site.filter((page) => page.title !== null).length };
+  return { articles: articles.map((one) => ({ ...one, verdict: decide(one, setting) })), searches, site, pages: site.length, read: site.filter((page) => page.title !== null).length };
 }
 
 /** A page without any row can have been cut from every full week. */

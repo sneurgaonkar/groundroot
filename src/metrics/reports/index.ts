@@ -34,9 +34,9 @@ export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> 
 
 /** Which sources fill it now, and when each last brought something. A copy made from others is no good any more. */
 export async function feeding(ctx: MetricsContext, id: ReportId): Promise<{ ids: string[]; lastOkAt: number | null }> {
-  const { sources } = await pickSources(ctx, FAMILIES[id]);
   // Searches by week can come from another tool than the clicks by day: an uploaded list of rankings.
-  const found = [...Object.values(sources).flatMap(allOf), ...(id === "search" || id === "content" ? [await searchSource(ctx)] : [])].filter((one) => one != null);
+  const [{ sources }, weekly] = await Promise.all([pickSources(ctx, FAMILIES[id]), id === "search" || id === "content" ? searchSource(ctx) : null]);
+  const found = [...Object.values(sources).flatMap(allOf), weekly].filter((one) => one != null);
   return { ids: [...new Set(found.map((one) => `${one.id}:${one.status === "disconnected"}`))].sort(), lastOkAt: found.length === 0 ? null : Math.max(...found.map((one) => one.lastOkAt ?? 0)) };
 }
 

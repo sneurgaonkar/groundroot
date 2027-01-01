@@ -5,7 +5,7 @@ import { queueInWords } from "../../groups/check.ts";
 import { readGroup, readGroups } from "../../metrics/index.ts";
 import { reportsFor } from "../../reports/open.ts";
 import { REASON_TABLES, writeReasons } from "../../reports/reasons.ts";
-import { readReport, refreshReport } from "../../reports/saved.ts";
+import { readPlain, readReport, refreshReport } from "../../reports/saved.ts";
 import type { Body } from "./output.ts";
 
 export const job = defineJob<Body>({
@@ -28,7 +28,7 @@ export const job = defineJob<Body>({
     }
     const asked = reportId.safeParse(page).data;
     if (asked) return { page: asked, ...await readReport(ctx, asked) };
-    const reports = await Promise.all(reportsFor(role).map((id) => readReport(ctx, id)));
+    const reports = await Promise.all(reportsFor(role).map((id) => readPlain(ctx, id)));
     // Not every company has a product that people sign up for, or wants its events counted.
     const shown = reports.filter(({ report: { report, numbers } }) => (report !== "signups" && report !== "events") || numbers.some((one) => one.value !== null));
     return { page: "all", reports: shown.map(({ report: { report, main, period } }) => ({ report, main, period })) };

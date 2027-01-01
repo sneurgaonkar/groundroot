@@ -21,11 +21,16 @@ export const earlier = (month: string): string => { const [y, m] = month.split("
 
 export async function readAnswers({ db, now, workspace, role, query = {} }: ReadContext): Promise<AnswersBody> {
   const canEdit = role !== "reader", month = monthOf(now, workspace.timeZone);
-  const [questions, monthRows, companies, sources] = await Promise.all([
+  const since = instantOf(`${month}-01`, "00:00", workspace.timeZone);
+  const [questions, monthRows, companies, sources, calls, answers] = await Promise.all([
     db.select().from(aiQuestions).where(counts(aiQuestions.id)).orderBy(aiQuestions.createdAt, aiQuestions.id).limit(100),
     db.selectDistinct({ month: aiAnswers.month }).from(aiAnswers).where(counts(aiAnswers.questionId)).orderBy(desc(aiAnswers.month)).limit(MONTHS),
     companiesOf(db), answerSources(db),
+    db.select({ module: aiRuns.module, times: count() }).from(aiRuns).where(and(gte(aiRuns.createdAt, since), inArray(aiRuns.module, ANSWER_KINDS.map(askedKind)))).groupBy(aiRuns.module),
+    db.select({ provider: aiAnswers.provider, times: count() }).from(aiAnswers).innerJoin(aiQuestions, eq(aiQuestions.id, aiAnswers.questionId)).where(and(eq(aiAnswers.month, month), eq(aiQuestions.isActive, true), sql.raw(`ai_questions.id not glob '${SAMPLE_PREFIX}*'`))).groupBy(aiAnswers.provider),
   ]);
+  const used = new Map(calls.map((row) => [row.module, row.times]));
+  const got = new Map(answers.map((row) => [row.provider, row.times]));
   const months = monthRows.map((row) => row.month);
   const shown = months.includes(query.month ?? "") ? query.month! : months[0] ?? null;
   const rows = shown === null ? [] : await db.select().from(aiAnswers).where(and(counts(aiAnswers.questionId), inArray(aiAnswers.month, [shown, earlier(shown)]))).orderBy(aiAnswers.provider, aiAnswers.id);
@@ -34,15 +39,15 @@ export async function readAnswers({ db, now, workspace, role, query = {} }: Read
   const forCount = (of: typeof all): AnswerRow[] => of.map((row) => ({ provider: row.provider, questionId: row.questionId, named: row.named, citesUs: row.cited.some((page) => page.own) }));
 
   const found = current.flatMap((row) => row.claims.found.map((claim) => ({ ...claim, answer: row })));
-  const words = await wordsOfFacts(db, found.map((one) => one.factId));
   const deciders = [...new Set(found.flatMap((one) => (one.by ? [one.by] : [])))].slice(0, 90);
-  const names = new Map(deciders.length === 0 ? [] : (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, deciders))).map((one) => [one.id, one.name]));
+  const [words, people, errors] = await Promise.all([
+    wordsOfFacts(db, found.map((one) => one.factId)),
+    deciders.length === 0 ? [] : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, deciders)),
+    lastSyncErrors(db, sources.map((source) => source.id)),
+  ]);
+  const names = new Map(people.map((one) => [one.id, one.name]));
   const asked = new Map(questions.map((one) => [one.id, one.question]));
 
-  const since = instantOf(`${month}-01`, "00:00", workspace.timeZone);
-  const used = new Map((await db.select({ module: aiRuns.module, times: count() }).from(aiRuns).where(and(gte(aiRuns.createdAt, since), inArray(aiRuns.module, ANSWER_KINDS.map(askedKind)))).groupBy(aiRuns.module)).map((row) => [row.module, row.times]));
-  const got = new Map((await db.select({ provider: aiAnswers.provider, times: count() }).from(aiAnswers).innerJoin(aiQuestions, eq(aiQuestions.id, aiAnswers.questionId)).where(and(eq(aiAnswers.month, month), eq(aiQuestions.isActive, true), sql.raw(`ai_questions.id not glob '${SAMPLE_PREFIX}*'`))).groupBy(aiAnswers.provider)).map((row) => [row.provider, row.times]));
-  const errors = await lastSyncErrors(db, sources.map((source) => source.id));
   const real = questions.filter((one) => !one.id.startsWith(SAMPLE_PREFIX));
   const willAsk = real.filter((one) => one.isActive && !namesUs(one.question, companies)).length;
 

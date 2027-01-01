@@ -24,11 +24,15 @@ export const forgetWeeks = (db: Db, sourceId: string) => db.delete(metricSnapsho
 const key = (weekStart: string, id: MetricId) => `${weekStart}|${id}`;
 
 export type Saved = { value: number | null; at: Date };
-/** Complete copies that fit how we count today. */
-export async function savedWeeks(ctx: MetricsContext, setup: Setup, ids: readonly MetricId[], weekStarts: readonly string[]): Promise<Map<string, Saved>> {
-  if (weekStarts.length === 0) return new Map();
+type CopyRow = typeof metricSnapshots.$inferSelect;
+/** Every complete copy, before we know which of them fit. So this can be asked at the same time as the setup. */
+export async function copiesOf(ctx: MetricsContext, ids: readonly MetricId[], weekStarts: readonly string[]): Promise<CopyRow[]> {
+  if (weekStarts.length === 0) return [];
   const sorted = [...weekStarts].sort();
-  const rows = await ctx.db.select().from(metricSnapshots).where(and(gte(metricSnapshots.weekStart, sorted[0]!), lte(metricSnapshots.weekStart, sorted.at(-1)!), inArray(metricSnapshots.metric, [...ids]), eq(metricSnapshots.complete, true)));
+  return ctx.db.select().from(metricSnapshots).where(and(gte(metricSnapshots.weekStart, sorted[0]!), lte(metricSnapshots.weekStart, sorted.at(-1)!), inArray(metricSnapshots.metric, [...ids]), eq(metricSnapshots.complete, true)));
+}
+/** The ones that fit how we count today. */
+export function fitting(ctx: MetricsContext, setup: Setup, rows: readonly CopyRow[]): Map<string, Saved> {
   const found = new Map<string, Saved>();
   for (const row of rows) {
     const id = row.metric as MetricId;
@@ -51,9 +55,9 @@ export function weekPoint(setup: Setup, saved: ReadonlyMap<string, Saved>, id: M
 
 /** The nightly job. Doing it twice changes nothing. */
 export async function saveWeeks(ctx: MetricsContext): Promise<number> {
-  const setup = await prepare(ctx, METRICS);
   const weekStarts = weeksUpTo(lastWeekStart(ctx), WEEKS_KEPT).map((week) => week.from);
-  const saved = await savedWeeks(ctx, setup, METRICS, weekStarts);
+  const [setup, copies] = await Promise.all([prepare(ctx, METRICS), copiesOf(ctx, METRICS, weekStarts)]);
+  const saved = fitting(ctx, setup, copies);
   const missing = unsaved(saved, METRICS, weekStarts);
   const live = await readAll(ctx, setup, METRICS, missing.map(weekFrom));
   const rows = METRICS.flatMap((id) => missing.flatMap((weekStart, i) => {

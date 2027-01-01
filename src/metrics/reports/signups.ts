@@ -52,7 +52,7 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
   const [{ sources, without }, words] = await Promise.all([pickSources(ctx, ["signups", "leads"]), wordsOf(ctx, SIGNUP_NUMBERS)]);
   const source = sources.signups;
   const id = source?.id ?? "";
-  const steps = await stepsIn(ctx, id);
+  const [steps, first] = await Promise.all([stepsIn(ctx, id), db.get<{ at: number | null }>(sql`select min(signed_up_at) as at from signups where source_id = ${id}`)]);
   // A file has a column for real use. In PostHog it is an event, and not every product has one yet.
   const uses = source?.kind !== "posthog" || rules.use !== null;
   const usual = weeksUpTo(addDays(period.from, -7), USUAL_WEEKS), weeks = weeksUpTo(addDays(period.to, -6), TREND_WEEKS);
@@ -60,7 +60,6 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
   const counts = await db.all<{ show: SignupNumber; i: number; people: number }>(sql`
     with ${spansOf("spans", spans)}, moments as (${sql.join(SIGNUP_NUMBERS.map((show) => sql`select ${show} as show, ${momentOf(show, steps)} as at from signups s where s.source_id = ${id} and s.left_out is null`), sql` union all `)})
     select m.show, p.i, count(*) as people from spans p cross join moments m on m.at >= p.f and m.at < p.t group by 1, 2`);
-  const first = await db.get<{ at: number | null }>(sql`select min(signed_up_at) as at from signups where source_id = ${id}`);
   const covers = periods.map((one, i) => {
     const cover = coverage(ctx, "signups", source, one, spans[i]!, without.signups);
     if (!source && without.signups && rules.signup === null) return { ...cover, notes: [`${without.signups} is connected, and no event counts as a signup yet. An owner can pick one under Connections.`] };

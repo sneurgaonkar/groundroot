@@ -4,7 +4,7 @@ import { CATALOG } from "./definitions.ts";
 import { daysIn, lastWeekStart, spanOf, weekFrom, weeksUpTo } from "./periods.ts";
 import type { DealTotals } from "./deals.ts";
 import { prepare, readWithBridge } from "./read.ts";
-import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
+import { copiesOf, fitting, savedWeek, unsaved, weekPoint } from "./snapshots.ts";
 import { formatValue } from "./format.ts";
 import { tooFew } from "./sources.ts";
 import { expectedOf, partMoves, standoutsOf, usualParts, type PartMove, type Standouts } from "./standouts.ts";
@@ -45,7 +45,6 @@ export const readBoard = async (ctx: MetricsContext, ids: readonly MetricId[], p
 
 /** With one more period from the same read. `deals` has the board's period first and the other one second. */
 export async function readBoardAnd(ctx: MetricsContext, ids: readonly MetricId[], period: Period, other?: Period): Promise<{ board: Board; earlier: (id: MetricId) => MetricValue; deals: DealTotals | null }> {
-  const setup = await prepare(ctx, ids);
   const last = lastWeekStart(ctx);
   // The trend ends with the period, or with the last whole week. "Usual" is the whole weeks before the period.
   const shift = (day: string) => addDays(last, 7 * Math.min(0, Math.floor((Date.parse(day) - Date.parse(last)) / (7 * 86_400_000))));
@@ -55,7 +54,8 @@ export async function readBoardAnd(ctx: MetricsContext, ids: readonly MetricId[]
 
   // All in one read, with the weeks that have no saved copy yet, because the history of deals is the slow part.
   const whole = daysIn(period) === 7;
-  const saved = await savedWeeks(ctx, setup, ids, [...new Set([...starts, ...(whole ? [period.from] : [])])]);
+  const [setup, copies] = await Promise.all([prepare(ctx, ids), copiesOf(ctx, ids, [...new Set([...starts, ...(whole ? [period.from] : [])])])]);
+  const saved = fitting(ctx, setup, copies);
   const missing = unsaved(saved, ids, starts);
   const over = spanOf(period, ctx.workspace.timeZone).to <= ctx.now.getTime();
   // Saved weeks hold totals only, and an unusual number is shown with the parts of its usual level. Only days that are over are compared.

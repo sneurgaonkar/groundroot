@@ -8,7 +8,7 @@ import { isSyncLate } from "../connectors/late.ts";
 import { addBusinessDays, addDays, daysBetween, instantOf, localDay } from "../core/dates.ts";
 import { domainOf, FREE_MAIL } from "../core/domains.ts";
 import { facts, followupMarks, SAMPLE_PREFIX, sources } from "../db/schema.ts";
-import { isNotice, isOff, readKnowledge, type Knowledge } from "./contact.ts";
+import { isNotice, isOff, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
 import { RULES } from "./rules.ts";
 import type { MetricsContext } from "./types.ts";
 
@@ -203,16 +203,17 @@ function together(found: readonly Found[], zone: string): Followup[] {
 /** `marked: false` also lists what someone dealt with or put off. */
 export async function readFollowups(ctx: MetricsContext, { marked = true }: { marked?: boolean } = {}): Promise<Followups> {
   const { db, now, workspace: { timeZone } } = ctx;
-  const [read, calendars] = await Promise.all([readFollowupRules(ctx), db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected")))]);
+  const connected = db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
   // The next meeting can also stand in a calendar.
-  const knowledge = await readKnowledge(ctx, calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]);
+  const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
+  const [read, calendars, knowledge] = await Promise.all([readFollowupRules(ctx), connected, readKnowledge(ctx, wanted)]);
   if (knowledge.state !== "ok" || !knowledge.through) return { ...read, knowledge, items: [] };
   if (!knowledge.sample && calendars.some((one) => isSyncLate(one, now))) knowledge.late = true;
   const at = knowledge.through.getTime();
   const today = localDay(knowledge.through, timeZone);
   const from = instantOf(addDays(today, -Math.max(LOOK_BACK_DAYS, read.rules.quietDays) - 1), "00:00", timeZone).getTime();
-  const found = findAll(await readRecords(ctx, knowledge, from, at), read.rules, at, timeZone);
-  const rows = found.length === 0 || !marked ? [] : await db.select().from(followupMarks);
+  const [records, rows] = await Promise.all([readRecords(ctx, knowledge, from, at), marked ? db.select().from(followupMarks) : []]);
+  const found = findAll(records, read.rules, at, timeZone);
   const marks = new Map(rows.map((row) => [row.item, row]));
   return { ...read, knowledge, items: together(found.filter((one) => !isCleared(one, marks, ctx, read.rules.quietDays)), timeZone) };
 }

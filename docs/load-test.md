@@ -17,6 +17,7 @@ A full run takes about three hours, so it isn't part of `npm test`. Close other 
 | `LOAD_MINUTES=15` | How long the 25 people work |
 | `LOAD_PARTS=pages,reads,crowd,night` | Only some of the four parts |
 | `LOAD_ONLY="Look up,Home"` | Only what has one of these texts in its name |
+| `LOAD_DISTANCE_MS=5` | Makes each trip to the database this much longer, as on Cloudflare. Normally none. The nightly part doesn't use it |
 | `LOAD_EXPLAIN=1` | Shows how the database answers the slowest questions of each nightly step |
 | `LOAD_PORT=4790` | The port. The data is in `.wrangler/load-` and the port, apart from your own. Each run starts it afresh |
 
