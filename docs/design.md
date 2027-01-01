@@ -37,6 +37,7 @@ A page is one white sheet. Nothing on it sits in a box, floats on a shadow or st
 - **One large moment.** Home, a report and a review open with one sentence in large letters. Nothing else on the page comes near its size.
 - **Counts and dates lead a line.** In a list, what stands in front is the number of things or the day, not an icon for decoration.
 - **Say a thing once.** If the sentence says "Below the usual 56", there is no label "Below usual" beside it.
+- **A tool we connect to shows its own logo,** in its own colors and at the size of an icon. In the dark it stands on white, because some logos are black. Anything else has a sign from `icons.tsx`. Where the logos come from stands in `src/modules/connections/logos/README.md`.
 - Gray areas are only for what someone else wrote: a quote, a line from a page, code.
 - Corners are 6 pixels on controls and 8 on dialogs. Columns and bars are nearly square.
 

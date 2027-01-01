@@ -58,6 +58,23 @@ test("tools in use come first, and the others after a line that says so", async 
   await expect(page.getByRole("region", { name: "More tools you can connect" }).getByRole("region").first()).toHaveAccessibleName("HubSpot");
 });
 
+test("every tool of a company shows its logo, in light and dark, and a screen reader doesn't hear it twice", async ({ page, api }) => {
+  await api({ session: WITH_CONNECTIONS, module: connectionsPage({ hubspot: connection("hubspot") }) });
+  await page.goto("/m/connections");
+  await expect(page.getByRole("heading", { name: "HubSpot" })).toBeVisible();
+  const withLogo = ["hubspot", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
+  for (const kind of withLogo) {
+    const logo = page.locator(`#${kind} .logo`);
+    await logo.scrollIntoViewIfNeeded();
+    // A picture that couldn't load has no width of its own.
+    await expect.poll(() => logo.evaluate((one) => (one as HTMLImageElement).naturalWidth), kind).toBeGreaterThan(0);
+    await expect(logo).toHaveAttribute("alt", "");
+  }
+  for (const kind of ["other_crm", "ad_spend", "seo_files", "other_product"]) await expect(page.locator(`#${kind} .tile svg`)).toBeVisible();
+  await dark(page);
+  await expect(page.locator("#openai .logo")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
 test("a tool that needs someone comes before the ones that work, and says so on top", async ({ page, api }) => {
   await api({ session, module: connectionsPage({ hubspot: connection("hubspot"), fathom: connection("fathom", { late: true }), slack: connection("slack", { state: "needs_attention" }) }) });
   await page.goto(PATH);

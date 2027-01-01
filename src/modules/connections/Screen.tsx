@@ -13,6 +13,7 @@ import { Access, Connect, Shares, type Start } from "./connect.tsx";
 import { Notices } from "./channels.tsx";
 import { CopyOut, isInUse, useCopy } from "./copy-out.tsx";
 import { Disconnect } from "./disconnect.tsx";
+import { LOGO } from "./logos.ts";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
 import { asRunning, choiceWords, bringsData, GROUPS, isAsked, isRunning, isUploadedCalls, SIGN } from "./words.ts";
@@ -173,7 +174,7 @@ function Offer({ tool, act, refresh }: ToolProps) {
   return (
     <section id={tool.kind} aria-labelledby={id} className="offer">
       <div className="offer-head">
-        <span className="tile"><Icon name={SIGN[tool.kind]} size={20} /></span>
+        <span className="tile">{LOGO[tool.kind] ? <img className="logo" src={LOGO[tool.kind]} alt="" width={20} height={20} /> : <Icon name={SIGN[tool.kind]} size={20} />}</span>
         <Name tool={tool} id={id} as="h4" />
       </div>
       <div className="offer-main">
@@ -202,7 +203,7 @@ function Used({ tool, act, refresh }: ToolProps) {
   );
   return (
     <section id={tool.kind} aria-labelledby={id} className="tool">
-      <span className="tile"><Icon name={SIGN[tool.kind]} size={20} /></span>
+      <span className="tile">{LOGO[tool.kind] ? <img className="logo" src={LOGO[tool.kind]} alt="" width={20} height={20} /> : <Icon name={SIGN[tool.kind]} size={20} />}</span>
       <div className="tool-main">
         <div className="tool-name">
           <Name tool={tool} id={id} as="h3" />

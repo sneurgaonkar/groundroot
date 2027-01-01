@@ -2,6 +2,11 @@
 
 What's new in each version, in words a marketer can use. Newest first. A version without a date isn't out yet.
 
+## 0.1.2 (Unreleased)
+
+- Connections shows the logo of each tool.
+- The logo and the menu on the left stay where they are while a page scrolls.
+
 ## 0.1.1 - 2027-01-01
 
 - The tools that build and install Groundroot no longer use two packages with known security holes, `ws` and `esbuild`. The app itself never contained them, so nothing changes on screen and your database stays as it is.
