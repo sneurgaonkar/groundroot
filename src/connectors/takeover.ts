@@ -7,6 +7,7 @@ import { defineErrors } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { proposals, sources, syncCursors } from "../db/schema.ts";
 import * as attio from "./attio/takeover.ts";
+import * as pipedrive from "./pipedrive/takeover.ts";
 import * as salesforce from "./salesforce/takeover.ts";
 import { readsSheet } from "./tools.ts";
 import type { ConnectionSettings, SourceRow, ToolKind } from "./types.ts";
@@ -17,7 +18,7 @@ defineErrors({
 
 /** The source under "Another CRM", if everything in it came from this account. */
 export async function uploadedBefore(db: Db, kind: ToolKind, settings: ConnectionSettings): Promise<SourceRow | null> {
-  const knows = kind === "salesforce" ? salesforce.cameFrom : kind === "attio" ? attio.cameFrom : null;
+  const knows = kind === "salesforce" ? salesforce.cameFrom : kind === "attio" ? attio.cameFrom : kind === "pipedrive" ? pipedrive.cameFrom : null;
   if (!knows) return null;
   const [other] = await db.select().from(sources).where(eq(sources.kind, "other_crm"));
   return other && (other.route === "csv" || readsSheet(other)) && (await knows(db, other.id, settings)) ? other : null;

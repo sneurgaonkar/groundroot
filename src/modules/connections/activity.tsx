@@ -11,6 +11,7 @@ import type { Connection, ToolShown } from "./output.ts";
 /** What isn't in the list, and why, for each tool that offers less than HubSpot. */
 const NOT_OFFERED: Partial<Record<ToolShown["kind"], string>> = {
   salesforce: "Notes and the text of emails aren’t offered, because Groundroot doesn’t read them in Salesforce. Emails that Einstein Activity Capture shows can’t be read either.",
+  pipedrive: "Lunch counts as a meeting, and every type of activity that your company made itself counts as a task. Emails and notes aren’t offered: Pipedrive has no list of all emails, and a note is nothing but its text.",
   attio: "Calls, meetings and tasks need more scopes for your token. The guide says which. Emails and notes aren’t offered: Attio opens its list of emails only to programs it has let in, and a note is nothing but its text. Meetings with nobody from Attio in them are left out.",
 };
 type MissingProps = { missing: NonNullable<Connection["missing"]> };

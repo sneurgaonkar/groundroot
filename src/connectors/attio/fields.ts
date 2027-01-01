@@ -1,7 +1,8 @@
 // In Attio each company makes its own attributes. Some of what Groundroot counts
 // has no fixed place there, so these are the names it looks for, best first. The
 // guide lists them too. What isn't found is named on the Connections page.
-type Wanted = { /** In small letters. */ names: readonly string[]; types: readonly string[] };
+import { named, type Own, type Wanted } from "../own-fields.ts";
+
 const WORDS = ["select", "text", "status"], DAYS = ["date", "timestamp"];
 
 export const WANTED = {
@@ -22,15 +23,6 @@ export const WANTED = {
 export type AttioObject = keyof typeof WANTED;
 export type FieldOf<O extends AttioObject> = keyof (typeof WANTED)[O];
 
-export type Attribute = { id: string; slug: string; title: string; type: string };
-const plain = (text: string) => text.toLowerCase().replaceAll(/[\s_-]+/g, " ").trim();
-
+export type Attribute = Own & { id: string };
 /** Which of the company's own attributes holds what. null for what it doesn't have. */
-export function findFields<O extends AttioObject>(object: O, all: readonly Attribute[]): Record<FieldOf<O>, Attribute | null> {
-  const wanted = WANTED[object] as Record<string, Wanted>;
-  return Object.fromEntries(Object.entries(wanted).map(([field, { names, types }]) => {
-    const fits = all.filter(({ type }) => types.includes(type));
-    const name = names.find((one) => fits.some(({ title, slug }) => plain(title) === one || plain(slug) === one));
-    return [field, fits.find(({ title, slug }) => plain(title) === name || plain(slug) === name) ?? null];
-  })) as Record<FieldOf<O>, Attribute | null>;
-}
+export const findFields = <O extends AttioObject>(object: O, all: readonly Attribute[]) => named(WANTED[object], all) as Record<FieldOf<O>, Attribute | null>;

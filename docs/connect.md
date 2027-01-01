@@ -8,8 +8,8 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Attio, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
-| **A file** (HubSpot, Salesforce, Attio, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
+| **A file** (HubSpot, Salesforce, Attio, Pipedrive, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -103,6 +103,25 @@ To move to a different Salesforce, disconnect first and choose **Delete it**. Ot
 - **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/attio.md#when-you-used-files-before).
 
 To move to a different Attio workspace, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
+
+## Pipedrive
+
+**Brings:** leads, qualified leads, pipeline, won revenue and the history of every deal.
+**Shares:** organizations, people, deals, and the names of your stages and users. People's emails are encrypted in your database. Pipedrive sends more with each record. Groundroot keeps what it needs and drops the rest at once.
+
+[Connect Pipedrive](guide/pipedrive.md) has every step. In short: an admin makes a user with few rights, and you paste the address of your Pipedrive and that user's API token.
+
+- **The token can do all that its user can.** Pipedrive has none that only reads. Groundroot itself refuses every request that isn't a reading one before it leaves. Few rights for the user are what protects you if the token is stolen.
+- **Each user has only one token.** A new one stops every tool that uses the old one. So don't share the user with another tool.
+- **Won and lost** show as two more stages after your last one, because in Pipedrive a won deal stays where it was.
+- **Your own fields:** a source, a campaign and the day someone was qualified have no fixed place in Pipedrive. Groundroot looks for the names in [the guide](guide/pipedrive.md#4-give-it-what-pipedrive-has-no-place-for), and Connections says which it didn't find.
+- **Earlier values** of stage, status, owner, value and close date come in for every deal, with the day of each change. Pipedrive limits how much all your tools may ask in a day. With many deals, the first sync takes some nights.
+- **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and the outcome. Emails and notes don't come in.
+- **New people** come in every few hours along with the activity, if an owner picked any. Everything else comes in at night.
+- **Clean-up never changes anything in Pipedrive.** It lists what it finds.
+- **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/pipedrive.md#when-you-used-files-before).
+
+To move to a different Pipedrive company, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
 
 ## Google Analytics, Search Console, Ads and Calendar
 
@@ -515,6 +534,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **HubSpot:** Development, Keys, Service keys.
 - **Salesforce:** Setup, External Client App Manager, your app, Delete. If nothing else uses the user you made for it, also deactivate that one.
 - **Attio:** Workspace settings, Developers, the three dots next to the token, Delete.
+- **Pipedrive:** sign in as the user you made for Groundroot, your name at the top right, Personal preferences, API, and make a new token. That also stops every other tool that uses it. Or switch the user off.
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
@@ -543,6 +563,9 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | Salesforce's limit for today is used up | It counts all programs of your company together. Groundroot goes on tomorrow. If it happens often, ask your Salesforce admin which program uses so many |
 | The Attio token isn't allowed to read something, or could change things | In Attio, open **Workspace settings**, **Developers**, the three dots next to the token, **Edit**. Set the scopes as the message says. The token stays the same |
 | **Some numbers need more from Attio** | Everything else comes in as usual. Open it to see which attribute, scope or switch is missing |
+| The token doesn't belong to the Pipedrive at this address | A user has another token in every company. Copy the address and the token from the same one |
+| Pipedrive didn't accept the API token | Someone made a new one, or the user was switched off. Sign in as that user, copy the token again, and press **Replace the key** |
+| **Some numbers need more from Pipedrive** | Everything else comes in as usual. Open it to see which field or right is missing |
 | "That isn't the key of a Google service account" | Choose the file that Google downloaded under **Keys**. Other files from Google Cloud look alike, such as the one for an OAuth client |
 | A Google API is turned off | Turn on the ones listed [above](#1-make-the-service-account-and-its-key), in the project of the key. Wait a few minutes, then try again |
 | Google no longer accepts the key | It was deleted or turned off, or its account was. Make a new key |

@@ -207,7 +207,7 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
 
 export const keyHelp = (tool: ToolShown): KeyHelp => tool.routes.find((way) => way.route === "direct")!.needsKey!;
 /** The tools with a page of their own in the guide. */
-const GUIDE_OF: Partial<Record<ToolShown["kind"], string>> = { salesforce: "The same steps in the guide, with the list of fields", attio: "The same steps in the guide, with the attributes that Groundroot looks for" };
+const GUIDE_OF: Partial<Record<ToolShown["kind"], string>> = { salesforce: "The same steps in the guide, with the list of fields", attio: "The same steps in the guide, with the attributes that Groundroot looks for", pipedrive: "The same steps in the guide, with the rights the user needs and the fields that Groundroot looks for" };
 /** A key is far smaller than this. */
 const MAX_KEY = 10_000;
 

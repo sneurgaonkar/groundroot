@@ -22,7 +22,7 @@ export function Permission() {
     <Section title="Permission to change deals" id="permission" note="Everywhere else, Groundroot only reads." aside={<Tag tone={on ? "strong" : "plain"}>{on ? "On" : "Off"}</Tag>}>
       {on ? <p>Groundroot can change the close dates of deals in HubSpot. It does that only for the ones someone approves here, 100 at a time at most.</p>
         : tool ? <p>Groundroot can't change anything in HubSpot. {isOwner ? "You can let it change close dates that someone approves here. It never changes anything else." : "An owner can let it change close dates that someone approves here."}</p>
-        : <p>Groundroot changes deals only in HubSpot, once it is connected with a key. In Salesforce, Attio or any other CRM it changes nothing: it lists what it finds, and you change it there. {isOwner ? <Link to="/m/connections#hubspot">Connect HubSpot</Link> : "Only an owner can connect it."}</p>}
+        : <p>Groundroot changes deals only in HubSpot, once it is connected with a key. In Salesforce, Attio, Pipedrive or any other CRM it changes nothing: it lists what it finds, and you change it there. {isOwner ? <Link to="/m/connections#hubspot">Connect HubSpot</Link> : "Only an owner can connect it."}</p>}
       {isOwner && tool && <div className="actions">{on ? <Button onClick={() => setOpen("end")}>Turn it off</Button> : <Button onClick={() => setOpen("allow")}>Let Groundroot change close dates</Button>}</div>}
       {open === "allow" && tool && <Allow id={tool.id} onClose={() => setOpen(null)} />}
       {open === "end" && tool && (

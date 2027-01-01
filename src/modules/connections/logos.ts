@@ -13,6 +13,7 @@ import googleCalendar from "./logos/google-calendar.svg?no-inline";
 import hubspot from "./logos/hubspot.svg?no-inline";
 import openai from "./logos/openai.svg?no-inline";
 import perplexity from "./logos/perplexity.svg?no-inline";
+import pipedrive from "./logos/pipedrive.svg?no-inline";
 import posthog from "./logos/posthog.svg?no-inline";
 import salesforce from "./logos/salesforce.svg?no-inline";
 import searchConsole from "./logos/search-console.svg?no-inline";
@@ -20,6 +21,6 @@ import slack from "./logos/slack.svg?no-inline";
 import type { ToolShown } from "./output.ts";
 
 export const LOGO: Partial<Record<ToolShown["kind"], string>> = {
-  hubspot, salesforce, attio, bigquery, google_analytics: googleAnalytics, search_console: searchConsole, google_ads: googleAds, google_calendar: googleCalendar,
+  hubspot, salesforce, attio, pipedrive, bigquery, google_analytics: googleAnalytics, search_console: searchConsole, google_ads: googleAds, google_calendar: googleCalendar,
   fireflies, fathom, slack, slack_channels: slack, posthog, openai, anthropic, perplexity,
 };

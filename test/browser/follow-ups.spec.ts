@@ -123,7 +123,7 @@ test("without the CRM's activity it says that it can't know, and lists nobody", 
   await expect(page.getByText("Nobody is waiting")).toHaveCount(0);
   server.now({ followups: { ...none, state: "none", missing: ["email"] } });
   await page.reload();
-  await expect(page.locator("main")).toContainText("Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't, and Attio doesn't give us its emails.");
+  await expect(page.locator("main")).toContainText("Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't, and Attio and Pipedrive don't give us their emails.");
   server.now({ followups: { ...none, state: "reading" } });
   await page.reload();
   await expect(page.getByText("Your CRM's activity is still coming in")).toBeVisible();

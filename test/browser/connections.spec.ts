@@ -46,7 +46,7 @@ test("with only the sample, no tool counts as connected and the page says where 
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
-  await expect(page.locator(".offer")).toHaveCount(22);
+  await expect(page.locator(".offer")).toHaveCount(24);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -62,7 +62,7 @@ test("every tool of a company shows its logo, in light and dark, and a screen re
   await api({ session: WITH_CONNECTIONS, module: connectionsPage({ hubspot: connection("hubspot") }) });
   await page.goto("/m/connections");
   await expect(page.getByRole("heading", { name: "HubSpot" })).toBeVisible();
-  const withLogo = ["hubspot", "salesforce", "attio", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
+  const withLogo = ["hubspot", "salesforce", "attio", "pipedrive", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
   for (const kind of withLogo) {
     const logo = page.locator(`#${kind} .logo`);
     await logo.scrollIntoViewIfNeeded();
@@ -94,7 +94,7 @@ test("a tool is found by its name or by what it brings, and nothing found says w
   await search.fill("zzz");
   await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
   await search.fill("");
-  await expect(found).toHaveCount(21);
+  await expect(found).toHaveCount(23);
 });
 
 test("a link to one tool leads to its name", async ({ page, api }) => {
@@ -281,7 +281,7 @@ const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, la
 
 const SALESFORCE_KINDS = KINDS.filter(([kind]) => kind !== "note").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
 
-const ATTIO_KINDS = KINDS.filter(([kind]) => kind === "call" || kind === "meeting" || kind === "task").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
+const NO_EMAIL_KINDS = KINDS.filter(([kind]) => kind === "call" || kind === "meeting" || kind === "task").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
 
 test("an owner picks the activity to copy, by keyboard, and an editor only sees it", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
@@ -406,7 +406,7 @@ test("Attio: a token that could write is turned away, then connected, and what i
   await button(page, "Connect").press("Enter");
   await expect(dialog(page).getByRole("alert")).toContainText("could also change things");
   await expect(dialog(page).getByLabel("Attio access token", { exact: true })).toHaveValue("made-up-token");
-  server.now({ connect: { next: "syncing", id: "src-attio" }, module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS, missing: missingHelp("attio", ["deals", "people_qualified"]) }) }) });
+  server.now({ connect: { next: "syncing", id: "src-attio" }, module: connectionsPage({ attio: connection("attio", { activity: NO_EMAIL_KINDS, missing: missingHelp("attio", ["deals", "people_qualified"]) }) }) });
   await button(page, "Connect").press("Enter");
   await expect(tool(page, "Attio").getByText("Connected", { exact: true })).toBeVisible();
   expect(server.last("connect").body).toEqual({ kind: "attio", route: "direct", key: "made-up-token" });
@@ -419,6 +419,32 @@ test("Attio: a token that could write is turned away, then connected, and what i
   await page.getByRole("button", { name: "Choose activity: Attio" }).press("Enter");
   await expect(dialog(page).getByRole("checkbox")).toHaveCount(3);
   await expect(dialog(page)).toContainText("Emails and notes aren’t offered");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("Pipedrive: the address and the token, a wrong address, and what it has no field for is explained", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "pipedrive_other_address", "The token doesn't belong to the Pipedrive at this address, or there is none.", "Copy the address from the browser.") });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Pipedrive" }).press("Enter");
+  await expect(dialog(page).getByRole("link", { name: /the rights the user needs/ })).toHaveAttribute("href", "/help/pipedrive");
+  await expect(dialog(page)).toContainText("a new one stops every tool that has the old one");
+  await dialog(page).getByLabel("Address of your Pipedrive").fill("https://harborlane.pipedrive.com/pipeline/1");
+  await dialog(page).getByLabel("Pipedrive API token", { exact: true }).fill("made-up-token");
+  await button(page, "Connect").press("Enter");
+  await expect(dialog(page).getByRole("alert")).toContainText("doesn't belong to the Pipedrive at this address");
+  await expect(dialog(page).getByLabel("Pipedrive API token", { exact: true })).toHaveValue("made-up-token");
+  server.now({ connect: { next: "syncing", id: "src-pipedrive" }, module: connectionsPage({ pipedrive: connection("pipedrive", { activity: NO_EMAIL_KINDS, missing: missingHelp("pipedrive", ["owners", "people_qualified"]) }) }) });
+  await button(page, "Connect").press("Enter");
+  await expect(tool(page, "Pipedrive").getByText("Connected", { exact: true })).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "pipedrive", route: "direct", key: "made-up-token", address: "https://harborlane.pipedrive.com/pipeline/1" });
+  await expect(page.locator("body")).not.toContainText("made-up-token");
+  await tool(page, "Pipedrive").getByText("Some numbers need more from Pipedrive").click();
+  await expect(tool(page, "Pipedrive")).toContainText("ticks See other users' data");
+  await expect(tool(page, "Pipedrive")).toContainText("Qualified on (type Date)");
+  await manage(page, "Pipedrive");
+  await page.getByRole("button", { name: "Choose activity: Pipedrive" }).press("Enter");
+  await expect(dialog(page).getByRole("checkbox")).toHaveCount(3);
+  await expect(dialog(page)).toContainText("Lunch counts as a meeting");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
@@ -858,8 +884,11 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["what the Salesforce user can't read", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS, missing: missingHelp("salesforce", ["owners", "activity_call"]) }) }) }, async (page) => { await tool(page, "Salesforce").getByText("The Salesforce user can't read everything").click(); }],
   ["Salesforce activity", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS }) }) }, async (page) => { await manage(page, "Salesforce"); await click("Choose activity: Salesforce")(page); }],
   ["Attio key", {}, click("Connect: Attio")],
-  ["what Attio has no place for", { module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS, missing: missingHelp("attio", ["deals", "owners", "people_source", "people_qualified", "deals_closeDate", "stages_lost"]) }) }) }, async (page) => { await tool(page, "Attio").getByText("Some numbers need more from Attio").click(); }],
-  ["Attio activity", { module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS }) }) }, async (page) => { await manage(page, "Attio"); await click("Choose activity: Attio")(page); }],
+  ["what Attio has no place for", { module: connectionsPage({ attio: connection("attio", { activity: NO_EMAIL_KINDS, missing: missingHelp("attio", ["deals", "owners", "people_source", "people_qualified", "deals_closeDate", "stages_lost"]) }) }) }, async (page) => { await tool(page, "Attio").getByText("Some numbers need more from Attio").click(); }],
+  ["Pipedrive token", {}, click("Connect: Pipedrive")],
+  ["what Pipedrive has no field for", { module: connectionsPage({ pipedrive: connection("pipedrive", { activity: NO_EMAIL_KINDS, missing: missingHelp("pipedrive", ["owners", "deals_archived", "people_source", "people_qualified", "deals_source"]) }) }) }, async (page) => { await tool(page, "Pipedrive").getByText("Some numbers need more from Pipedrive").click(); }],
+  ["Pipedrive activity", { module: connectionsPage({ pipedrive: connection("pipedrive", { activity: NO_EMAIL_KINDS }) }) }, async (page) => { await manage(page, "Pipedrive"); await click("Choose activity: Pipedrive")(page); }],
+  ["Attio activity", { module: connectionsPage({ attio: connection("attio", { activity: NO_EMAIL_KINDS }) }) }, async (page) => { await manage(page, "Attio"); await click("Choose activity: Attio")(page); }],
   ["Fathom key", {}, click("Connect: Fathom")],
   ["Slack channels to connect", {}, click("Connect: Slack channels")],
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],

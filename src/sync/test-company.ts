@@ -33,7 +33,8 @@ export const DEALS: Deal[] = [
 export const midnight = (day: string) => `${day}T05:00:00Z`;
 export const ownerNow = (one: Deal) => one.moved?.to ?? one.owner;
 
-export function onHubspot(): void {
+/** `called`: another name for a stage, for a CRM that names the end of a deal itself. */
+export function onHubspot(called: Record<string, string> = {}): void {
   const stageId = (id: string) => `s${STAGES.findIndex((one) => one.id === id)}`;
   const sourceOfIt = (source: string) => ({ hs_analytics_source: SOURCES[source]!.hubspot });
   const all: Record<string, object[]> = {
@@ -50,7 +51,7 @@ export function onHubspot(): void {
     }),
   };
   answerWith(({ path, url }) => {
-    if (path.startsWith("/crm/pipelines/")) return json({ results: [{ id: "default", label: "Opportunities", displayOrder: 0, stages: STAGES.map(({ id, open, won }, i) => ({ id: stageId(id), label: id, displayOrder: i, metadata: { isClosed: String(!open), probability: won ? "1.0" : open ? "0.4" : "0.0" } })) }] });
+    if (path.startsWith("/crm/pipelines/")) return json({ results: [{ id: "default", label: "Opportunities", displayOrder: 0, stages: STAGES.map(({ id, open, won }, i) => ({ id: stageId(id), label: called[id] ?? id, displayOrder: i, metadata: { isClosed: String(!open), probability: won ? "1.0" : open ? "0.4" : "0.0" } })) }] });
     if (path.startsWith("/crm/owners/")) return json({ results: url.searchParams.get("archived") === "true" ? [] : OWNERS.map(({ n, first, last }) => ({ id: String(n), firstName: first, lastName: last, email: `${first.toLowerCase()}@harborlane.example` })) });
     if (path.startsWith("/marketing/")) return json({ results: [] });
     return json({ results: all[path.split("/").at(-1)!] });
@@ -80,8 +81,8 @@ export async function numbers() {
 export const steps = async () => (await db.select({ deal: deals.name, field: dealEvents.field, from: dealEvents.oldValue, to: dealEvents.newValue, at: dealEvents.happenedAt, origin: dealEvents.origin }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId)).orderBy(asc(deals.name), asc(dealEvents.happenedAt), asc(dealEvents.field)));
 
 /** Reads the company through HubSpot and then through another CRM, each step twice, and expects the same numbers and the same history. */
-export async function sameAsHubspot(kind: ToolKind, settings: ConnectionSettings, answer: () => void): Promise<void> {
-  onHubspot();
+export async function sameAsHubspot(kind: ToolKind, settings: ConnectionSettings, answer: () => void, called?: Record<string, string>): Promise<void> {
+  onHubspot(called);
   await addSource("s1", { kind: "hubspot" }, { key: "pat-na1-made-up" });
   expect(await sync({ open: openConnector } as never)).toMatchObject({ status: "ok" });
   const [hubspot, itsSteps] = [await numbers(), await steps()];

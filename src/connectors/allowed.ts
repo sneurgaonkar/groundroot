@@ -25,6 +25,15 @@ const SALESFORCE_NAME = String.raw`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.(?:s
 export const SALESFORCE_HOST = new RegExp(`^${SALESFORCE_NAME}$`);
 const salesforce = (path: string) => new RegExp(`^https://${SALESFORCE_NAME}${path}$`);
 
+/**
+ * Each company's Pipedrive has an address of its own too: one part that it picked, and always the same end. The names that
+ * belong to Pipedrive itself are left out.
+ * https://pipedrive.readme.io/docs/how-to-get-the-company-domain
+ */
+const PIPEDRIVE_NAME = String.raw`(?!(?:api|app|oauth|www|developers|support|marketplace|login|status|cdn)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.pipedrive\.com`;
+export const PIPEDRIVE_HOST = new RegExp(`^${PIPEDRIVE_NAME}$`);
+const pipedrive = (path: string) => new RegExp(`^https://${PIPEDRIVE_NAME}/api${path}$`);
+
 const UUID_TEXT = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const attio = (path: string) => new RegExp(`^https://api\\.attio\\.com/v2${path}$`);
 
@@ -83,6 +92,12 @@ const ALLOWED = {
     ["GET", attio(`/objects/deals/records/${UUID_TEXT}/attributes/(?:stage|value|owner|${UUID_TEXT})/values`)],
     ["POST", attio("/objects/(?:companies|people|deals)/records/query")],
     ["POST", attio("/activities/phone_calls/records/query")],
+  ],
+  // The token can do all that its user can, so this list is what keeps it from changing anything. What a question may name is checked too: see onlyAsksPipedrive.
+  pipedrive: [
+    ["GET", pipedrive("/v1/users(?:/me)?")],
+    ["GET", pipedrive("/v2/(?:organizations|persons|deals|deals/archived|activities|pipelines|stages|organizationFields|personFields|dealFields|activityFields)")],
+    ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/changelog`)],
   ],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
@@ -171,6 +186,19 @@ function onlyAsksAttio(method: string, address: string, url: URL, body: unknown)
   return body === undefined && [...url.searchParams.keys()].every((name, i, all) => ATTIO_PARAMS.includes(name) && all.indexOf(name) === i);
 }
 
+/** How many, in which order, and from where on. The token isn't among them, because an address ends up in logs. */
+const PIPEDRIVE_PARAMS: Record<string, RegExp> = {
+  limit: /^[1-9]\d{0,2}$/, cursor: /^[\w+/=.~:-]{1,1000}$/, sort_by: /^(?:id|add_time)$/, sort_direction: /^(?:asc|desc)$/, updated_since: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, done: /^true$/,
+  ids: /^[1-9]\d{0,15}(?:,[1-9]\d{0,15}){0,99}$/, custom_fields: /^\w{1,100}(?:,\w{1,100}){0,14}$/,
+};
+function onlyAsksPipedrive(address: string, url: URL, body: unknown): boolean {
+  if (address.split("?")[0] !== url.origin + url.pathname) return false;
+  const order = [url.searchParams.get("sort_by") ?? "id", url.searchParams.get("sort_direction") ?? "asc"].join(" ");
+  // In the order they were made, or for people the newest first.
+  if (order !== "id asc" && !(order === "add_time desc" && url.pathname.endsWith("/v2/persons"))) return false;
+  return body === undefined && [...url.searchParams].every(([name, value], i, all) => Object.hasOwn(PIPEDRIVE_PARAMS, name) && PIPEDRIVE_PARAMS[name]!.test(value) && all.findIndex(([other]) => other === name) === i);
+}
+
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
   const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
@@ -205,7 +233,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

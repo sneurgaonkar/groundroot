@@ -103,10 +103,41 @@ function attioHelp(lacks: readonly string[]): Connection["missing"] {
     ],
   };
 }
+/** For Pipedrive, what the user may not see, and what the company has no field for. */
+const PIPEDRIVE_LACKS: Record<string, string> = {
+  owners: "The owners of some deals. Those deals show no owner.",
+  deals_archived: "Deals in the archive. They are missing from every number.",
+  deals_source: "The source of deals. They all count as having none.",
+  people_source: "The source of people. Leads can't be split by channel.",
+  people_qualified: "The day someone was qualified. Qualified leads stay at zero.",
+  people_campaign: "The campaign of people. Leads can't be matched to a campaign.",
+  activity_call: "Calls. You picked them, but none come in.", activity_meeting: "Meetings. You picked them, but none come in.", activity_task: "Tasks. You picked them, but none come in.",
+};
+/** What to name a new custom field, and its type. fields.ts looks for these. */
+const PIPEDRIVE_MAKE: Record<string, [where: string, what: string]> = {
+  deals_source: ["Deal", "Deal source (type Single option)"],
+  people_source: ["Person", "Lead source (type Single option)"], people_qualified: ["Person", "Qualified on (type Date)"], people_campaign: ["Person", "Campaign (type Text)"],
+};
+function pipedriveHelp(lacks: readonly string[]): Connection["missing"] {
+  const known = [...new Set(lacks)].filter((one) => Object.hasOwn(PIPEDRIVE_LACKS, one));
+  if (known.length === 0) return null;
+  const make = ["Deal", "Person"].flatMap((where) => { const own = known.flatMap((one) => (PIPEDRIVE_MAKE[one]?.[0] === where ? [PIPEDRIVE_MAKE[one][1]] : [])); return own.length > 0 ? [`In Pipedrive, click your name at the top right, then Personal preferences, Data fields and ${where}. Press + Custom field and add ${and(own)}. If you already have one under another name, rename it, and nothing in it is lost.`] : []; });
+  return {
+    title: "Some numbers need more from Pipedrive", how: "Each of these is a change in Pipedrive. The token stays the same, so there is nothing to paste here.",
+    stillWorks: "Everything else comes in as usual. These don't:", what: known.map((one) => PIPEDRIVE_LACKS[one]!),
+    steps: [
+      ...(known.includes("owners") ? ["In Pipedrive, an admin opens Manage users, then Permission sets, picks the global set of the user you made for Groundroot, and ticks See other users' data. If the owner was deleted in Pipedrive, give the deal a new one."] : []),
+      ...(known.some((one) => one === "deals_archived" || one.startsWith("activity_")) ? ["Sign in to Pipedrive as the user you made for Groundroot, and check that you can see these there. If not, an admin has to let the user see them, under Manage users."] : []),
+      ...make,
+      "Come back here and press Sync now.",
+    ],
+  };
+}
 const and = (items: readonly string[]) => new Intl.ListFormat("en-US").format(items);
 
 export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
   if (kind === "attio") return attioHelp(rights);
+  if (kind === "pipedrive") return pipedriveHelp(rights);
   if (kind === "salesforce") {
     const lost = rights.flatMap((right) => (Object.hasOwn(SALESFORCE_RIGHTS, right) ? [SALESFORCE_RIGHTS[right]!] : []));
     return lost.length === 0 ? null : {
@@ -193,6 +224,25 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "I uploaded files from Salesforce before", text: "They stay. If the files stand under Another CRM and come from this same Salesforce, Groundroot moves them here when you connect, and the history goes on. Salesforce then replaces what the file said about a deal now.", links: [] },
       { title: "The numbers look too low", text: "The user then sees only some records. Salesforce doesn't tell us that, so check the permission set: View All Records has to be ticked for Accounts, Contacts, Leads and Opportunities. Press Save, then Sync now.", links: [] },
       { title: "We have no API", text: "Close this and use a file instead. You can change to the connection at any time, and what you uploaded stays.", links: [] },
+    ],
+  },
+  // https://pipedrive.readme.io/docs/core-api-concepts-authentication
+  pipedrive: {
+    label: "Pipedrive API token", heading: "Copy the token of a user with few rights", submit: "Connect", isFile: false, letIn: null,
+    how: "You copy the API token of one Pipedrive user and paste it here. A token there can do all that its user can, and Pipedrive has none that only reads. So make a user for Groundroot with few rights. A Pipedrive admin needs about 15 minutes, and the user takes a seat on your plan.",
+    steps: [
+      "In Pipedrive, open Manage users, then Permission sets. Press + Permission set and make one for Global and one for Deals, both named Groundroot. In the global one, tick See other users' data and Access their own API token. Untick everything that adds, edits, deletes, imports or exports, in both. Smaller plans have no sets of your own: use the regular ones there.",
+      "Add a user with an email address of your own, and give it those two permission sets and no admin rights. Check that it can see all deals, people and organizations.",
+      "Sign in as that user. Click the name at the top right, then Personal preferences and API.",
+      "Copy the token that is there, and paste it below. Don't make a new one if another tool uses this user: each user has only one token, and a new one stops every tool that has the old one.",
+    ],
+    links: [{ title: "Read Pipedrive's guide", url: "https://support.pipedrive.com/en/article/how-can-i-find-my-personal-api-key" }],
+    address: { label: "Address of your Pipedrive", hint: "Copy it from the browser. Such as https://harborlane.pipedrive.com." },
+    trouble: [
+      { title: "We don't want to pay for one more user", text: "You can use the token of someone who is there already. Groundroot still only reads. But whoever gets hold of that token can do all that this person can, so don't use an admin's.", links: [] },
+      { title: "The user has no page called API", text: "An admin opens Manage users, then Permission sets, picks the global set of this user, and ticks Access their own API token.", links: [] },
+      { title: "The numbers look too low", text: "The user then sees only some records. Pipedrive doesn't tell us that. Sign in as that user and compare the number of deals with what an admin sees. Records that only their owner may see stay hidden from it. An admin can change that under Manage users, in Visibility groups.", links: [] },
+      { title: "I uploaded files from Pipedrive before", text: "They stay. If the files stand under Another CRM and come from this same Pipedrive, Groundroot moves them here when you connect, and the history goes on.", links: [] },
     ],
   },
   // https://attio.com/help/reference/apps/generating-an-api-key

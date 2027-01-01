@@ -40,6 +40,18 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Only what you allow when you make the token. Groundroot refuses one that could change anything. With Records on Read, whoever has the token can see every record in Attio, other objects included. To end the access for good, also delete the token in Attio.",
   },
+  pipedrive: {
+    company: "Pipedrive",
+    reads: [
+      "Organizations: name, website, industry, number of employees, and your own field for the segment",
+      "People: name, email, organization, created date, and your own fields for source, qualified date and campaign",
+      "Deals: title, organization, owner, stage, value, dates, status, channel, your own field for the source, and earlier values of stage, status, owner, value and close date",
+      "Names of your stages and users. A user's email is kept only as a one-way fingerprint",
+      "Pipedrive sends more with each record, such as phone numbers and, for activities, notes. Groundroot drops the rest at once",
+      "Only if an owner of Groundroot picks it: that a call, meeting or task took place, when, with whom and its title. Never what was written",
+    ],
+    wider: "Everything that the user of the token may see and change. Pipedrive has no token that only reads. Groundroot itself can only read: every other request is refused before it leaves. So use a user with few rights, made for Groundroot. To end the access for good, also remove that user in Pipedrive, or make a new token for it. Both stop every other tool that uses the old one.",
+  },
   google_analytics: {
     company: "Google",
     reads: ["Visits and key actions per day and channel. Totals only, nothing about single visitors", "The names of your properties, so that you can pick one"],

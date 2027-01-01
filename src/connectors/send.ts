@@ -17,7 +17,7 @@ export type Request = {
   /** Sent as "Authorization: Bearer". Left out where the key is in the address or the form. */
   key?: string;
   /** For a tool that wants the key alone in a header of its own. */
-  keyHeader?: "x-api-key";
+  keyHeader?: "x-api-key" | "x-api-token";
   /** Anthropic wants to know for which version of its API a question was written. */
   version?: "2023-06-01";
   /** For an answer that takes longer than a tool usually may. */

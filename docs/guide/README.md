@@ -15,6 +15,7 @@ Short pages for the people who use it. You don't need to be technical. The same 
 - [Connect your tools](connections.md)
 - [Connect Salesforce](salesforce.md)
 - [Connect Attio](attio.md)
+- [Connect Pipedrive](pipedrive.md)
 - [See your numbers](numbers.md)
 - [Ask a question](ask.md)
 - [Hear what customers say](voices.md)

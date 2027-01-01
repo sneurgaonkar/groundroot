@@ -33,7 +33,7 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(facts).where(and(eq(facts.status, "approved"), like(facts.key, "definition.%"), ne(facts.key, FOLLOWUP_KEY))),
       db.select({ rows: count() }).from(user),
       db.select({ rows: count() }).from(alerts).where(isNull(alerts.closedAt)),
-      db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "salesforce", "attio", "other_crm", "bigquery"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
+      db.select({ rows: count() }).from(sources).where(and(inArray(sources.kind, ["hubspot", "salesforce", "attio", "pipedrive", "other_crm", "bigquery"]), ne(sources.route, "sample"), eq(sources.status, "connected"))),
       db.select({ rows: count() }).from(outputs).innerJoin(watchedPages, eq(watchedPages.id, outputs.subjectRef)).where(and(eq(outputs.module, MODULE), eq(outputs.kind, CHANGE), eq(outputs.status, "draft"))),
       db.select({ rows: count() }).from(campaigns).where(and(eq(campaigns.status, "planned"), lte(campaigns.startsOn, addDays(localDay(now, workspace.timeZone), 7)))),
       openSuggestions(db),

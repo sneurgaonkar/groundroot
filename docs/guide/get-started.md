@@ -19,7 +19,7 @@ Someone has to [install Groundroot](../install.md) first. That person creates th
 2. **Turn on two-step sign-in.** Type your password, scan the picture with an authenticator app, type the code it shows and press **Turn it on**. Save the ten backup codes, then press **I've saved them**. You can't see them again.
 3. **Build the knowledge base.** Type your website's address. Add your help docs and files if you have them. Press **Build my knowledge base**. It takes a few minutes, and you can leave the page.
 4. **Approve the drafts.** In the **Brain**, open each part marked "new". Read a draft and its source, then press **Approve**, **Edit** or **Set aside**.
-5. **Connect your first tool.** Open **Connections**. Start with your CRM, because most numbers come from it. Press **Connect** beside HubSpot, Salesforce or Attio and follow the steps, or press **Upload a file** at **Another CRM**.
+5. **Connect your first tool.** Open **Connections**. Start with your CRM, because most numbers come from it. Press **Connect** beside HubSpot, Salesforce, Attio or Pipedrive and follow the steps, or press **Upload a file** at **Another CRM**.
 6. **Invite your team.** Open **Settings**, then **People**, and press **Invite someone**. Type their email, pick a role and press **Make the link**. Copy the link and send it yourself. Groundroot doesn't send email.
 
 ## Good to know

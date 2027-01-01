@@ -1,6 +1,6 @@
 # Follow-ups
 
-**Follow-ups** lists the customers who wait to hear from you. It needs HubSpot or Salesforce under [Connections](connect.md), with activity switched on, because it has to see when your team last wrote, called and met. Attio gives no emails to a program like this, so with Attio the page can't know and says so.
+**Follow-ups** lists the customers who wait to hear from you. It needs HubSpot or Salesforce under [Connections](connect.md), with activity switched on, because it has to see when your team last wrote, called and met. Attio and Pipedrive give no emails to a program like this, so with them the page can't know and says so.
 
 ## Who is on the list
 

@@ -10,6 +10,8 @@ import { openCsv } from "./csv/index.ts";
 import "./errors.ts";
 import { tidyAttioKey } from "./attio/key.ts";
 import { attioConnector } from "./attio/read.ts";
+import { tidyPipedriveKey } from "./pipedrive/key.ts";
+import { pipedriveConnector } from "./pipedrive/read.ts";
 import { fathomConnector } from "./fathom/index.ts";
 import { firefliesConnector } from "./fireflies/index.ts";
 import { googleConnector } from "./google/index.ts";
@@ -69,6 +71,7 @@ function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionS
   if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
   if (kind === "salesforce") return salesforceConnector(db, settings);
   if (kind === "attio") return attioConnector(db, settings, source.id);
+  if (kind === "pipedrive") return pipedriveConnector(db, settings, source.id);
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);
@@ -87,7 +90,7 @@ const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "goog
 const GOOGLE_KEYS: readonly ToolKind[] = [...GOOGLE, ...Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind)];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string, address?: string, clientId?: string): string =>
-  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "outlook_calendar" ? tidyCalendarLinks(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "attio" ? tidyAttioKey(pasted) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "outlook_calendar" ? tidyCalendarLinks(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "attio" ? tidyAttioKey(pasted) : kind === "pipedrive" ? tidyPipedriveKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
 /** The same file from Google, whose address also has to name the project that pays. */
 function tidyWarehouseKey(pasted: string): string {
   const key = tidyGoogleKey(pasted);

@@ -18,6 +18,7 @@ const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project
 const SHEET = "https://sheets.googleapis.com/v4/spreadsheets/1MadeUpSheetForTests0001", ONE_TAB = "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
 const SF = "https://harborlane.my.salesforce.com/services";
 const ATTIO = "https://api.attio.com/v2";
+const PD = "https://harborlane.pipedrive.com/api";
 const ONE = "0d1e2f3a-0000-4000-8000-000000000001";
 const asking = (question: string, path = "query") => `${SF}/data/v68.0/${path}?${new URLSearchParams({ q: question })}`;
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
@@ -49,6 +50,12 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     `GET ${ATTIO}/objects/people/records/${ONE}/attributes/name/values`, `GET ${ATTIO}/objects/deals/records/${ONE}/attributes/name/values`, `GET ${ATTIO}/objects/deals/records/x/attributes/stage/values`, `POST ${ATTIO}/objects/deals/records/${ONE}/attributes/stage/values`,
     ...["tasks", "notes", "comments", "webhooks", "lists", "meetings"].map((what) => `POST ${ATTIO}/${what}`), ...["notes", "threads", "webhooks", "lists", "emails", `tasks/${ONE}`, `meetings/${ONE}`, `meetings/${ONE}/call_recordings`, `workspace_members/${ONE}`].map((what) => `GET ${ATTIO}/${what}`), `PATCH ${ATTIO}/tasks/${ONE}`, `DELETE ${ATTIO}/tasks/${ONE}`, `POST ${ATTIO}/lists/${ONE}/entries/query`,
     `GET ${ATTIO}/activities/phone_calls/records/${ONE}`, `POST ${ATTIO}/activities/phone_calls/records`, `POST ${ATTIO}/activities/emails/records/query`, "GET https://app.attio.com/v2/self", "POST https://app.attio.com/oauth/token", `POST ${ATTIO}/objects/people/records/query?limit=1`, `GET ${ATTIO}/tasks?limit=1&limit=2`, `GET ${ATTIO}/tasks?linked_object=people`,
+  ],
+  pipedrive: [
+    ...["organizations", "persons", "deals", "activities", "pipelines", "stages", "dealFields", "personFields"].flatMap((what) => [...["POST", "PUT", "PATCH", "DELETE"].map((method) => `${method} ${PD}/v2/${what}`), ...["GET", "PUT", "PATCH", "DELETE"].map((method) => `${method} ${PD}/v2/${what}/1`), `POST ${PD}/v1/${what}`, `GET ${PD}/v1/${what}`]),
+    ...["notes", "files", "leads", "webhooks", "mailbox/mailThreads", "deals/1/flow", "deals/1/mailMessages", "deals/1/files", "deals/x/changelog", "deals/0/changelog", "deals/1/changelog/", "persons/1/changelog", "organizations/1/changelog", "recents", "users/1", "users/1/permissions", "users/find", "userConnections", "goals/find", "exports"].map((what) => `GET ${PD}/v1/${what}`),
+    `POST ${PD}/v1/deals/1/changelog`, `PUT ${PD}/v1/users/1`, `POST ${PD}/v1/users`, `PUT ${PD}/v1/deals/1/merge`, `DELETE ${PD}/v1/users/me`, `GET ${PD}/v2/deals/search?term=x`, `GET ${PD}/v2/persons?sort_by=id&sort_direction=desc`, `GET ${PD}/v2/persons?sort_by=add_time`, `GET ${PD}/v2/activityFields/outcome`, `GET ${PD}/v2/itemSearch`, `GET ${PD}/v2/deals/1/products`, "GET https://harborlane.pipedrive.com/v1/users/me", "GET https://api.pipedrive.com/v1/users/me", "GET https://api.pipedrive.com/api/v1/users/me", "POST https://oauth.pipedrive.com/oauth/token",
+    ...["api_token=made-up", "api_token=made-up&limit=1", "limit=1&limit=2", "limit=0", "limit=1000", "sort_by=name", "sort_direction=desc", "sort_by=add_time", "sort_by=add_time&sort_direction=desc", "sort_by=update_time&sort_direction=desc", "filter_id=1", "include_fields=attendees", "done=false", "ids=1,x", "ids=", "updated_since=yesterday", "custom_fields=a%26b", "cursor=a%20b", "constructor=1", "LIMIT=1"].map((question) => `GET ${PD}/v2/deals?${question}`),
   ],
   google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
   google_analytics: [
@@ -109,7 +116,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const ASKED = { limit: 200, offset: 0, sorts: [{ attribute: "created_at", direction: "asc" }] };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
@@ -230,6 +237,43 @@ test("BigQuery gets named columns of one whole table, with a limit on the cost, 
   expect(await ask()).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await ask(right)).toBeNull();
+});
+
+describe("Pipedrive, where every company has an address of its own", () => {
+  const ME = "/api/v1/users/me";
+  const attemptAt = (host: string) => send("pipedrive", `https://${host}${ME}`, { method: "GET", key: "made-up", keyHeader: "x-api-token" }).then(() => null, (error: { code: string }) => error.code);
+
+  test.each(["harborlane", "h", "harbor-lane-2", "apis", "api-harborlane", "4lanes", `${"a".repeat(63)}`])("%s.pipedrive.com is one, and the token goes in a header", async (name) => {
+    const sent = answerWith(() => json({}));
+    expect(await attemptAt(`${name}.pipedrive.com`)).toBeNull();
+    expect(sent[0]!.url.href).toBe(`https://${name}.pipedrive.com${ME}`);
+    expect([sent[0]!.headers.get("x-api-token"), sent[0]!.headers.get("authorization")]).toEqual(["made-up", null]);
+  });
+
+  test.each([
+    ["another ending", ["harborlane.pipedrive.com.evil.example", "harborlane.pipedrive.co", "harborlane.pipedrive.community", "harborlane-pipedrive.com", "harborlanepipedrive.com", "harborlane.pipedrive.com-evil.example", "evilpipedrive.com", "harborlane.evil.pipedrive.com", "harborlane.pipedrive.evil.example"]],
+    ["an address at Pipedrive that is no company's own", ["pipedrive.com", "www.pipedrive.com", "app.pipedrive.com", "api.pipedrive.com", "oauth.pipedrive.com", "developers.pipedrive.com", "support.pipedrive.com", "marketplace.pipedrive.com", ".pipedrive.com", "-harborlane.pipedrive.com", "harborlane-.pipedrive.com", "harbor_lane.pipedrive.com", `${"a".repeat(64)}.pipedrive.com`]],
+    ["a name or a password in it", ["harborlane.pipedrive.com@evil.example", "me@harborlane.pipedrive.com", "me:pass@harborlane.pipedrive.com", "evil.example@harborlane.pipedrive.com", "@harborlane.pipedrive.com", ":@harborlane.pipedrive.com"]],
+    ["a port", ["harborlane.pipedrive.com:8443", "harborlane.pipedrive.com:443", "harborlane.pipedrive.com:", "harborlane.pipedrive.com:80"]],
+    ["a dot that is written in another way", ["harborlane%2epipedrive.com", "harborlane.pipedrive%2Ecom", "harborlane。pipedrive.com", "harborlane．pipedrive.com", "evil.example%2f.pipedrive.com", "evil.example%00.pipedrive.com", "harborlane%252epipedrive.com"]],
+    ["letters that only look the same", ["h\u0430rborlane.pipedrive.com", "harborlane.pip\u0435drive.com", "\uff48arborlane.pipedrive.com"]],
+    ["capitals", ["HarborLane.pipedrive.com", "harborlane.PIPEDRIVE.com"]],
+    ["a dot at the end", ["harborlane.pipedrive.com.", "harborlane.pipedrive.com.."]],
+    ["a path or a question in front", ["evil.example/harborlane.pipedrive.com", "evil.example?harborlane.pipedrive.com", "evil.example#harborlane.pipedrive.com", "evil.example\\harborlane.pipedrive.com", "evil.example\\@harborlane.pipedrive.com", "harborlane.pipedrive.com/..", "harborlane.pipedrive.com/%2e%2e/x/..", "harborlane.\tpipedrive.com", " harborlane.pipedrive.com"]],
+  ])("%s is refused, and nothing is sent", async (_trick, hosts) => {
+    const sent = answerWith(() => json({}));
+    // The token would leave with this request.
+    for (const host of hosts) expect(await attemptAt(host), host).toBe("tool_action_refused");
+    expect(sent).toEqual([]);
+  });
+
+  test("a question may say how many, in which order and from where on, and carries nothing else", async () => {
+    const sent = answerWith(() => json({}));
+    const ask = (path: string, more: object = {}) => send("pipedrive", `${PD}${path}`, { method: "GET", key: "made-up", ...more }).then(() => null, (error: unknown) => (error as { code: string }).code);
+    expect(await ask("/v2/deals", { body: { title: "x" } })).toBe("tool_action_refused");
+    expect(sent).toEqual([]);
+    for (const path of ["/v2/deals?limit=50&sort_by=id&sort_direction=asc&custom_fields=ab12,cd34&cursor=eyJ0aW1l%3D%3D", "/v2/persons?ids=1,22&limit=2", "/v2/activities?limit=500&updated_since=2027-01-01T00%3A00%3A00Z&done=true", "/v1/deals/12/changelog?limit=500", "/v1/users"]) expect(await ask(path), path).toBeNull();
+  });
 });
 
 describe("Salesforce, where every company has an address of its own", () => {

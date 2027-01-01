@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Salesforce, Attio, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Salesforce, Attio, Pipedrive, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -28,6 +28,8 @@ To add newer data, upload a new file the same way. A record that is already ther
 Set the filters so that the report shows all records and all dates, and run it. Then open the menu beside **Edit**, press **Export**, choose **Details Only** and the format .csv. Salesforce explains [exporting](https://help.salesforce.com/s/articleView?id=sf.reports_export.htm&type=5). The headings are matched for you. Without the opportunity ID, the import stops, because a second upload would double every deal. An ID can have 15 or 18 characters, depending on [how you export](https://help.salesforce.com/s/articleView?id=000385066&type=1). At **Salesforce**, both are the same record.
 
 **Attio.** Upload it at **Attio**. If you already upload these files at **Another CRM**, go on there: when you [connect Attio](connect.md#attio), they move with all their history. Open **Companies**, **People** or **Deals**, show the attributes you want as columns, and press **Import / Export**, **Export view as CSV**. Attio adds the column Record ID by itself, and the import needs it. Attio [writes the name of a linked company](https://attio.com/help/reference/imports-exports/exporting-lists-and-views) and not its ID, so people and deals from a file stand without their company. A connection knows it.
+
+**Pipedrive.** Upload it at **Pipedrive**. If you already upload these files at **Another CRM**, go on there: when you [connect Pipedrive](connect.md#pipedrive), they move with all their history. Open the list view of deals, people or organizations, click the gear icon and choose the columns. Choose the **ID** too, and for deals and people also the ID of the organization, because the import needs it. Then press **...**, **Export filter results**, and choose CSV. Pipedrive explains [exporting](https://support.pipedrive.com/en/article/exporting-data-from-pipedrive).
 
 **Google Analytics.** In Explore, make a free-form table with Date and Session default channel group as rows, and Sessions and Key events as values. Press Export data and choose CSV.
 

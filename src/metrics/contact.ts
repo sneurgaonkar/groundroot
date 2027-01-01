@@ -26,7 +26,7 @@ export type ContactKind = (typeof CONTACT_KINDS)[number];
 const LATE_MS = LATE_AFTER_HOURS * 60 * 60_000;
 
 export type Knowledge = {
-  /** "none": no CRM that can tell, such as Attio, which gives no emails. "off": not all of it is copied. "reading": the first copy isn't finished. */
+  /** "none": no CRM that can tell, such as Attio or Pipedrive, which give no emails. "off": not all of it is copied. "reading": the first copy isn't finished. */
   state: "ok" | "none" | "off" | "reading";
   sample: boolean;
   /** The connections that bring activity. */
