@@ -233,6 +233,10 @@ describe("what we can't know", () => {
     await db.update(sources).set({ status: "disconnected" }).where(eq(sources.id, "crm"));
     expect(await state()).toMatchObject({ state: "none", items: 0 });
   });
+  test("a CRM that gives no emails can't tell, whatever is picked", async () => {
+    await db.update(sources).set({ kind: "attio", activityKinds: ["call", "meeting"] }).where(eq(sources.id, "crm"));
+    expect(await state()).toMatchObject({ state: "none", missing: ["email"], items: 0 });
+  });
   test("meetings can come from a calendar, and without one the CRM has to bring them", async () => {
     await db.update(sources).set({ activityKinds: ["call", "email"] }).where(eq(sources.id, "crm"));
     expect(await state()).toMatchObject({ state: "ok" });

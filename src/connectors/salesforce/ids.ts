@@ -16,5 +16,5 @@ export const longId = (id: string): string => {
   const short = id.slice(0, 15);
   return short + [0, 5, 10].map((at) => LETTERS[[...short.slice(at, at + 5)].reduce((sum, letter, i) => sum + (/[A-Z]/.test(letter) ? 1 << i : 0), 0)]).join("");
 };
-/** How a file under "Another CRM" may have named this record, before the same account was connected. */
-export const earlierIds = (tool: string, id: string): string[] => (tool === "salesforce" && RECORD_ID.test(id) ? [shortId(id), longId(id)] : []);
+/** Both forms of an ID. */
+export const salesforceIds = (id: string): string[] => (RECORD_ID.test(id) ? [shortId(id), longId(id)] : []);

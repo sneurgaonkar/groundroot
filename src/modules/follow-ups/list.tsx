@@ -102,7 +102,7 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
   if (state === "none") {
     return (
       <Empty icon="connections" title="We can't tell who is waiting" action={fix("Open Connections")}>
-        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't.
+        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't, and Attio doesn't give us its emails.
       </Empty>
     );
   }

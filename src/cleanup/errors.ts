@@ -4,7 +4,7 @@ import { defineErrors } from "../core/errors.ts";
 export const CLEANUP_ERRORS = defineErrors({
   // Before anything leaves
   cleanup_off: { status: 409, what: "Groundroot may not change anything in this tool right now.", next: "An owner can allow it on the Clean-up page. Nothing was changed." },
-  cleanup_no_tool: { status: 409, what: "Changes work only for HubSpot when it is connected with a key, and not for Salesforce or another CRM.", next: "Connect HubSpot with a key under Connections, then come back." },
+  cleanup_no_tool: { status: 409, what: "Changes work only for HubSpot when it is connected with a key, and not for Salesforce, Attio or another CRM.", next: "Connect HubSpot with a key under Connections, then come back." },
   cleanup_list_changed: { status: 409, what: "Something on this list changed while you were looking at it, so nothing was approved.", next: "Look at the list as it is now, and approve again." },
   cleanup_nothing_to_undo: { status: 409, what: "There is nothing left to undo here.", next: "Reload the page to see how each record stands." },
   cleanup_too_many: { status: 409, what: "There are more than 100 changes in this batch, so none were made.", next: "Approve 100 or fewer at a time." },

@@ -62,7 +62,7 @@ test("every tool of a company shows its logo, in light and dark, and a screen re
   await api({ session: WITH_CONNECTIONS, module: connectionsPage({ hubspot: connection("hubspot") }) });
   await page.goto("/m/connections");
   await expect(page.getByRole("heading", { name: "HubSpot" })).toBeVisible();
-  const withLogo = ["hubspot", "salesforce", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
+  const withLogo = ["hubspot", "salesforce", "attio", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
   for (const kind of withLogo) {
     const logo = page.locator(`#${kind} .logo`);
     await logo.scrollIntoViewIfNeeded();
@@ -281,6 +281,8 @@ const picked = (...chosen: string[]) => KINDS.map(([kind, label]) => ({ kind, la
 
 const SALESFORCE_KINDS = KINDS.filter(([kind]) => kind !== "note").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
 
+const ATTIO_KINDS = KINDS.filter(([kind]) => kind === "call" || kind === "meeting" || kind === "task").map(([kind, label]) => ({ kind, label, chosen: false, text: null }));
+
 test("an owner picks the activity to copy, by keyboard, and an editor only sees it", async ({ page, api }) => {
   const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", activity: picked() }) }), saveActivityKinds: REFUSED });
   await page.goto(PATH);
@@ -393,6 +395,31 @@ test("Salesforce: both halves of the key and the address, a permission that is m
   await page.getByRole("button", { name: "Choose activity: Salesforce" }).press("Enter");
   await expect(dialog(page).getByRole("checkbox")).toHaveCount(4);
   await expect(dialog(page)).not.toContainText("sales-email-read");
+});
+
+test("Attio: a token that could write is turned away, then connected, and what it has no place for is explained", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "attio_key_writes", "This token could also change things in Attio, so Groundroot didn't take it.", "In Attio, open Workspace settings, then Developers.") });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Attio" }).press("Enter");
+  await expect(dialog(page).getByRole("link", { name: /the attributes that Groundroot looks for/ })).toHaveAttribute("href", "/help/attio");
+  await dialog(page).getByLabel("Attio access token", { exact: true }).fill("made-up-token");
+  await button(page, "Connect").press("Enter");
+  await expect(dialog(page).getByRole("alert")).toContainText("could also change things");
+  await expect(dialog(page).getByLabel("Attio access token", { exact: true })).toHaveValue("made-up-token");
+  server.now({ connect: { next: "syncing", id: "src-attio" }, module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS, missing: missingHelp("attio", ["deals", "people_qualified"]) }) }) });
+  await button(page, "Connect").press("Enter");
+  await expect(tool(page, "Attio").getByText("Connected", { exact: true })).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "attio", route: "direct", key: "made-up-token" });
+  await expect(page.locator("body")).not.toContainText("made-up-token");
+  const gaps = tool(page, "Attio").getByText("Some numbers need more from Attio");
+  await gaps.click();
+  await expect(tool(page, "Attio")).toContainText("switches Deals on");
+  await expect(tool(page, "Attio")).toContainText("Qualified on (type Date)");
+  await manage(page, "Attio");
+  await page.getByRole("button", { name: "Choose activity: Attio" }).press("Enter");
+  await expect(dialog(page).getByRole("checkbox")).toHaveCount(3);
+  await expect(dialog(page)).toContainText("Emails and notes aren’t offered");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 test("a recorder waits for the consent, then loads calls", async ({ page, api }) => {
@@ -830,6 +857,9 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Salesforce key", {}, click("Connect: Salesforce")],
   ["what the Salesforce user can't read", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS, missing: missingHelp("salesforce", ["owners", "activity_call"]) }) }) }, async (page) => { await tool(page, "Salesforce").getByText("The Salesforce user can't read everything").click(); }],
   ["Salesforce activity", { module: connectionsPage({ salesforce: connection("salesforce", { activity: SALESFORCE_KINDS }) }) }, async (page) => { await manage(page, "Salesforce"); await click("Choose activity: Salesforce")(page); }],
+  ["Attio key", {}, click("Connect: Attio")],
+  ["what Attio has no place for", { module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS, missing: missingHelp("attio", ["deals", "owners", "people_source", "people_qualified", "deals_closeDate", "stages_lost"]) }) }) }, async (page) => { await tool(page, "Attio").getByText("Some numbers need more from Attio").click(); }],
+  ["Attio activity", { module: connectionsPage({ attio: connection("attio", { activity: ATTIO_KINDS }) }) }, async (page) => { await manage(page, "Attio"); await click("Choose activity: Attio")(page); }],
   ["Fathom key", {}, click("Connect: Fathom")],
   ["Slack channels to connect", {}, click("Connect: Slack channels")],
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],

@@ -17,6 +17,8 @@ const ADS = "https://googleads.googleapis.com/v26";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
 const SHEET = "https://sheets.googleapis.com/v4/spreadsheets/1MadeUpSheetForTests0001", ONE_TAB = "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
 const SF = "https://harborlane.my.salesforce.com/services";
+const ATTIO = "https://api.attio.com/v2";
+const ONE = "0d1e2f3a-0000-4000-8000-000000000001";
 const asking = (question: string, path = "query") => `${SF}/data/v68.0/${path}?${new URLSearchParams({ q: question })}`;
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
@@ -40,6 +42,13 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
       "SELECT Id FROM Lead ORDER BY Id LIMIT 1 FOR VIEW", "SELECT Id FROM Lead WHERE Name = 'x' FOR REFERENCE", "SELECT Id FROM Lead WHERE Name = 'x' UPDATE TRACKING", "SELECT Id FROM Case ORDER BY Id LIMIT 1", "SELECT Id FROM ContentNote ORDER BY Id LIMIT 1", "SELECT Id FROM Attachment ORDER BY Id LIMIT 1",
       "SELECT Id, (SELECT Id FROM Contacts) FROM Account ORDER BY Id LIMIT 1", "SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Case)", "SELECT Id, Owner.Email FROM Account ORDER BY Id LIMIT 1", "DELETE FROM Lead", "select Id from Lead", "SELECT Id FROM Lead\n"].map((question) => `GET ${asking(question)}`),
     `GET ${asking("SELECT Id FROM Lead ORDER BY Id LIMIT 1")}&q=x`, `GET ${asking("SELECT Id FROM Lead ORDER BY Id LIMIT 1")}&explain=x`, `GET ${SF}/data/v68.0/sobjects/Lead/describe?x=1`,
+  ],
+  attio: [
+    ...["companies", "people", "deals", "users", "workspaces"].flatMap((object) => [`POST ${ATTIO}/objects/${object}/records`, `PUT ${ATTIO}/objects/${object}/records`, `GET ${ATTIO}/objects/${object}/records/${ONE}`, ...["PUT", "PATCH", "DELETE"].map((method) => `${method} ${ATTIO}/objects/${object}/records/${ONE}`), `POST ${ATTIO}/objects/${object}/attributes`, `PATCH ${ATTIO}/objects/${object}/attributes/name`, `GET ${ATTIO}/objects/${object}/records/${ONE}/entries`]),
+    `POST ${ATTIO}/objects`, `PATCH ${ATTIO}/objects/deals`, `GET ${ATTIO}/objects/deals`, `POST ${ATTIO}/objects/users/records/query`, `POST ${ATTIO}/objects/records/search`, `GET ${ATTIO}/objects/companies/records/query`, `POST ${ATTIO}/objects/deals/attributes/stage/statuses`, `PATCH ${ATTIO}/objects/deals/attributes/stage/statuses/${ONE}`,
+    `GET ${ATTIO}/objects/people/records/${ONE}/attributes/name/values`, `GET ${ATTIO}/objects/deals/records/${ONE}/attributes/name/values`, `GET ${ATTIO}/objects/deals/records/x/attributes/stage/values`, `POST ${ATTIO}/objects/deals/records/${ONE}/attributes/stage/values`,
+    ...["tasks", "notes", "comments", "webhooks", "lists", "meetings"].map((what) => `POST ${ATTIO}/${what}`), ...["notes", "threads", "webhooks", "lists", "emails", `tasks/${ONE}`, `meetings/${ONE}`, `meetings/${ONE}/call_recordings`, `workspace_members/${ONE}`].map((what) => `GET ${ATTIO}/${what}`), `PATCH ${ATTIO}/tasks/${ONE}`, `DELETE ${ATTIO}/tasks/${ONE}`, `POST ${ATTIO}/lists/${ONE}/entries/query`,
+    `GET ${ATTIO}/activities/phone_calls/records/${ONE}`, `POST ${ATTIO}/activities/phone_calls/records`, `POST ${ATTIO}/activities/emails/records/query`, "GET https://app.attio.com/v2/self", "POST https://app.attio.com/oauth/token", `POST ${ATTIO}/objects/people/records/query?limit=1`, `GET ${ATTIO}/tasks?limit=1&limit=2`, `GET ${ATTIO}/tasks?linked_object=people`,
   ],
   google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
   google_analytics: [
@@ -100,8 +109,9 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
+const ASKED = { limit: 200, offset: 0, sorts: [{ attribute: "created_at", direction: "asc" }] };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
 const QUESTION = {
@@ -111,7 +121,7 @@ const QUESTION = {
 };
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service === "attio" && method === "POST" && { body: ASKED }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -194,6 +204,20 @@ test("PostHog gets one question that reads, and nothing beside it", async () => 
   for (const body of [undefined, {}, { query: "SELECT 1" }, { query: { kind: "PersonsNode", query: "SELECT 1" } }, { query: { kind, query: "DROP TABLE events" } }, { query: { kind, query: "SELECT 1; DROP TABLE events" } }, { query: { kind, query: "SELECT 1", values: {} } }, { ...SELECT, refresh: "async" }]) expect(await ask(body), JSON.stringify(body)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await ask(SELECT)).toBeNull();
+});
+
+test("Attio gets a question for a list, and nothing that could be a record", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body?: object, method: "GET" | "POST" = "POST", path = "/objects/deals/records/query") => send("attio", `${ATTIO}${path}`, { method, key: "made-up", ...(body && { body }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  for (const change of [
+    { data: { values: { name: "x" } } }, { values: {} }, { limit: 501 }, { limit: 0 }, { limit: undefined }, { offset: -1 }, { sorts: [] }, { sorts: undefined }, { sorts: [{ attribute: "name", direction: "asc" }] }, { sorts: [...ASKED.sorts, ...ASKED.sorts] }, { sorts: [{ ...ASKED.sorts[0], field: "x" }] },
+    { filter: {} }, { filter: { name: "x" } }, { filter: { created_at: { $gte: "yesterday" } } }, { filter: { created_at: { $gte: "2027-01-01T00:00:00Z", $lt: "2027-02-01T00:00:00Z" } } }, { filter: { record_id: { $in: [] } } }, { filter: { record_id: { $in: ["x"] } } }, { filter: { record_id: { $in: [`${ONE}\n`] } } }, { filter: { $or: [] } }, { filter: { record_id: { $in: Array.from({ length: 101 }, () => ONE) } } },
+  ]) expect(await ask({ ...ASKED, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
+  expect(await ask()).toBe("tool_action_refused");
+  expect(await ask(ASKED, "GET", "/objects")).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  for (const filter of [undefined, { created_at: { $gte: "2027-01-01T00:00:00.000Z" } }, { record_id: { $in: [ONE] } }]) expect(await ask({ ...ASKED, ...(filter && { filter }) })).toBeNull();
+  for (const path of [`/objects/deals/records/${ONE}/attributes/stage/values?show_historic=true&limit=1000&offset=0`, `/objects/deals/records/${ONE}/attributes/${ONE}/values`, "/self", "/meetings?limit=200&cursor=x"]) expect(await ask(undefined, "GET", path)).toBeNull();
 });
 
 test("BigQuery gets named columns of one whole table, with a limit on the cost, and no other SQL", async () => {

@@ -4,7 +4,7 @@ Each logo is a trademark of its company. It is here only to show which tool is m
 
 | Files | Package | License |
 | --- | --- | --- |
-| `anthropic`, `bigquery`, `google-ads`, `google-analytics`, `google-calendar`, `hubspot`, `openai`, `perplexity`, `posthog`, `salesforce`, `search-console`, `slack` | `@thesvg/icons` 4.1.12 | MIT, copyright (c) 2025 thesvg.org |
+| `anthropic`, `attio`, `bigquery`, `google-ads`, `google-analytics`, `google-calendar`, `hubspot`, `openai`, `perplexity`, `posthog`, `salesforce`, `search-console`, `slack` | `@thesvg/icons` 4.1.12 | MIT, copyright (c) 2025 thesvg.org |
 | `fireflies` | `@firefliesai/n8n-nodes-fireflies` 2.5.0, by Fireflies | MIT, copyright 2022 n8n |
 | `fathom` | `@twentyhq/fathom` 1.2.0 | MIT |
 

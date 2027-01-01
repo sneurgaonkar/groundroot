@@ -48,6 +48,8 @@ const FIRST_WAIT = 15;
 const MAX_WAIT = 60 * 60;
 /** Below Cloudflare's 10,000 steps and 10,000 requests in one Workflow, for all kinds of records together. */
 const MAX_PAGES = 1_500;
+/** A page that took many more requests than others, such as for the past of each deal, counts as several. */
+const REQUESTS_A_PAGE = 6;
 /**
  * Transcripts are large, and the free plan of Fireflies answers 500 requests a day:
  * https://docs.fireflies.ai/fundamentals/limits. This leaves room for a second run and for other apps.
@@ -95,15 +97,17 @@ const position = z.object({
   forgotten: z.number().default(0),
   /** For activity: the key may not read what was written. */
   noTexts: z.boolean().default(false),
+  /** What this account has no place for. */
+  lacks: z.array(z.string()).default([]),
 });
 type Position = z.output<typeof position>;
 
-type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[]; noTexts?: boolean };
+type Counts = { started: string; rowsIn: number; skipped: number; forgotten: number; examples: { ref: string; why: string }[]; noTexts?: boolean; lacks?: string[] };
 type Waiting = { state: "wait"; code: string; seconds: number; counts: Counts | null };
 /** This code never leaves this file. See Outcome.noRight. */
 const NO_RIGHT = "no_right";
 type Failed = { state: "failed"; code: string; attention: boolean; counts: Counts | null };
-type Read = { state: "more" | "read"; counts: Counts };
+type Read = { state: "more" | "read"; counts: Counts; asked?: number };
 type Counted = { state: "counted"; gap: boolean };
 type Added = { state: "added"; next: string | null };
 
@@ -299,17 +303,18 @@ const NOTHING = { started: null, rowsIn: 0, skipped: 0, forgotten: 0, examples: 
 async function readObject(job: Job, object: ObjectName, before: { rowsIn: number; skipped: number }, pagesLeft: number): Promise<{ outcome: Outcome; attention: string | null; pages: number }> {
   let counts: Counts | null = null;
   const end = (code: string | null, attention: boolean, pages: number) => ({ outcome: { object, ...(counts ?? NOTHING), code: code === NO_RIGHT ? null : code, noRight: code === NO_RIGHT, kept: null }, attention: attention ? code : null, pages });
-  for (let pages = 0; ; pages++) {
-    if (pages === pagesLeft) return end("sync_too_long", false, pages);
+  for (let pages = 0, n = 1; ; pages++, n++) {
+    if (pages >= pagesLeft) return end("sync_too_long", false, pages);
     let result: Read | Failed;
     try {
-      result = await patiently<Read>(job, `${object} ${pages + 1}`, () => readPage(job, object, pages === 0, before));
+      result = await patiently<Read>(job, `${object} ${n}`, () => readPage(job, object, n === 1, before));
     } catch (error) {
       const code = codeOf(error);
       if (code === "sync_lost_lock") throw error;
       return end(code, false, pages);
     }
     counts = result.counts ?? counts;
+    if (result.state !== "failed") pages += Math.floor((result.asked ?? 0) / REQUESTS_A_PAGE);
     if (result.state === "failed") return end(result.code, result.attention, pages);
     if (result.state === "read") return end(null, false, pages + 1);
   }
@@ -377,7 +382,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const newest = (object === "days" || object === "events") && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;
   // A finished read that an earlier run didn't close is old by now, so this run starts a new one.
   const resumed = saved && !(first && saved.done) ? saved : null;
-  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) && !(texts && !textsAreIn) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [], noTexts: textsAreIn && textsRead === "refused" };
+  const here: Position = resumed ?? { route, file, rerouted: !!lastRoute && lastRoute !== route, started: now.toISOString(), at: null, done: false, since: isActivity(object) && !(texts && !textsAreIn) ? changedSince(cursor?.updatedThrough ?? null, now, zone, params.only !== undefined) : null, ...daysToRead(object, upload, localDay(now, zone), cursor?.updatedThrough && !(object === "calls" && await customersCameLater(env, params)) && !(object === "days" && !upload && await visitorsAreNew(env, source)) && !(object === "searches" && await weeksMoved(env, source.id, weekStartsOn)) ? localDay(cursor.updatedThrough, zone) : null, weekStartsOn, newest, object === "days" ? source.reloadDays ?? standardReload(source.kind) : RELOAD_DAYS.standard), rowsIn: 0, skipped: 0, forgotten: 0, examples: [], noTexts: textsAreIn && textsRead === "refused", lacks: [] };
   if (here.done) return { state: "read", counts: countsOf(here) }; // this step was saved before, and is being repeated
 
   let page: Page<unknown>;
@@ -409,7 +414,7 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const skipped = [...page.skipped, ...(calls?.skipped ?? [])];
   const after: Position = {
     ...here, at: page.next, done: page.next === null, rowsIn: here.rowsIn + (calls?.kept ?? page.records.length), skipped: here.skipped + skipped.length,
-    forgotten: here.forgotten + page.records.length - records.length, noTexts: here.noTexts || page.textsRefused === true,
+    forgotten: here.forgotten + page.records.length - records.length, noTexts: here.noTexts || page.textsRefused === true, lacks: [...new Set([...here.lacks, ...(page.lacks ?? [])])],
     examples: [...here.examples, ...skipped.map(({ ref, why }) => ({ ref: safeRef(ref), why: why.slice(0, 200) }))].slice(0, EXAMPLES),
   };
   // Never before the start of the read, or a slow clock would make a record look gone.
@@ -425,10 +430,10 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
     env.DB.prepare("INSERT INTO sync_cursors (id, source_id, object, position) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (source_id, object) DO NOTHING").bind(newId(), source.id, routeRow(object), route),
     env.DB.prepare("UPDATE sync_runs SET rows_in = ?2, rows_skipped = ?3, updated_at = ?4 WHERE id = ?1").bind(params.runId, before.rowsIn + after.rowsIn, before.skipped + after.skipped, now.getTime()),
   ]);
-  return { state: after.done ? "read" : "more", counts: countsOf(after) };
+  return { state: after.done ? "read" : "more", counts: countsOf(after), ...(page.asked && { asked: page.asked }) };
 }
 
-const countsOf = ({ started, rowsIn, skipped, forgotten, examples, noTexts }: Position): Counts => ({ started, rowsIn, skipped, forgotten, examples, ...(noTexts && { noTexts }) });
+const countsOf = ({ started, rowsIn, skipped, forgotten, examples, noTexts, lacks }: Position): Counts => ({ started, rowsIn, skipped, forgotten, examples, ...(noTexts && { noTexts }), ...(lacks.length > 0 && { lacks }) });
 
 /**
  * What to keep of the texts, for each record of a page. If someone on the list of forgotten people took part in it, it
@@ -600,7 +605,7 @@ async function finish(job: Job, { status, outcomes, attention, planCode, gap }: 
   const tried = new Map(outcomes.map((one) => [one.object as string, one.noRight]));
   const refused = outcomes.flatMap(({ object, noTexts }) => (noTexts ? [object.replace("activity_", "text_")] : []));
   // By day, only activity is tried, and new contacts next to it. What was found about the rest at night stays.
-  const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object) && !object.startsWith("text_")), ...refused, ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
+  const missingRights = [...(job.params.only ? source.missingRights ?? [] : []).filter((object) => !tried.has(object) && !isActivity(object) && !object.startsWith("text_")), ...refused, ...outcomes.flatMap((one) => one.lacks ?? []), ...[...tried].filter(([, missing]) => missing).map(([object]) => object)];
   const errorPlain = planCode ? `${new AppError(planCode).what} ${new AppError(planCode).next}` : missingText(kindOf(source), outcomes);
   const mine = exists(db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.name, syncLock(sourceId)), eq(jobs.lockToken, runId))));
   await db.batch([

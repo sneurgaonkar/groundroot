@@ -8,8 +8,8 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
-| **A file** (HubSpot, Salesforce, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
+| **A file** (HubSpot, Salesforce, Attio, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -84,6 +84,25 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 - **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/salesforce.md#when-you-used-files-before).
 
 To move to a different Salesforce, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
+
+## Attio
+
+**Brings:** leads, qualified leads, pipeline, won revenue and the history of every deal.
+**Shares:** companies, people, deals, and the names of your stages and members. People's emails are encrypted in your database. Attio always sends all attributes of a record. Groundroot keeps what it needs and drops the rest at once.
+
+[Connect Attio](guide/attio.md) has every step. In short: an Attio admin makes an access token with three scopes on Read, and you paste it. Groundroot refuses a token that could change something.
+
+- **Deals** are off in Attio until an admin switches them on. Without them, companies and leads come in, and Connections says what stays empty.
+- **Your own attributes:** a close date, a source, a campaign and the day someone was qualified have no fixed place in Attio. Groundroot looks for the names in [the guide](guide/attio.md#3-give-it-what-attio-has-no-place-for), and Connections says which it didn't find.
+- **Won and lost** come from the names of your stages.
+- **People that Attio added by itself,** from a mailbox or a calendar, don't count as leads.
+- **Earlier values** of stage, owner, value and close date come in for every deal, with the day of each change.
+- **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Of a task not even the title, because Attio has only its text. Emails and notes don't come in.
+- **Clean-up never changes anything in Attio.** It lists what it finds.
+- **New people** come in every few hours along with the activity, if an owner picked any. Everything else comes in at night.
+- **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/attio.md#when-you-used-files-before).
+
+To move to a different Attio workspace, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
 
 ## Google Analytics, Search Console, Ads and Calendar
 
@@ -495,6 +514,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 
 - **HubSpot:** Development, Keys, Service keys.
 - **Salesforce:** Setup, External Client App Manager, your app, Delete. If nothing else uses the user you made for it, also deactivate that one.
+- **Attio:** Workspace settings, Developers, the three dots next to the token, Delete.
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
@@ -521,6 +541,8 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | The Salesforce user isn't allowed to read something, or can't see a field | In Salesforce, open the permission set for Groundroot and tick what the message names. Then try again. The key stays the same |
 | Salesforce knows the app, but doesn't let it sign in | In the app, open **Policies**. **Run As** must name the user you made, and that user must be active |
 | Salesforce's limit for today is used up | It counts all programs of your company together. Groundroot goes on tomorrow. If it happens often, ask your Salesforce admin which program uses so many |
+| The Attio token isn't allowed to read something, or could change things | In Attio, open **Workspace settings**, **Developers**, the three dots next to the token, **Edit**. Set the scopes as the message says. The token stays the same |
+| **Some numbers need more from Attio** | Everything else comes in as usual. Open it to see which attribute, scope or switch is missing |
 | "That isn't the key of a Google service account" | Choose the file that Google downloaded under **Keys**. Other files from Google Cloud look alike, such as the one for an OAuth client |
 | A Google API is turned off | Turn on the ones listed [above](#1-make-the-service-account-and-its-key), in the project of the key. Wait a few minutes, then try again |
 | Google no longer accepts the key | It was deleted or turned off, or its account was. Make a new key |

@@ -22,7 +22,7 @@ Groundroot doesn't merge records, because HubSpot can't undo a merge. Open both,
 
 ## Let Groundroot change close dates
 
-This is off until an owner turns it on. It works only with HubSpot, connected with a key. For Salesforce or another CRM, the page lists what it finds, and you change it there. Groundroot never changes anything in Salesforce.
+This is off until an owner turns it on. It works only with HubSpot, connected with a key. For Salesforce, Attio or another CRM, the page lists what it finds, and you change it there. Groundroot never changes anything in Salesforce or Attio.
 
 In HubSpot:
 

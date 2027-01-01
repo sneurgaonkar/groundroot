@@ -9,6 +9,6 @@
   "order": 10,
   "menu": { "group": "setup" },
   "actions": [
-    { "title": "Connect a tool", "button": null, "words": "HubSpot, Google Analytics, Search Console, PostHog, Slack, Microsoft Teams, calendar, Google Ads, Fireflies, Fathom, BigQuery, Salesforce, LinkedIn, Meta, upload, import, sync, integration", "min_role": "owner" }
+    { "title": "Connect a tool", "button": null, "words": "HubSpot, Google Analytics, Search Console, PostHog, Slack, Microsoft Teams, calendar, Google Ads, Fireflies, Fathom, BigQuery, Salesforce, Attio, LinkedIn, Meta, upload, import, sync, integration", "min_role": "owner" }
   ]
 }

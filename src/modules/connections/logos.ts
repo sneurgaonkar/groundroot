@@ -3,6 +3,7 @@
 // a file, has a sign from words.ts. "no-inline" keeps them files, because pages may not load
 // pictures that are written into the code.
 import anthropic from "./logos/anthropic.svg?no-inline";
+import attio from "./logos/attio.svg?no-inline";
 import bigquery from "./logos/bigquery.svg?no-inline";
 import fathom from "./logos/fathom.svg?no-inline";
 import fireflies from "./logos/fireflies.svg?no-inline";
@@ -19,6 +20,6 @@ import slack from "./logos/slack.svg?no-inline";
 import type { ToolShown } from "./output.ts";
 
 export const LOGO: Partial<Record<ToolShown["kind"], string>> = {
-  hubspot, salesforce, bigquery, google_analytics: googleAnalytics, search_console: searchConsole, google_ads: googleAds, google_calendar: googleCalendar,
+  hubspot, salesforce, attio, bigquery, google_analytics: googleAnalytics, search_console: searchConsole, google_ads: googleAds, google_calendar: googleCalendar,
   fireflies, fathom, slack, slack_channels: slack, posthog, openai, anthropic, perplexity,
 };

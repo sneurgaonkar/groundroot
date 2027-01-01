@@ -28,6 +28,18 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "What the user you made for Groundroot may see. Give that user only Read and View All Records, and then the app can change nothing, whoever has its key. To end the access for good, also delete the app in Salesforce.",
   },
+  attio: {
+    company: "Attio",
+    reads: [
+      "Companies: name, website domain, and your own attributes for the industry and the number of employees",
+      "People: name, email, company, created date, whether Attio added them by itself, and your own attributes for source, qualified date and campaign",
+      "Deals: name, company, owner, stage, value, created date, your own attributes for close date and source, and earlier values of stage, owner, value and close date",
+      "Names of your stages and members. A member's email is kept only as a one-way fingerprint",
+      "Attio always sends all attributes of a record. Groundroot keeps the ones above and drops the rest at once",
+      "Only if an owner of Groundroot picks it: that a call, meeting or task took place, when, with whom, a call's or meeting's title and how it ended. Never what was written",
+    ],
+    wider: "Only what you allow when you make the token. Groundroot refuses one that could change anything. With Records on Read, whoever has the token can see every record in Attio, other objects included. To end the access for good, also delete the token in Attio.",
+  },
   google_analytics: {
     company: "Google",
     reads: ["Visits and key actions per day and channel. Totals only, nothing about single visitors", "The names of your properties, so that you can pick one"],

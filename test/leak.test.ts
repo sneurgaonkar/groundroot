@@ -9,6 +9,7 @@ import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http
 import { openDb } from "../src/db/index.ts";
 import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
 import { sealSettings } from "../src/connectors/index.ts";
+import * as attio from "../src/connectors/attio/test-fake.ts";
 import { onSalesforce, settings as SALESFORCE, sfId, type Options, type Records } from "../src/connectors/salesforce/test-fake.ts";
 import { json } from "../src/connectors/test-helpers.ts";
 import { TryAgain } from "../src/connectors/types.ts";
@@ -280,6 +281,47 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
     expect((await db.select().from(companies)).filter(({ sourceId }) => sourceId === "salesforce")).toHaveLength(1);
     expect((await db.select().from(activities)).filter(({ sourceId }) => sourceId === "salesforce").length).toBeGreaterThan(3);
     expect(JSON.stringify(await db.select().from(activityText))).not.toContain("salesforce");
+  });
+
+  test("Attio itself, with customers in every field and in every refusal", async () => {
+    await seed();
+    const db = openDb(env), at = "2027-02-01T15:00:00.000000000Z", said = `${NAME} <${EMAIL}>: ${LINE}`;
+    await db.insert(sources).values({ id: "attio", kind: "attio", route: "direct", label: "Attio", status: "connected", allowedActions: [], activityKinds: ["call", "meeting", "task"], secretEncrypted: await sealSettings(env, "attio", attio.settings) });
+    const row = (kind: "companies" | "people" | "deals", n: number, values: object) => ({ id: attio.idOf(kind, n), created_at: at, values: { name: [attio.text(said)], ...values } });
+    const link = { object_slug: "people", record_id: attio.idOf("people", 1), target_object_id: "people", target_record_id: attio.idOf("people", 1) };
+    const data = attio.world({
+      companies: [row("companies", 1, { domains: [attio.site("leakprobe.example")], industry: [attio.select(LINE)] })],
+      people: [1, 2].map((n) => row("people", n, { name: [{ full_name: NAME }], email_addresses: [attio.mail(n === 1 ? EMAIL : said.repeat(9))], company: [attio.to("companies", 1)], lead_source: [attio.select(LINE)], campaign: [attio.text(said)], qualified_on: [attio.day(n === 1 ? "2027-02-02" : LINE)] })),
+      deals: [1, 2].map((n) => ({ ...row("deals", n, { source: [attio.select(LINE)], close_date: [attio.day(n === 1 ? "2027-03-01" : LINE)], owner: [attio.member(1)] }), past: { stage: [attio.stageAt(1, LINE, at), attio.stageAt(1, LINE, "2027-02-03T15:00:00Z")], value: [attio.money(n === 1 ? 10 : LINE as never, "2027-02-03T15:00:00Z")] } })),
+      stages: [{ n: 1, title: LINE }], members: [{ id: { workspace_member_id: attio.idOf("members", 1) }, first_name: NAME, last_name: null, email_address: EMAIL, access_level: "admin" }],
+      tasks: [{ id: { task_id: attio.id("7a", 1) }, content_plaintext: said, deadline_at: at, is_completed: false, linked_records: [link], assignees: [], created_at: at }],
+      meetings: [{ id: { meeting_id: attio.id("b0", 1) }, title: said, description: said, start: { datetime: "2026-12-15T15:00:00Z" }, participants: [{ is_organizer: true, email_address: EMAIL, name: NAME }], linked_records: [link] }],
+      calls: [{ id: attio.id("ca", 1), created_at: at, values: { title: [attio.text(said)], timestamp: [{ value: at }], outcome: [attio.select(LINE)], linked_records: [attio.to("people", 1)] } }],
+    });
+    const refused = (status: number) => () => json({ status_code: status, type: LINE, code: said, message: said }, status);
+    const ways: attio.Options[] = [
+      {}, ...[400, 403, 404, 429].map((status) => ({ instead: refused(status) })), { instead: () => new Response(said, { status: 500 }) }, { instead: () => new Response(said) }, { instead: () => json({ data: [{ id: LINE, values: NAME }] }) }, { instead: () => { throw new Error(said); } }, { scopes: [LINE, EMAIL] }, { scopes: null }, { dealsOff: true },
+    ];
+    let now = new Date("2027-02-08T09:00:00Z").getTime(), fine = "";
+    expect(await leaksFrom(async () => {
+      const steps: Steps = { sleep: async () => {}, run: async (name, work) => {
+        try { const result = await work(); console.log(name, JSON.stringify(result)); return result; } catch (error) { throw new Error((error as { code?: string }).code ?? "internal"); }
+      } };
+      for (const way of ways) {
+        attio.onAttio(data, way);
+        now += 2 * 60 * 60_000;
+        const started: SyncParams[] = [];
+        await db.update(sources).set({ status: "connected" });
+        await startSync({ ...env, SYNC: { create: async ({ params }: { params: SyncParams }) => void started.push(params) } } as unknown as Env, db, "attio", new Date(now));
+        expect(started).toHaveLength(1);
+        await runSync(env, started[0]!, steps, undefined, () => new Date(now)).then((result) => { fine ||= JSON.stringify(result); console.log(JSON.stringify(result)); }, (error: unknown) => console.error(error));
+      }
+    })).toEqual([]);
+    vi.restoreAllMocks();
+    // The customers did come in, so there was something to leak.
+    expect(fine).toMatch(/"(ok|partial)"/);
+    expect((await db.select().from(companies)).filter(({ sourceId }) => sourceId === "attio")).toHaveLength(1);
+    expect((await db.select().from(activities)).filter(({ sourceId }) => sourceId === "attio")).toHaveLength(3);
   });
 
   test("the queue, with messages nobody expects", async () => {

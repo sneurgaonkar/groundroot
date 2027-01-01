@@ -43,6 +43,8 @@ export type Outcome = {
   noRight: boolean;
   /** The records came in, and the key may not read what was written in them. */
   noTexts?: boolean;
+  /** What this account has no place for, such as a close date. */
+  lacks?: string[];
 };
 
 function reason(code: string, tool: string): string {

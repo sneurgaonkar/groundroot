@@ -206,6 +206,8 @@ function ChooseForm({ tool, id, choices, go, onClose }: { tool: ToolShown; id: s
 }
 
 export const keyHelp = (tool: ToolShown): KeyHelp => tool.routes.find((way) => way.route === "direct")!.needsKey!;
+/** The tools with a page of their own in the guide. */
+const GUIDE_OF: Partial<Record<ToolShown["kind"], string>> = { salesforce: "The same steps in the guide, with the list of fields", attio: "The same steps in the guide, with the attributes that Groundroot looks for" };
 /** A key is far smaller than this. */
 const MAX_KEY = 10_000;
 
@@ -218,7 +220,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
     <Step title={help.heading}>
       <p>{way.how}</p>
       <Steps items={help.steps} />
-      {tool.kind === "salesforce" && <p><Out to="/help/salesforce">The same steps in the guide, with the list of fields</Out></p>}
+      {GUIDE_OF[tool.kind] && <p><Out to={`/help/${tool.kind}`}>{GUIDE_OF[tool.kind]}</Out></p>}
       <Links items={help.links} />
       {help.copy && <details className="more"><summary>{help.copy.label}</summary><pre tabIndex={0} className="snippet">{help.copy.text}</pre></details>}
       <Form submit={help.submit} busyLabel="Checking the key…" onCancel={onClose} onSubmit={async (read, form) => {

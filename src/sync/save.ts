@@ -124,7 +124,8 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
     DB.prepare(`DELETE FROM people WHERE id IN (${isOld})`).bind(sourceId, chunk),
   ]);
   // Salesforce knows when a lead was converted, and not what a file said before about how good it was or where it came from.
-  const keepIfEmpty = tool === "salesforce" ? ["qualifiedOn", "campaign"] : [];
+  // Attio has a place for these only if the company made one.
+  const keepIfEmpty = tool === "salesforce" ? ["qualifiedOn", "campaign"] : tool === "attio" ? ["qualifiedOn", "campaign", "source"] : [];
   return [
     ...[...jsonChunks(merged)].map((chunk) => DB.prepare("DELETE FROM leads WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
     ...markSeen(DB, people, sourceId, ids, now), ...saveRows(DB, people, personRows, { links: { companyId: companies }, noisy: ["emailEncrypted"] }),
@@ -171,8 +172,8 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     ...[...jsonChunks(noChange)].map((chunk) => DB.prepare("DELETE FROM deal_events WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
     ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, {
       links: { companyId: companies, ownerId: owners, pipelineId: pipelines, stageId: stages },
-      // Every deal in Salesforce has an owner. None here means that the user may not see names, and then the last one we knew stays.
-      keepIfEmpty: tool === "salesforce" ? ["ownerRef"] : [],
+      // Every deal in Salesforce and Attio has an owner. None here means that the user may not see names, and then the last one we knew stays.
+      keepIfEmpty: tool === "salesforce" || tool === "attio" ? ["ownerRef"] : [],
     }),
     ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
