@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { readConfig } from "./config.mjs";
 import { DeployError, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED, VECTORS } from "./deploy.mjs";
 
 const URL_LIVE = "https://groundroot.team.workers.dev";
@@ -314,4 +315,10 @@ test("if Cloudflare refuses the index at the last step, the version goes live wi
 test("the index fits what the app's model gives", () => {
   const text = readFileSync(new URL("../src/ai/models.ts", import.meta.url), "utf8");
   assert.equal(Number(/dimensions: (\d+)/.exec(text)[1]), VECTORS.dimensions);
+});
+
+test("only staging says where it runs, because only its database has a known place", () => {
+  const config = readConfig(new URL("../wrangler.jsonc", import.meta.url));
+  assert.deepEqual(config.env.staging.placement, { region: "aws:us-west-2" });
+  assert.equal(config.placement, undefined, "an install's database can be anywhere");
 });
