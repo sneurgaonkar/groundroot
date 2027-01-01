@@ -13,7 +13,9 @@ export function planRelease({ version, changelog, commit, tagged }) {
   if (!section?.notes) throw new Error(`CHANGELOG.md has no notes for ${version}. Add them under a heading such as "## ${version} - 2027-03-01".`);
   if (!section.released) throw new Error(`CHANGELOG.md still calls ${version} unreleased. Put the date in its heading, such as "## ${version} - 2027-03-01".`);
   if (tagged && tagged !== commit) throw new Error(`Version ${version} is already out, at commit ${tagged.slice(0, 7)}. A tag never moves. Raise the version in package.json, package-lock.json and CHANGELOG.md.`);
-  return { tag: `v${version}`, notes: section.notes, isTagged: Boolean(tagged) };
+  // Before 1.0 everything is an alpha. GitHub then shows the label "Pre-release", and the title says it too.
+  const isAlpha = version.startsWith("0.");
+  return { tag: `v${version}`, title: `Groundroot ${version}${isAlpha ? " (alpha)" : ""}`, isAlpha, notes: section.notes, isTagged: Boolean(tagged) };
 }
 
 function main() {
@@ -24,7 +26,7 @@ function main() {
   if (lock.version !== version) throw new Error("package.json and package-lock.json name different versions. Run npm install and commit both.");
   const commit = process.env.GITHUB_SHA ?? run("git", "rev-parse", "HEAD");
   const tagged = run("git", "ls-remote", "origin", `refs/tags/v${version}`).split(/\s/)[0] || null;
-  const { tag, notes, isTagged } = planRelease({ version, changelog: readFileSync(join(root, "CHANGELOG.md"), "utf8"), commit, tagged });
+  const { tag, title, isAlpha, notes, isTagged } = planRelease({ version, changelog: readFileSync(join(root, "CHANGELOG.md"), "utf8"), commit, tagged });
   if (process.argv.includes("--check")) {
     console.log(`Version ${version} has its notes and isn't out yet.`);
     return;
@@ -32,7 +34,7 @@ function main() {
   // GitHub refuses to make a tag that exists, so this can't move one either.
   if (!isTagged) run("gh", "api", "--method", "POST", `repos/${process.env.GITHUB_REPOSITORY}/git/refs`, "-f", `ref=refs/tags/${tag}`, "-f", `sha=${commit}`);
   const releases = JSON.parse(run("gh", "release", "list", "--limit", "1000", "--json", "tagName"));
-  if (!releases.some(({ tagName }) => tagName === tag)) run("gh", "release", "create", tag, "--verify-tag", "--title", `Groundroot ${version}`, "--notes", notes);
+  if (!releases.some(({ tagName }) => tagName === tag)) run("gh", "release", "create", tag, "--verify-tag", "--title", title, ...(isAlpha ? ["--prerelease"] : []), "--notes", notes);
   console.log(`${tag} names commit ${commit.slice(0, 7)}, and its release page is up.`);
 }
 

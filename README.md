@@ -6,9 +6,9 @@ It is being built for US B2B companies of about 5 to 300 people, where one or tw
 
 ## Status
 
-**In development. Don't use it with real data.** There is no release yet. The first one is nearly built: sign-in, connections, numbers, the brain, a question box, backups and a made-up company to look around in. What is left is proving it on real Cloudflare accounts and with real tools.
+**Alpha. Don't use it with real customer data yet.** [Version 0.1.0](CHANGELOG.md) is the first release. It is tested with the made-up company, and with test accounts of HubSpot, PostHog, Google Analytics and Search Console. The other connections still need a try with a real account. An outside security test and a few companies trying it out come before we call it ready.
 
-**No Deploy button yet.** It arrives here with the first release, once a full install has passed on a clean account. [How installing will work](docs/install.md) is written down already.
+**No Deploy button yet.** It arrives here once a full install from this release has passed on a clean account. Until then, run it on your laptop as shown below. [How installing works](docs/install.md) is written down already.
 
 What helps most right now:
 
@@ -34,14 +34,14 @@ npm run dev
 
 `npm run setup` makes a local database, writes throwaway secrets and loads Quillmere Shifts, the made-up company. `npm run dev` prints an address to open and a test account for each role. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
-## What's planned
+## What's in it
 
-| Release | What it adds |
+| Part | What it has |
 | --- | --- |
-| 1. See it all in one place | Home, connections, numbers, the brain (approved company facts) and a question box |
-| 2. Know why | What customers say on calls, and a weekly review |
-| 3. Do the work | Account pages, meeting briefs, drafts and campaigns |
-| 4. Keep it running | Signals, CRM clean-up with approval, and simple automations |
+| See it all in one place | Home, connections, numbers, the brain (approved company facts) and a question box |
+| Know why | What customers say on calls, and a weekly review |
+| Do the work | Account pages, meeting briefs, drafts and campaigns |
+| Keep it running | Signals, CRM clean-up with approval, and simple automations |
 
 ## Help build Groundroot
 

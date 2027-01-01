@@ -1,6 +1,6 @@
 # Install Groundroot
 
-**Not yet, please.** Groundroot is in development. There is no release and no Deploy button, and you shouldn't put real data in it. This page is written now so that testers can follow it and tell us where it's unclear.
+**Not yet, please.** Groundroot is an alpha. There is no Deploy button yet, and you shouldn't put real customer data in it. This page is written now so that testers can follow it and tell us where it's unclear.
 
 Plan 30 minutes. You don't need a terminal. **Use a computer, not a phone:** part of Cloudflare's form is cut off on small screens.
 
@@ -22,7 +22,7 @@ Install only one Groundroot per Cloudflare account. Two in one account can end u
 
 ## Install
 
-1. Press the Deploy button in the README of the latest release. It arrives with the first one.
+1. Press the Deploy button in the README of the latest release. It arrives once a full install has passed on a clean account.
 2. Sign in to Cloudflare, and connect your GitHub account when asked.
 3. **Tick "Create private Git repository".** It's off by default, and your copy should be private.
 4. Keep the suggested names, or choose your own. Type your two passwords.

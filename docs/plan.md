@@ -592,7 +592,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 2. When checks pass, merge. `dev` deploys to staging by itself, and a short live test runs there.
 3. At the end of a phase, or for any smaller release, open a pull request from `dev` to `main`. It lists what changed, the staging results and the release notes.
 4. The maintainer reads it and merges. That merge is the approval. An AI assistant never merges into `main`.
-5. `main` deploys to production and a live test runs. If it passes, that exact commit gets a version tag. Phases 1 and 2 are `v0.0.1` and `v0.0.2`, and the first pilot release is `v0.1.0`. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
+5. `main` deploys to production and a live test runs. If it passes, that exact commit gets a version tag. The first release is `v0.1.0`. Every version before `v1.0.0` is an alpha, and its release page says so. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
 
 **How the branches stay safe**
 
