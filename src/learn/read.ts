@@ -50,8 +50,14 @@ const NUMBERS = /\d+(?:[.,]\d+)*/g;
 export const same = (text: string): string => oneLine(text.normalize("NFKC").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, "\"").replace(/[\u2013\u2014]/g, "-"));
 /** Why a suggestion can't be trusted, or null. The page has the last word, not the AI. */
 /** A company may be called Cal.com. Its name alone is no contact, but everything else in the sentence is still looked at. */
-export const withoutNames = (text: string, names: readonly (string | null)[]): string =>
-  names.reduce<string>((rest, name) => (name && /^[a-z0-9-]+\.[a-z]{2,}$/i.test(name) ? rest.replaceAll(new RegExp(`(?<![\\w@.-])${name.replaceAll(".", "\\.")}(?![\\w/@-]|\\.\\w)`, "gi"), " ") : rest), text);
+export function withoutNames(text: string, names: readonly (string | null)[]): string {
+  const addresses = new Set(names.flatMap((name) => (name && /^[a-z0-9-]+\.[a-z]{2,}$/i.test(name) ? [name.toLowerCase()] : [])));
+  // Whole words only: sales@cal.com and cal.com/x are more than the name.
+  return text.replaceAll(/[\p{L}\p{N}_@/.-]+/gu, (word) => {
+    const bare = word.replace(/\.$/, "");
+    return addresses.has(bare.toLowerCase()) ? ` ${word.slice(bare.length)}` : word;
+  });
+}
 export function problemWith({ quote, statement, page }: { quote: string; statement: string; page: number }, pages: readonly Text[], names: readonly (string | null)[] = []): "quote" | "number" | "link" | "order" | null {
   const text = pages[page - 1]?.text, words = same(quote);
   if (text === undefined || words.split(" ").length < 4 || !same(text).includes(words)) return "quote";
