@@ -1,11 +1,12 @@
-// Before this version, files from Salesforce stood under "Another CRM". When the
+// Before this version, files and sheets from Salesforce stood under "Another CRM". When the
 // same Salesforce is connected, its records move over with all their history.
 // Nothing is copied: the source gets its real name, and its IDs the short form.
-import { and, eq, not, notExists, sql, type SQL } from "drizzle-orm";
+import { and, eq, like, not, notExists, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { defineErrors } from "../../core/errors.ts";
 import type { Db } from "../../db/index.ts";
-import { companies, dealEvents, deals, leads, people, proposals, sources } from "../../db/schema.ts";
+import { companies, dealEvents, deals, leads, people, proposals, sources, syncCursors } from "../../db/schema.ts";
+import { readsSheet } from "../tools.ts";
 import type { ConnectionSettings, SourceRow } from "../types.ts";
 import { every, quoted } from "./ask.ts";
 import { NotVisible, salesforceApi, type SalesforceApi } from "./call.ts";
@@ -22,8 +23,8 @@ const SAMPLE = 50;
 
 /** The source under "Another CRM", if everything in it came from this Salesforce. */
 export async function uploadedBefore(db: Db, settings: ConnectionSettings): Promise<SourceRow | null> {
-  const [other] = await db.select().from(sources).where(and(eq(sources.kind, "other_crm"), eq(sources.route, "csv")));
-  if (!other) return null;
+  const [other] = await db.select().from(sources).where(eq(sources.kind, "other_crm"));
+  if (!other || (other.route !== "csv" && !readsSheet(other))) return null;
   const tables = Object.keys(TABLES) as (keyof typeof TABLES)[];
   const api = salesforceApi(settings);
   let same = false;
@@ -69,6 +70,8 @@ export function takeOver(db: Db, source: SourceRow, label: string, allowedAction
         eq(dealEvents.sourceId, source.id), sql`substr(${dealEvents.externalId}, 19, 1) = '|'`,
         sql`not exists (select 1 from ${dealEvents} other where other.source_id = ${source.id} and other.external_id = substr(${dealEvents}.external_id, 1, 15) || substr(${dealEvents}.external_id, 19))`,
       )),
+      // A sheet is read with a key too. What is there now still came from somewhere else than the connection.
+      db.update(syncCursors).set({ position: "csv" }).where(and(eq(syncCursors.sourceId, source.id), like(syncCursors.object, "%:route"))),
       db.update(proposals).set({ targetTool: "salesforce" }).where(eq(proposals.connectionId, source.id)),
     ],
   };

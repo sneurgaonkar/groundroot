@@ -1,15 +1,16 @@
 // Salesforce from end to end: the real connector, sync and numbers, with only the tool itself made up.
 import { env } from "cloudflare:workers";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { openConnector } from "../connectors/index.ts";
 import { uploadRoutes } from "../connectors/csv/routes.ts";
+import { openSettings, sealSettings } from "../connectors/settings.ts";
 import { connectionRoutes } from "../connectors/routes.ts";
 import { longId } from "../connectors/salesforce/ids.ts";
 import { CLIENT_ID, HOST, onSalesforce, questions, SECRET, settings, sfId, short, type Options, type Records } from "../connectors/salesforce/test-fake.ts";
 import { answerWith, json } from "../connectors/test-helpers.ts";
-import { activities, companies, dealEvents, deals, leads, people, sources, user, workspace } from "../db/schema.ts";
-import { METRICS, readBridge, readMetric, readRows, readWeeks, type MetricId, type MetricsContext } from "../metrics/index.ts";
+import { activities, companies, dealEvents, deals, leads, people, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { METRICS, readBridge, readFollowups, readMetric, readRows, readWeeks, type MetricId, type MetricsContext } from "../metrics/index.ts";
 import { as, db, freshInstall, request } from "../ops/test-helpers.ts";
 import { addPrints, recordPrint } from "../your-data/forgotten.ts";
 import { addSource, count, later, noted, sourceOf, sync, TUESDAY } from "./test-kit.ts";
@@ -189,6 +190,22 @@ describe("from a file to the connection", () => {
     expect(await count("deal_events")).toBe(events);
   });
 
+  test("a Google Sheet under Another CRM moves over too, and isn't read any more", async () => {
+    onSalesforce(inSalesforce());
+    const id = await upload("other_crm", "companies", FILES.companies(long("001")));
+    await upload("other_crm", "deals", FILES.deals(long("006"), long("001")));
+    // As it stands once a sheet took the place of the file.
+    await db.update(sources).set({ route: "direct", secretEncrypted: await sealSettings(env, id, { key: "a Google key", sheet: { id: "1MadeUpSheetForTests0001", name: "Deals", tab: "Deals", object: "deals", match: MATCH.deals, fixed: {} } }) });
+    await db.update(syncCursors).set({ position: "direct" }).where(like(syncCursors.object, "%:route"));
+    const before = (await db.select().from(deals)).map((one) => one.id).sort();
+    expect(await connect()).toEqual({ next: "syncing", id });
+    const [row] = await db.select().from(sources), settings = await openSettings(env, row!);
+    expect([row!.kind, row!.route, settings.sheet, settings.key?.includes(SECRET)]).toEqual(["salesforce", "direct", undefined, true]);
+    expect((await syncNow()).status).toBe("ok");
+    expect((await db.select().from(deals)).map((one) => one.id)).toEqual(expect.arrayContaining(before));
+    expect((await steps()).filter((one) => one.deal === "Fernhill, second site" && one.field === "owner")).toHaveLength(1);
+  });
+
   test("two files that name a person in both forms still count one person", async () => {
     onSalesforce(inSalesforce());
     const contacts = FILES.contacts(long("00Q"));
@@ -261,6 +278,29 @@ describe("day after day", () => {
     expect((await db.select().from(activities)).map(({ id, personId }) => [id, personId])).toEqual([[one!.id, (await db.select().from(people).where(eq(people.externalId, short("003", 5))))[0]!.id]]);
     expect([await count("leads"), await count("people")]).toEqual([PEOPLE.length, PEOPLE.length]);
     expect(await db.select().from(leads).where(eq(leads.externalId, short("003", 5)))).toMatchObject([{ createdOn: new Date("2027-01-07T15:00:00Z"), qualifiedOn: new Date("2027-01-12T05:00:00Z"), source: "Email" }]);
+  });
+
+  test("a new lead is here by day, waits for a first answer in Follow-ups, and leaves that list once someone called", async () => {
+    const night = inSalesforce();
+    onSalesforce(night);
+    await addSource("s1", { kind: "salesforce", activityKinds: ["email", "call", "meeting"] }, settings);
+    expect((await again(0)).status).toBe("ok");
+    const byDay = (minutes: number) => sync({ open: openConnector } as never, { now: later(0, minutes), only: "activity" });
+    const waiting = async (minutes: number) => { const { knowledge, items } = await readFollowups({ env, db, now: later(0, minutes), workspace: (await db.select().from(workspace))[0]! } as MetricsContext); expect([knowledge.state, knowledge.tools, knowledge.silent]).toEqual(["ok", ["Salesforce"], ["Salesforce"]]); return items.filter((one) => one.kind === "lead").map((one) => one.person); };
+    const rest = await waiting(0);
+    expect(rest).not.toContain("Ulla Brandt");
+    // One is new. Another came as a contact, whom Salesforce never had as a lead. And one who was here already has another name now.
+    const day: Records = { ...night, Lead: [...night.Lead!.map((one) => (one.Id === sfId("00Q", 1) ? { ...one, Name: "Ada Changed" } : one)), { Id: sfId("00Q", 21), Name: "Ulla Brandt", Email: "ulla@pinecrest.example", LeadSource: "Referral", CreatedDate: later(0, 100).toISOString(), IsConverted: false, ConvertedDate: null, ConvertedContactId: null }], Contact: [...night.Contact!, { Id: sfId("003", 22), Name: "Vito Lang", Email: "vito@fernhill.example", LeadSource: null, CreatedDate: later(0, 110).toISOString(), AccountId: sfId("001", 2) }] };
+    const sent = onSalesforce(day);
+    expect((await byDay(900)).status).toBe("ok");
+    const asked = questions(sent).filter((one) => /^SELECT Id, Name, Email.* FROM (Lead|Contact) /.test(one));
+    expect(asked.map((one) => one.split(" WHERE ")[1])).toEqual(["IsConverted = false AND CreatedDate >= 2027-01-12T07:00:00Z ORDER BY Id LIMIT 200", "CreatedDate >= 2027-01-12T07:00:00Z ORDER BY Id LIMIT 200"]);
+    expect((await db.select().from(people)).map(({ name }) => name)).toEqual(expect.arrayContaining(["Ada Birch", "Ulla Brandt", "Vito Lang"]));
+    expect([await count("leads"), await count("people")]).toEqual([PEOPLE.length + 2, PEOPLE.length + 2]);
+    expect((await waiting(900)).filter((one) => !rest.includes(one)).sort()).toEqual(["Ulla Brandt", "Vito Lang"]);
+    onSalesforce({ ...day, Task: [{ Id: sfId("00T", 9), TaskSubtype: "Call", Subject: "First call", SystemModstamp: later(0, 905).toISOString(), CompletedDateTime: later(0, 905).toISOString(), CreatedDate: later(0, 905).toISOString(), WhoId: sfId("00Q", 21), OwnerId: sfId("005", 1) }] });
+    expect((await byDay(1000)).status).toBe("ok");
+    expect(await waiting(1000)).toEqual(expect.not.arrayContaining(["Ulla Brandt"]));
   });
 
   test("where owners aren't tracked, a new owner shows from the next sync on, and a new name isn't one", async () => {

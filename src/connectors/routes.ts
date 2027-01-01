@@ -275,11 +275,12 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           await save({ ...settings, waiting: { key: next.key!, startedAt: now.toISOString() } });
           return { next: "choose", id };
         }
-        // Files from this Salesforce that were uploaded under "Another CRM" keep their history here.
+        // Files and sheets from this Salesforce that came in under "Another CRM" keep their history here.
         const moved = kind === "salesforce" && !found ? await checked(ctx, "connection.connect", id, () => uploadedBefore(db, next)) : null;
         if (moved) {
+          const { sheet: _sheet, ...had } = await openSettings(env, moved);
           const { checks: still, statements } = takeOver(db, moved, TOOLS.salesforce.title, allowedActions(kind));
-          const row = await switchRoute(ctx, moved, { route: "direct", settings: { ...(await openSettings(env, moved)), key: next.key } }, { openConnector, checks: { ...checks, ...still }, alongside: [...statements, audit(ctx, "connection.connect", moved.id)] });
+          const row = await switchRoute(ctx, moved, { route: "direct", settings: { ...had, key: next.key } }, { openConnector, otherTool: true, checks: { ...checks, ...still }, alongside: [...statements, audit(ctx, "connection.connect", moved.id)] });
           return load(ctx, { ...row, kind }, next);
         }
         const row = found ? source : await addSource(ctx, id, kind, "direct", {}, [], checks);

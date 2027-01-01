@@ -65,7 +65,7 @@ A new app can take 10 minutes until it works.
 Groundroot knows each record by Salesforce's own ID, so the history goes on.
 
 - **Files under Salesforce:** press **Connect**. That's all.
-- **Files under Another CRM:** do the same. If every record there comes from this Salesforce, Groundroot moves them to Salesforce with all their history. Don't delete them first. If records of another tool are among them, both stay, and Salesforce counts.
+- **Files or a Google Sheet under Another CRM:** do the same. If every record there comes from this Salesforce, Groundroot moves them to Salesforce with all their history. It no longer reads the sheet then. Don't delete them first. If records of another tool are among them, both stay, and Salesforce counts.
 
 ## If something is in the way
 
@@ -81,6 +81,7 @@ Groundroot knows each record by Salesforce's own ID, so the history goes on.
 - A closed opportunity counts on its close date, as in Salesforce's own reports.
 - Groundroot sees earlier owners of an opportunity only if your company tracks that field. Otherwise it notes a new owner from the next night on.
 - Notes, the text of emails, and emails that Einstein Activity Capture shows don't come in. Campaigns don't either.
+- Salesforce has no standard field for a guest who missed a meeting, so [Follow-ups](accounts.md) can't list them.
 - To end it for good, press **Disconnect** here. Then delete the app in Salesforce.
 
 ## More

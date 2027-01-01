@@ -42,8 +42,9 @@ If the page says it doesn't know who you are in the CRM, an owner can link you u
 - No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.
 - Without the AI you still get the facts and quotes, but no summary or questions.
 - Groundroot can't tell whether a promise from a call was kept, so you tick it off.
+- Salesforce doesn't say whether a guest came to a meeting, so with Salesforce nobody is listed for that.
 - The follow-up list starts with an email unanswered for one business day, a new lead nobody got in touch with for four working hours, a guest who didn't come, a meeting with nothing after it for three, and an open deal without contact for seven days. An owner can change these under **Who is who**.
-- HubSpot is read every few hours, so a new lead can show up a little late.
+- Your CRM is read every few hours, so a new lead can show up a little late.
 - An email that never reached your CRM is unknown here. Press **Done** if you already answered.
 - If emails, calls or meetings aren't shared, the page says so and lists nobody. That is better than saying someone waits when they don't.
 - You see your own list. Owners can open anyone's.

@@ -79,8 +79,9 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 - **Money** stays in the currency of each opportunity.
 - **Earlier owners** of an opportunity come in only if your company tracks that field, and only as far back as Salesforce keeps it. Otherwise a new owner shows from the next night on.
 - **Activity:** emails, calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Never what was written. Notes aren't offered, because Salesforce keeps most of them as files. Emails that Einstein Activity Capture shows aren't stored in Salesforce, so they can't come in either.
+- **New leads and contacts** come in every few hours along with the activity, so that [Follow-ups](follow-ups.md) can say who waits for a first answer. Everything else comes in at night.
 - **Clean-up never changes anything in Salesforce.** It lists what it finds.
-- **Files from before** keep their history, also the ones under Another CRM. See [the guide](guide/salesforce.md#when-you-used-files-before).
+- **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/salesforce.md#when-you-used-files-before).
 
 To move to a different Salesforce, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
 

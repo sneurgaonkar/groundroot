@@ -8,7 +8,7 @@ import { collect } from "../records.ts";
 import { stateOf } from "../status.ts";
 import { companyRecord, contactRecord, dealRecord, MissingRight, ownerRecord, pipelineRecord, type Connector, type ConnectionSettings, type ContactRecord, type ObjectName, type Page } from "../types.ts";
 import { activityReads } from "./activity.ts";
-import { every, howMany, idOf, part, quoted } from "./ask.ts";
+import { every, howMany, idOf, moment, part, quoted } from "./ask.ts";
 import { checkAll, checkObject, NotVisible, salesforceApi, type Row, type SalesforceApi } from "./call.ts";
 import { NEEDED, type MainObject } from "./fields.ts";
 import { shortId } from "./ids.ts";
@@ -38,17 +38,19 @@ export function salesforceConnector(db: Db, settings: ConnectionSettings, now: (
   }
   const pageOf = (object: MainObject, fields: readonly string[], position: string | null, where: readonly string[] = []) => naming(object, () => part(api, { fields, from: object, where }, position, PAGE));
 
-  async function contacts({ position }: Position): Promise<Page<ContactRecord>> {
+  /** `createdSince` leaves everyone else out. The places are IDs, which only grow, so someone new can't move the pages. */
+  async function contacts({ position, createdSince }: Position & { createdSince?: string }): Promise<Page<ContactRecord>> {
     const { timeZone } = await space();
+    const isNew = createdSince ? [`CreatedDate >= ${moment(createdSince)}`] : [];
     const [kind, at] = position === null ? ["lead", null] : [position.slice(0, position.indexOf(":")), position.slice(position.indexOf(":") + 1) || null];
     if (kind === "lead") {
-      const { rows, next } = await pageOf("Lead", fieldsOf("Lead"), at, [OPEN_LEADS]);
+      const { rows, next } = await pageOf("Lead", fieldsOf("Lead"), at, [OPEN_LEADS, ...isNew]);
       const merged = await mergedInto(api, "Lead", rows.map(idOf));
       const make = (item: unknown) => toContact({ ...(item as Row), AccountId: null }, timeZone, [], merged.get(shortId(idOf(item as Row))));
       return { ...collect(rows, contactRecord, make, refOf), next: next ? `lead:${next}` : "contact:" };
     }
     if (kind !== "contact") throw new AppError("tool_bad_answer");
-    const { rows, next } = await pageOf("Contact", fieldsOf("Contact"), at);
+    const { rows, next } = await pageOf("Contact", fieldsOf("Contact"), at, isNew);
     const merged = await mergedInto(api, "Contact", rows.map(idOf));
     // A lead that became a contact which was merged later may still name the old one.
     const nowIn = new Map([...rows.map((one) => [shortId(idOf(one)), shortId(idOf(one))] as const), ...[...merged].flatMap(([id, old]) => old.map((one) => [one, id] as const))]);

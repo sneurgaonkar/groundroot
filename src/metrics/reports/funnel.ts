@@ -138,8 +138,8 @@ const KIND_WORDS = { email: "emails", call: "calls", meeting: "meetings" } as co
 /** Why nobody can say how long a lead waited. null if we can. */
 const cantKnow = ({ state, missing }: Knowledge): string | null =>
   state === "ok" ? null : state === "reading" ? "Your CRM's activity is still coming in. Until all of it is here, we can't know who got an answer."
-    : state === "off" ? `Your CRM doesn't share ${new Intl.ListFormat("en-US").format(missing.map((kind) => KIND_WORDS[kind]))} with Groundroot, so we can't know how fast a new lead hears back. An owner can choose to copy them in Connections, under HubSpot.`
-    : "We can't know how fast a new lead hears back. Only HubSpot, connected with a key, tells us when your team emailed, called and met people. Other CRMs and uploaded files don't.";
+    : state === "off" ? `Your CRM doesn't share ${new Intl.ListFormat("en-US").format(missing.map((kind) => KIND_WORDS[kind]))} with Groundroot, so we can't know how fast a new lead hears back. An owner can choose to copy them in Connections, under your CRM.`
+    : "We can't know how fast a new lead hears back. Only HubSpot or Salesforce, connected with a key, tells us when your team emailed, called and met people. Other CRMs and uploaded files don't.";
 
 /** By source and by week, for everyone together. Nothing here says who answered. */
 function answerTables({ knowledge, leads, unmatched }: AnswerTimes, period: Period, weeks: readonly Period[], timeZone: string): ReportTable[] {

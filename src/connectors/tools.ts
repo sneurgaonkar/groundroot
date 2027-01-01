@@ -24,6 +24,8 @@ export type Tool = {
   daysBehind?: number;
   /** It can also tell when someone wrote, called or met, if an owner picks that. */
   activity?: readonly ActivityKind[];
+  /** Its meetings don't say whether the guest came. */
+  silentMeetings?: true;
   /** The kinds whose text can be copied too. */
   texts?: readonly TextKind[];
   /** Its key is for a Google Sheet that is read each night in place of a file, by the same rules. */
@@ -92,6 +94,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "salesforce", title: "Salesforce", description: "Your CRM: accounts, contacts, leads and opportunities.",
     brings: "Leads, qualified leads, pipeline, won revenue and the history of every opportunity.",
     routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS, activity: ["email", "call", "meeting", "task"],
+    silentMeetings: true, // A standard event has no field for how it ended.
   },
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",

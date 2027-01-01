@@ -11,7 +11,7 @@ const withFollowUps = (session: Returns<"session">): Returns<"session"> => ({ ..
 
 const item = (n: number, more: Partial<List["items"][number]> = {}): List["items"][number] => ({ item: `deal:d${n}`, kind: "deal", company: { id: `c${n}`, name: `Aspenfield Clinic ${n}` }, deal: { id: `d${n}`, name: `Aspenfield ${n}: all sites`, stage: "Proposal" }, person: null, title: null, since: "2027-02-18", lead: null, owners: null, ...more });
 const LIST: List = {
-  state: "ok", missing: [], through: "2027-03-01T14:10:00.000Z", late: false, sample: false, noShows: true, rules: { replyDays: 1, meetingDays: 3, quietDays: 7, leadHours: 4 }, rulesFrom: "standard",
+  state: "ok", missing: [], through: "2027-03-01T14:10:00.000Z", late: false, sample: false, noShows: true, silent: [], crms: ["HubSpot"], rules: { replyDays: 1, meetingDays: 3, quietDays: 7, leadHours: 4 }, rulesFrom: "standard",
   linked: true, who: "mine", people: null, canMark: true, total: 5, today: "2027-03-01",
   items: [item(1, { item: "email:e1", kind: "answer", title: "A question about the start", person: "Dana Reyes", since: "2027-02-25" }), item(2, { item: "meeting:m2", kind: "meeting", title: "Demo", since: "2027-02-22" }), item(3, { since: null }),
     item(4, { item: "lead:l4", kind: "lead", company: null, deal: null, person: "Sam Birch", since: "2027-02-26", lead: { channel: "Website form", hours: 9.4 } }), item(5, { item: "meeting:m5", kind: "no_show", title: "First call", deal: null, since: "2027-02-25" })],
@@ -56,7 +56,7 @@ test("each reason, in words that blame nobody, and Done takes someone off with t
   await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("No contact that we can see");
   await expect(page.getByRole("listitem").filter({ hasText: "Sam Birch" })).toContainText("Came in Feb 26, 2027, through Website form, has waited 9 working hours");
   await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 5" })).toContainText("“First call”, Feb 25, 2027");
-  await expect(page.locator("main")).toContainText("HubSpot is read every few hours, not all the time. This is what it showed on Mar 1, 2027");
+  await expect(page.locator("main")).toContainText("HubSpot is read every few hours, not all the time. This is what we saw on Mar 1, 2027");
   await expect(page.locator("main")).not.toContainText("We can't know who didn't come");
   await expect(page.locator("main")).not.toContainText(/fail|forgot|too late|overdue|should have/i);
   server.now({ followups: { ...LIST, total: 2, items: LIST.items.slice(1) } });
@@ -79,6 +79,15 @@ test("a new lead can be done, and without the CRM's meetings nobody can say who 
   await page.getByRole("button", { name: "Done: Sam Birch" }).click();
   await expect(page.getByRole("group", { name: "Sam Birch: done." })).toBeFocused();
   expect(server.sent.find((one) => one.key === "markFollowup")!.body).toEqual({ item: "lead:l4", action: "done", until: null });
+});
+
+test("with Salesforce it names Salesforce, and says why nobody is listed for a meeting they missed", async ({ page, api }) => {
+  await pagesOf(api)({ followups: { ...LIST, noShows: false, silent: ["Salesforce"], crms: ["Salesforce"], items: LIST.items.filter((one) => one.kind !== "no_show") } });
+  await page.goto("/m/follow-ups");
+  await expect(page.locator("main")).toContainText("because Salesforce doesn't tell us. A meeting that a guest missed may stand under After a meeting.");
+  await expect(page.locator("main")).toContainText("Salesforce is read every few hours");
+  await expect(page.locator("main")).not.toContainText("HubSpot");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/follow-ups-salesforce.png`, fullPage: true });
 });
 
 test("later asks for a day, and says what is wrong with one", async ({ page, api }) => {
