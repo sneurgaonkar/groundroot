@@ -1,6 +1,6 @@
 // Names a release: tag "v<version>" and a GitHub release with its notes.
 //   node scripts/release.mjs --check   before a merge to main: is this version ready and new?
-//   node scripts/release.mjs           after the live test passed: tag this exact commit
+//   node scripts/release.mjs           after the merge, and after the live test if there is a production: tag this exact commit
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
