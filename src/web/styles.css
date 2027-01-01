@@ -249,6 +249,9 @@ meter { width: 8rem; vertical-align: middle; margin-inline-start: 0.5rem; }
 /* The place of a sign beside a row. The sign stands bare. */
 .tile { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; flex: none; color: var(--soft); }
 .tile.small { width: 1.25rem; height: 1.375rem; }
+/* The logo of a tool, in its own colors. Some are black, so in the dark they all stand on white. */
+.logo { display: block; width: 1.25rem; height: 1.25rem; object-fit: contain; }
+[data-theme="dark"] .logo { width: 1.5rem; height: 1.5rem; padding: 0.1875rem; background: #fff; border-radius: 0.25rem; }
 
 .table { border-collapse: collapse; width: 100%; font-size: var(--small); }
 .table th { text-align: start; font-weight: 450; color: var(--soft); }
