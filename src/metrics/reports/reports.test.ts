@@ -98,7 +98,7 @@ describe("the sample company", () => {
 
   test("the time to a first answer matches the answer key, by source and by week, and names nobody", async () => {
     const report = await buildReport(ctx, "funnel");
-    const shown = (values: (number | null)[]) => ({ leads: values[0], answered: values[1], minutes: values[2] === null ? null : Math.round(values[2]! * 60) });
+    const shown = (values: (number | null)[]) => ({ minutes: values[0] === null ? null : Math.round(values[0]! * 60), leads: values[1], answered: values[2] });
     const near = (values: (number | null)[], key: ReturnType<typeof answersKey>, label: string) => {
       const { minutes, ...rest } = shown(values);
       expect(rest, label).toEqual({ leads: key.leads, answered: key.answered });

@@ -59,13 +59,16 @@ export const PAID: Saved = {
     ],
   },
 };
+const ANSWER_COLUMNS = [{ title: "Middle time to an answer", unit: "hours" as const }, { title: "New leads", unit: "count" as const }, { title: "Got an answer", unit: "count" as const }], NO_ROWS = [null, null, null];
 export const FUNNEL: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
     ...WEBSITE.report, report: "funnel", main: "Nothing is out of the ordinary. Became a lead: 29 in the four weeks up to Feb 28, 2027.",
     numbers: [number("funnel_lead", "Became a lead", 29, 31), number("funnel_qualified", "Were qualified", 21, 19), number("funnel_deal", "Got a deal", 20, 20), number("funnel_won", "Became a customer", 6, 7)],
     standouts: PIPELINE.report.standouts, notes: ["12 new contacts in these 28 days have no company in the CRM, so they aren't counted here."],
-    tables: [{ id: "drop", title: "Where companies stop", note: "Companies that became a lead since Jan 1, 2027.", rowTitle: "Step", bars: true, columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }], rows: [row("Became a lead", [60, 1, null], [opens("funnel_lead"), null, null]), row("Were qualified", [38, 0.63, 0.63], [null, null, null])] }],
+    tables: [{ id: "drop", title: "Where companies stop", note: "Companies that became a lead since Jan 1, 2027.", rowTitle: "Step", bars: true, columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }], rows: [row("Became a lead", [60, 1, null], [opens("funnel_lead"), null, null]), row("Were qualified", [38, 0.63, 0.63], [null, null, null])] },
+      { id: "answers_source", title: "How fast new leads hear back, by source", note: "The first email, call or meeting with them or their company. Only working hours count: Monday to Friday, 9 to 5. Half of the leads heard back faster than the middle time. Whoever still waits counts as the longest wait, so there is a dash where too few have an answer.", rowTitle: "Source", bars: false, columns: ANSWER_COLUMNS, rows: [row("LinkedIn", [3.25, 31, 26], NO_ROWS), row("Google Ads", [0.4, 12, 9], NO_ROWS), row("Events", [null, 4, 1], NO_ROWS), { ...row("All new leads", [1, 47, 36], NO_ROWS), total: true }] },
+      { id: "answers_week", title: "How fast new leads hear back, by week", note: "By the week in which they were new. In the last weeks, some may still get an answer.", rowTitle: "Week from", bars: false, columns: ANSWER_COLUMNS, rows: [row("Feb 15, 2027", [2.1, 14, 12], NO_ROWS), row("Feb 22, 2027", [12.75, 11, 7], NO_ROWS)] }],
   },
 };
 export const SIGNUPS: Saved = {

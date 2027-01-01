@@ -78,7 +78,7 @@ function Shown({ list, onCleared }: { list: List; onCleared: (one: Cleared) => P
         </div>
       )}
       {items.length === 0 && (
-        <Empty icon="good" title="Nobody is waiting">Everyone who wrote has an answer, someone got in touch with each new lead, each meeting has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
+        <Empty icon="good" title="Nobody is waiting">{who === "all" ? "Everyone who wrote has an answer, someone got in touch with each new lead, each meeting" : "Everyone on your list who wrote has an answer, each meeting"} has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
       )}
       {KIND_ORDER.map((kind) => {
         const own = items.filter((one) => one.kind === kind);

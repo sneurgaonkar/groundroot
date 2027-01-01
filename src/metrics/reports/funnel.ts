@@ -9,6 +9,7 @@ import type { Knowledge } from "../contact.ts";
 import { spansOf, type Cursor } from "../deals.ts";
 import { loadDefinitions } from "../definitions.ts";
 import { spanOf, today, weeksUpTo, type Span } from "../periods.ts";
+import { knowsAnswers } from "../followups.ts";
 import { NO_CHANNEL } from "../read.ts";
 import { coverage, halfSample, isLate, pickSources, tooFew, type Coverage, type Picked } from "../sources.ts";
 import { standoutsOf } from "../standouts.ts";
@@ -63,13 +64,13 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
   const since = thisYear.length > 1 ? firstDay : years[1]![0]!.from;
   const periods = [period, before, ...usual, ...weeks, ...years.flat()];
   const spans = periods.map((one) => spanOf(one, timeZone));
-  const [{ sources, without, from }, words] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS)]);
+  const [{ sources, without, from }, words, known] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS), knowsAnswers(ctx)]);
   const [counts, starts, unnamed, answers] = await Promise.all([
     db.all<{ step: Step; i: number; companies: number }>(sql`with ${firsts(from)}, ${spansOf("spans", spans)} select f.step, s.i, count(*) as companies from spans s cross join firsts f on f.at >= s.f and f.at < s.t group by 1, 2`),
     db.get<{ leads: number | null; deals: number | null }>(sql`select (select min(created_on) from leads where source_id = ${from.leads}) as leads, (select min(created_on) from deals where source_id = ${from.deals}) as deals`),
     db.get<{ leads: number; deals: number }>(sql`select (select count(*) from leads where source_id = ${from.leads} and company_id is null ${from.imports ? sql`` : sql`and not created_by_import`} and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as leads,
       (select count(*) from deals where source_id = ${from.deals} and company_id is null and deleted_at is null and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as deals`),
-    from.leads ? readAnswerTimes(ctx, { sourceId: from.leads, imports: from.imports }, spanOf({ from: weeks[0]!.from, to: period.to }, timeZone)) : null,
+    from.leads ? readAnswerTimes(ctx, { sourceId: from.leads, imports: from.imports }, spanOf({ from: weeks[0]!.from, to: period.to }, timeZone), known) : null,
   ]);
 
   // One half of the steps from a real tool and the other from the sample would put two companies' customers into one funnel.
@@ -142,12 +143,12 @@ const cantKnow = ({ state, missing }: Knowledge): string | null =>
 
 /** By source and by week, for everyone together. Nothing here says who answered. */
 function answerTables({ knowledge, leads, unmatched }: AnswerTimes, period: Period, weeks: readonly Period[], timeZone: string): ReportTable[] {
-  const columns: ReportTable["columns"] = [{ title: "New leads", unit: "count" }, { title: "Got an answer", unit: "count" }, { title: "Middle time to it", unit: "hours" }];
+  const columns: ReportTable["columns"] = [{ title: "Middle time to an answer", unit: "hours" }, { title: "New leads", unit: "count" }, { title: "Got an answer", unit: "count" }];
   const shape = { title: "How fast new leads hear back, by source", rowTitle: "Source", bars: false, columns };
   const why = cantKnow(knowledge);
   if (why) return [{ id: "answers_source", ...shape, note: why, rows: [] }];
   const through = knowledge.through!.getTime(), span = spanOf(period, timeZone);
-  const valuesOf = (some: AnswerTimes["leads"]) => [some.length, some.filter((one) => one.hours !== null).length, middleWait(some)];
+  const valuesOf = (some: AnswerTimes["leads"]) => [middleWait(some), some.length, some.filter((one) => one.hours !== null).length];
   const row = (label: string, some: AnswerTimes["leads"], total?: true) => ({ label, ...(total && { total }), values: valuesOf(some), opens: [null, null, null] });
   const recent = leads.filter((one) => one.at >= span.from && one.at < span.to);
   const channels = [...new Set(recent.map((one) => one.channel))].map((channel) => ({ channel, some: recent.filter((one) => one.channel === channel) })).sort((a, b) => b.some.length - a.some.length || (a.channel < b.channel ? -1 : 1));

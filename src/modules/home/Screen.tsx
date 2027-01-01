@@ -75,7 +75,7 @@ function Waiting({ waiting: { draftFacts, suggestions, review, meetings, questio
     ...(problems ? [{ id: "problems", icon: "/health" as const, text: `${plural(problems, "problem")} to look at`, to: "/health" }] : []),
     ...(review && canOpen("weekly-review") ? [{ id: "review", icon: "weekly-review" as const, text: `The weekly review of ${days(review)} is ready to check`, detail: "Others see it once you approve it.", to: `/m/weekly-review?review=${review.id}` }] : []),
     ...(meetings && canOpen("accounts") ? [{ id: "meetings", icon: "calendar" as const, text: `${plural(meetings.meetings, "meeting")} to prepare for tomorrow`, detail: "Each gets a half-page brief at 6 PM.", to: `/m/accounts?day=${meetings.day}` }] : []),
-    ...(followups ? [{ id: "followups", icon: "follow-ups" as const, text: followups, detail: "Emails without an answer, meetings with nothing after them, and quiet deals.", to: FOLLOWUPS }] : []),
+    ...(followups ? [{ id: "followups", icon: "follow-ups" as const, text: followups, detail: "Emails and new leads without an answer, meetings with nothing after them, and quiet deals.", to: FOLLOWUPS }] : []),
     ...connections.map(({ id, label }) => ({ id, icon: "connections" as const, text: `${label} needs to be connected again`, to: canOpen("connections") ? "/m/connections" : null })),
     ...(questions.total > 0 ? [{ id: "questions", icon: "chat" as const, text: `${plural(questions.total, "question")} to answer`, detail: questions.newest, to: brain }] : []),
     ...(draftFacts > 0 ? [{ id: "facts", icon: "brain" as const, text: `${plural(draftFacts, "draft fact")} to check`, detail: "Numbers and answers follow a fact only after someone approves it.", to: brain }] : []),

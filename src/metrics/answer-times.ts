@@ -16,10 +16,10 @@ import { workHours } from "./work-hours.ts";
 export type Answered = { at: number; /** What the CRM says brought them. "" when it doesn't say. */ channel: string; /** null while nobody answered. */ hours: number | null };
 export type AnswerTimes = { knowledge: Knowledge; leads: Answered[]; /** Leads without an email address and a company, which nothing can be matched to. */ unmatched: number };
 
-/** The people of the CRM `sourceId` who were new in the span, as far as the CRM told everything since. */
-export async function readAnswerTimes(ctx: MetricsContext, { sourceId, imports }: { sourceId: string; imports: boolean }, span: Span): Promise<AnswerTimes> {
+/** The people of the CRM `sourceId` who were new in the span, as far as the CRM told everything since. `known` can be asked for sooner, which saves a trip. */
+export async function readAnswerTimes(ctx: MetricsContext, { sourceId, imports }: { sourceId: string; imports: boolean }, span: Span, known: { knowledge: Knowledge } | Promise<{ knowledge: Knowledge }> = knowsAnswers(ctx)): Promise<AnswerTimes> {
   const { db, workspace: { timeZone } } = ctx;
-  const { knowledge } = await knowsAnswers(ctx);
+  const { knowledge } = await known;
   // Contacts of one tool and activity of another would make every lead look forgotten.
   if (knowledge.state === "ok" && !knowledge.sourceIds.includes(sourceId)) return { knowledge: { ...knowledge, state: "none", through: null }, leads: [], unmatched: 0 };
   if (knowledge.state !== "ok" || !knowledge.through) return { knowledge, leads: [], unmatched: 0 };
@@ -52,8 +52,8 @@ export async function readAnswerTimes(ctx: MetricsContext, { sourceId, imports }
         union all select w.id, min(o.at) from who w join ours o on o.company = w.company and o.at > w.at group by w.id)
     select w.id, w.at, w.channel, w.person is not null or w.company is not null as known, min(f.at) as answer from who w left join found f on f.id = w.id group by w.id`);
   const clock = workHours(timeZone, span.from, through);
-  const known = rows.filter((row) => row.known);
-  return { knowledge, unmatched: rows.length - known.length, leads: known.map(({ at, channel, answer }) => ({ at, channel, hours: answer === null ? null : clock.between(at, answer) })) };
+  const matched = rows.filter((row) => row.known);
+  return { knowledge, unmatched: rows.length - matched.length, leads: matched.map(({ at, channel, answer }) => ({ at, channel, hours: answer === null ? null : clock.between(at, answer) })) };
 }
 
 /** Half of them heard back faster than this. Whoever still waits counts as the longest wait, so it is null until more than half have an answer. */

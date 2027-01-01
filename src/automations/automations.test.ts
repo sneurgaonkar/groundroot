@@ -8,9 +8,9 @@ import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { activities, alerts, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { activities, alerts, appErrors, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
-import { runDueJobs } from "../ops/scheduler.ts";
+import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
 import { readAutomations } from "./read.ts";
 import { automationsRoutes } from "./routes.ts";
@@ -149,6 +149,15 @@ test("new leads: one note for all who came in over the night, none for those who
   expect(posted).toHaveLength(2);
   expect(posted[1]).toMatch(/^A new lead has/);
   expect(await runs()).toHaveLength(2);
+});
+
+test("the job that runs them may read all that the list of leads needs", async () => {
+  await happen.lead_waiting();
+  await on(rule("lead_waiting"));
+  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never });
+  expect(await db.select().from(appErrors)).toEqual([]);
+  // There is no Slack here. That it got this far is the point.
+  expect(await runs()).toEqual([[SAYS.lead_waiting[0], "failed", "automation_no_slack"]]);
 });
 
 test("nothing is said about leads when the CRM doesn't tell who got an email", async () => {

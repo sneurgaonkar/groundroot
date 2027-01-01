@@ -65,6 +65,7 @@ An automation is one sentence: when something happens, do one small thing. **Tes
 | A deal over an amount had no change for 60 days, or moves to a later month | Post to Slack, ask your team, start a follow-up email |
 | A page you watch in Signals changes | Post to Slack, ask your team, write it down, start a battlecard |
 | A weekly review is approved | Post to Slack |
+| A new lead has waited too long for an answer, by the hours set under [Follow-ups](follow-ups.md) | Post to Slack |
 | A new question or new suggestions are waiting | Post to Slack |
 
 - Each acts once for each event, and only on what happens after you turn it on. It checks every 15 minutes, so one started by a tool's data acts after the night's sync.
