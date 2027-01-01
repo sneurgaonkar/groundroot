@@ -36,6 +36,10 @@ const plain = (block: Block): string => {
 export const toHtml = (text: string): string => parseMarkdown(text).map(html).join("\n");
 export const toPlain = (text: string): string => parseMarkdown(text).map(plain).join("\n\n");
 
+/** Invisible signs could carry a mark that nobody sees. A joiner inside an emoji or a script that needs it stays. */
+const HIDDEN = /[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu;
+export const cleaned = (text: string) => text.replace(HIDDEN, "").trim();
+
 export type Placed<T> = { claim: T; start: number; end: number };
 /** Where each claim stands in the text now. One whose sentence was edited since the last check has no place. */
 export function place<T extends { text: string }>(text: string, claims: readonly T[]): Placed<T>[] {

@@ -103,6 +103,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
 | Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
+| Opening a ready draft in your own mail program, downloading a draft | Yes | Yes | No |
 | Campaigns and their reports | Yes, and change them | Yes, and change them | Read, without the names of contacts |
 | The library under Write | Yes, and approve, refuse, take out of use, change or delete any file | Yes, add files, and change or delete their own | Only approved files, to read and copy |
 | Signals: watched pages and active companies | Yes, and change them | Yes, and change them | Active companies, the list of pages, and only the page changes that someone shared |

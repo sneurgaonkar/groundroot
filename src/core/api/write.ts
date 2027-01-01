@@ -95,6 +95,8 @@ export const writeApi = {
   decideComment: { method: "POST", path: "/api/write/drafts/:id/comments/:comment", access: ["owner", "editor"], body: z.object({ status: commentView.shape.status }), returns: draftView },
   /** `as` is "md" or "txt". */
   exportDraft: { method: "GET", path: "/api/write/drafts/:id/export/:as", access: ["owner", "editor"], returns: "file" },
+  /** The words for a mail that the person sends, or doesn't, in their own mail program. Only for a ready draft, looked through again. It names no address. */
+  handOverDraft: { method: "POST", path: "/api/write/drafts/:id/hand-over", access: ["owner", "editor"], body: z.object({ mark, subject: z.number().int().min(0).nullable(), part: z.number().int().min(0).nullable() }), returns: z.object({ subject: z.string(), text: z.string() }) },
   deleteDraft: { method: "DELETE", path: "/api/write/drafts/:id", access: ["owner", "editor"], returns: ok },
   /** `add` is true for a new one, which must not replace another. */
   saveRecipe: { method: "POST", path: "/api/write/recipes/:name", access: ["owner"], body: z.object({ recipe: recipeSchema, add: z.boolean() }), returns: recipeView },
@@ -113,6 +115,7 @@ export const writeActions: Record<string, [done: string, tried: string]> = {
   "draft.review": ["Ran the quality check on a draft", "run the quality check on a draft"],
   "draft.comment": ["Answered a comment on a draft", "answer a comment on a draft"],
   "draft.export": ["Downloaded a draft", "download a draft"],
+  "draft.hand_over": ["Handed a draft over to a mail program", "hand a draft over to a mail program"],
   "draft.delete": ["Deleted a draft in Write", "delete a draft in Write"],
   "library.add": ["Added a file to the library", "add a file to the library"],
   "library.edit": ["Changed a file in the library", "change a file in the library"],

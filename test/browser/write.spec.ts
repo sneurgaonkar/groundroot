@@ -6,6 +6,7 @@ import { ANSWER } from "./answers.ts";
 import { askPage, expect, NEVER, OWNER, Refusal, REFUSED, test, type Answers } from "./mock.ts";
 import { asEditor, asReader, claimsIn, DRAFT, DRAFTS, QUOTE, READY, readerPage, RECIPES, TEXT, withWrite, writePage, writing } from "./write-answers.ts";
 import { dark } from "./looks.ts";
+import { mailFrom } from "../../src/modules/write/mail.ts";
 
 const OPEN = "/m/write?draft=draft-000001";
 const box = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -201,7 +202,7 @@ test("material goes in where the cursor is, and an email brings the legal remind
 });
 
 test("a claim without a source keeps it from being marked ready, and a ready draft can be hidden again", async ({ page, api }) => {
-  const server = await api(writing({ readyDraft: new Refusal(409, "draft_open_claims", "This draft says something that has no source, so it wasn't marked ready.", "Change or take out each marked sentence.") }));
+  const server = await api(writing({ readyDraft: new Refusal(409, "draft_open_claims", "This draft says something that has no source, so it can't go out yet.", "Change or take out each marked sentence.") }));
   await page.goto(OPEN);
   await expect(side(page).getByText("You can mark it ready once every claim has a source.")).toBeVisible();
   await button(page, "Mark it ready for readers").click();
@@ -213,6 +214,70 @@ test("a claim without a source keeps it from being marked ready, and a ready dra
   await expect(side(page).getByText("Readers can see it", { exact: true })).toBeVisible();
   await button(page, "Hide it from readers").click();
   await expect(said(page)).toHaveText("Readers can't see this draft any more.");
+});
+
+/** Every mail link that the page opens. The click goes on as it would for a person. */
+async function mails(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => { const seen: string[] = []; Object.assign(window, { mails: seen }); addEventListener("click", (event) => { const link = (event.target as Element).closest?.("a"); if (link?.href.startsWith("mailto:")) seen.push(link.href); }, true); });
+  return () => page.evaluate(() => (window as unknown as { mails: string[] }).mails);
+}
+const PARTS = "## Subject lines\n\n- Your schedule for Monday\n- Nights & weekends\n\n## Email\n\nHello Ann,\n\nReply with **yes**.\n\n## Nudge\n\nOne more thought.";
+
+test("a ready draft opens in the mail program by keyboard, with the subject and the part someone picked, and no address", async ({ page, api }) => {
+  const opened = await mails(page), broken: string[] = [];
+  page.on("console", (message) => { if (/content security policy/i.test(message.text())) broken.push(message.text()); });
+  const draft = { ...READY, text: PARTS, claims: [] };
+  const server = await api(writing({ draft, handOverDraft: ({ body }) => mailFrom(PARTS, body as Parameters<typeof mailFrom>[1])! }));
+  await page.goto(OPEN);
+  await expect(side(page).getByText("You add the address and press Send there. Groundroot never sends.")).toBeVisible();
+  await button(page, "Open in your mail program").press("Enter");
+  await expect(side(page).getByText("Your mail program should open now.")).toBeVisible();
+  expect(server.lastBody("handOverDraft")).toEqual({ mark: "mark-2", subject: 0, part: 0 });
+  expect(await opened()).toEqual(["mailto:?subject=Your%20schedule%20for%20Monday&body=Hello%20Ann%2C%0D%0A%0D%0AReply%20with%20yes."]);
+  await side(page).getByRole("combobox", { name: "Subject" }).selectOption("Nights & weekends");
+  await expect(side(page).getByText("Your mail program should open now.")).toHaveCount(0);
+  await side(page).getByRole("combobox", { name: "Which part" }).selectOption("Nudge");
+  await button(page, "Open in your mail program").click();
+  await expect.poll(opened).toHaveLength(2);
+  expect((await opened())[1]).toBe("mailto:?subject=Nights%20%26%20weekends&body=One%20more%20thought.");
+  await expect(page).toHaveURL(new RegExp("draft=draft-000001"));
+  expect(broken).toEqual([]);
+});
+
+test("a draft that isn't ready can't be handed over, and the server has the last word", async ({ page, api }) => {
+  const opened = await mails(page);
+  const server = await api(writing());
+  await page.goto(OPEN);
+  await expect(side(page).getByText("Mark the draft ready first.")).toBeVisible();
+  await expect(button(page, "Open in your mail program")).toHaveCount(0);
+  server.now({ draft: READY, handOverDraft: new Refusal(409, "draft_open_claims", "This draft says something that has no source, so it can't go out yet.", "Change or take out each marked sentence.") });
+  await page.reload();
+  await button(page, "Open in your mail program").click();
+  await expect(side(page).getByRole("alert")).toContainText("has no source");
+  expect(await opened()).toEqual([]);
+  await box(page).fill("Something else.");
+  await expect(side(page).getByText("Save your changes and mark the draft ready first.")).toBeVisible();
+  await expect(button(page, "Open in your mail program")).toHaveCount(0);
+});
+
+test("a text too long for a mail link is copied first, and the page says so", async ({ page, api, context }) => {
+  const opened = await mails(page), long = "Staff get their shifts by text message. ".repeat(60).trim();
+  await api(writing({ draft: { ...READY, text: long, claims: [] }, handOverDraft: { subject: "Your schedule", text: long } }));
+  await page.goto(OPEN);
+  await expect(side(page).getByText("This draft has no subject line, so add one in the mail.")).toBeVisible();
+  await button(page, "Open in your mail program").click();
+  await expect(side(page).getByText("This text is too long to hand over in one go")).toBeVisible();
+  expect(await opened()).toEqual([]);
+  // If the browser refuses to copy, no mail opens without its text.
+  await page.evaluate(() => { const real = navigator.clipboard.writeText.bind(navigator.clipboard); let first = true; navigator.clipboard.writeText = (text) => { if (first) { first = false; return Promise.reject(new Error("no")); } return real(text); }; });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await button(page, "Copy the text and open the mail").click();
+  await expect(side(page).getByRole("alert")).toContainText("Your browser didn't let us copy.");
+  expect(await opened()).toEqual([]);
+  await button(page, "Copy the text and open the mail").click();
+  await expect(side(page).getByText("The text is copied, and a mail with only the subject should open now.")).toBeVisible();
+  expect(await opened()).toEqual(["mailto:?subject=Your%20schedule"]);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(long);
 });
 
 test("deleting a draft asks first, then goes back to the list", async ({ page, api }) => {
@@ -305,6 +370,8 @@ const looks: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["a draft, unfolded", OPEN, {}, unfold],
   ["an outline", OPEN, { draft: { ...DRAFT, claims: [], versions: [], notes: [], text: "## Subject line\n\n[Names the next step.]\n\n## Email\n\n[Under 150 words.]" } }, async (page) => { await box(page).waitFor(); }],
   ["a ready draft with changes", OPEN, { draft: READY }, async (page) => { await box(page).fill(`${TEXT}\nMore.`); }],
+  ["a mail that opens", OPEN, { draft: { ...READY, text: PARTS, claims: [] } }, async (page) => { await press("Open in your mail program")(page); await page.getByText("Your mail program should open now.").waitFor(); }],
+  ["a mail that is too long", OPEN, { draft: READY, handOverDraft: { subject: "x", text: "x".repeat(2_000) } }, async (page) => { await press("Open in your mail program")(page); await page.getByText("This text is too long").waitFor(); }],
   ["the preview", OPEN, {}, press("Preview")],
   ["the fact dialog", OPEN, {}, press("Add as a fact: Clinics cut overtime by 31% with us.")],
   ["the recipe dialog", "/m/write?recipe=battlecard", {}, async (page) => { await press("Change this recipe")(page); await page.getByText("What it may read").click(); }],

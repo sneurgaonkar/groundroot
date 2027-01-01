@@ -13,7 +13,8 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { outputs, user, type Json } from "../db/schema.ts";
 import { FACT_KINDS, QUOTE_TOPICS } from "../recipes/format.ts";
-import { toPlain } from "../modules/write/copy.ts";
+import { cleaned, toPlain } from "../modules/write/copy.ts";
+import { type Mail, mailFrom, type Pick as Picked } from "../modules/write/mail.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import { commentsOf, reviewOf, stopsIn, textHash } from "./comments.ts";
 import { outline, writeDraft } from "./draft.ts";
@@ -27,11 +28,13 @@ defineErrors({
   drafts_full: { status: 409, what: "There are already 300 drafts, which is the most we keep.", next: "Delete some you don't need, then try again." },
   draft_changed: { status: 409, what: "Someone else changed this draft since you opened it, so yours wasn't saved.", next: "Copy your text, reload the page, and put in what is still missing." },
   draft_stopped: { status: 409, what: "Someone asked to be forgotten while this was being written, so we threw it away.", next: "Try again. The new draft leaves them out." },
-  draft_open_claims: { status: 409, what: "This draft says something that has no source, so it wasn't marked ready.", next: "Change or take out each marked sentence. Or add what is true to the Brain, and it counts once it's approved." },
+  draft_open_claims: { status: 409, what: "This draft says something that has no source, so it can't go out yet.", next: "Change or take out each marked sentence. Or add what is true to the Brain, and it counts once it's approved." },
   draft_needs_sign_off: { status: 409, what: "This draft touches a legal, tax, medical or money topic, and nobody has signed off this version of the text.", next: "Read the marked sentences. If you take responsibility for them, sign off, then try again." },
   draft_nothing_to_sign: { status: 409, what: "Nothing in this draft needs a sign-off now.", next: "Reload the page to see where it stands." },
   draft_sources_changed: { status: 409, what: "A fact, a quote or a voice profile changed in the same moment, so nothing was done.", next: "Try again. The draft is then checked against what is approved now." },
-  draft_blanks: { status: 409, what: "This draft still has blanks in square brackets, so it wasn't downloaded.", next: "Fill them in or take them out, and save. For words that really belong in brackets, use round ones." },
+  draft_not_ready: { status: 409, what: "Only a draft that is marked ready can go to a mail program, and this one isn't.", next: "Press \"Mark it ready for readers\", then try again." },
+  draft_no_part: { status: 400, what: "This draft doesn't have the subject or the part you picked.", next: "Reload the page and pick again." },
+  draft_blanks: { status: 409, what: "This draft still has blanks in square brackets, so it stays here for now.", next: "Fill them in or take them out, and save. For words that really belong in brackets, use round ones." },
 });
 
 type Row = typeof outputs.$inferSelect;
@@ -235,8 +238,6 @@ export async function signOffDraft(ctx: DraftContext, id: string, mark: string):
   return readDraft(ctx, id);
 }
 
-/** Invisible signs could carry a mark that nobody sees. A joiner inside an emoji or a script that needs it stays. */
-const HIDDEN = /[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu;
 /** The saved text and nothing else: no name of the draft, no marks, no comments, no sources. */
 export async function exportDraft(ctx: DraftContext, id: string, as: string): Promise<{ text: string; name: string; type: string }> {
   const { db, actor, ipHash } = ctx;
@@ -248,9 +249,32 @@ export async function exportDraft(ctx: DraftContext, id: string, as: string): Pr
   await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen) }, [
     auditInsert(db, { actorId: actor.id, action: "draft.export", targetKind: "draft", targetId: id, result: "ok", ipHash }),
   ]);
-  const clean = body.text.replace(HIDDEN, "").trim();
+  const clean = cleaned(body.text);
   const slug = body.title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   return { text: `${as === "md" ? clean : toPlain(clean)}\n`, name: `${slug || "draft"}.${as}`, type: as === "md" ? "text/markdown" : "text/plain" };
+}
+
+/**
+ * The words for a mail that the person opens on their own computer. It goes
+ * nowhere from here. A fact can have changed since the draft was marked ready,
+ * so everything is looked at again. The name of the draft stays behind, because
+ * nobody checks it. The activity log gets the ID and no word of the text.
+ */
+export async function handOverDraft(ctx: DraftContext, id: string, { mark, ...pick }: { mark: string } & Picked): Promise<Mail> {
+  const { env, db, actor, ipHash } = ctx;
+  const sources = await readSources(db);
+  const found = await read(ctx, id);
+  const { row, body, raw: seen } = found;
+  if (mark !== await markOf(env, seen)) throw new AppError("draft_changed");
+  if (row.status !== "approved") throw new AppError("draft_not_ready");
+  await refuseIfStopped(ctx, found);
+  if (blanksIn(body.text).length > 0) throw new AppError("draft_blanks");
+  const mail = mailFrom(body.text, pick);
+  if (!mail) throw new AppError("draft_no_part");
+  await changeIf(db, { no_access: mayEdit(db, { id: actor.id, ipHash }), draft_changed: unchanged(db, id, seen), draft_sources_changed: sql`${sourcesNow} = ${sources}` }, [
+    auditInsert(db, { actorId: actor.id, action: "draft.hand_over", targetKind: "draft", targetId: id, result: "ok", ipHash }),
+  ]);
+  return mail;
 }
 
 /** Deleting twice changes nothing more and leaves one line in the activity log. */

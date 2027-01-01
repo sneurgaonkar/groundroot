@@ -6,6 +6,7 @@ Write gives you a first draft built from facts your company approved and quotes 
 
 - Get a cold email, a landing page or a LinkedIn post started in minutes.
 - Give a rep a battlecard for a deal against Tallowrota.
+- Follow up after a trade show, get ready for a renewal, or ask a happy customer for an introduction.
 - Pick your next article from searches where you almost show up.
 - Draft in a founder's voice, with only the stories they approved.
 - Find places on your website where a link to another page would help.
@@ -29,6 +30,7 @@ Owners and editors can do this.
 3. If it says **Needs a sign-off**, the text touches law, tax, health or money. Read it, then press **Sign off this text**.
 4. Press **Copy**, or **Download as Markdown**.
 5. Press **Mark it ready for readers** to let the whole team see it.
+6. For an email, press **Open in your mail program**. The subject and the text are filled in. Add the address and press Send there.
 
 ### Find something to write
 
@@ -44,7 +46,7 @@ Owners and editors can do this.
 
 ## Good to know
 
-- Write never publishes or sends anything.
+- Write never publishes or sends anything. It opens a mail on your own computer, and you send it.
 - You can't download a draft or mark it ready while a claim has no source or a sign-off is missing. A blank stops the download too. **Copy** still works, so read first.
 - The claim check compares words, not meaning. It can miss a claim, and mark one that is fine.
 - Search ideas need Google Search Console. Internal links need to know your website's address, and the AI.

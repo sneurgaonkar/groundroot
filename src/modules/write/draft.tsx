@@ -11,8 +11,9 @@ import { useAction, useLoad } from "../../web/use.ts";
 import { Text } from "../../web/text.tsx";
 import { Claims } from "./claims.tsx";
 import { place, toHtml, toPlain, without } from "./copy.ts";
+import { HandOver } from "./mail.tsx";
 import { Export, Review, type Stop } from "./review.tsx";
-import { type ClaimShown, type Draft, useWrite } from "./shared.tsx";
+import { type ClaimShown, type Draft, putOnClipboard, useWrite } from "./shared.tsx";
 
 const CHECK_AFTER_MS = 800;
 const MOST_UNDO = 20;
@@ -197,6 +198,7 @@ function Editor({ first }: { first: Draft }) {
           </details>
         )}
         <Export draft={draft} saved={saved} />
+        <HandOver draft={draft} changed={changed} />
         <section>
           <h3>Who can see it</h3>
           {isReady ? <p><Tag tone="good">Readers can see it</Tag></p> : <p className="muted">Owners and editors only.</p>}
@@ -233,11 +235,7 @@ function Copy({ text, open }: { text: string; open: number }) {
   const { say } = useSignedIn();
   const { failure, run } = useAction();
   const copy = (write: () => Promise<void>) => void run(async () => {
-    try {
-      await write();
-    } catch {
-      throw new ApiFailure("copy_blocked", "Your browser didn't let us copy.", "Select the text and copy it yourself.");
-    }
+    await putOnClipboard(write);
     say(open > 0 ? `Copied. ${open === 1 ? "One claim still needs" : `${open} claims still need`} a source.` : "Copied.");
   });
   return (

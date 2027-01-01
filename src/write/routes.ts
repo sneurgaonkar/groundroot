@@ -6,7 +6,7 @@ import { route, type Actor, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
-import { checkDraft, createDraft, deleteDraft, exportDraft, readDraft, readyDraft, saveDraft, signOffDraft, type DraftContext } from "./drafts.ts";
+import { checkDraft, createDraft, deleteDraft, exportDraft, handOverDraft, readDraft, readyDraft, saveDraft, signOffDraft, type DraftContext } from "./drafts.ts";
 import { decideLibraryFile, deleteLibraryFile, readLibraryFile, saveLibraryFile } from "./library.ts";
 import { resetRecipe, saveRecipe } from "./recipes.ts";
 import { decideComment, reviewDraft } from "./review.ts";
@@ -53,6 +53,7 @@ export const writeRoutes: Route[] = [
     const { text, name, type } = await exportDraft(await context(ctx), ctx.params.id!, ctx.params.as!);
     return new Response(text, { headers: { "content-type": `${type}; charset=utf-8`, "content-disposition": `attachment; filename="${name}"` } });
   } }),
+  route({ ...API.handOverDraft, handler: async (ctx) => handOverDraft(await context(ctx), ctx.params.id!, ctx.body) }),
   route({ ...API.saveTopic, handler: async (ctx) => { await saveTopic(ctx, ctx.params.id!, ctx.body); return { ok: true as const }; } }),
   route({ ...API.decideIdea, handler: async (ctx) => { await decideIdea(await context(ctx), ctx.params.id!, ctx.body); return { ok: true as const }; } }),
   route({ ...API.deleteTopic, handler: async (ctx) => { await deleteTopic(ctx, ctx.params.id!); return { ok: true as const }; } }),
