@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import { entryApi, errorBody, IN_PARTS } from "../core/api/entry.ts";
 import type { Api, Returns } from "../core/contract.ts";
+import { forget } from "./kept.ts";
 
 export class ApiFailure extends Error {
   constructor(readonly code: string, readonly what: string, readonly next: string, readonly ref?: string, readonly fields: Record<string, string> = {}) {
@@ -45,8 +46,23 @@ export const loadRest = (): Promise<Api> => (rest ??= import("../core/contract.t
 }));
 const definitionOf = async <K extends Key>(key: K): Promise<Api[K]> => (key in entryApi ? (entryApi as Pick<Api, keyof typeof entryApi> as Api)[key] : (await loadRest())[key]);
 
+/** The server won't show this person that page any more, or there is nobody signed in. */
+export const TAKEN_AWAY: ReadonlySet<string> = new Set(["signed_out", "two_step_needed", "no_access", "not_found", "module_off"]);
+
 export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { body: z.ZodType } ? [Input<K>] : [Input<K>?]): Promise<Returns<K>> {
   const definition = await definitionOf(key);
+  if (definition.method === "GET") return send(definition, input);
+  // What is on its way while something is saved may be from just before it. And
+  // a change that failed here, such as by a lost connection, can still have been made.
+  forget();
+  try {
+    return await send(definition, input);
+  } finally {
+    forget();
+  }
+}
+
+async function send<K extends Key>(definition: Api[K], input: Input<K> | undefined): Promise<Returns<K>> {
   const { method, path, returns } = definition;
   const { params = {}, body, query, file, signal, headers = {} } = (input ?? {}) as { [P in keyof Input<Key>]: Input<Key>[P] } & { body?: unknown; query?: Record<string, string | undefined> };
   const onEarly = input?.onEarly as ((early: unknown) => void) | undefined;
@@ -100,6 +116,7 @@ export async function call<K extends Key>(key: K, ...[input]: Api[K] extends { b
     const parsed = errorBody.safeParse(answer);
     if (!parsed.success) throw unreadable(response.status);
     const { code, what, next, ref, fields } = parsed.data.error;
+    if (code === "signed_out" || code === "two_step_needed" || code === "no_access") forget();
     if (code === "signed_out" || code === "two_step_needed") onSignedOut();
     throw new ApiFailure(code, what, next, ref, fields);
   }

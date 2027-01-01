@@ -1,8 +1,9 @@
 // Who is signed in, what they may open, and the short message after an action.
-import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, Fragment, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Returns } from "../core/contract.ts";
 import { isOpen, pagesFor, type Page } from "../core/page-list.ts";
 import { call, listenForSignedOut, type ApiFailure } from "./api.ts";
+import { forget } from "./kept.ts";
 import { asFailure } from "./use.ts";
 
 export type Session = Returns<"session">;
@@ -35,12 +36,27 @@ export function Said() {
   return <p role="status" className={said ? "said" : "hidden"}>{said}</p>;
 }
 
+/** Someone else, or the same person with another role, sees other things. */
+const whoOf = (session: Session | null): string | null => (session?.person ? `${session.person.id} ${session.person.role}` : null);
+/** Longer than a good connection needs to say who is signed in. */
+const LOOK_MS = 3_000;
+
 export function SessionProvider({ loading, failed, children }: { loading: ReactNode; failed: (failure: ApiFailure, retry: () => void) => ReactNode; children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [said, say] = useState("");
 
-  const refresh = useCallback(async () => setSession(await call("session")), []);
+  const last = useRef<Session | null>(null);
+  /** Goes up when one person takes the place of another, so that every page starts over and nothing of the first one stays. */
+  const [turn, setTurn] = useState(0);
+  const accept = useCallback((next: Session) => {
+    const [was, is] = [whoOf(last.current), whoOf(next)];
+    if (was !== is || last.current?.sampleLoaded !== next.sampleLoaded) forget();
+    if (was && is && was !== is) setTurn((n) => n + 1);
+    last.current = next;
+    setSession(next);
+  }, []);
+  const refresh = useCallback(async () => accept(await call("session")), [accept]);
   const first = useCallback(async () => {
     setFailure(null);
     try {
@@ -64,20 +80,26 @@ export function SessionProvider({ loading, failed, children }: { loading: ReactN
     // changed, nothing is drawn again, so a half-filled form stays as it is.
     const look = async () => {
       const now = await call("session").catch(() => null); // no connection: what is shown stays, and the next request says so
-      if (now && (now.person?.id !== person.id || now.person.role !== person.role)) setSession((old) => (old === session ? now : old));
+      if (now && last.current === session && (whoOf(now) !== whoOf(session) || now.sampleLoaded !== session.sampleLoaded)) accept(now);
     };
     const onVisible = () => { if (document.visibilityState === "visible") void look(); };
-    // The browser can bring back a whole page as it was, after "Back".
-    const onReturn = (event: PageTransitionEvent) => { if (event.persisted) void look(); };
+    // The browser can bring back a whole page as it was, after "Back". It stays
+    // empty until we know that it still belongs to the person in front of it.
+    const show = (shown: boolean) => { document.documentElement.hidden = !shown; };
+    const onLeave = (event: PageTransitionEvent) => { if (event.persisted) show(false); };
+    const onReturn = (event: PageTransitionEvent) => {
+      if (event.persisted) void Promise.race([look(), new Promise((done) => setTimeout(done, LOOK_MS))]).then(() => show(true));
+    };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pagehide", onLeave);
     window.addEventListener("pageshow", onReturn);
-    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("pageshow", onReturn); };
-  }, [session]);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("pagehide", onLeave); window.removeEventListener("pageshow", onReturn); };
+  }, [session, accept]);
 
   const shared = useMemo(() => session && { session, refresh, say, said }, [session, refresh, said]);
   if (failure) return failed(failure, () => void first());
   if (!shared) return loading;
-  return <SessionContext value={shared}>{children}</SessionContext>;
+  return <SessionContext value={shared}><Fragment key={turn}>{children}</Fragment></SessionContext>;
 }
 
 /** The pages this person can open, for the menu's search and for links from an answer. */

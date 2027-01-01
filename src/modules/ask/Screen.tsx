@@ -52,6 +52,7 @@ type ConversationProps = {
 };
 export function Conversation({ body, wanted, go, first: asked, onAsked, panel }: ConversationProps) {
   const [ai, setAi] = useState(body.ai);
+  useEffect(() => setAi(body.ai), [body.ai]);
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);

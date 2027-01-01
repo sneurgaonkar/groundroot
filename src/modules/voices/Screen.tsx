@@ -63,8 +63,8 @@ const isEmpty = ({ main, reading, companies, quotes, hidden }: Body): boolean =>
 /** Keeps the last answer on screen, dimmed, while the next one loads. */
 function Other({ asked, again, onRead }: { asked: Asked; again: string; onRead: () => void }) {
   const voices = useLoad("voices", { query: asked }, again);
-  if (voices.failure && !voices.busy) return <ErrorNote failure={voices.failure} retry={() => void voices.reload()} />;
-  return <div className={voices.busy && voices.data ? "refreshing" : undefined} aria-busy={voices.busy}><Load from={voices} name="what customers say">{(data) => <View view={data} asked={asked} onRead={onRead} />}</Load></div>;
+  if (voices.failure && !voices.busy && (voices.other || !voices.data)) return <ErrorNote failure={voices.failure} retry={() => void voices.reload()} />;
+  return <div className={voices.other ? "refreshing" : undefined} aria-busy={voices.other || !voices.data}><Load from={voices} name="what customers say">{(data) => <View view={data} asked={asked} onRead={onRead} />}</Load></div>;
 }
 
 function View({ view, asked, onRead }: { view: Body; asked: Asked; onRead: () => void }) {
