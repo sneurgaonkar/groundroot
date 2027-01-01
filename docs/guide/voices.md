@@ -15,7 +15,7 @@ Voices shows what customers say on your calls, in their own words, sorted by top
 ### Bring in your calls
 
 1. An owner opens **Voices** and reads **Before the first transcript**. They tick both boxes, that everyone on your calls is told and agrees, and that calls with patient data stay out. Then they press **Confirm**. Nothing comes in before that.
-2. Press **Upload transcripts** and choose your files: .txt, .vtt, .srt, .sbv or .docx, up to 5 MB each. Or an owner presses **Connect Fireflies or Fathom**, and new calls come in every night.
+2. Press **Upload transcripts** and choose your files: .txt, .vtt, .srt, .sbv or .docx, up to 5 MB each. Or an owner presses **Connect a tool for calls**, and new calls come in every night.
 3. For each uploaded file, check the title, the day, the company and who the customers are. Press **Save this call**.
 4. If you see **Which deal was this about?**, pick the deal. Groundroot doesn't guess between two.
 

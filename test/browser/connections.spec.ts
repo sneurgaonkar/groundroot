@@ -46,7 +46,7 @@ test("with only the sample, no tool counts as connected and the page says where 
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
-  await expect(page.locator(".offer")).toHaveCount(24);
+  await expect(page.locator(".offer")).toHaveCount(26);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -62,7 +62,7 @@ test("every tool of a company shows its logo, in light and dark, and a screen re
   await api({ session: WITH_CONNECTIONS, module: connectionsPage({ hubspot: connection("hubspot") }) });
   await page.goto("/m/connections");
   await expect(page.getByRole("heading", { name: "HubSpot" })).toBeVisible();
-  const withLogo = ["hubspot", "salesforce", "attio", "pipedrive", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
+  const withLogo = ["hubspot", "salesforce", "attio", "pipedrive", "bigquery", "google_analytics", "search_console", "google_ads", "google_calendar", "fireflies", "fathom", "zoom", "granola", "slack", "slack_channels", "posthog", "openai", "anthropic", "perplexity"];
   for (const kind of withLogo) {
     const logo = page.locator(`#${kind} .logo`);
     await logo.scrollIntoViewIfNeeded();
@@ -87,14 +87,14 @@ test("a tool is found by its name or by what it brings, and nothing found says w
   await page.goto(PATH);
   const search = page.getByRole("searchbox", { name: "Find a tool" }), found = page.getByRole("region", { name: "More tools you can connect" }).getByRole("region");
   await search.fill("transcripts");
-  await expect(found).toHaveCount(2);
-  await expect(page.getByRole("status").filter({ hasText: "2 tools" })).toBeAttached();
+  await expect(found).toHaveCount(4);
+  await expect(page.getByRole("status").filter({ hasText: "4 tools" })).toBeAttached();
   // What is in use stays.
   await expect(tool(page, "Slack")).toBeVisible();
   await search.fill("zzz");
   await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
   await search.fill("");
-  await expect(found).toHaveCount(23);
+  await expect(found).toHaveCount(25);
 });
 
 test("a link to one tool leads to its name", async ({ page, api }) => {
@@ -460,6 +460,25 @@ test("a recorder waits for the consent, then loads calls", async ({ page, api })
   await button(page, "Connect").click();
   await expect(tool(page, "Fireflies").getByText("Connected", { exact: true })).toBeVisible();
   await expect(tool(page, "Fireflies").getByRole("button", { name: /Sync now/ })).toBeVisible();
+});
+
+test("Zoom takes the three parts of an app, by keyboard", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: { next: "syncing", id: "src-zoom" } });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Connect: Zoom" }).press("Enter");
+  await expect(dialog(page)).toContainText("never asks for video or sound");
+  await dialog(page).getByLabel("Client ID").fill("made-up-client");
+  await dialog(page).getByLabel("Client secret", { exact: true }).fill("made-up-secret");
+  await button(page, "Connect").press("Enter");
+  await expect(dialog(page).getByText("Paste it here.")).toBeVisible();
+  expect(server.sent.map((item) => item.key)).not.toContain("connect");
+  // An ID and not the address of a page, so the browser takes it.
+  await dialog(page).getByLabel("Account ID").fill("made-up-account");
+  server.now({ module: connectionsPage({ zoom: connection("zoom", { route: "direct" }) }) });
+  await button(page, "Connect").press("Enter");
+  await expect(tool(page, "Zoom").getByText("Connected", { exact: true })).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "zoom", route: "direct", key: "made-up-secret", clientId: "made-up-client", address: "made-up-account" });
+  await expect(page.locator("body")).not.toContainText("made-up-secret");
 });
 
 test("uploaded calls can only be deleted, as a whole", async ({ page, api }) => {
@@ -890,6 +909,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["Pipedrive activity", { module: connectionsPage({ pipedrive: connection("pipedrive", { activity: NO_EMAIL_KINDS }) }) }, async (page) => { await manage(page, "Pipedrive"); await click("Choose activity: Pipedrive")(page); }],
   ["Attio activity", { module: connectionsPage({ attio: connection("attio", { activity: NO_EMAIL_KINDS }) }) }, async (page) => { await manage(page, "Attio"); await click("Choose activity: Attio")(page); }],
   ["Fathom key", {}, click("Connect: Fathom")],
+  ["Zoom key", {}, async (page) => { await click("Connect: Zoom")(page); await dialog(page).getByText("Calls with customers are left out").click(); }],
+  ["Granola key", {}, click("Connect: Granola")],
   ["Slack channels to connect", {}, click("Connect: Slack channels")],
   ["Slack channels to post in", { module: connectionsPage({ slack_channels: connection("slack_channels", { choice: "2 channels", lastOkAt: null, channels: [{ id: "C0PRODUCT1", label: "#product", notice: "none" }, { id: "G0SALES001", label: "#sales (private)", notice: "unsure" }] }) }) }],
   ["PostHog key", {}, click("Connect: PostHog")],

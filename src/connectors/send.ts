@@ -18,6 +18,10 @@ export type Request = {
   key?: string;
   /** For a tool that wants the key alone in a header of its own. */
   keyHeader?: "x-api-key" | "x-api-token";
+  /** For Zoom, which swaps these two for a token. */
+  login?: { id: string; secret: string };
+  /** For a file of text, such as a transcript: `text` then holds all of it. */
+  wholeText?: true;
   /** Anthropic wants to know for which version of its API a question was written. */
   version?: "2023-06-01";
   /** For an answer that takes longer than a tool usually may. */
@@ -41,12 +45,14 @@ export async function send(service: Service, address: string, request: Request):
  * one that only reads. A test looks for any other caller.
  */
 export async function sendChecked(url: string, request: Request): Promise<Answer> {
-  const headers: Record<string, string> = { accept: request.calendar ? "text/calendar" : "application/json" };
+  const headers: Record<string, string> = { accept: request.calendar ? "text/calendar" : request.wholeText ? "text/vtt, text/plain" : "application/json" };
+  if (request.login) headers.authorization = `Basic ${btoa(`${request.login.id}:${request.login.secret}`)}`;
   if (request.key !== undefined) headers[request.keyHeader ?? "authorization"] = request.keyHeader ? request.key : `Bearer ${request.key}`;
   if (request.version) headers["anthropic-version"] = request.version;
   if (request.body) headers["content-type"] = "application/json";
   if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
-  return (await leave(url, { method: request.method, headers, body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body) }, request.timeoutMs, request.tooLarge, request.calendar ? MAX_BYTES : MAX_TEXT)).answer;
+  const { answer, whole } = await leave(url, { method: request.method, headers, body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body) }, request.timeoutMs, request.tooLarge, request.calendar ? MAX_BYTES : MAX_TEXT);
+  return request.wholeText ? { ...answer, text: whole } : answer;
 }
 
 export type CopyRequest = { method: "GET" | "POST" | "PUT" | "DELETE"; key: string; body?: object; /** A part of an upload, and which bytes it is. Without a part, it only asks how far the upload is. */ piece?: Uint8Array<ArrayBuffer>; range?: string };
@@ -72,7 +78,7 @@ export async function sendCopy(target: CopyTarget, address: string, { method, ke
   return { ...answer, location: response.headers.get("location"), range: response.headers.get("range") };
 }
 
-async function leave(url: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }, timeoutMs = TIMEOUT_MS, tooLarge = "tool_bad_answer", mostText = MAX_TEXT): Promise<{ answer: Answer; response: Response }> {
+async function leave(url: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }, timeoutMs = TIMEOUT_MS, tooLarge = "tool_bad_answer", mostText = MAX_TEXT): Promise<{ answer: Answer; response: Response; whole: string }> {
   let response: Response;
   let text: string | null;
   try {
@@ -83,7 +89,7 @@ async function leave(url: string, init: { method: string; headers: Record<string
   }
   if (text === null) throw new AppError(tooLarge);
   const body = parse(text);
-  return { answer: { status: response.status, body, text: body === undefined ? text.slice(0, mostText) : "", waitSeconds: waitSeconds(response.headers.get("retry-after")) }, response };
+  return { answer: { status: response.status, body, text: body === undefined ? text.slice(0, mostText) : "", waitSeconds: waitSeconds(response.headers.get("retry-after")) }, response, whole: text };
 }
 
 /** null when it is too large. */

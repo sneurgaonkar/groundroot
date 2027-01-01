@@ -364,6 +364,41 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open API Access in Fathom", url: "https://fathom.video/customize#api-access-header" }, { title: "Read Fathom's guide", url: "https://developers.fathom.ai/quickstart" }],
     trouble: [{ title: "Some of our calls are missing", text: "A key sees only what its owner sees. In Fathom, share the calls of your team with that person, or connect with the key of someone who can see them all.", links: [] }],
   },
+  // https://developers.zoom.us/docs/internal-apps/create/ and https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0076632
+  zoom: {
+    label: "Client secret", heading: "Make an app that can only read, then paste its key", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads the transcripts that Zoom writes of your meetings every night, starting with the last 26 weeks. It never joins a meeting, and never asks for video or sound. A Zoom admin needs about 10 minutes, and a Pro, Business or Enterprise plan.",
+    steps: [
+      "As a Zoom admin, open your account settings for meetings. Turn on Meeting transcript and let it start by itself, and turn on Meeting summary. Groundroot finds your meetings by their summaries, and doesn't read those.",
+      "Open the Zoom App Marketplace. Under Developers, choose Build an app, then Server-to-Server OAuth app. Name it Groundroot.",
+      "Under Information, fill in a contact name and email.",
+      "Under Scopes, add these three and no others: meeting:read:list_summaries:admin, cloud_recording:read:meeting_transcript:admin and meeting:read:list_past_participants:admin.",
+      "Under Activation, activate the app. Then open App Credentials, copy all three parts, and paste them below.",
+    ],
+    links: [{ title: "Open the Zoom App Marketplace", url: "https://marketplace.zoom.us/" }, { title: "Read Zoom's guide", url: "https://developers.zoom.us/docs/internal-apps/create/" }],
+    clientId: { label: "Client ID", hint: "Under App Credentials." },
+    address: { label: "Account ID", hint: "Also under App Credentials. It isn't the number of your account.", isId: true },
+    trouble: [
+      { title: "Calls with customers are left out", text: "Zoom shows the email address of a guest only if they were invited through a calendar that is connected to Zoom, registered, or signed in. Without one, Groundroot can't tell who was there, so it leaves the call out. Connect your calendar to Zoom, or upload the transcript as a file on the Voices page.", links: [] },
+      { title: "We record to the cloud", text: "The transcript of a cloud recording is another one. The right to read it would also show every video, so Groundroot doesn't ask for it. Turn on Meeting transcript for new calls. For old ones, download the transcript in Zoom and upload it on the Voices page.", links: [] },
+      { title: "Zoom doesn't show me Build an app", text: "Your role in Zoom lacks the right to make such apps. Ask the owner of your Zoom account to add it to your role, or to do these steps.", links: [] },
+    ],
+  },
+  // https://docs.granola.ai/help-center/sharing/integrations/granola-api
+  granola: {
+    label: "Granola workspace key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads finished transcripts every night, starting with the last 26 weeks. It never records or joins a call. You need to be an admin in Granola, with the plan Business or Enterprise.",
+    steps: [
+      "In Granola, open Connect, then Workspace API keys. Don't use a personal key: one of those can also add and delete notes.",
+      "Make a key named Groundroot. Pick only the spaces that hold customer calls.",
+      "Copy the key, and paste it below.",
+    ],
+    links: [{ title: "Read Granola's guide", url: "https://docs.granola.ai/help-center/sharing/integrations/granola-api" }],
+    trouble: [
+      { title: "Some of our calls are missing", text: "A workspace key sees the notes in the spaces you picked, and never a private one. Move the notes of customer calls to such a space.", links: [] },
+      { title: "A call gives no quotes", text: "Granola often knows only two voices: whoever took the note, and everyone else together. Groundroot doesn't guess who of them spoke. Open the call under Voices and say who the customer is.", links: [] },
+    ],
+  },
   slack: {
     label: "Slack webhook address", heading: "Make an address for one channel, then paste it", submit: "Connect and send a first note", isFile: false, letIn: null,
     how: "Slack gives you an address that can only post, and only to one channel. Groundroot sends its notes there and can read nothing in Slack.",

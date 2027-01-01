@@ -27,10 +27,11 @@ export function collect<T>(items: readonly unknown[], schema: z.ZodType<T>, make
   return { records, skipped };
 }
 
+export const NO_TRANSCRIPT_YET = "It has no transcript yet. The next syncs look again for five days.";
 /** Calls, apart from the ones whose words aren't there yet. Those are named, and a later sync looks again. */
 export function collectCalls(items: readonly unknown[], make: (item: unknown) => object | null, refOf: (item: unknown) => string | null, isReady: (item: unknown) => boolean): { records: CallRecord[]; skipped: Skipped[] } {
   const { records, skipped } = collect(items.filter(isReady), callRecord, make, refOf);
-  const early = items.filter((item) => !isReady(item)).map((item) => ({ ref: refOf(item) ?? "A call", why: "It has no transcript yet. The next syncs look again for five days." }));
+  const early = items.filter((item) => !isReady(item)).map((item) => ({ ref: refOf(item) ?? "A call", why: NO_TRANSCRIPT_YET }));
   return { records, skipped: [...skipped, ...early] };
 }
 

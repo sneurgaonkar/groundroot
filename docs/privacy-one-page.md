@@ -12,7 +12,7 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 - From calendars that people share: title, time and guests of meetings with outsiders. Guests' emails only as fingerprints.
 - From Slack channels that an owner picks, if you want: single sentences about your product or a buyer's question, for 90 days. Never direct messages. A notice in the channel comes first.
 - From PostHog, if people can start your product by themselves: when they signed up and did each setup step. Names and emails only as fingerprints. Only if you turn it on: how often each event happened each day, without who did it.
-- From your calls, if you want: transcripts from Fireflies, Fathom or files. They are deleted 180 days after the call, or after the days you set.
+- From your calls, if you want: transcripts from Fireflies, Fathom, Zoom, Granola or files. They are deleted 180 days after the call, or after the days you set.
 - What you add yourself: facts, documents, uploaded files, drafts, and what you ask under Ask. A chat there belongs to the person who asked, and an owner can't open it. It is deleted 90 days after its last question, or after the days you set.
 - Questions your buyers ask, and what AI models answer to them, if an owner turns that on.
 - The last text of public web pages you choose to watch, and what changed on them.

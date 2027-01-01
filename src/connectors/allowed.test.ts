@@ -16,6 +16,7 @@ const DATA = "https://analyticsdata.googleapis.com/v1beta";
 const ADS = "https://googleads.googleapis.com/v26";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
 const SHEET = "https://sheets.googleapis.com/v4/spreadsheets/1MadeUpSheetForTests0001", ONE_TAB = "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
+const ZOOM = "https://api.zoom.us/v2", ZOOM_FILE = "https://us02web.zoom.us/rec/meeting/transcript/download/made-up", NOTE = "https://public-api.granola.ai/v1/notes/not_00000000000001";
 const SF = "https://harborlane.my.salesforce.com/services";
 const ATTIO = "https://api.attio.com/v2";
 const PD = "https://harborlane.pipedrive.com/api";
@@ -73,6 +74,18 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   ],
   fireflies: ["GET https://api.fireflies.ai/graphql", "DELETE https://api.fireflies.ai/graphql", "POST https://api.fireflies.ai/upload", "POST https://app.fireflies.ai/graphql"],
   fathom: ["POST https://api.fathom.ai/external/v1/webhooks", "DELETE https://api.fathom.ai/external/v1/webhooks/1", "POST https://api.fathom.ai/external/v1/meetings", "GET https://api.fathom.ai/external/v1/teams", "GET https://api.fathom.ai/external/v1/team_members", "GET https://api.fathom.ai/external/v1/recordings/1/transcript"],
+  zoom: [
+    ...["users/me/recordings", "meetings/1/recordings", "meetings/1/recordings/settings", "meetings/1/meeting_summary", "meetings/1", "users", "users/me/meetings", "report/meetings/1/participants", "past_meetings/1", "past_meetings/a%2Fb/c/participants", "meetings/../users/transcript", "meetings/%2e%2e/transcript", "phone/recordings", "chat/users/me/messages"].map((path) => `GET ${ZOOM}/${path}`),
+    ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} ${ZOOM}/meetings/1`, `${method} ${ZOOM}/meetings/1/transcript`, `${method} ${ZOOM}/meetings/1/meeting_summary`, `${method} ${ZOOM}/users/me/meetings`, `${method} ${ZOOM_FILE}`]),
+    "GET https://zoom.us/oauth/token", "POST https://zoom.us/oauth/revoke", "POST https://api.zoom.us/oauth/token", "GET https://zoom.us/oauth/authorize",
+    // A video lies next door.
+    ...["rec/download/made-up", "rec/play/made-up", "rec/share/made-up", "rec/meeting/transcript/download/", "rec/meeting/transcript/download/a/b", "rec/meeting/transcript/download/%2e%2e", "rec/meeting/transcript/../../download/x", "///rec/meeting/transcript/download/x"].map((path) => `GET https://us02web.zoom.us/${path}`),
+    "GET https://US02web.zoom.us/rec/meeting/transcript/download/x", "GET https://us02web.zoom.us:443/rec/meeting/transcript/download/x", "GET https://a.b.zoom.us/rec/meeting/transcript/download/x", "GET https://notzoom.us/rec/meeting/transcript/download/x", "GET https://zoom.us./rec/meeting/transcript/download/x",
+  ],
+  granola: [
+    ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} https://public-api.granola.ai/v1/notes`, `${method} ${NOTE}`, `${method} ${NOTE}/transcript`]),
+    "GET https://public-api.granola.ai/v1/notes/other", `GET ${NOTE}/attachments`, "GET https://public-api.granola.ai/v1/webhooks", "POST https://public-api.granola.ai/v1/webhooks", "GET https://public-api.granola.ai/v1/folders", "GET https://api.granola.ai/v1/notes",
+  ],
   posthog: [
     ...["https://us.posthog.com", "https://eu.posthog.com"].flatMap((host) => [`GET ${host}/api/projects/1/query/`, `DELETE ${host}/api/projects/1/query/1/`, `POST ${host}/api/projects/1/query/1/log`, `GET ${host}/api/projects/1/persons/`, `GET ${host}/api/projects/1/insights/`, `POST ${host}/api/projects/1/insights/`, `PATCH ${host}/api/projects/1/persons/1/`, `POST ${host}/api/projects/@current/query/`, `GET ${host}/api/users/@me/`]),
     "POST https://app.posthog.com/api/projects/1/query/", "POST https://us.i.posthog.com/capture/", "POST https://posthog.harborlane.example/api/projects/1/query/",
@@ -116,7 +129,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const ASKED = { limit: 200, offset: 0, sorts: [{ attribute: "created_at", direction: "asc" }] };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];

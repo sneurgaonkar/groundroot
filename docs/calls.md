@@ -11,11 +11,12 @@ Some US states only allow a recording when everyone on the call agrees. Californ
 
 Until then, no transcript comes in, from anywhere. The activity log keeps who confirmed it and when. Ask your own lawyer what applies to you.
 
-An owner can withdraw it under **Settings, Calls**. Then nothing new comes in, and Groundroot disconnects Fireflies and Fathom and forgets their keys. Calls that are here already stay until their time is over, or until you delete them.
+An owner can withdraw it under **Settings, Calls**. Then nothing new comes in, and Groundroot disconnects Fireflies, Fathom, Zoom and Granola and forgets their keys. Calls that are here already stay until their time is over, or until you delete them.
 
-## Three ways in
+## Ways to bring them in
 
-- **Fireflies** and **Fathom:** connect them with a key under Connections. [Connect your tools](connect.md#fireflies) has the steps. The first load brings 26 weeks, then new calls arrive every night.
+- **Fireflies**, **Fathom**, **Zoom** and **Granola:** connect them with a key under Connections. [Connect your tools](connect.md#fireflies) has the steps. The first load brings 26 weeks, then new calls arrive every night.
+- **Gong** has [no key that only reads](connect.md#gong-and-why-it-has-no-key), so upload its transcripts as files.
 - **Files:** press **Upload transcripts** on the Voices page.
 
 ### Upload files
@@ -24,7 +25,7 @@ You can choose several files at once: `.txt`, `.vtt`, `.srt`, `.sbv` (YouTube ca
 
 You check each file before it is saved: the title, the day, the company, and who the customers are. Groundroot fills in what the file tells it. It doesn't guess the rest. If one file holds the same call as another, or you upload it twice, it is saved once.
 
-A call that came from Fireflies or Fathom **and** from a file counts as two. Use one way for each call.
+A call that came from one of these tools **and** from a file counts as two. Use one way for each call.
 
 ## Which company, and which deal
 

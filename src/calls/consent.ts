@@ -2,7 +2,7 @@
 // Groundroot can't check it, so it asks before the first transcript, writes
 // down who said it and when, and lets nothing in without it.
 import { and, eq, inArray, isNotNull, isNull, not, sql } from "drizzle-orm";
-import { sealSettings } from "../connectors/index.ts";
+import { sealSettings, TOOLS } from "../connectors/index.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import type { Actor } from "../core/http.ts";
@@ -12,7 +12,7 @@ import { isDeleting, syncLock } from "../sync/index.ts";
 import "./errors.ts";
 
 type Context = { env: Env; db: Db; actor: Actor; ipHash: string };
-const RECORDERS = ["fireflies", "fathom"];
+const RECORDERS = Object.values(TOOLS).filter(({ objects }) => objects.includes("calls")).map(({ kind }) => kind);
 
 export const consentGiven = async (db: Db): Promise<boolean> => (await db.select({ id: workspace.id }).from(workspace).where(isNotNull(workspace.callsConsentAt))).length > 0;
 
