@@ -48,7 +48,29 @@ jobs:
         run: node scripts/release.mjs --check
 
   unit:
-    name: unit, migration and leak tests
+    name: unit, migration and leak tests, part ${{ matrix.part }} of 3
+    if: github.repository == 'sneurgaonkar/groundroot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # On three machines, because one took almost the whole 15 minutes.
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Run the tests in Cloudflare's local runtime
+        run: npm run test:unit -- --shard=${{ matrix.part }}/3
+
+  evals:
+    name: eval questions
     if: github.repository == 'sneurgaonkar/groundroot'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -61,8 +83,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Run the tests in Cloudflare's local runtime
-        run: npm run test:unit
       - name: Ask the eval questions, with saved answers from the AI
         run: npm run evals
 
@@ -142,7 +162,7 @@ jobs:
   ci:
     name: ci
     if: ${{ always() && github.repository == 'sneurgaonkar/groundroot' }}
-    needs: [code, unit, browser, dry-run, secret-scan]
+    needs: [code, unit, browser, dry-run, secret-scan, evals]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
