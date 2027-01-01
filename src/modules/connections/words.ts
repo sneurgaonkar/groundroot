@@ -6,7 +6,7 @@ type Kind = ToolShown["kind"];
 /** A sign for what a tool is, and never its maker's logo. */
 export const SIGN: Record<Kind, IconName> = {
   hubspot: "crm", salesforce: "crm", attio: "crm", pipedrive: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
-  google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", outlook_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
+  google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", outlook_calendar: "calendar", fireflies: "calls", fathom: "calls", zoom: "calls", granola: "calls", call_files: "file",
   slack: "chat", teams: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
 };
 /** The tools by what they are for, in the order that most people need them. */
@@ -15,7 +15,7 @@ export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
   { title: "Website and search", kinds: ["google_analytics", "search_console", "seo_files"] },
   { title: "Ads", kinds: ["google_ads", "ad_spend"] },
   { title: "Email", kinds: ["email_files"] },
-  { title: "Calls and meetings", kinds: ["fireflies", "fathom", "google_calendar", "outlook_calendar", "call_files"] },
+  { title: "Calls and meetings", kinds: ["fireflies", "fathom", "zoom", "granola", "google_calendar", "outlook_calendar", "call_files"] },
   { title: "Your team's chat", kinds: ["slack", "teams", "slack_channels"] },
   { title: "Your product", kinds: ["posthog", "other_product"] },
   { title: "AI answers", kinds: ["openai", "anthropic", "perplexity"] },
@@ -78,6 +78,8 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   ...Object.fromEntries((["ad_spend", "other_crm", "seo_files", "other_product"] as const).map((kind) => [kind, "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also take its address off the sheet, under Share."])),
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
   fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
+  zoom: "The app in Zoom keeps working until you deactivate or delete it there, in the App Marketplace.",
+  granola: "The key itself keeps working until you delete it in Granola, under Workspace API keys.",
   bigquery: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   posthog: "The key itself keeps working until you delete it in PostHog, under Personal API keys.",
   slack_channels: "The token itself keeps working until you delete the app in Slack.",

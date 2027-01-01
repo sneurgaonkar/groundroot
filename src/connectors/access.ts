@@ -99,6 +99,16 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],
     wider: "A key sees the calls that its owner recorded, and the ones shared with them or their team. To end the access for good, also delete the key in Fathom.",
   },
+  zoom: {
+    company: "Zoom",
+    reads: ["Meetings with a transcript: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept, and for meetings of only your team the transcript isn't asked for", "Never asked for: video, sound, chat, and what Zoom's AI wrote about a meeting"],
+    wider: "The app sees the meetings of your whole Zoom account. With the three rights in the steps it can change nothing, whoever has its key. To end the access for good, also delete the app in Zoom.",
+  },
+  granola: {
+    company: "Granola",
+    reads: ["Meetings: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept", "Granola sends its summary along with each note. It isn't kept"],
+    wider: "A workspace key sees the notes in the spaces you pick, and can't change them. Private notes stay out. A personal key can do more: one for personal notes can add notes and delete them, so don't use that one here. To end the access for good, also delete the key in Granola.",
+  },
   slack: {
     company: "Slack",
     reads: ["Nothing. It only posts its own notes, to the one channel you pick in Slack"],

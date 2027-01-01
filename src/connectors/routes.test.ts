@@ -395,14 +395,14 @@ test("disconnecting keeps the history and erases the key", async () => {
   expect(await actions()).toContain("connection.delete");
 });
 
-test("a recorder connects only after an owner confirmed consent for calls", async () => {
+test.each(["fireflies", "fathom", "granola"] as const)("%s connects only after an owner confirmed consent for calls", async (kind) => {
   await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" });
-  expect(await codeOf(connect("fireflies", "direct", "k"))).toBe("calls_no_consent");
+  expect(await codeOf(connect(kind, "direct", "k"))).toBe("calls_no_consent");
   expect(calls).toEqual([]);
   expect(await db.select().from(sources)).toHaveLength(0);
   await db.update(workspace).set({ callsConsentAt: new Date(), callsConsentBy: "u-owner" });
-  expect((await connect("fireflies", "direct", "k")).status).toBe(200);
-  expect(await shown("fireflies")).toMatchObject({ state: "connected" });
+  expect((await connect(kind, "direct", "k")).status).toBe(200);
+  expect(await shown(kind)).toMatchObject({ state: "connected" });
 });
 
 test("uploaded calls are deleted as a whole, and no single file is touched before that", async () => {
@@ -558,6 +558,20 @@ test("Salesforce's three parts are saved as one key, and only by an owner", asyn
   const { row, settings } = await only();
   expect([row.kind, row.status, JSON.parse(settings.key!)]).toEqual(["salesforce", "connected", { host: "harborlane.my.salesforce.com", id: parts.clientId, secret: parts.key }]);
   expect(JSON.stringify(await shown("salesforce"))).not.toContain(parts.key);
+});
+
+test("Zoom takes the three parts of an app, and keeps none of them in sight", async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software" });
+  const parts = { kind: "zoom", route: "direct", key: "made-up-secret", clientId: "made-up-client", address: "made-up-account" };
+  expect(await codeOf(send("POST", "/api/connections", parts))).toBe("calls_no_consent");
+  await db.update(workspace).set({ callsConsentAt: new Date(), callsConsentBy: "u-owner" });
+  for (const role of ["editor", "reader"] as const) expect((await send("POST", "/api/connections", parts, role)).status).toBe(403);
+  for (const wrong of [{ ...parts, clientId: undefined }, { ...parts, address: undefined }, { ...parts, address: "https://zoom.us/account" }, { ...parts, clientId: parts.key }]) expect(await codeOf(send("POST", "/api/connections", wrong)), JSON.stringify(wrong)).toBe("zoom_key_form");
+  expect([await db.select().from(sources), calls]).toEqual([[], []]);
+  expect((await send("POST", "/api/connections", parts)).body.next).toBe("syncing");
+  const { row, settings } = await only();
+  expect([row.kind, row.status, JSON.parse(settings.key!)]).toEqual(["zoom", "connected", { account: "made-up-account", id: "made-up-client", secret: "made-up-secret" }]);
+  expect(JSON.stringify(await shown("zoom"))).not.toMatch(/made-up-(secret|client|account)/);
 });
 
 test("only a CRM with a key has activity to pick", async () => {

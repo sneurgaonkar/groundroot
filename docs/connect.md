@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
 | **A file** (HubSpot, Salesforce, Attio, Pipedrive, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -341,7 +341,59 @@ First, an owner [confirms](calls.md#before-the-first-one) that everyone on your 
 
 If some calls are missing, share them in Fathom with the person who made the key.
 
-You can also upload transcripts as files. [Bring in your calls](calls.md) says how, and how calls find their company and deal.
+## Zoom
+
+**Brings:** the transcripts that Zoom writes of your meetings, with their title, day, speakers and guests. The first load covers 26 weeks.
+**Shares:** the meetings of your whole Zoom account. Groundroot can't change anything there, never joins a meeting, and never asks for video, sound, chat or what Zoom's AI wrote about a meeting. Of a meeting with only your own people, it doesn't ask for the words either.
+
+First, an owner [confirms](calls.md#before-the-first-one) that everyone on your calls agrees to it. Zoom shows a notice in the meeting, but it doesn't tell Groundroot who agreed.
+
+You need a Pro, Business or Enterprise plan and someone who is an admin in Zoom.
+
+1. In Zoom's admin settings for meetings, turn on **Meeting transcript** and let it start by itself. Also turn on **Meeting summary**: Groundroot finds your meetings by their summaries, and doesn't read those.
+2. Open the [Zoom App Marketplace](https://marketplace.zoom.us/). Under **Developers**, choose **Build an app**, then **Server-to-Server OAuth app**. Name it Groundroot.
+3. Under **Information**, fill in a contact name and email.
+4. Under **Scopes**, add these three and no others. Each can only read:
+   - `meeting:read:list_summaries:admin`: which meetings there are
+   - `cloud_recording:read:meeting_transcript:admin`: their transcripts
+   - `meeting:read:list_past_participants:admin`: who was in them
+5. Under **Activation**, activate the app.
+6. Open **App Credentials**. In Groundroot, press **Connect** beside Zoom and paste the account ID, the client ID and the client secret.
+
+**If calls are left out:** Zoom shows the email address of a guest only if they were invited through a calendar that is connected to Zoom, registered for the meeting, or signed in. Without one, Groundroot can't tell which company was there. It leaves the call out and lists it.
+
+**If you record to the cloud:** the transcript of a cloud recording is another one. The right to read it would also show every video, so Groundroot doesn't ask for it. Download such a transcript in Zoom and upload it as a file.
+
+We built this from [Zoom's documentation](https://developers.zoom.us/docs/api/meetings/) and haven't tried it with a real account. Zoom doesn't say on which of its addresses every transcript lies. If yours lie at one that we don't know, Groundroot asks nothing there and lists the calls.
+
+## Granola
+
+**Brings:** finished transcripts with their title, day, speakers and guests. The first load covers 26 weeks.
+**Shares:** the notes in the spaces you pick for the key. Groundroot can't change anything there. Granola sends its own summary along with each note, and Groundroot doesn't keep it.
+
+First, an owner [confirms](calls.md#before-the-first-one) that everyone on your calls agrees to it. Granola doesn't say in its notes who agreed.
+
+You need to be an admin in Granola, with the Business or Enterprise plan.
+
+1. In Granola, open **Connect**, then **Workspace API keys**.
+2. Make a key named Groundroot. Pick only the spaces that hold customer calls. Private notes stay out.
+3. Copy it. In Groundroot, press **Connect** beside Granola, paste the key and press **Connect**.
+
+Don't use a personal key. One for personal notes can also add notes and delete them, and Groundroot can't see which kind you pasted.
+
+**If a call gives no quotes:** Granola often knows only two voices, whoever took the note and everyone else together. Groundroot doesn't guess who of them spoke. Open the call under **Voices**, press **Change who the customers are**, and it is read again.
+
+We built this from [Granola's documentation](https://docs.granola.ai/introduction) and haven't tried it with a real account.
+
+## Gong, and why it has no key
+
+A key for [Gong's API](https://help.gong.io/docs/receive-access-to-the-api) can't be limited: Gong says that [its keys have no scopes](https://help.gong.io/apidocs/gong-api-overview). Whoever holds one can also add calls, read the emails and CRM records that Gong keeps, and delete a person's data there. That is far more than transcripts, so Groundroot doesn't ask for one.
+
+Gong can limit an [app with a sign-in of its own](https://help.gong.io/docs/create-an-app-for-gong) to reading calls. Groundroot has no such sign-in to other tools today.
+
+Download the transcripts you need in Gong and [upload them as files](calls.md#upload-files).
+
+[Bring in your calls](calls.md) says how, for any other recorder too, and how calls find their company and deal.
 
 ## Slack
 
@@ -538,6 +590,8 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Google:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys. If several Google tools use the same key, disconnect them all first.
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
+- **Zoom:** the App Marketplace, your app, Deactivate or Delete.
+- **Granola:** Connect, Workspace API keys.
 - **Slack notes:** your Slack app, Incoming Webhooks.
 - **Outlook calendar:** each person unpublishes their calendar in Outlook, under Shared calendars.
 - **Microsoft Teams:** the workflow, in Teams under Workflows.

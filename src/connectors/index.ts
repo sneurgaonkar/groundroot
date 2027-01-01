@@ -14,6 +14,7 @@ import { tidyPipedriveKey } from "./pipedrive/key.ts";
 import { pipedriveConnector } from "./pipedrive/read.ts";
 import { fathomConnector } from "./fathom/index.ts";
 import { firefliesConnector } from "./fireflies/index.ts";
+import { granolaConnector } from "./granola/index.ts";
 import { googleConnector } from "./google/index.ts";
 import type { GoogleKind } from "./google/call.ts";
 import { accountEmail, tidyGoogleKey } from "./google/key.ts";
@@ -34,6 +35,8 @@ import { slackConnector, tidySlackAddress } from "./slack/index.ts";
 import { sheetConnector } from "./sheets/index.ts";
 import { teamsConnector, tidyTeamsAddress } from "./teams/index.ts";
 import { TOOLS } from "./tools.ts";
+import { zoomConnector } from "./zoom/index.ts";
+import { tidyZoomKey } from "./zoom/key.ts";
 import { bigquery, projectOf } from "./warehouse/bigquery.ts";
 import { warehouseConnector } from "./warehouse/index.ts";
 import { isAnswerKind, type Connector, type ConnectionSettings, type SourceRow, type ToolKind } from "./types.ts";
@@ -75,6 +78,8 @@ function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionS
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);
+  if (kind === "zoom") return zoomConnector(settings);
+  if (kind === "granola") return granolaConnector(settings);
   if (isAnswerKind(kind)) return answersConnector(kind, settings);
   if (kind === "slack") return slackConnector(settings);
   if (kind === "outlook_calendar") return outlookConnector(settings);
@@ -90,7 +95,7 @@ const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "goog
 const GOOGLE_KEYS: readonly ToolKind[] = [...GOOGLE, ...Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind)];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string, address?: string, clientId?: string): string =>
-  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "outlook_calendar" ? tidyCalendarLinks(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "attio" ? tidyAttioKey(pasted) : kind === "pipedrive" ? tidyPipedriveKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "outlook_calendar" ? tidyCalendarLinks(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "attio" ? tidyAttioKey(pasted) : kind === "pipedrive" ? tidyPipedriveKey(pasted, address) : kind === "zoom" ? tidyZoomKey(pasted, address, clientId) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
 /** The same file from Google, whose address also has to name the project that pays. */
 function tidyWarehouseKey(pasted: string): string {
   const key = tidyGoogleKey(pasted);

@@ -37,6 +37,19 @@ const pipedrive = (path: string) => new RegExp(`^https://${PIPEDRIVE_NAME}/api${
 const UUID_TEXT = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const attio = (path: string) => new RegExp(`^https://api\\.attio\\.com/v2${path}$`);
 
+/**
+ * Zoom answers with the address of each transcript, on one of its own hosts. Only this one path passes: a video lies at another.
+ * The address has to be written just as it is read, without capitals, a port or codes that are tidied away on the way.
+ * https://developers.zoom.us/docs/api/meetings/ ("Get a meeting transcript")
+ */
+const ZOOM_TRANSCRIPT = /^https:\/\/(?:[a-z0-9-]{1,63}\.)?zoom\.us\/{1,2}rec\/meeting\/transcript\/download\/[\w.~%=+-]{1,2000}$/;
+export function isZoomTranscript(address: string): boolean {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  return url !== null && !url.hash && ZOOM_TRANSCRIPT.test(address.split("?")[0]!) && address.split("?")[0] === url.origin + url.pathname;
+}
+/** The ID of a meeting, with the three signs it can hold written in code once or twice. */
+const zoom = (path: string) => new RegExp(`^https://api\\.zoom\\.us/v2/${path.replace("ID", "(?:[\\w-]|%(?:25)?(?:2F|2B|3D)){1,300}")}$`);
+
 /** The whole address before the question mark has to match, so a key only goes where it belongs. */
 const ALLOWED = {
   hubspot: [
@@ -102,6 +115,16 @@ const ALLOWED = {
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
+  // The one post swaps the app's key for a token. Nothing here lists recordings or opens a summary.
+  zoom: [
+    ["POST", /^https:\/\/zoom\.us\/oauth\/token$/],
+    ["GET", zoom("meetings/meeting_summaries")],
+    ["GET", zoom("meetings/ID/transcript")],
+    ["GET", zoom("past_meetings/ID/participants")],
+    ["GET", ZOOM_TRANSCRIPT],
+  ],
+  // The list of notes, one note, and the lines of a long one.
+  granola: [["GET", /^https:\/\/public-api\.granola\.ai\/v1\/notes(?:\/not_[A-Za-z0-9]{14}(?:\/transcript)?)?$/]],
   slack: [["POST", /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/]],
   // What follows the question mark, and the form of the card, are checked too: see onlyACard.
   teams: [["POST", WORKFLOW]],
@@ -233,7 +256,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

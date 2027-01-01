@@ -37,7 +37,7 @@ export function CallsPanel({ onChanged }: { onChanged?: () => void }) {
             {consent && canEdit && (
               <div className="actions">
                 <Button kind="main" onClick={() => setUploading(true)}>Upload transcripts</Button>
-                {isOwner && <Link className="button plain" to="/m/connections">Connect Fireflies or Fathom</Link>}
+                {isOwner && <Link className="button plain" to="/m/connections">Connect a tool for calls</Link>}
               </div>
             )}
             {stored === 0 ? (

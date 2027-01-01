@@ -110,7 +110,7 @@ export const decodeEntities = (text: string): string => text.replace(/&(?:#(\d{1
 /** The line above the words in .sbv, the captions of YouTube: 0:00:01.000,0:00:04.500 */
 const SBV_TIMES = new RegExp(`^\\s*${TIME},${TIME}\\s*$`);
 /** .vtt, .srt and .sbv: blocks with a time, and the words under it. https://www.w3.org/TR/webvtt1/ */
-function* cues(text: string, kind: "vtt" | "srt" | "sbv"): Generator<Line> {
+function* cues(text: string, kind: "vtt" | "srt" | "sbv", known: readonly string[] | null = null): Generator<Line> {
   let current: { speaker: string; email: string | null } | null = null;
   const plain = STYLES[2][0]!;
   for (const block of (kind === "sbv" ? text.trim() : text).split(/\n{2,}/)) {
@@ -119,13 +119,15 @@ function* cues(text: string, kind: "vtt" | "srt" | "sbv"): Generator<Line> {
     if (kind === "sbv" && !SBV_TIMES.test(rows[0]!)) throw new AppError("call_file_unreadable");
     const at = kind === "sbv" ? 0 : rows.findIndex((row) => row.includes("-->"));
     if (at < 0 || /^(?:NOTE|STYLE|REGION)\b/.test(rows[0]!)) continue;
+    if (known) current = null;
     const startSecond = seconds(new RegExp(`^\\s*(${TIME})`).exec(rows[at]!)?.[1] ?? null);
     for (const row of rows.slice(at + 1)) {
       // One row can hold several voices: <v Maya Ortiz>Good morning.</v>
       for (const part of row.split(/(?=<v[.\s])/)) {
         const voice = /^<v(?:\.[^\s>.]{1,60})*\s+([^>]{1,200})>/.exec(part);
         const words = decodeEntities(part.slice(voice?.[0].length ?? 0).replace(/<[^<>]{0,200}>/g, ""));
-        const named = voice ? null : plain(flat(words).slice(0, 2_000));
+        const name = voice ? undefined : known?.find((one) => flat(words).startsWith(`${one}:`));
+        const named = voice ? null : name ? { name } : plain(flat(words).slice(0, 2_000));
         if (voice) current = speakerOf(decodeEntities(voice[1]!));
         else if (named) current = speakerOf(named.name);
         const said = named ? flat(words).slice(flat(words).indexOf(":") + 1) : words;
@@ -182,6 +184,15 @@ export async function readTranscript(name: string, file: Uint8Array<ArrayBuffer>
   if (read.lines.length === 0) throw new AppError(kind === "txt" || kind === "docx" ? "call_no_speakers" : "call_file_unreadable");
   if (!read.lines.some(({ speaker }) => speaker)) throw new AppError("call_no_speakers");
   return { ...read, lines: tidyLines(read.lines) };
+}
+
+/**
+ * The transcript that a recorder sends as .vtt. It names the speaker in every block, so a block without a name isn't
+ * counted as the last speaker's. `names` are the people who were there, whose names can be written in any way.
+ */
+export function spokenLines(text: string, names: readonly string[]): Line[] {
+  const rows = text.replace(/\r\n?/g, "\n").replace(/^\ufeff/, "");
+  return /^WEBVTT\b/.test(rows) ? [...cues(rows, "vtt", names.map(flat).filter(Boolean).toSorted((a, b) => b.length - a.length))] : [];
 }
 
 /** From the first to the last time in it. null when there are none. */

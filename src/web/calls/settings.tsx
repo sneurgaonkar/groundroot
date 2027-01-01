@@ -48,7 +48,7 @@ export function CallSettings() {
           await state.reload();
           say("Withdrawn. No new transcript comes in.");
         }}>
-          <p>From now on, nobody can upload a transcript. Fireflies and Fathom are disconnected, and their keys are forgotten.</p>
+          <p>From now on, nobody can upload a transcript. Fireflies, Fathom, Zoom and Granola are disconnected, and their keys are forgotten.</p>
           <p>Calls that are here already stay until their time is over. To delete them sooner, open a call on the Voices page, or delete a source's data under Connections.</p>
         </Confirm>
       )}

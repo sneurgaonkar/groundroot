@@ -60,7 +60,7 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
+export const toolKind = z.enum(["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
 export const routeName = z.enum(["direct", "csv"]);
 const tableKind = z.enum(TABLE_KINDS);
 export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups"]);
@@ -103,7 +103,7 @@ export const keyHelp = z.object({
   /** The key comes as a file, so offer to choose one too. */
   isFile: z.boolean(),
   /** The key alone doesn't say where to ask: also the address from the browser. */
-  address: z.object({ label: z.string(), hint: z.string() }).nullable(),
+  address: z.object({ label: z.string(), hint: z.string(), /** Not the address of a page, but an ID. */ isId: z.boolean().optional() }).nullable(),
   /** The key has two halves, and this one is no secret. */
   clientId: z.object({ label: z.string(), hint: z.string() }).nullable(),
   /** For a key that signs in as an address of its own: how to let that address in. */

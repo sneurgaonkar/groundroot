@@ -232,7 +232,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         if (!key) throw checkFields(help.isFile ? { file: "Choose the file, or paste its text below." } : { key: "Paste it here." });
         if (key.length > MAX_KEY) throw checkFields({ key: "That is too long to be a key." });
         const address = help.address ? read("address").trim() : undefined;
-        if (address === "") throw checkFields({ address: "Paste the address here." });
+        if (address === "") throw checkFields({ address: help.address!.isId ? "Paste it here." : "Paste the address here." });
         const clientId = help.clientId ? read("clientId").trim() : undefined;
         if (clientId === "") throw checkFields({ clientId: "Paste it here." });
         await go(await call("connect", { body: { kind: tool.kind, route: "direct", key, ...(address && { address }), ...(clientId && { clientId }) } }));
@@ -240,7 +240,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
         {help.isFile && <Field name="file" type="file" accept=".json,application/json" label="Key file from Google" hint="Its name ends in .json." />}
         {help.clientId && <Field name="clientId" label={help.clientId.label} hint={help.clientId.hint} autoComplete="off" spellCheck={false} />}
         <PasswordField name="key" label={help.label} isNew hint={`${help.isFile ? "Only if you'd rather paste it: open the file and copy everything in it. " : ""}It is encrypted before it is saved, and never shown again.`} />
-        {help.address && <Field name="address" type="url" label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
+        {help.address && <Field name="address" type={help.address.isId ? "text" : "url"} label={help.address.label} hint={help.address.hint} autoComplete="off" spellCheck={false} />}
       </Form>
       {help.trouble.length > 0 && <div className="trouble"><h3>If something is in the way</h3><Trouble items={help.trouble} /></div>}
       <Shares tool={tool} route="direct" />

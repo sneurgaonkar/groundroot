@@ -217,6 +217,16 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "What customers say on calls, in their own words.",
     routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
   },
+  zoom: {
+    kind: "zoom", title: "Zoom", description: "Transcripts that Zoom writes of your meetings.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
+  granola: {
+    kind: "granola", title: "Granola", description: "Transcripts of the meetings that your team takes notes of in Granola.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
   // It holds what people upload on the Voices page. Connections shows it only once there is something, so that it can be deleted.
   call_files: {
     kind: "call_files", title: "Uploaded calls", description: "Transcript files that your team uploaded on the Voices page.",
