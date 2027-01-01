@@ -1,5 +1,6 @@
 // The guide is read in the app and on GitHub. Both must find every page.
 import { describe, expect, test } from "vitest";
+import { NEEDED } from "../connectors/salesforce/fields.ts";
 import { GUIDE, guideLink, helpFor } from "./guide.ts";
 import { type Block, type Inline, parseMarkdown } from "./markdown.ts";
 
@@ -38,6 +39,13 @@ test("every screen has its help page", () => {
   expect(helpFor("/")).toBe("/help/get-started");
   expect(helpFor("/m/reports/paid")).toBe("/help/numbers");
   expect(helpFor("/m/brainstorm")).toBe("/help");
+});
+test("the Salesforce page names every field that Groundroot asks for, except those that everyone sees", () => {
+  const always = ["Name", "Account Name", "Opportunity Name", "Created Date"];
+  for (const { tab, fields } of Object.values(NEEDED)) {
+    const row = files["../../docs/guide/salesforce.md"]!.split("\n").find((line) => line.startsWith(`| ${tab} |`))!;
+    for (const [field, label] of Object.entries(fields)) if (!always.includes(label) || field === "AccountId") expect(row, `${tab}: ${label}`).toContain(label);
+  }
 });
 test("a link in the guide can't lead to anything else", () => {
   for (const bad of ["javascript:alert(1)", "http://plain.example/", "../../secrets.md", "nowhere.md", "/people"]) expect(guideLink(bad)).toBeNull();

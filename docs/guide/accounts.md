@@ -29,7 +29,7 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 
 ### Work through your follow-ups
 
-This needs HubSpot, connected with a key, with emails, calls and meetings copied.
+This needs HubSpot or Salesforce, connected with a key, with emails, calls and meetings copied.
 
 1. Open **Follow-ups**. You see **Waiting for an answer**, **New leads nobody has answered**, **The guest didn't come**, **After a meeting** and **Gone quiet**.
 2. Get back to the customer in your own email or by phone. Nothing is sent from here.

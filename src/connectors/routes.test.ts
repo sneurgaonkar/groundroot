@@ -522,6 +522,26 @@ test("an owner turns on what was written for one kind at a time, and it is noted
   expect(await saved()).toEqual(["call"]);
 });
 
+test("Salesforce has no notes to pick, and nothing that was written", async () => {
+  await existing("salesforce", "direct", { key: "k" });
+  const pick = (body: object) => send("POST", "/api/connections/s1/activity", body);
+  for (const wrong of [{ kinds: ["note"] }, { kinds: ["email", "note"] }, { kinds: ["email"], texts: ["email"] }]) expect((await pick(wrong)).status, JSON.stringify(wrong)).toBe(400);
+  expect((await only()).row.activityKinds).toBeNull();
+  expect((await pick({ kinds: ["task", "email", "call", "meeting"], texts: [] })).status).toBe(200);
+  expect((await only()).row.activityKinds).toEqual(["email", "call", "meeting", "task"]);
+});
+
+test("Salesforce's three parts are saved as one key, and only by an owner", async () => {
+  const parts = { kind: "salesforce", route: "direct", key: "A1".repeat(32), clientId: `3MVG${"9a".repeat(40)}`, address: "https://Harborlane.lightning.force.com/lightning/page/home" };
+  for (const role of ["editor", "reader"] as const) expect((await send("POST", "/api/connections", parts, role)).status).toBe(403);
+  for (const wrong of [{ ...parts, clientId: undefined }, { ...parts, address: undefined }, { ...parts, address: "https://harborlane.my.salesforce.com.other.example" }, { ...parts, clientId: "two words" }, { ...parts, clientId: "a".repeat(501) }]) expect((await send("POST", "/api/connections", wrong)).status, JSON.stringify(wrong)).toBe(400);
+  expect([await db.select().from(sources), calls]).toEqual([[], []]);
+  expect((await send("POST", "/api/connections", parts)).body.next).toBe("syncing");
+  const { row, settings } = await only();
+  expect([row.kind, row.status, JSON.parse(settings.key!)]).toEqual(["salesforce", "connected", { host: "harborlane.my.salesforce.com", id: parts.clientId, secret: parts.key }]);
+  expect(JSON.stringify(await shown("salesforce"))).not.toContain(parts.key);
+});
+
 test("only a CRM with a key has activity to pick", async () => {
   await existing("hubspot", "csv", {});
   const pick = () => codeOf(send("POST", "/api/connections/s1/activity", { kinds: ["email"] }));

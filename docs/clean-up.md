@@ -16,13 +16,13 @@ Groundroot looks every morning, after the night's sync. **Look again now** does 
 | Companies that may be the same | The same website |
 | Companies without a website | All their contacts use one address, and no other company has it |
 
-For each one you can open the record in HubSpot, press **I fixed it**, or press **It's fine**. What is fine stays away until the record changes. A suggestion goes by itself when it's no longer true.
+For each one you can open the record in HubSpot, or look it up in your CRM, press **I fixed it**, or press **It's fine**. What is fine stays away until the record changes. A suggestion goes by itself when it's no longer true.
 
 Groundroot doesn't merge records, because HubSpot can't undo a merge. Open both, and merge them in HubSpot if they are the same.
 
 ## Let Groundroot change close dates
 
-This is off until an owner turns it on. It works with HubSpot, connected with a key.
+This is off until an owner turns it on. It works only with HubSpot, connected with a key. For Salesforce or another CRM, the page lists what it finds, and you change it there. Groundroot never changes anything in Salesforce.
 
 In HubSpot:
 

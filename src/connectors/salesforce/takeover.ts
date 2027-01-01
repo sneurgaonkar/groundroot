@@ -1,11 +1,11 @@
 // Before this version, files from Salesforce stood under "Another CRM". When the
 // same Salesforce is connected, its records move over with all their history.
 // Nothing is copied: the source gets its real name, and its IDs the short form.
-import { and, eq, notExists, sql, type SQL } from "drizzle-orm";
+import { and, eq, not, notExists, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { defineErrors } from "../../core/errors.ts";
 import type { Db } from "../../db/index.ts";
-import { sources } from "../../db/schema.ts";
+import { companies, dealEvents, deals, leads, people, proposals, sources } from "../../db/schema.ts";
 import type { ConnectionSettings, SourceRow } from "../types.ts";
 import { every, quoted } from "./ask.ts";
 import { NotVisible, salesforceApi, type SalesforceApi } from "./call.ts";
@@ -17,7 +17,7 @@ defineErrors({
 
 const TABLES = { companies: STARTS.companies, people: STARTS.contacts, leads: STARTS.contacts, deals: STARTS.deals } as const;
 const ASKED = { companies: ["Account"], people: ["Contact", "Lead"], leads: ["Contact", "Lead"], deals: ["Opportunity"] } as const;
-/** Newest first, because the oldest ones are the likeliest to be deleted. */
+/** Enough, so that a few that were deleted meanwhile don't matter. */
 const SAMPLE = 50;
 
 /** The source under "Another CRM", if everything in it came from this Salesforce. */
@@ -33,7 +33,7 @@ export async function uploadedBefore(db: Db, settings: ConnectionSettings): Prom
     // One record from somewhere else, and this isn't only Salesforce's.
     if (odd!.yes === 1) return null;
     if (same) continue;
-    const rows = await db.all<{ id: string }>(sql`select external_id as id from ${sql.identifier(table)} where source_id = ${other.id} order by created_at desc, id limit ${SAMPLE}`);
+    const rows = await db.all<{ id: string }>(sql`select external_id as id from ${sql.identifier(table)} where source_id = ${other.id} order by updated_at desc, id limit ${SAMPLE}`);
     same = rows.length > 0 && await knows(api, ASKED[table], rows.map(({ id }) => id));
   }
   return same ? other : null;
@@ -53,17 +53,23 @@ async function knows(api: SalesforceApi, objects: readonly string[], ids: string
 
 /** For the batch that connects it. Running it again changes nothing. */
 export function takeOver(db: Db, source: SourceRow, label: string, allowedActions: string[]): { checks: Record<string, SQL>; statements: BatchItem<"sqlite">[] } {
-  const short = sql`substr(external_id, 1, 15)`, mine = sql`source_id = ${source.id}`;
+  const tables = [companies, people, leads, deals] as const;
+  /** Two files may have named one record in both ways. */
+  const hasShort = (table: (typeof tables)[number]) => sql`exists (select 1 from ${table} other where other.source_id = ${source.id} and other.external_id = substr(${table}.external_id, 1, 15))`;
+  const isLong = (table: (typeof tables)[number]) => and(eq(table.sourceId, source.id), sql`length(${table.externalId}) = 18`);
   return {
     checks: { salesforce_moved_meanwhile: notExists(db.select({ id: sources.id }).from(sources).where(eq(sources.kind, "salesforce"))) },
     statements: [
       db.update(sources).set({ kind: "salesforce", label, allowedActions }).where(eq(sources.id, source.id)),
-      // Two files may have named one person in both ways, and a person counts once.
-      db.run(sql`delete from leads where ${mine} and length(external_id) = 18 and exists (select 1 from leads other where other.source_id = leads.source_id and other.external_id = substr(leads.external_id, 1, 15))`),
-      ...(["companies", "people", "leads", "deals"] as const).map((table) => db.run(sql`update or ignore ${sql.identifier(table)} set external_id = ${short} where ${mine} and length(external_id) = 18`)),
+      // A person counts once. Of the others, a double leaves with the first sync, which doesn't find it.
+      ...[leads, people].map((table) => db.delete(table).where(and(isLong(table), hasShort(table)))),
+      ...tables.map((table) => db.update(table).set({ externalId: sql`substr(${table.externalId}, 1, 15)` }).where(and(isLong(table), not(hasShort(table))))),
       // A step in a deal's history is known by the deal's ID, the field and the moment.
-      db.run(sql`update or ignore deal_events set external_id = ${short} || substr(external_id, 19) where ${mine} and substr(external_id, 19, 1) = '|'`),
-      db.run(sql`update proposals set target_tool = 'salesforce' where connection_id = ${source.id}`),
+      db.update(dealEvents).set({ externalId: sql`substr(${dealEvents.externalId}, 1, 15) || substr(${dealEvents.externalId}, 19)` }).where(and(
+        eq(dealEvents.sourceId, source.id), sql`substr(${dealEvents.externalId}, 19, 1) = '|'`,
+        sql`not exists (select 1 from ${dealEvents} other where other.source_id = ${source.id} and other.external_id = substr(${dealEvents}.external_id, 1, 15) || substr(${dealEvents}.external_id, 19))`,
+      )),
+      db.update(proposals).set({ targetTool: "salesforce" }).where(eq(proposals.connectionId, source.id)),
     ],
   };
 }

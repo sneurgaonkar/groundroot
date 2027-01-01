@@ -85,6 +85,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["help", "/help"],
   ["a help page with tables", "/help/what-it-is"],
   ["a help page with steps", "/help/team"],
+  ["the Salesforce help page", "/help/salesforce"],
 ];
 
 // The checker names the same browser page through its own copy of the types.

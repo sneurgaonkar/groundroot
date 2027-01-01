@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Salesforce, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -20,12 +20,12 @@ To add newer data, upload a new file the same way. A record that is already ther
 
 **Another CRM.** Export each kind of record with its record ID and the date it was created. The ID is required, because it tells Groundroot that a row is a record it already knows. An email address won't do, because people change theirs.
 
-**Salesforce.** Upload it at **Another CRM**. You need two reports, one of accounts and one of opportunities. In **Reports**, press **New Report**, pick the type, and add these columns:
+**Salesforce.** Upload it at **Salesforce**. If you already upload these files at **Another CRM**, go on there: when you [connect Salesforce](connect.md#salesforce), they move with all their history. You need two reports, one of accounts and one of opportunities. In **Reports**, press **New Report**, pick the type, and add these columns:
 
 - Accounts: Account ID, Account Name, Website, Employees, Industry.
 - Opportunities: Opportunity ID, Opportunity Name, Account ID, Opportunity Owner, Stage, Amount, Close Date, Created Date, Lead Source, Closed, Won. If your company uses several currencies, add Opportunity Currency.
 
-Set the filters so that the report shows all records and all dates, and run it. Then open the menu beside **Edit**, press **Export**, choose **Details Only** and the format .csv. Salesforce explains [exporting](https://help.salesforce.com/s/articleView?id=sf.reports_export.htm&type=5). The headings are matched for you. Without the opportunity ID, the import stops, because a second upload would double every deal. Always export from a report: other Salesforce tools write [the same IDs with three more letters](https://help.salesforce.com/s/articleView?id=000385066&type=1), and Groundroot would take those for other records.
+Set the filters so that the report shows all records and all dates, and run it. Then open the menu beside **Edit**, press **Export**, choose **Details Only** and the format .csv. Salesforce explains [exporting](https://help.salesforce.com/s/articleView?id=sf.reports_export.htm&type=5). The headings are matched for you. Without the opportunity ID, the import stops, because a second upload would double every deal. An ID can have 15 or 18 characters, depending on [how you export](https://help.salesforce.com/s/articleView?id=000385066&type=1). At **Salesforce**, both are the same record.
 
 **Google Analytics.** In Explore, make a free-form table with Date and Session default channel group as rows, and Sessions and Key events as values. Press Export data and choose CSV.
 

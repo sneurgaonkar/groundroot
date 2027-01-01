@@ -601,6 +601,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (activity.length === 0) throw new AppError("not_found");
         if (routeOf(source) !== "direct" || source.status === "disconnected") throw new AppError("not_connected");
         const kinds = activity.filter((kind) => ctx.body.kinds.includes(kind));
+        if (ctx.body.kinds.some((kind) => !activity.includes(kind)) || ctx.body.texts?.some((kind) => !withText.includes(kind))) throw new AppError("bad_input", { kinds: "Choose from the kinds shown for this tool." });
         const had = TEXT_KINDS.filter((kind) => source.activityKinds?.includes(textFlag(kind)));
         const texts = (ctx.body.texts ?? had).filter((kind) => kinds.includes(kind) && withText.includes(kind)).map(textFlag);
         const other = TEXT_KINDS.some((kind) => had.includes(kind) !== texts.includes(textFlag(kind)));

@@ -137,7 +137,7 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       "In Salesforce, open Setup, then Users, and press New User. Pick the license Salesforce Integration and the profile Minimum Access - API Only Integrations. Name it Groundroot, and save.",
       "Open that user. Under Permission Set License Assignments, press Edit Assignments, tick Salesforce API Integration, and save.",
       "In Setup, open Permission Sets and press New. Name it Groundroot read only, choose the license Salesforce API Integration, and save.",
-      "Open Object Settings there. For Accounts, Contacts, Leads and Opportunities, press Edit and tick Read and View All Records, and no box that creates, edits or deletes. Further down, tick Read Access for all fields that Groundroot reads. They stand in the guide.",
+      "Open Object Settings there. For Accounts, Contacts, Leads and Opportunities, press Edit and tick Read and View All Records, and no box that creates, edits or deletes. Further down, tick Read Access for the fields that Groundroot reads. The guide below lists them.",
       "Press Manage Assignments, and add the user Groundroot.",
       "In Setup, open External Client App Manager and press New External Client App. Name it Groundroot, enter your email, and leave Distribution State on Local.",
       "Open API (Enable OAuth Settings) and tick Enable OAuth. Enter your own Salesforce address as Callback URL, which nothing uses. Pick only the scope Manage user data via APIs (api), tick Enable Client Credentials Flow, and press Create.",

@@ -17,12 +17,12 @@ Owners and editors can use this page. Readers don't see it.
 ### Work through the list
 
 1. Open **Clean-up**. Groundroot looks every morning. Press **Look again now** to look at once.
-2. Open a record in HubSpot and fix it there. Then press **I fixed it**.
+2. Open a record in your CRM and fix it there. Then press **I fixed it**.
 3. If nothing is wrong, press **It's fine**. It comes back only if the record changes.
 
 ### Change close dates from here
 
-This is off until an owner turns it on. It needs HubSpot, connected with a key.
+This is off until an owner turns it on. It works only with HubSpot, connected with a key. In Salesforce or another CRM, Groundroot changes nothing: it lists what it finds, and you change it there.
 
 1. An owner presses **Let Groundroot change close dates**. They follow the steps to make a second key in HubSpot, paste it, enter their password and press **Turn on**.
 2. Tick the deals you want and press **Set new dates for** them. Tick none to take all of them in that part.

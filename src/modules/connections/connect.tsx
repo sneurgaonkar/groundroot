@@ -217,6 +217,7 @@ function Paste({ tool, go, onClose }: { tool: ToolShown; go: (next: Next) => Pro
     <Step title={help.heading}>
       <p>{way.how}</p>
       <Steps items={help.steps} />
+      {tool.kind === "salesforce" && <p><Out to="/help/salesforce">The same steps in the guide, with the list of fields</Out></p>}
       <Links items={help.links} />
       {help.copy && <details className="more"><summary>{help.copy.label}</summary><pre tabIndex={0} className="snippet">{help.copy.text}</pre></details>}
       <Form submit={help.submit} busyLabel="Checking the key…" onCancel={onClose} onSubmit={async (read, form) => {

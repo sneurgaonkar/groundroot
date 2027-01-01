@@ -47,7 +47,8 @@ It is read again every night.
 | Tool | What it brings | How |
 | --- | --- | --- |
 | HubSpot | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
-| Another CRM, such as Salesforce | Leads, qualified leads, pipeline, won revenue | File or Google Sheet |
+| [Salesforce](salesforce.md) | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
+| Another CRM | Leads, qualified leads, pipeline, won revenue | File or Google Sheet |
 | Google BigQuery | Companies, contacts and deals from tables you name | Key |
 | Google Analytics | Visits and key actions by channel | Key or file |
 | Google Search Console | Search clicks and views, by page and search | Key or file |

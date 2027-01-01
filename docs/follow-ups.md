@@ -1,6 +1,6 @@
 # Follow-ups
 
-**Follow-ups** lists the customers who wait to hear from you. It needs HubSpot under [Connections](connect.md), with activity switched on, because it has to see when your team last wrote, called and met.
+**Follow-ups** lists the customers who wait to hear from you. It needs HubSpot or Salesforce under [Connections](connect.md), with activity switched on, because it has to see when your team last wrote, called and met.
 
 ## Who is on the list
 

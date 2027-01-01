@@ -165,8 +165,8 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     // What an upload could only guess at gives way to the tool's own history.
     ...removeEvents("origin = 'upload' AND field <> 'owner'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
     ...removeEvents("origin = 'upload' AND field = 'owner'", all.filter((one) => one.history && one.ownerHistory === undefined && saved.has(one.externalId)).map((one) => one.externalId)),
-    // Some tools keep changes of the owner only for a while. What we knew of the time before that stays.
-    ...[...jsonChunks(all.flatMap((one) => { const first = one.ownerHistory && saved.has(one.externalId) ? one.history?.find(({ field }) => field === "owner") : undefined; return first ? [[one.externalId, Date.parse(first.happenedAt)]] : []; }))].map((chunk) =>
+    // Some tools keep changes of the owner only for a while. What we knew of the time before that stays, unless the tool knows the first owner too.
+    ...[...jsonChunks(all.flatMap((one) => { const first = one.ownerHistory && saved.has(one.externalId) ? one.history?.find(({ field }) => field === "owner") : undefined; return first ? [[one.externalId, first.happenedAt <= one.createdAt ? 0 : Date.parse(first.happenedAt)]] : []; }))].map((chunk) =>
       DB.prepare("DELETE FROM deal_events WHERE origin = 'upload' AND field = 'owner' AND EXISTS (SELECT 1 FROM json_each(?2) j JOIN deals d ON d.source_id = ?1 AND d.external_id = j.value ->> 0 WHERE d.id = deal_events.deal_id AND deal_events.happened_at >= j.value ->> 1)").bind(sourceId, chunk)),
     ...[...jsonChunks(noChange)].map((chunk) => DB.prepare("DELETE FROM deal_events WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
     ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, {
