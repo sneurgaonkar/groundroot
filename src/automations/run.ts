@@ -26,8 +26,8 @@ export const MOST_A_DAY = 10;
 /** Longer than any call of the scheduler can take. */
 const STOPPED_MINUTES = 20;
 export const KEEP_RUNS_DAYS = 90;
-/** What a number usually is takes a moment to work out, and changes once a night. */
-const isTurn = (when: AutomationInput["when"], now: Date) => when !== "standout" || now.getUTCMinutes() < 15;
+/** These two take a moment to work out. What a number usually is changes once a night, and who waits only when the CRM is read. */
+const isTurn = (when: AutomationInput["when"], now: Date) => (when !== "standout" && when !== "lead_waiting") || now.getUTCMinutes() < 15;
 
 type Row = typeof automations.$inferSelect;
 const stored = z.object({ when: z.enum(TRIGGERS), then: z.enum(REACTIONS), amount: z.number().nullable(), names: z.boolean() });

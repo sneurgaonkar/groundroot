@@ -14,6 +14,7 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
   review_approved: () => "someone approves a weekly review",
   decision_opened: () => "a new question is waiting for an answer",
   proposals_waiting: () => "new clean-up suggestions are waiting",
+  lead_waiting: () => "a new lead has waited too long for an answer, by the hours set under Follow-ups",
 };
 /** After "then". */
 export const THEN: Record<Reaction, string> = {

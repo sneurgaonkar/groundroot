@@ -6,7 +6,7 @@ import type { ScreenProps } from "../../core/module.ts";
 import { formatValue } from "../../metrics/format.ts";
 import { call } from "../../web/api.ts";
 import { Behinds, Detail, List } from "../../web/behind.tsx";
-import { days, number, when } from "../../web/format.ts";
+import { days, number, plural, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
@@ -27,8 +27,10 @@ const ABOUT_ROWS: Record<string, string> = { win_rate: "Every deal won or lost i
 /** Someone else may be making the new copy. After this many looks the button is there for it. */
 const LOOKS = 6, LOOK_AGAIN_MS = 10_000;
 
+/** Less than an hour is said in minutes. */
+const hours = (value: number): string => { const minutes = Math.round(value * 60); return minutes < 60 ? plural(minutes, "minute") : `${number(Math.round(value * 10) / 10)} ${Math.round(value * 10) === 10 ? "hour" : "hours"}`; };
 const write = (value: number | null, unit: Unit, currency: string | null): string =>
-  value === null ? "–" : unit === "days" ? `${number(value)} ${value === 1 ? "day" : "days"}` : unit === "place" ? value.toFixed(1)
+  value === null ? "–" : unit === "days" ? `${number(value)} ${value === 1 ? "day" : "days"}` : unit === "hours" ? hours(value) : unit === "place" ? value.toFixed(1)
     : unit === "change" ? `${value > 0 ? "+" : ""}${formatValue(value, "count", null)}` : formatValue(value, unit, currency);
 /** Every report covers whole weeks, and is put next to as many days before. */
 const lengthOf = ({ from, to }: Report["period"]): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;

@@ -234,15 +234,21 @@ function together(found: readonly Found[], zone: string): Followup[] {
   });
 }
 
-/** `marked: false` also lists what someone dealt with or put off. */
-export async function readFollowups(ctx: MetricsContext, { marked = true }: { marked?: boolean } = {}): Promise<Followups> {
-  const { db, now, workspace: { timeZone } } = ctx;
+/** Does the CRM tell us enough to say that nobody answered? The list and the time to a first answer both ask this. */
+export async function knowsAnswers(ctx: MetricsContext): Promise<{ knowledge: Knowledge }> {
+  const { db, now } = ctx;
   const connected = db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
   // The next meeting can also stand in a calendar.
   const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
-  const [read, calendars, knowledge, { settings }] = await Promise.all([readFollowupRules(ctx), connected, readKnowledge(ctx, wanted), loadDefinitions(ctx)]);
+  const [calendars, knowledge] = await Promise.all([connected, readKnowledge(ctx, wanted)]);
+  return { knowledge: knowledge.state === "ok" && !knowledge.sample && calendars.some((one) => isSyncLate(one, now)) ? { ...knowledge, late: true } : knowledge };
+}
+
+/** `marked: false` also lists what someone dealt with or put off. */
+export async function readFollowups(ctx: MetricsContext, { marked = true }: { marked?: boolean } = {}): Promise<Followups> {
+  const { db, workspace: { timeZone } } = ctx;
+  const [read, { knowledge }, { settings }] = await Promise.all([readFollowupRules(ctx), knowsAnswers(ctx), loadDefinitions(ctx)]);
   if (knowledge.state !== "ok" || !knowledge.through) return { ...read, knowledge, items: [] };
-  if (!knowledge.sample && calendars.some((one) => isSyncLate(one, now))) knowledge.late = true;
   const at = knowledge.through.getTime();
   const today = localDay(knowledge.through, timeZone);
   const from = instantOf(addDays(today, -Math.max(LOOK_BACK_DAYS, read.rules.quietDays) - 1), "00:00", timeZone).getTime();
