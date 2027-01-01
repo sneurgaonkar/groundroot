@@ -6,6 +6,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 The groundwork. It isn't ready for real customer data yet.
 
+- Set up the Brain from your website. Type its address, add your help docs or files, and Groundroot reads them, looks at what others say about you and your competitors, and drafts facts with their sources. You approve them part by part: Overview, Product, Features, FAQ, Sales enablement, Competitors, Go-to-market and How we count.
 - A new look on every page, by one written design guideline (docs/design.md): one calm sheet without boxes, titles in the margin, and color only where it means something. Home opens with the one thing that stands out most, and the picture of its weeks.
 - Light is the standard now, also on a computer that is set to dark. A switch behind your initials, on the top right, turns on dark mode, and your browser remembers it.
 - Ask AI opens at the right of any page, so that you can keep reading while you ask. The chat stays when you go to another page.
@@ -13,6 +14,7 @@ The groundwork. It isn't ready for real customer data yet.
 - Less to look through. The menu has four short groups, and what owners seldom open (People, the activity log, Health and Runs) is under Settings. Numbers no longer repeats what Home says, and Connections says what a tool shares when you connect it and not on every line.
 - Every AI feature was asked with the real AI, on the sample company. The look for what may have to change in the Brain now finds ten of ten planted changes. Before, it found two. The reasons beside articles are no longer thrown away because of the word "Please", and a sentence that ends in "data" isn't taken for a link.
 - Ask can search what your team wrote in HubSpot: notes, meetings, calls, and emails that belong to a deal. It says which kind it is, about which company and from which day. It is off. An owner turns on one kind at a time under Connections, and the page says what that means: the text is stored in your own Cloudflare account, and the outside security test of Groundroot is still to come. It is deleted on the same schedule as call transcripts, and forgetting a person clears it.
+- Fixed: in the first days of a fiscal year, the Funnel report had no table of where companies stop. It now counts from the start of last year until the first month is over.
 - Fixed: calls, meetings and other activity from HubSpot that belong to no deal, company or contact stopped the rest of their kind from coming in.
 - Fixed: activity from HubSpot that you pick while a sync is running now comes in right after that sync. Before, it waited until night.
 - PostHog can be connected before your product sends an event for signups or real use. Choose "We don't have one yet" and pick it later.

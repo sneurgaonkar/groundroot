@@ -42,6 +42,8 @@ export type Action = {
   button?: string | null;
   /** One of `pages`. Left out for the module's own page. */
   page?: string;
+  /** The part of the page that has to be open for the button to be there. The page reads it from its address, as ?section=. */
+  section?: string;
   /** Other words that people may type for it. */
   words?: string;
   /** As in SubPage. */

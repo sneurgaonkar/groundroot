@@ -12,6 +12,7 @@ import { campaignsApi } from "./api/campaigns.ts";
 import { groupsApi } from "./api/groups.ts";
 import { cleanupApi } from "./api/cleanup.ts";
 import { copyOutApi } from "./api/copy-out.ts";
+import { learnApi } from "./api/learn.ts";
 import { email, entryApi, id, instant, moduleView, name, pageView, role, signedIn, stepCode, typedPassword, workspaceView } from "./api/entry.ts";
 import { followupsApi } from "./api/followups.ts";
 import { leadershipApi } from "./api/leadership.ts";
@@ -332,8 +333,6 @@ export const API = {
   previewImport: { method: "POST", path: "/api/brain/import/preview", access: ["owner", "editor"], returns: importPreview },
   /** What the person chose from the preview. `approve` is their own approval of that one fact. */
   importBrain: { method: "POST", path: "/api/brain/import", access: ["owner", "editor"], maxBytes: 16_000_000, body: z.object({ facts: z.array(factFile.extend({ seen: factId.nullable(), approve: z.boolean() })).max(1000), documents: z.array(documentFile.extend({ seen: z.number().int().nullable() })).max(200) }), returns: z.object({ facts: z.number(), approved: z.number(), documents: z.number() }) },
-  /** Reads a few pages of a public website and adds what it finds as drafts. */
-  suggestFacts: { method: "POST", path: "/api/brain/website", access: ["owner", "editor"], body: z.object({ address: z.string().trim().min(1, "Enter your website's address.").max(500) }), returns: z.object({ added: z.number(), known: z.number(), dropped: z.number(), pages: z.array(z.object({ url: z.string(), read: z.boolean(), note: z.string().nullable() })) }) },
 
   // --- Your data ---
   yourData: { method: "GET", path: "/api/your-data", access: ["owner"], returns: yourDataView },
@@ -364,6 +363,7 @@ export const API = {
   ...signalsApi,
   ...cleanupApi,
   ...copyOutApi,
+  ...learnApi,
   ...automationsApi,
   ...opsApi,
   ...assistantApi,

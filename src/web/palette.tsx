@@ -142,7 +142,7 @@ export function Palette({ onClose, ask, dark, setDark, signOut, press }: Palette
               <p id={`${id}-g${group.from}`} className="nav-title">{group.title}</p>
               {group.items.map((item, i) => (
                 <div key={item.key} id={`${id}-${group.from + i}`} role="option" aria-selected={group.from + i === now} onMouseMove={() => setAt(group.from + i)} onClick={() => choose(item)}>
-                  <Icon name={item.icon} size={16} /><span>{item.title}</span>{item.key.startsWith("do ") && <span className="muted">{pages.find((page) => page.to === item.to.split("#")[0])?.title}</span>}
+                  <Icon name={item.icon} size={16} /><span>{item.title}</span>{item.key.startsWith("do ") && <span className="muted">{pages.find((page) => page.to === item.to.split(/[?#]/)[0])?.title}</span>}
                 </div>
               ))}
             </div>

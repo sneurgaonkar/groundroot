@@ -36,7 +36,7 @@ function checkPage(page, i, all) {
   ];
 }
 
-const ACTION_KEYS = ["title", "button", "page", "words", "min_role"];
+const ACTION_KEYS = ["title", "button", "page", "section", "words", "min_role"];
 function checkAction(action, i, pages) {
   if (!isPart(action)) return [`action ${i + 1} in "actions" must have a "title".`];
   const at = `action ${isText(action.title) ? `"${action.title}"` : i + 1} in "actions"`;
@@ -45,6 +45,7 @@ function checkAction(action, i, pages) {
     !isText(action.title) && `${at}: "title" must be what it does, in the words on the button.`,
     action.button !== undefined && action.button !== null && !isText(action.button) && `${at}: "button" must be the exact words on the button. Leave it out if they are the title, or use null to only open the page.`,
     action.page !== undefined && !(Array.isArray(pages) && pages.some((page) => page?.name === action.page)) && `${at}: "page" must be the "name" of one of "pages". Leave it out for the module's own page.`,
+    action.section !== undefined && !(isText(action.section) && /^[a-z-]+$/.test(action.section)) && `${at}: "section" must be the name of a part of the page, in small letters. Leave it out if the button is always there.`,
     action.words !== undefined && !isText(action.words) && `${at}: "words" must be other words for it. Leave it out if there are none.`,
     action.min_role !== undefined && !ROLES.includes(action.min_role) && `${at}: "min_role" must be one of: ${ROLES.join(", ")}.`,
     unknown.length > 0 && `${at}: "${unknown.join('", "')}" isn't a setting. Use only: ${ACTION_KEYS.join(", ")}.`,

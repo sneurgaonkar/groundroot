@@ -332,9 +332,9 @@ test("a leadership summary without AI: made, finished, approved and opened by pr
 
 // After the summary above: before there is one, it can't be printed.
 test("everything the box with Command and K can start on another page is really there", async () => {
-  type Action = { title: string; button?: string | null; page?: string };
+  type Action = { title: string; button?: string | null; page?: string; section?: string };
   const { modules } = await owner.evaluate(async () => (await fetch("/api/session")).json()) as { modules: { name: string; enabled: boolean; actions: Action[] }[] };
-  const all = modules.filter((module) => module.enabled).flatMap((module) => module.actions.map((action) => ({ ...action, at: `/m/${module.name}${action.page ? `/${action.page}` : ""}` })));
+  const all = modules.filter((module) => module.enabled).flatMap((module) => module.actions.map((action) => ({ ...action, at: `/m/${module.name}${action.page ? `/${action.page}` : ""}${action.section ? `?section=${action.section}` : ""}` })));
   expect(all.length).toBeGreaterThan(15);
   let at = "";
   for (const { title, button = title, at: path } of all) {

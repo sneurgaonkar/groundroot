@@ -166,11 +166,11 @@ function Question({ fact }: { fact: Told }) {
     <li className="fact">
       <h2 className="fact-name">{title(fact)}</h2>
       {fact.audience === "internal" ? <p>Don't answer this one from here: the whole fact is for your team.</p> : fact.sayLine ? <SayLine line={fact.sayLine} about={title(fact)} /> : <p>There is no line to say yet. Ask {fact.owner ?? "an owner or editor"} before you answer.</p>}
-      <Team>
-        <p className="says">{fact.statement}</p>
+      {(fact.statement !== fact.sayLine || open || fact.audience === "internal") && <Team>
+        {fact.statement !== fact.sayLine && <p className="says">{fact.statement}</p>}
         {fact.audience === "internal" && fact.sayLine && <p>{fact.sayLine}</p>}
         {open && <p className="says"><strong>Still open:</strong> {open}</p>}
-      </Team>
+      </Team>}
       <About fact={fact} />
     </li>
   );

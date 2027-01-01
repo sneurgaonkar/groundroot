@@ -29,7 +29,9 @@ export type JobSettings = {
 export const JOBS: Record<AiJob, JobSettings> = {
   "ask.plan": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 20_000 },
   "ask.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_500, timeoutMs: 25_000 },
-  "brain.suggest": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 6_000, timeoutMs: 60_000 },
+  // In the background, up to five pages at a time.
+  "brain.learn": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 16_000, timeoutMs: 180_000, effort: "low" },
+  "brain.who": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_000, timeoutMs: 30_000, effort: "low" },
   // At night, with nobody waiting.
   "brain.current": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 14_000, timeoutMs: 150_000 },
   // Someone is looking at a form meanwhile, and can type the names too.

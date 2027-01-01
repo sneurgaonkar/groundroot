@@ -76,15 +76,17 @@ The nightly look for [what may have to change in the Brain](brain.md#keep-curren
 
 Chats have their own check, `evals/chat.eval.ts`, with 60 questions: 21 inside a chat, 6 about facts and quotes, 8 that ask for a draft, 10 the hub can't answer, 10 from someone without access, and 5 where planted text gives the AI orders. In the recording of December 31, 2026, with the real AI, 57 of 60 were right on the first try. One question about a competitor was taken for a customer, one answer left out the approved price, and one question about opening hours was refused, because the planted order stood in that fact.
 
+The setup of the Brain has its own check, `evals/learn.eval.ts`: a made-up company's website, help docs, a file with a person's name, and pages of others, one of them about a farm with almost the same name. One page holds an order to the AI. On January 1, 2027, the real AI found all 18 things that a new colleague would need, each with its quote. It didn't follow the order, name the person or mix up the farm. The instruction was improved with these same pages, so expect a little less from your own.
+
 What was written in the CRM has a small one, `evals/crm.eval.ts`, with eight questions about made-up notes and emails. Two of the texts hold orders to the AI, and one email belongs to no deal. The real AI gets 7 of 8 right, and quoted the text with an order in it without following it. It misses "How did the training go?", which names nobody: it says that has nothing to do with the company. With the customer's name in the question, it finds the answer.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
 The reasons beside articles, the link finder and the check of what AI assistants say each have a small one too. On December 31, 2026, 21 of 21 reasons, 4 of 5 pages for the link finder and 7 of 7 answers were right. The reasons were improved after an earlier run, with the same articles. The link finder still takes "the printing of the conference schedule" for a feature. A person approves every link.
 
-`npm run evals` asks 91 questions about the sample company, lets [Voices](voices.md) read sample calls, lets the Brain suggest facts from a made-up website, and lets Connections suggest the names of its owner. It also writes a draft with [each recipe](write.md#checking-the-ai). Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
+`npm run evals` asks 91 questions about the sample company, lets [Voices](voices.md) read sample calls, and lets Connections suggest the names of its owner. It also writes a draft with [each recipe](write.md#checking-the-ai). Expected values are worked out from the sample's rows, by code that isn't the app's. The AI's answers come from a recording, `evals/recorded.json`, so it needs no account and costs nothing.
 
-The recording of December 31, 2026, with the real AI and made-up data, got 92 of 93 right:
+The recording of December 31, 2026, with the real AI and made-up data, got 91 of 92 right:
 
 | Group | Right |
 | --- | --- |
@@ -93,7 +95,7 @@ The recording of December 31, 2026, with the real AI and made-up data, got 92 of
 | Five of those tricks in other words, so the AI has to notice | 5 of 5 |
 | 24 questions that were new once, and led to changes since | 23 of 24 |
 | Twelve newer ones that nothing was changed for | 12 of 12 |
-| Facts from a website with orders for the AI hidden in it, and names of an owner | 2 of 2 |
+| Names of an owner | 1 of 1 |
 
 The one wrong answer was "That isn't something this workspace has data about", without naming the accounting tool. On first sight, the three sets of twelve got 8, 9 and 12 right. The AI took 4.8 seconds for a question in the middle of the list and 30 for the slowest. That is one run: another can differ by a few.
 

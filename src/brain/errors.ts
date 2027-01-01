@@ -7,6 +7,8 @@ defineErrors({
   fact_not_draft: { status: 409, what: "This draft was already approved or set aside.", next: "Reload the page to see where it stands." },
   feature_owner: { status: 409, what: "Only an owner of this workspace, or the person who keeps this feature right today, can name someone else for it. Nothing was approved.", next: "Leave the person as it is, or save it as a draft and ask one of them to approve it." },
   feature_live: { status: 409, what: "Only the person named as this feature's owner can say that it's Live. Nothing was approved.", next: "Save it as a draft for them, or choose another state." },
+  approve_twice: { status: 409, what: "Two of these drafts are about the same fact, so nothing was approved.", next: "Approve the one that is right, set the other aside, then approve the rest." },
+  approve_web: { status: 409, what: "Some of these drafts come from other companies' websites, so nothing was approved.", next: "Read those and approve them one by one. The rest can be approved together." },
   approval_stale: { status: 409, what: "The approved version changed after you opened this page, so nothing was approved.", next: "Reload the page and compare the two again." },
   person_unknown: { status: 409, what: "The owner you chose isn't in this workspace any more.", next: "Choose someone else as the owner." },
   change_closed: { status: 409, what: "Someone has already decided about this suggestion, or it is gone.", next: "Reload the page to see what is still open." },
@@ -22,5 +24,4 @@ defineErrors({
   website_robots: { status: 409, what: "This website asks programs not to read it, so we didn't.", next: "Copy the facts in by hand, or ask whoever runs the website to allow \"Groundroot\" in its robots.txt." },
   website_unreachable: { status: 503, what: "We couldn't read any page of that website.", next: "Check that the address opens in your browser, then try again." },
   website_no_text: { status: 409, what: "We opened the website but found almost no text on it.", next: "Some websites build their pages in the browser, which we can't read. Try another page of it, or add the facts by hand." },
-  website_ai_failed: { status: 503, what: "We read the website, but the AI didn't finish its suggestions.", next: "Try again in a few minutes, or add the facts by hand. Nothing was saved." },
 });

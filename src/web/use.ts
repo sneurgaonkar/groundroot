@@ -11,10 +11,11 @@ export type Loaded<T> = { data: T | null; failure: ApiFailure | null; busy: bool
 
 /**
  * `data` stays while it reloads, and stays next to `failure` if that reload
- * fails. It also reloads whenever `again` changes.
+ * fails. It also reloads whenever `again` changes. Without `on` it asks nothing,
+ * for what this person may not see.
  */
-export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">, again?: string): Loaded<Returns<K>> {
-  const [state, setState] = useState<{ data: Returns<K> | null; failure: ApiFailure | null; busy: boolean }>({ data: null, failure: null, busy: true });
+export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">, again?: string, on = true): Loaded<Returns<K>> {
+  const [state, setState] = useState<{ data: Returns<K> | null; failure: ApiFailure | null; busy: boolean }>({ data: null, failure: null, busy: on });
   const current = useRef<AbortController>(null);
   const asked = JSON.stringify(input ?? {});
 
@@ -32,9 +33,9 @@ export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">,
   }, [key, asked]);
 
   useEffect(() => {
-    void reload();
+    if (on) void reload();
     return () => current.current?.abort();
-  }, [reload, again]);
+  }, [reload, again, on]);
   return { ...state, reload };
 }
 

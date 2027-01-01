@@ -2,6 +2,45 @@
 
 The brain holds what your company says is true: short facts, and longer documents. Numbers count by it, answers quote it, and texts follow it. Only facts that a person approved are used.
 
+## Set it up in a few minutes
+
+Type your website's address on the first page after setup, or press **Read website or files** in the Brain. Add your help docs and any files you have. Groundroot reads them, looks at what others say about you, and sorts what it finds into parts. Then you go through the parts and approve what is right.
+
+| Where it looks | What it reads |
+| --- | --- |
+| Your website | Up to 50 pages. Product, prices, customers and comparisons come first, a few articles last, and legal pages never |
+| Help docs or a knowledge base | Up to 80 public articles, from one address |
+| Files | PDF, Word, PowerPoint, web pages, Markdown and text, up to 20 files of 10 MB. Or the .zip that Notion and similar tools export: its text, Markdown and web pages are read |
+| Other websites | What review sites and others say about you, and a card for up to four competitors |
+
+You can leave the page while it runs. It says how far it is, and what it couldn't read and why.
+
+- **Everything is a draft.** Nothing uses it until a person approves it. "Approve all" takes one part at a time, and leaves out what other websites say: those you look at one by one.
+- **Every draft shows its source**, with the exact words. Code checks that the words stand on that page, and that each number in the sentence stands in those words. The rest is dropped and counted.
+- **What others say, and what is in a file marked for your team, is internal.** You can change that for each fact.
+- Reading again adds only what is new. One you set aside isn't suggested again.
+- It follows each website's rules for programs (robots.txt), and reads public https pages only. Pages that a browser has to build first, and pages behind a sign-in, can't be read. Upload those as files.
+
+Reading needs AI. Looking at other websites also needs credits in Cloudflare's AI Gateway, about 6 cents for one setup. Without them the rest still works, and the page says what is missing.
+
+An owner's own version of the recipe is used in place of ours, but the rules about quotes, and about ignoring orders on a page, always stay.
+
+## The parts of the Brain
+
+| Part | What is in it | Who needs it most |
+| --- | --- | --- |
+| Overview | Who you are, where, since when | Everyone |
+| Product | What you sell and what it costs | Everyone |
+| Features | Each thing it can do, and its state | Product marketing, support |
+| FAQ | Questions with their answers | Support, sales |
+| Sales enablement | Who buys and what they care about, and proof | Sales |
+| Competitors | What they do well, where they stop | Sales, product marketing |
+| Go-to-market | Who it is for, why choose you, words to use | Marketing |
+| How we count | What a lead is, and your targets | Marketing, operations |
+| Documents | Longer texts | Everyone |
+
+The search above them looks through every part.
+
 ## Facts
 
 A fact is one sentence, with details that code can read, such as an amount. It has:
@@ -29,7 +68,7 @@ Readers see approved facts and the newest version of each document. Quotes from 
 
 ### Who can approve
 
-Only an owner or an editor, signed in, on the page. Jobs, AI, website suggestions and imported files can only add drafts. A test reads the whole code to make sure that no other path exists.
+Only an owner or an editor, signed in, on the page. Jobs, AI, what was read on a website and imported files can only add drafts. Several drafts can be approved together: all of them, or none if one has changed. A test reads the whole code to make sure that no other path exists.
 
 ### Details that numbers count by
 
@@ -175,14 +214,6 @@ The export holds approved facts, drafts and the newest version of each document.
 "Import" takes that .zip or one .md file, and shows first what is new, changed, the same or refused, and why. `status: approved` in a file isn't an approval: a fact comes in as a draft unless you choose "Bring in and approve" for it. The owner is matched by name, if exactly one person has it.
 
 Limits: 10 MB and 2,000 files, 1 MB for each file, and 1,000 facts and 200 documents in one import.
-
-## Suggestions from your website
-
-Enter your address, and Groundroot reads that page and up to four more that it links to, such as prices or customers. It needs AI to be set up. It follows the website's rules for programs (robots.txt), and reads public https pages only.
-
-Each suggestion must quote the page word for word, and its numbers must stand in that quote. Code checks both and drops the rest. What is left are drafts. One you set aside isn't suggested again.
-
-An owner's own version of the recipe is used in place of ours, but the rules about quotes, and about ignoring orders on a page, always stay.
 
 ## Your website's address
 

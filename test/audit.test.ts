@@ -14,6 +14,7 @@ import { linksLogged } from "./logged/links.ts";
 import { signalsLogged } from "./logged/signals.ts";
 import { cleanupLogged } from "./logged/cleanup.ts";
 import { copyOutLogged } from "./logged/copy-out.ts";
+import { learnLogged } from "./logged/learn.ts";
 import { automationsLogged } from "./logged/automations.ts";
 import { assistantLogged } from "./logged/assistant.ts";
 import { reportsLogged } from "./logged/reports.ts";
@@ -24,7 +25,7 @@ import { askLogged } from "./logged/ask.ts";
 // changes something, or hands out a file, says here what it leaves in the log.
 // A new route fails this test until someone decides. That the entry is really
 // written is tested next to each route.
-const LATER = { ...callsLogged, ...copyOutLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...answersLogged, ...linksLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged, ...opsLogged };
+const LATER = { ...callsLogged, ...copyOutLogged, ...learnLogged, ...voicesLogged, ...reviewLogged, ...leadershipLogged, ...accountsLogged, ...followupsLogged, ...writeLogged, ...campaignsLogged, ...signalsLogged, ...answersLogged, ...linksLogged, ...cleanupLogged, ...automationsLogged, ...assistantLogged, ...reportsLogged, ...askLogged, ...opsLogged };
 const laterOnes = (logged: boolean) => Object.fromEntries(Object.entries(LATER).filter(([, what]) => Array.isArray(what) === logged));
 const NOT_LOGGED = {
   ...(laterOnes(false) as Record<string, string>),
@@ -48,7 +49,7 @@ const LOGGED: Record<string, string[]> = {
   saveActivityKinds: ["connection.activity", "connection.activity_text"], syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],
-  shareCalculator: ["price_calculator.share"], saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"], suggestFacts: ["brain.website"],
+  shareCalculator: ["price_calculator.share"], saveDocument: ["document.save"], importBrain: ["brain.import"], exportBrain: ["brain.export"],
   exportAudit: ["audit.export"], startExport: ["export.start"], downloadExport: ["export.download"], forgetPerson: ["person.forget"], deleteEverything: ["workspace.delete"],
 };
 
@@ -59,7 +60,7 @@ test("every route that changes something or hands out a file says what it logs",
 });
 
 /** Nothing does these any more, but the log of an older install still holds them, so the page keeps its words. */
-const PAST = ["platform_key.save", "connection.sign_in"];
+const PAST = ["platform_key.save", "connection.sign_in", "brain.website"];
 
 test("every action in the code has plain words on the page, and every one listed here exists", () => {
   const files = import.meta.glob<string>(["../src/**/*.ts", "../sample/*.ts", "!../src/**/*.test.ts", "!../src/web/**"], { query: "?raw", import: "default", eager: true });

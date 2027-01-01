@@ -17,6 +17,7 @@ const password = async (page: Page) => page.getByRole("textbox", { name: "Your p
 const scan = async (page: Page) => { await password(page); await click("Continue")(page); await page.getByRole("img", { name: /QR code/ }).waitFor(); };
 const codes = async (page: Page) => { await scan(page); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await click("Turn it on")(page); await page.getByRole("list", { name: "Backup codes" }).waitFor(); };
 const toCode = async (page: Page) => { await page.getByLabel("Email").fill("maya@harborlane.example"); await page.getByLabel("Password", { exact: true }).fill("tangerine bicycle parade"); await click("Sign in")(page); await page.getByRole("heading", { name: "Enter your code" }).waitFor(); };
+const NEW_TEAM = { ...OWNER, sampleLoaded: false, modules: [...OWNER.modules, { ...OWNER.modules[0]!, name: "brain", title: "Brain", description: "What your company agreed on." }] };
 const setUp = { session: NEW_OWNER, startTwoStep: STARTED, confirmTwoStep: CODES };
 const withTwoSteps = { session: { ...READER, person: { ...READER.person!, twoStep: true } }, newBackupCodes: CODES };
 const pages: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
@@ -33,7 +34,8 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["reset two-step dialog", "/people", {}, click("Manage Dev Kowalczyk", "Reset two-step sign-in of Dev Kowalczyk")],
   ["setup with mistakes", "/setup", { session: NEW_INSTALL }, click("Create the workspace")],
   ["restore", "/restore", { session: NEW_INSTALL }],
-  ["welcome", "/welcome", { session: { ...OWNER, sampleLoaded: false } }],
+  ["welcome", "/welcome", { session: NEW_TEAM }],
+  ["welcome without AI", "/welcome", { session: NEW_TEAM, learn: { ai: "off", website: null, run: null } }],
   ["invite", `/invite#${TOKEN}`, { session: VISITOR }],
   ["reset", `/reset#${TOKEN}`, { session: VISITOR, lookUpLink: { purpose: "reset", email: "dev@harborlane.example", role: "editor", workspaceName: "Harbor Lane Software" } }],
   ["home", "/", { alerts }],

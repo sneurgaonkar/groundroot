@@ -125,6 +125,30 @@ export async function approveFact(db: Db, by: Person, id: string, replaces: stri
   }, approveSteps(db, by, [id], [row.key], now, today));
 }
 
+/**
+ * Everything a person has in front of them, all of it or nothing. What came from
+ * other companies' websites isn't among it: those words need a closer look, one
+ * by one.
+ */
+export async function approveFacts(db: Db, by: Person, chosen: readonly { id: string; replaces: string | null }[], now: Date, today: string): Promise<{ approved: number }> {
+  const ids = chosen.map(({ id }) => id);
+  const rows = await db.select().from(facts).where(sql`${facts.id} in ${listed(ids)}`);
+  if (rows.length < new Set(ids).size) throw new AppError("fact_not_draft");
+  if (rows.every((row) => row.status === "approved" && row.approvedBy === by.id)) return { approved: rows.length }; // Asked twice.
+  const keys = rows.map((row) => row.key);
+  if (new Set(keys).size < chosen.length) throw new AppError("approve_twice");
+  for (const row of rows) { const checked = checkValue(row.key, row.valueJson); if ("problem" in checked) throw new AppError("fact_value", { value: checked.problem }); }
+  const named = JSON.stringify(rows.map((row) => [row.key, chosen.find(({ id }) => id === row.id)!.replaces]));
+  await changeIf(db, {
+    no_access: mayEdit(db, by),
+    fact_not_draft: sql`(select count(*) from facts d where d.id in ${listed(ids)} and d.status = 'draft') = ${rows.length}`,
+    approve_web: sql`not exists(select 1 from fact_sources s where s.fact_id in ${listed(ids)} and s.kind = 'web')`,
+    approval_stale: sql`not exists(select 1 from json_each(${named}) r where (select a.id from facts a where a.key = r.value ->> 0 and a.status = 'approved') is not (r.value ->> 1))`,
+    ...featureRules(db, by, rows.map((row) => ({ ...row, value: row.valueJson }))),
+  }, approveSteps(db, by, ids, keys, now, today));
+  return { approved: rows.length };
+}
+
 /** Takes a fact out of use, or sets a draft aside. It stays in the history. */
 export async function retireFact(db: Db, by: Person, id: string, settles?: Settles): Promise<void> {
   const [row] = await db.select().from(facts).where(eq(facts.id, id)).limit(1);

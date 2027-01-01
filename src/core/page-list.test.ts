@@ -52,10 +52,10 @@ test("a link is open when its page is in the list, whatever follows the address"
 });
 
 test("what someone can start from anywhere follows their role, and names the button that does it", () => {
-  const add = view("plans", "Plans", "What is next.", { actions: [{ title: "Add a plan" }, { title: "Add one for a page", button: "Add", page: "later" }, { title: "Look around", button: null }] });
+  const add = view("plans", "Plans", "What is next.", { actions: [{ title: "Add a plan" }, { title: "Add one for a page", button: "Add", page: "later" }, { title: "Look around", button: null }, { title: "Add a note", section: "notes" }] });
   const found = (role: Role, modules = [add]) => actionsFor(role, modules).map(({ to, title, press }) => [to, title, press]);
   expect(found("reader")).toEqual([
-    ["/m/plans", "Add a plan", "Add a plan"], ["/m/plans/later", "Add one for a page", "Add"], ["/m/plans", "Look around", null],
+    ["/m/plans", "Add a plan", "Add a plan"], ["/m/plans/later", "Add one for a page", "Add"], ["/m/plans", "Look around", null], ["/m/plans?section=notes", "Add a note", "Add a note"],
     ["/settings#password", "Change your password", null], ["/settings", "Sign out everywhere", "Sign out everywhere"],
   ]);
   expect(found("owner")).toContainEqual(["/people", "Invite someone", "Invite someone"]);
