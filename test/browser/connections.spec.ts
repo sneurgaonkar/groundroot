@@ -46,7 +46,7 @@ test("with only the sample, no tool counts as connected and the page says where 
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
-  await expect(page.locator(".offer")).toHaveCount(18);
+  await expect(page.locator(".offer")).toHaveCount(19);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -94,7 +94,7 @@ test("a tool is found by its name or by what it brings, and nothing found says w
   await search.fill("zzz");
   await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
   await search.fill("");
-  await expect(found).toHaveCount(17);
+  await expect(found).toHaveCount(18);
 });
 
 test("a link to one tool leads to its name", async ({ page, api }) => {

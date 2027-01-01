@@ -51,7 +51,7 @@ const PLATFORMS: [RegExp, string][] = [
 export const adName = (source: string): string => ({ linkedin_ads: "LinkedIn Ads", tiktok_ads: "TikTok Ads" })[source] ?? source.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
 /** Names that aren't written as plain words. */
-const MAIL_NAMES: Record<string, string> = { activecampaign: "ActiveCampaign", hubspot: "HubSpot", mailerlite: "MailerLite", sendgrid: "SendGrid", getresponse: "GetResponse" };
+const MAIL_NAMES: Record<string, string> = { activecampaign: "ActiveCampaign", hubspot: "HubSpot", mailerlite: "MailerLite", getresponse: "GetResponse" };
 /** What people call an email tool, from its name in the daily numbers. */
 export const mailName = (source: string): string => MAIL_NAMES[source] ?? source.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
