@@ -13,5 +13,7 @@ defineErrors({
   call_forgotten: { status: 409, what: "Nothing in this file may be kept, because everyone who speaks in it asked to be forgotten.", next: "There is nothing to do. Choose the transcript of another call." },
   call_changed: { status: 409, what: "This was changed a moment ago, perhaps by someone else.", next: "Reload the page, look at how it is now, and try again." },
   call_choice_gone: { status: 409, what: "That company or deal isn't there any more.", next: "Pick another one." },
+  call_no_words: { status: 409, what: "There is no transcript for this call, so there's nothing to write up.", next: "Write the note yourself, or upload the transcript if you have it." },
+  call_too_long: { status: 409, what: "This call is too long to write up in one go.", next: "Read the transcript below and write the note yourself. The quotes and promises from it are still picked out." },
   calls_deleting: { status: 409, what: "Uploaded calls are being deleted right now.", next: "Wait a few minutes until that has finished, then try again." },
 });

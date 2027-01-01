@@ -4,6 +4,7 @@ import { AppError } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
+import { markPromise } from "../followups/promises.ts";
 import { readAccount } from "./account.ts";
 import { makeBrief, readBriefs } from "./briefs.ts";
 import { listAccounts } from "./list.ts";
@@ -21,6 +22,7 @@ export const accountsRoutes: Route[] = [
       return account;
     },
   }),
+  route({ ...API.markPromise, handler: async ({ db, actor, ipHash, params, body }) => { await markPromise(db, { id: actor.id, role: actor.role, ipHash }, params.id!, body.done, new Date()); return { ok: true }; } }),
   route({ ...API.briefs, handler: async ({ env, db, query }) => readBriefs({ env, db, workspace: await getWorkspace(db), now: new Date() }, query.day) }),
   route({
     ...API.makeBrief,

@@ -64,7 +64,7 @@ async function findCall({ DB }: Env, id: string | undefined): Promise<Row> {
 }
 
 /** Names come from the CRM where the speaker is one of its people, so a new name there shows here too. */
-const NAME = "coalesce(p.name, CASE WHEN p.id IS NULL THEN u.speaker_ref ELSE 'Someone in your CRM' END)";
+export const NAME = "coalesce(p.name, CASE WHEN p.id IS NULL THEN u.speaker_ref ELSE 'Someone in your CRM' END)";
 
 export async function showCall(env: Env, id: string | undefined, after: number, maySeeWords: boolean): Promise<Returns<"callDetail">> {
   const row = await findCall(env, id);

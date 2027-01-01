@@ -27,6 +27,12 @@ Voices shows what customers say on your calls, in their own words, sorted by top
 4. Press **Copy**. The company, the call and the day come along.
 5. Press **Mark safe to use** on a quote that your team may use. Then everyone in the workspace can see it, and drafts in Write can quote it.
 
+### Write up a call
+
+1. Under **Calls**, press **Open** next to the call, then **Write it up**.
+2. Check each line against the words below it.
+3. Press **Copy the note** and paste it into your CRM. Under **To change in your CRM** you see what it says now and what the call says. Groundroot changes nothing there.
+
 New calls are read each night. To read them at once, press **Read new calls now**.
 
 ## Good to know

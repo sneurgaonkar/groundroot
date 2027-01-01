@@ -117,7 +117,7 @@ test("holds the brain, the uploads and the watched pages, and leaves out chats a
   await addWorkspace();
   await db.insert(schema.facts).values({ id: "f1", key: "price.start", type: "price", statement: "Plans start at $9.", status: "draft" } as never);
   await db.insert(schema.documents).values({ id: "d1", slug: "our-story", title: "Our story", markdown: "Hello.", version: 1 });
-  await db.insert(schema.outputs).values([{ id: "o1", module: "ask", kind: "answer", subjectRef: "user:u2", bodyJson: { q: "private-question" }, sourcesJson: [], status: "draft" }, { id: "o2", module: "home", kind: "brief", bodyJson: { q: "a brief" }, sourcesJson: [], status: "draft" }] as never);
+  await db.insert(schema.outputs).values([{ id: "o1", module: "ask", kind: "answer", subjectRef: "user:u2", bodyJson: { q: "private-question" }, sourcesJson: [], status: "draft" }, { id: "o2", module: "home", kind: "brief", bodyJson: { q: "a brief" }, sourcesJson: [], status: "draft" }, { id: "k1-write-up", module: "voices", kind: "write_up", subjectRef: "k1", bodyJson: { summary: [{ text: "They lose time." }] }, sourcesJson: ["k1"], status: "draft" }] as never);
   await db.insert(schema.user).values({ id: "u2", name: "Kim", email: "kim@quillmere.example", role: "reader" });
   await db.insert(schema.chats).values({ id: "c1", userId: "u2", title: "private-question", lastAt: new Date() });
   await db.insert(schema.chatTurns).values({ id: "t1", chatId: "c1", position: 1, question: "private-question", lookedAtJson: {} });
@@ -133,7 +133,7 @@ test("holds the brain, the uploads and the watched pages, and leaves out chats a
   expect(files.get("brain/documents/our-story.md")).toContain("Hello.");
   expect(files.get(`uploads/${waiting.id}-${"f".repeat(32)}.csv`)).toBe('"ID","Deal, name"\r\n"1","a"\r\n');
   expect(readCsv(files.get(`uploads/${source.id}-${fileId}.csv`)!).map((row) => row.slice(0, 2))).toEqual([["Record ID", "Company name"], ["1", "'=One"], ["2", "Two"]]);
-  expect(records(files.get("tables/outputs.csv")!).map((row) => row.id)).toEqual(["o2"]);
+  expect(records(files.get("tables/outputs.csv")!).map((row) => row.id).toSorted()).toEqual(["k1-write-up", "o2"]);
   expect([...files.values()].join("")).not.toContain("private-question");
   expect(files.get("README.txt")).toContain("Chats with Ask, and answers people saved for themselves");
   expect([...files.keys()].filter((name) => name.includes("chat"))).toEqual([]);

@@ -10,13 +10,14 @@ import type { Actor } from "../core/http.ts";
 import type { Db } from "../db/index.ts";
 import { forgetVectors } from "../voices/vectors.ts";
 import { dropWords } from "../your-data/person.ts";
+import { WRITE_UPS_OF } from "./write-ups.ts";
 import { addPrints, recordPrint } from "../your-data/forgotten.ts";
 
 type Row = { id: string; startedAt: number; fileKey: string | null };
 
 /**
  * Deletes what was said on these calls: the lines, the files, their copies in
- * the word search, the quotes, and suggestions and questions for the Brain that stand on them. With `keepApproved`, quotes that a person
+ * the word search, the quotes, the write-up, and suggestions and questions for the Brain that stand on them. With `keepApproved`, quotes that a person
  * approved stay, and keep their call and its day. The calls themselves stay.
  * Safe to repeat after a stop at any point.
  */
@@ -35,6 +36,8 @@ export async function removeTranscripts(env: Pick<Env, "DB" | "SEARCH" | "FILES"
   if (files.length > 0) await FILES.delete(files);
   const days = JSON.stringify(calls!.results.map(({ id, startedAt }) => [id, localDay(new Date(startedAt), zone)]));
   await DB.batch([
+    // A write-up says again what was said, so it has no longer life than the words.
+    DB.prepare(`${WRITE_UPS_OF} ${these}`).bind(ids),
     ...(keepApproved ? [DB.prepare(`UPDATE quotes SET call_id = d.call, said_on = coalesce(said_on, d.day)
       FROM (SELECT value ->> 0 AS call, value ->> 1 AS day FROM json_each(?1)) d
       WHERE approved_for_use = 1 AND (quotes.call_id = d.call OR quotes.utterance_id IN (SELECT id FROM utterances WHERE call_id = d.call))`).bind(days)] : []),

@@ -51,6 +51,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
 | Times that an automation acts | 10 a day | An automation |
 | Making a meeting brief | 30 in 15 minutes, and 40 a day by itself | A person, and the workspace |
+| Having a call written up | 30 in 15 minutes | A person |
 | AI cost | $20 a month, unless changed, and a daily limit if set | The workspace |
 
 **Someone who knows your email can lock you out of signing in** for up to 15 minutes at a time, by typing wrong passwords. Whoever is signed in already stays signed in. This is a known gap.
@@ -95,6 +96,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | What was written in the CRM, found with Ask | Yes, and turn each kind on or off | Yes | No, unless an owner opens calls to readers |
 | Accounts: companies, deals, what happened | Yes | Yes | Yes, without contacts' names or the titles of meetings and calls |
 | Meeting briefs | Yes | Yes | No |
+| The write-up of a call | Yes | Yes | Only to read, and only if an owner opens calls to readers |
+| Ticking off a promise from a call | Yes | Yes | No |
 | Follow-ups | Everyone's, and can mark them, set the rules and say who is who in the CRM | Their own, and can mark them | Their own, without titles and contacts' names. They can't mark them |
 | Activity by week: emails, calls, meetings, deals won | Their own, and the team's totals without names where at least four people had some | Their own | Their own |
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |

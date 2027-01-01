@@ -1,10 +1,10 @@
 // Everything about the calls themselves: getting them in, saying what they were
 // about, looking one up and deleting it. The Voices page shows it as one part.
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { call } from "../api.ts";
 import { dayOf, number, plural } from "../format.ts";
-import { Button, Empty, ErrorNote, Load, Section, Tag } from "../parts.tsx";
+import { Button, Dialog, Empty, ErrorNote, Load, Section, Tag } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 import { ConsentForm } from "./consent.tsx";
@@ -20,6 +20,9 @@ export function CallsPanel({ onChanged }: { onChanged?: () => void }) {
   const [uploading, setUploading] = useState(false);
   const canEdit = person.role !== "reader";
   const changed = async () => { setChanges((n) => n + 1); onChanged?.(); };
+  const [query, setQuery] = useSearchParams();
+  const linked = query.get("open");
+  const close = () => setQuery((old) => { old.delete("open"); return old; }, { replace: true, preventScrollReset: true });
   return (
     <Load from={state} name="your calls">
       {({ consent, keepDays, stored, questions }) => (
@@ -41,11 +44,19 @@ export function CallsPanel({ onChanged }: { onChanged?: () => void }) {
               <Empty title="No calls yet">{!consent ? "They can come in once an owner has confirmed the consent." : canEdit ? "Upload a transcript, or connect the tool that records your calls." : "They show up here once an owner or editor adds them."}</Empty>
             ) : <List again={changes} onChanged={changed} />}
           </Section>
+          {linked && <Linked key={linked} id={linked} onChanged={changed} onClose={close} />}
           {uploading && <UploadDialog onSaved={changed} onClose={() => setUploading(false)} />}
         </>
       )}
     </Load>
   );
+}
+
+/** A link from a company's page or a copied note opens one call, also an old one that isn't in the list. */
+function Linked({ id, onChanged, onClose }: { id: string; onChanged: () => Promise<void>; onClose: () => void }) {
+  const detail = useLoad("callDetail", { params: { id } });
+  if (detail.data) return <CallDialog item={detail.data.call} onChanged={onChanged} onClose={onClose} />;
+  return <Dialog title="One call" onClose={onClose}><div className="wide stack"><Load from={detail} name="this call" rows={5}>{() => null}</Load><div className="actions"><Button onClick={onClose}>Close</Button></div></div></Dialog>;
 }
 
 function Questions({ count, again, onChanged }: { count: number; again: number; onChanged: () => Promise<void> }) {

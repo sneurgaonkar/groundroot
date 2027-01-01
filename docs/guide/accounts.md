@@ -25,6 +25,7 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 
 1. Open **Accounts**, type a name into **Find a company**, and press **Find**.
 2. Open the company to see its deals, what they said, promises from calls and what happened day by day.
+3. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
 
 ### Work through your follow-ups
 
@@ -40,7 +41,7 @@ If the page says it doesn't know who you are in the CRM, an owner can link you u
 
 - No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.
 - Without the AI you still get the facts and quotes, but no summary or questions.
-- Groundroot can't tell whether a promise from a call was kept.
+- Groundroot can't tell whether a promise from a call was kept, so you tick it off.
 - The follow-up list starts with an email unanswered for one business day, a new lead nobody got in touch with for four working hours, a guest who didn't come, a meeting with nothing after it for three, and an open deal without contact for seven days. An owner can change these under **Who is who**.
 - HubSpot is read every few hours, so a new lead can show up a little late.
 - An email that never reached your CRM is unknown here. Press **Done** if you already answered.

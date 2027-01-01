@@ -88,7 +88,7 @@ export function draftBrief(meeting: Meeting, account: Account, guests: Guests): 
   }
 
   const said: Line[] = [];
-  for (const quote of [...account.promises.slice(0, 1), ...account.quotes]) {
+  for (const quote of [...account.promises.filter((one) => !one.done).slice(0, 1), ...account.quotes]) {
     if (said.length >= MOST.quotes) break;
     if (!safe(quote.text)) continue;
     uses.add(quote.id);

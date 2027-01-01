@@ -33,6 +33,28 @@ export const callItem = z.object({
 });
 const deal = z.object({ id: z.string(), name: z.string(), stage: z.string(), /** It was open when the call took place. */ fits: z.boolean() });
 
+/** A piece of the transcript, whole sentences, and who said it. */
+const said = z.object({ text: z.string(), speaker: z.string(), isCustomer: z.boolean(), startSecond: z.number().nullable() });
+const point = z.object({ text: z.string(), said });
+/** Made when someone asks for it. Nothing in here was sent or changed anywhere: the changes are for a person to make in the CRM. */
+export const writeUpView = z.object({
+  /** "changed": the transcript or the deal is another one since, so what was written then isn't shown. */
+  state: z.enum(["none", "ready", "changed"]), writtenAt: instant.nullable(),
+  ai: z.enum(["on", "off", "limit"]),
+  /** Why the AI wrote nothing just now. The rest is right without it. */
+  trouble: z.enum(["off", "limit", "failed"]).nullable(),
+  summary: z.array(point), agreed: z.array(point),
+  /** `when` is as they said it, and `day` is there only if that is one certain day. `promise`: the same line is on the company's page. */
+  steps: z.array(point.extend({ who: z.enum(["us", "customer"]), when: z.string().nullable(), day: z.iso.date().nullable(), promise: id.nullable() })),
+  /** What the CRM says, next to what the call says. `before` is null for what we don't copy, or what is empty there. */
+  changes: z.array(z.object({ field: z.enum(["next_step", "close_date", "stage"]), before: z.string().nullable(), after: z.string(), said })),
+  /** Picked out when the call was read at night, by either side. */
+  promises: z.array(z.object({ id, text: z.string(), done: z.boolean() })), quotes: z.array(z.object({ id, text: z.string() })),
+  company: named.nullable(), deal: named.extend({ /** The record in the CRM. null for a reader, or where we don't know its address. */ link: z.url().nullable() }).nullable(),
+  /** What is missing and why, in plain words. */
+  notes: z.array(z.string()),
+});
+
 export const callsApi = {
   callsState: { method: "GET", path: "/api/calls/state", access: ["owner", "editor", "reader"], returns: z.object({
     /** null until an owner confirms it. Without it, no transcript comes in. */
@@ -75,6 +97,10 @@ export const callsApi = {
   matchCall: { method: "POST", path: "/api/calls/:id/match", access: ["owner", "editor"], body: z.object({ companyId: id.nullable(), dealId: id.nullable() }), returns: ok },
   /** Says again who the customers are. The AI then reads the call once more, and quotes nobody approved go. */
   setCustomers: { method: "POST", path: "/api/calls/:id/customers", access: ["owner", "editor"], body: z.object({ customers: z.array(speakerName).max(100) }), returns: ok },
+  /** null for a reader, unless the owner lets readers open transcripts. */
+  callWriteUp: { method: "GET", path: "/api/calls/:id/write-up", access: ["owner", "editor", "reader"], returns: z.object({ writeUp: writeUpView.nullable() }) },
+  /** Asking again while nothing changed gives the same one and uses no AI. */
+  writeUpCall: { method: "POST", path: "/api/calls/:id/write-up", access: ["owner", "editor"], returns: z.object({ writeUp: writeUpView }) },
   /** Deletes the call and everything taken from it, everywhere. */
   deleteCall: { method: "DELETE", path: "/api/calls/:id", access: ["owner", "editor"], returns: ok },
 } as const;
@@ -87,5 +113,6 @@ export const callsActions: Record<string, [done: string, tried: string]> = {
   "call.upload": ["Uploaded a call transcript", "upload a call transcript"],
   "call.match": ["Said which company or deal a call was about", "say which deal a call was about"],
   "call.customers": ["Said who the customers on a call are", "say who the customers on a call are"],
+  "call.write_up": ["Had a call written up", "have a call written up"],
   "call.delete": ["Deleted a call and everything taken from it", "delete a call"],
 };

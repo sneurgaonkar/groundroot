@@ -8,6 +8,7 @@ import { useSignedIn } from "../session.tsx";
 import { useAction, useLoad } from "../use.ts";
 import { Form } from "../form.tsx";
 import { MatchDialog, type CallItem } from "./match.tsx";
+import { WriteUpPart } from "./write-up.tsx";
 
 type Transcript = NonNullable<Returns<"callDetail">["transcript"]>;
 type Part = "read" | "customers" | "match" | "delete";
@@ -17,10 +18,11 @@ const time = (second: number) => `${Math.floor(second / 60)}:${String(second % 6
 export function CallDialog({ item, onChanged, onClose }: { item: CallItem; onChanged: () => Promise<unknown>; onClose: () => void }) {
   const { workspace, person, say } = useSignedIn();
   const [part, setPart] = useState<Part>("read");
+  const [changes, setChanges] = useState(0);
   const detail = useLoad("callDetail", { params: { id: item.id } });
   const canEdit = person.role !== "reader";
   const now = detail.data?.call ?? item;
-  const changed = async () => { await Promise.all([detail.reload(), onChanged()]); };
+  const changed = async () => { setChanges((n) => n + 1); await Promise.all([detail.reload(), onChanged()]); };
   if (part === "match") return <MatchDialog item={now} onSaved={changed} onClose={() => setPart("read")} />;
   if (part === "delete") return <Delete item={now} onClose={() => setPart("read")} onDeleted={async () => { await onChanged(); say("The call and everything taken from it is deleted."); onClose(); }} />;
   return (
@@ -31,6 +33,8 @@ export function CallDialog({ item, onChanged, onClose }: { item: CallItem; onCha
           <div><dt>Company</dt><dd>{now.company?.name ?? "Not matched"}</dd></div>
           <div><dt>Deal</dt><dd>{now.deal?.name ?? (now.asks ? "Waiting for your answer" : "None")}</dd></div>
         </dl>
+        {part === "read" && (detail.data?.transcript?.speakers.length ?? 0) > 0 && <WriteUpPart item={now} again={String(changes)} />}
+        {part === "read" && (detail.data?.transcript?.speakers.length ?? 0) > 0 && <h3>What was said</h3>}
         <Load from={detail} name="the transcript" rows={5}>
           {({ transcript, call: { transcript: state } }) => transcript === null ? <p>Only owners and editors can read what was said. An owner can change that in Settings.</p>
             : transcript.speakers.length === 0 ? <p>{state === "gone" ? "The transcript was deleted, because it was older than your company keeps them. The call stays, with the quotes that were approved." : "There is no transcript for this call."}</p>
