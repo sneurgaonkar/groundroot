@@ -19,7 +19,7 @@ const LISTED = 500;
 const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "signedUpAt", "lastSeenAt", ...SIGNUP_STEPS];
 /** A report whose newest day is older than this says little about what its campaigns are set to today. */
 const OLD_REPORT_DAYS = 8;
-const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites"];
+const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites", "sent", "delivered", "bounced", "replies", "unsubscribes", "complaints", "opens"];
 
 /** Only the matched cells. The rest of the row is dropped as soon as a part is read. */
 type Matched = { n: number; values: Record<string, string>; fault?: Row["fault"]; total?: true };
@@ -148,6 +148,8 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();
+  /** How many rows each email has, and how many of them have each number. */
+  const sends = new Map<string, number>(), given = new Map<string, number>();
   const settings = new Map<string, SettingSeen>();
   const searches = new Map<string, SearchSeen[]>();
   const forgotten = await countForgotten(env);
@@ -195,14 +197,19 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
         for (const { value, ...key } of result.days) {
           const text = JSON.stringify([key.day, key.source, key.metric, key.dimensions]);
           totals.set(text, (totals.get(text) ?? 0) + value);
+          if (source.kind === "email_files") given.set(text, (given.get(text) ?? 0) + 1);
         }
+        const [first] = result.days;
+        if (first) sends.set(emailOf(first), (sends.get(emailOf(first)) ?? 0) + 1);
         if (result.setting) noteSetting(settings, result.setting);
       }
     }
     for (const [text, value] of totals) {
       const [day, origin, metric, dimensions] = JSON.parse(text) as [string, string, string, Record<string, string>];
-      // Search Console changes its last three days, and today isn't over.
-      const isFinal = source.kind === "search_console" ? addDays(day, 3) <= today : day < today;
+      // Clicks of one half of an email, over what was delivered of both, would be a rate that is too low.
+      if (source.kind === "email_files" && given.get(text)! < sends.get(emailOf({ day, source: origin, dimensions }))!) continue;
+      // Search Console changes its last three days, people click on an email for some days, and today isn't over.
+      const isFinal = source.kind === "search_console" || source.kind === "email_files" ? addDays(day, 3) <= today : day < today;
       await add({ day, source: origin, metric, dimensions, value: Math.round(value * 1e6) / 1e6, isFinal } satisfies DayRecord);
     }
     for (const record of weeksOf(searches, addDays(weekStart(today, workspace.weekStartsOn), -7 * SEARCH_WEEKS))) await add(record);
@@ -223,6 +230,8 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   await save(env, source.id, fileId, "ready", { object, ...from, pages });
   return from;
 }
+
+const emailOf = ({ day, source, dimensions }: Pick<DayRecord, "day" | "source" | "dimensions">): string => JSON.stringify([day, source, dimensions]);
 
 /** What a rankings file says about each week. Rows with a page and a search also make up the totals of both, unless the file has totals of its own. */
 function* weeksOf(searches: ReadonlyMap<string, readonly SearchSeen[]>, first: string): Generator<SearchRecord> {

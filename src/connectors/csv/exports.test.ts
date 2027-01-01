@@ -162,3 +162,41 @@ test.each<[string, File, string, string]>([
   expect((await refused(upload({ ...file, content: "" }))).code).toBe("upload_empty");
   expect((await refused(upload({ ...file, content: String(file.content).split("\n")[0]! }))).code).toBe("upload_no_rows");
 });
+
+// --- Emails ---
+
+const SENDS = "SELECT id, day, source, metric, json_extract(dimensions_json, '$.campaign') AS campaign, value, is_final FROM daily_metrics WHERE metric GLOB 'email_*' ORDER BY day, campaign, metric";
+const mails = (platform: string, ...rows: string[]): File => ({ kind: "email_files", object: "days", content: lines(...rows), platform });
+/** By email: what was saved, without "email_" in front. */
+const byEmail = (rows: Record<string, unknown>[]) => { const found: Record<string, Record<string, unknown>> = {}; for (const { campaign, metric, value } of rows) (found[String(campaign)] ??= {})[String(metric).slice("email_".length)] = value; return found; };
+
+test("Klaviyo: its own headings are matched, people are taken and not every click, text messages are left out, and a second upload changes nothing", async () => {
+  const { rows, left, skipped } = await saved(mails("Klaviyo",
+    '"Campaign ID","Campaign name","Message send date time","Subject line","Send channel","Total recipients","Unique opens","Open rate","Total opens","Unique clicks","Click rate","Total clicks","Unique unsubscribes","Unsubscribe rate","Total spam complaints","Spam complaint rate","Total deliveries","Total bounced","Bounce rate"',
+    '"01A","Spring rota tips","2027-03-02 09:00:00","Plan it once","email","1,000","400","0.41","900","60","0.06","95","4","0.004","1","0.001","980","20","0.02"',
+    '"01B","Reminder by text","2027-03-03 09:00:00","","sms","500","0","0","0","40","0.08","44","2","0.004","0","0","500","0","0"',
+    '"01C","Open house","2027-04-04 09:00:00","Come by","Email","200","70","0.35","80","9","0.045","11","0","0","0","0","200","0","0"'), SENDS);
+  expect(byEmail(rows)).toEqual({
+    "Spring rota tips": { sent: 1000, delivered: 980, bounced: 20, clicks: 60, unsubscribes: 4, complaints: 1, opens: 400 },
+    "Open house": { sent: 200, delivered: 200, bounced: 0, clicks: 9, unsubscribes: 0, complaints: 0, opens: 70 },
+  });
+  expect([...new Set(rows.map((row) => `${row.source} ${row.day} ${row.is_final}`))]).toEqual(["klaviyo 2027-03-02 1", "klaviyo 2027-04-04 0"]);
+  expect([skipped, left]).toEqual([0, [{ ref: "Row 3", why: "Sent as: this wasn't sent as an email, so the row was left out." }]]);
+});
+
+test("Kit names no bounces, so what was delivered stays unknown, and no rate is made up from what was sent", async () => {
+  const { rows } = await saved(mails("Kit", "Broadcast name,Broadcast send date,Broadcast send time,Number of recipients,Number of opens,Open rate,Number of clicks,Click rate,Click-to-open rate", "Spring news,2027-03-02,09:00,800,300,37.5%,40,5%,13.3%"), SENDS);
+  expect(byEmail(rows)).toEqual({ "Spring news": { sent: 800, opens: 300, clicks: 40 } });
+});
+
+test("any other tool: delivered is sent less bounced, every click in place of people is left out with a reason, and what can't be is turned away", async () => {
+  const { rows, left, skipped } = await saved(mails("Constant Contact", "Campaign Name,Date,Sent,Bounces,Clicks,Replies", "News,3/1/2027,100,10,95,3", "News,3/1/2027,50,0,5,1", "Other,3/2/2027,10,11,1,0", "maya@harborlane.example,3/2/2027,1,0,1,0"), SENDS);
+  // Two rows with one name and day are parts of one email. Clicks of only one part would look like a low rate, so there are none.
+  expect(byEmail(rows)).toEqual({ News: { sent: 150, delivered: 140, bounced: 10, replies: 4 } });
+  expect(rows[0]!.source).toBe("constant_contact");
+  expect(skipped).toBe(2);
+  expect(left.map(({ ref, why }) => `${ref} ${why}`)).toEqual([
+    expect.stringMatching(/^Row 4 Bounced: this is more than were sent/), expect.stringMatching(/^Row 5 Name of the email: this is a person's address/), expect.stringMatching(/^Row 2 People who clicked: this is more than were delivered/),
+  ]);
+  expect(JSON.stringify(left)).not.toContain("maya");
+});

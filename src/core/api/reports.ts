@@ -4,7 +4,7 @@ import { targetView } from "./targets.ts";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
-export const reportId = z.enum(["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "signups", "events"]);
+export const reportId = z.enum(["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "signups", "events"]);
 const unit = z.enum(["count", "money", "rate"]);
 const period = z.object({ from: day, to: day });
 const state = z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "too_few", "unknown"]);

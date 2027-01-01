@@ -70,7 +70,7 @@ test("every tool of a company shows its logo, in light and dark, and a screen re
     await expect.poll(() => logo.evaluate((one) => (one as HTMLImageElement).naturalWidth), kind).toBeGreaterThan(0);
     await expect(logo).toHaveAttribute("alt", "");
   }
-  for (const kind of ["other_crm", "ad_spend", "seo_files", "other_product"]) await expect(page.locator(`#${kind} .tile svg`)).toBeVisible();
+  for (const kind of ["other_crm", "ad_spend", "email_files", "seo_files", "other_product"]) await expect(page.locator(`#${kind} .tile svg`)).toBeVisible();
   await dark(page);
   await expect(page.locator("#openai .logo")).toHaveCSS("background-color", "rgb(255, 255, 255)");
 });

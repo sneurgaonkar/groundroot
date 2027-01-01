@@ -2,7 +2,7 @@
 
 A connector lets Groundroot read from one more tool. It is a folder with five functions, and it gives back the same plain records as every other connector. The rest of the app never learns which tool they came from.
 
-If the tool can export a file, you may not need one: **Another CRM** and **Ad spend** already take a CSV from any tool. Open an issue before you start, so that two people don't build the same thing. You need the app running on your computer: [CONTRIBUTING.md](../CONTRIBUTING.md) shows how.
+If the tool can export a file, you may not need one: **Another CRM**, **Ad spend** and **Email results** already take a CSV from any tool. Open an issue before you start, so that two people don't build the same thing. You need the app running on your computer: [CONTRIBUTING.md](../CONTRIBUTING.md) shows how.
 
 ## 1. Copy the template
 

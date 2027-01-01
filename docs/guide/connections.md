@@ -54,6 +54,7 @@ It is read again every night.
 | Links and rankings | Who links to your pages, and places in search | File or Google Sheet |
 | Google Ads | Spend, clicks and conversions by campaign | Key |
 | Ad spend | Spend, clicks and leads from any ad platform | File or Google Sheet |
+| Email results | Delivered, clicks, replies and unsubscribes of your emails | File |
 | Fireflies, Fathom | Call transcripts | Key |
 | Google Calendar | Meetings with people outside your company | Key or calendar file |
 | Slack | Nothing. It gets notes about problems | Address |

@@ -140,3 +140,16 @@ export function searchSum(rows: SampleRows, page: string, query: string, { from,
   const found = rows.searchRows.filter((row) => row.page === page && row.query === query && row.weekStart >= from && row.weekStart <= to);
   return { clicks: found.reduce((sum, row) => sum + row.clicks, 0), views: found.reduce((sum, row) => sum + row.impressions, 0) };
 }
+
+/** What the Email report should show, added up from the rows one by one. Leads are the CRM's, from the channel Email. */
+export function emailKey(rows: SampleRows, timeZone: string, { from, to }: { from: string; to: string }) {
+  const emails: Record<string, Table> = {};
+  for (const row of rows.dailyMetrics) if (row.metric.startsWith("email_") && row.day >= from && row.day <= to) add((emails[row.dimensionsJson.campaign!] ??= {}), row.metric.slice("email_".length), row.value);
+  const all: Table = {};
+  for (const one of Object.values(emails)) for (const [what, value] of Object.entries(one)) add(all, what, value);
+  const on = (instant: Date | null | undefined) => { const day = instant ? localDay(instant, timeZone) : ""; return day >= from && day <= to; };
+  const leads = rows.leads.filter((lead) => lead.source === "Email" && !lead.createdByImport && on(lead.createdOn));
+  return { emails, all, leads: leads.length, newsletterLeads: leads.filter((lead) => lead.campaign === "newsletter").length, qualified: rows.leads.filter((lead) => lead.source === "Email" && on(lead.qualifiedOn)).length };
+}
+/** Of the last four weeks, a person who read the numbers would look at this email first, and at its words: it arrived like the others, as few people left, and a third as many clicked. */
+export const EMAIL_LOOK = { email: "Shift tips: A word about our new logo", title: "The message" };

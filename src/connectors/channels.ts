@@ -50,12 +50,22 @@ const PLATFORMS: [RegExp, string][] = [
 /** What people call a platform, from its name in the daily numbers: "Meta Ads" for "meta_ads". */
 export const adName = (source: string): string => ({ linkedin_ads: "LinkedIn Ads", tiktok_ads: "TikTok Ads" })[source] ?? source.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
+/** Names that aren't written as plain words. */
+const MAIL_NAMES: Record<string, string> = { activecampaign: "ActiveCampaign", hubspot: "HubSpot", mailerlite: "MailerLite", sendgrid: "SendGrid", getresponse: "GetResponse" };
+/** What people call an email tool, from its name in the daily numbers. */
+export const mailName = (source: string): string => MAIL_NAMES[source] ?? source.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+/** Letters and digits only, with "_" between the words. Empty if there are none. */
+const idOf = (text: string): string => text.replaceAll(/[^\p{L}\p{N}]+/gu, "_").replaceAll(/^_+|_+$/g, "").slice(0, 100);
+/** The name an email tool has in the daily numbers: "constant_contact". null if the text holds no letters or digits. */
+export const mailSourceOf = (name: string): string | null => idOf(words(name)) || null;
+
 /** The name an ad platform has in the daily numbers. null if the text holds no letters or digits. */
 export function adSourceOf(name: string): string | null {
   const text = words(name);
   const known = PLATFORMS.find(([rule]) => rule.test(text));
   if (known) return known[1];
-  const plain = text.replaceAll(/[^\p{L}\p{N}]+/gu, "_").replaceAll(/^_+|_+$/g, "").slice(0, 100);
+  const plain = idOf(text);
   if (!plain) return null;
   return /(^|_)ads$/.test(plain) ? plain : `${plain}_ads`;
 }

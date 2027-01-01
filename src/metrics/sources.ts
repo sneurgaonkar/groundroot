@@ -23,12 +23,13 @@ type RowFamily = (typeof BY_ROW)[number];
 const isByRow = (family: Family): family is RowFamily => (BY_ROW as readonly Family[]).includes(family);
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "other_crm", "bigquery"], deals: ["hubspot", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"], events: ["posthog"],
+  leads: ["hubspot", "other_crm", "bigquery"], deals: ["hubspot", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"], events: ["posthog"], emails: ["email_files"],
 };
-export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"], events: ["event_count"] };
+export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"], events: ["event_count"], emails: ["email_sent"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {
   leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
   search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" }, events: { rows: "events", tool: "PostHog" },
+  emails: { rows: "emails", tool: "Email results, with a file from your email tool," },
 };
 
 type Row = {
@@ -161,7 +162,12 @@ export function coverage(ctx: MetricsContext, family: Family, source: Picked | u
   if (span.to > ctx.now.getTime()) { complete = false; notes.push(NOT_OVER); }
 
   const sheet = readsSheet(source);
-  if ((source.route === "csv" || sheet) && source.lastDay !== null) {
+  if (source.route === "csv" && family === "emails" && source.lastDay !== null) {
+    // Weeks without an email are ordinary, so the file is good up to the day it was uploaded. But if its newest email is older
+    // than these days, an old file looks the same as a quiet month.
+    if (source.lastDay < period.from) { known = false; notes.push(`The newest email in the uploaded file was sent on ${formatDay(source.lastDay)}.`); }
+    if (source.lastOkAt === null || source.lastOkAt < span.to) { complete = false; notes.push("Emails sent after the last upload are missing. Upload a newer file under Connections."); }
+  } else if ((source.route === "csv" || sheet) && source.lastDay !== null) {
     // A sheet or an upload can hold older days only, whenever it was uploaded.
     if (source.lastDay < period.from) known = false;
     if (source.lastDay < period.to) { complete = false; notes.push(`The newest day in the ${sheet ? "Google Sheet" : "uploaded file"} is ${formatDay(source.lastDay)}.`); }

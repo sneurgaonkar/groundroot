@@ -10,6 +10,7 @@ import { linksFor } from "./links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
+import { addEmails } from "./email.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
@@ -342,9 +343,9 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const settings: SampleRows["settingsSnapshots"] = [];
   const web: WebDay[] = [];
   const ads: AdDay[] = [];
-  const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number) => {
+  const measure = (day: number, source: string, metric: string, dimensions: Record<string, string>, value: number, zeros = false) => {
     const date = dayText(day);
-    if (value > 0) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
+    if (value > 0 || zeros) metrics.push({ ...synced(`smp_m_${date}_${metric}_${Object.values(dimensions).map(slug).join("_")}`), day: date, source, metric, dimensionsJson: dimensions, value, isFinal: source !== "search_console" || addDays(date, 3) <= today });
   };
   for (let week = 1; week <= WEEKS; week++) {
     const start = monday(week);
@@ -390,6 +391,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   for (const [key, count] of forms) { const [day, source] = key.split("|"), channel = source === "Referral" && ++referred % 3 === 0 ? "AI assistants" : source; measure(Number(day), "google_analytics", "key_events", { channel: channel!, event: "demo_request" }, count); web.push({ day: Number(day), metric: "key_events", channel: channel!, value: count }); }
   addWeb(web, LAST_DAY, measure, split);
   addAds([...ads, ...platformLeads(leadRows, ADS)], LAST_DAY, measure, split);
+  addEmails(WEEKS, monday, measure);
 
   const website = addArticles({ weeks: WEEKS, sourceId: SOURCE_ID, today, dayText, time, daily: metrics, steady });
 

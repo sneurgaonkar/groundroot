@@ -422,6 +422,8 @@ input[type="text"], input[type="email"], input[type="password"], input[type="fil
 input[aria-invalid], select[aria-invalid], textarea[aria-invalid] { border: 2px solid var(--bad); }
 .field-error { color: var(--bad); font-size: var(--small); font-weight: 600; }
 .field-error::before { content: "Fix this: "; }
+.version { display: grid; gap: 1rem; }
+.version > legend { font-size: 1rem; padding-block: 0.5rem; }
 .step-row { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-bottom: 0.75rem; }
 .with-button { display: flex; gap: 0.5rem; }
 .with-button .button { flex: none; }

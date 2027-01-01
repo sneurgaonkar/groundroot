@@ -15,6 +15,8 @@ What's new in each version, in words a marketer can use. Newest first. A version
 - Pages open faster. They ask the database more at once, so they wait for it at most 6 times in a row, and no longer up to 19 times. An owner can see these times for each request in the browser's developer tools.
 - Numbers shows your approved target beside its number: how much is there so far, the goal, and how much of the time has passed. In the Brain you now pick the number from a list, and a target that fits no number is marked.
 - A target can be for a quarter, or for any days you pick, and not only for a month. Funnel, Pipeline, the weekly review and the leadership summary show it too. If a quarter and its months both have a target, every page shows the one for the quarter.
+- A report on your emails. Upload a file from any email tool, and see clicks, replies and unsubscribes by email and by week, the leads that came of it, and the one thing to look at first. Every rate is a share of what was delivered.
+- An A/B test page. Type in two results of an email, an ad or a page, and see which one won, or about how many more people it takes to tell.
 - Connections shows the logo of each tool.
 - The logo and the menu on the left stay where they are while a page scrolls.
 

@@ -55,7 +55,7 @@ export const withoutClosed = <T extends { link: string | null }>(pages: readonly
 export const isOpen = (pages: readonly Page[], link: string): boolean => { const path = link.split(/[?#]/)[0]; return pages.some((page) => page.to === path); };
 
 const KINDS: Record<string, string> = {
-  companies: "companies", leads: "leads", deals: "deals", daily_metrics: "daily web, search and ad numbers", search_rows: "searches",
+  companies: "companies", leads: "leads", deals: "deals", daily_metrics: "daily web, search, ad and email numbers", search_rows: "searches",
   calls: "calls", meetings: "meetings", campaigns: "campaigns", facts: "approved facts",
 };
 /** ["deals", "leads"] becomes "deals and leads". */

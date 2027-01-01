@@ -3,7 +3,7 @@ import { AppError } from "../../core/errors.ts";
 import { z } from "zod";
 import { addDays, weekStart } from "../../core/dates.ts";
 import { AI_CHANNEL, isAssistantChannel } from "../assistants.ts";
-import { adSourceOf, channelFrom, channelOf } from "../channels.ts";
+import { adSourceOf, channelFrom, channelOf, mailSourceOf } from "../channels.ts";
 import { isKept, pageAddress, type SearchPart } from "../searches.ts";
 import type { Upload } from "../tools.ts";
 import { companyRecord, contactRecord, dealRecord, linkRecord, signupRecord, SIGNUP_STEPS, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
@@ -160,6 +160,12 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
     const brand = cells.maybe("brand", readBrand) ?? "unknown";
     add(kind, "search_clicks", { brand }, count("clicks") ?? cells.stop("clicks", EMPTY));
     add(kind, "search_impressions", { brand }, count("impressions"));
+  } else if (kind === "email_files") {
+    const source = mailSourceOf(cells.need("platform", text)) ?? cells.stop("platform", "this has no letters or numbers in it");
+    const campaign = cells.need("campaign", text);
+    // A list of the people it went to has the same headings. Those belong in no number.
+    if ("value" in readEmail(campaign)) cells.stop("campaign", "this is a person's address. Upload the report with one row for each email you sent, and not the list of people");
+    for (const [what, value] of Object.entries(email(cells, count))) add(source, `email_${what}`, { campaign }, value);
   } else {
     const source = adSourceOf(cells.need("platform", text)) ?? cells.stop("platform", "this has no letters or numbers in it");
     const campaign = cells.need("campaign", text);
@@ -177,6 +183,24 @@ function days(cells: Cells, { kind, dates, currency, headingCurrency, today }: S
     if (status || budget) setting = { source, campaign, day, status, budget };
   }
   return { days: list, setting };
+}
+
+/**
+ * One email. Every rate is worked out from what was delivered, so a number of people that is larger than that
+ * counts something else, such as every click, and is left out.
+ */
+function email(cells: Cells, count: (name: string) => number | null): Record<string, number | null> {
+  const sent = count("sent") ?? cells.stop("sent", EMPTY), bounced = count("bounced"), said = count("delivered");
+  if (bounced !== null && bounced > sent) cells.stop("bounced", "this is more than were sent. Check which columns are matched");
+  if (said !== null && said > sent) cells.stop("delivered", "this is more than were sent. Check which columns are matched");
+  const delivered = said ?? (bounced === null ? null : sent - bounced);
+  const people = (name: string): number | null => {
+    const value = count(name);
+    if (value === null || value <= (delivered ?? sent)) return value;
+    cells.notes.push({ column: name, why: "this is more than were delivered, so it seems to count some people twice, and the row came in without it. Match the column that counts each person once" });
+    return null;
+  };
+  return { sent, delivered, bounced, clicks: people("clicks"), replies: people("replies"), unsubscribes: people("unsubscribes"), complaints: people("complaints"), opens: people("opens") };
 }
 
 const readPlace = (value: string): Reading<number> => { const place = readCount(value, false); return "value" in place && place.value < 1 ? { why: "a place in the results is 1 or more" } : place; };
@@ -211,6 +235,7 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
   if (object === "meetings") throw new AppError("upload_wrong_kind"); // a calendar comes as another kind of file
   const cells = new Cells(row.values);
   if (object === "days" && ((row.total && !cells.has("day")) || (setting.kind === "ad_spend" && isAdSum(cells)))) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
+  if (setting.kind === "email_files" && cells.has("channel") && !/^e-?mails?$/i.test(cells.text("channel"))) return { result: { note: { column: "channel", why: "this wasn't sent as an email, so the row was left out" } }, notes: [] };
   try {
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     if (object === "searches") return { result: { search: search(cells, setting) }, notes: cells.notes };

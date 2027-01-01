@@ -73,6 +73,8 @@ const CRM_UPLOADS: readonly Upload[] = [
 
 const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
 
+const MAIL_TOOLS = ["ActiveCampaign", "Brevo", "HubSpot", "Kit", "Klaviyo", "Mailchimp", "MailerLite"];
+
 const STEPS: Tool["choice"] = { title: "Your steps, and who doesn't count", help: "Say what a signup and real use are, name the setup steps in between, and leave out your own team and testers.", asksBrandWords: false, what: "steps" };
 
 const ANSWERS = "Once a month, its answers to your buyers' questions: who is named, which pages it cites, and what it says about you. Nothing is asked until an owner has seen the likely cost and switched it on.";
@@ -132,6 +134,26 @@ export const TOOLS: Record<ToolKind, Tool> = {
       column("leads", "Leads the platform counts", "Such as Conversions in Google Ads, or Leads in Meta Ads. It is shown beside the leads in your CRM, and never added to them.", ["leads", "conversions"]),
       column("status", "Campaign status", "Such as Enabled or Paused. It tells the weekly review when a campaign was switched on or off.", ["campaign status", "campaign state", "campaign delivery", "status"]),
       column("budget", "Campaign budget", "Such as 300 or $300.00. It tells the weekly review when a budget changed.", ["campaign budget", "campaign daily budget", "budget", "daily budget"]),
+    ] }],
+  },
+  email_files: {
+    kind: "email_files", title: "Email results", description: "What came of the emails you sent, from any email tool.",
+    brings: "Sent, delivered, bounced, clicks, replies and unsubscribes for each email.",
+    routes: ["csv"], objects: ["days"], choice: null,
+    // Headings from the makers' own help pages where they name them. docs/connect-files.md says which.
+    uploads: [{ object: "days", title: "Emails you sent", columns: [
+      need("day", "Day it was sent", "", ["message send date time", "broadcast send date", "send date of broadcast", "sent date", "send date", "date sent", "time sent", "date"]),
+      { ...need("platform", "Email tool", "Such as Mailchimp or HubSpot.", ["email tool", "tool", "platform"]), perFile: MAIL_TOOLS },
+      need("campaign", "Name of the email", "The name that it has in your tool. With the same name as in your links, its leads stand beside it.", ["campaign name", "broadcast name", "email name", "campaign", "name", "campaign subject", "subject line"]),
+      need("sent", "Sent", "How many people it went to.", ["total recipients", "emails sent", "sent", "# sends", "sends", "total sent", "recipients", "number of recipients"]),
+      column("delivered", "Delivered", "How many arrived. Left out, it is sent less bounced. Every rate is worked out from it.", ["total deliveries", "emails delivered", "successful deliveries", "deliveries", "delivered"]),
+      column("bounced", "Bounced", "How many didn't arrive.", ["total bounced", "bounced", "bounces", "# bounces", "total bounces"]),
+      column("clicks", "People who clicked", "Each person once. Don't pick a column that counts every click.", ["unique clicks", "clicked", "clicks", "# clicks", "number of clicks"]),
+      column("replies", "People who replied", "", ["unique replies", "replied", "replies"]),
+      column("unsubscribes", "Unsubscribed", "", ["unique unsubscribes", "unsubscribed", "unsubscribes", "# unsubscribes", "total unsubscribes"]),
+      column("complaints", "Marked as spam", "", ["total spam complaints", "spam complaints", "complaints", "abuse reports", "spam reports"]),
+      column("opens", "People who opened", "Shown small, because mail programs open emails by themselves.", ["unique opens", "opened", "opens", "# opens", "number of opens"]),
+      column("channel", "Sent as", "Only if your tool sends text messages too. Rows that aren't email are left out.", ["send channel"]),
     ] }],
   },
   other_crm: {
@@ -256,12 +278,17 @@ export const readsSheet = ({ kind, route }: { kind: string; route: string }): bo
  * by `page`. Every day on which that channel stands on its own has a row of
  * `ai_sessions`, even if it is zero. Before the first one, those visits are
  * still in the channel the analytics tool gave them.
+ *
+ * `email_*` is what came of an email, by `campaign`, which is its name. All of
+ * it is on the day the email was sent, whenever someone clicked. Each person
+ * counts once for an email, so clicks are people and not every click.
  */
 export const DAY_METRICS = [
   "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",
   "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
   "ad_keyword_spend", "ad_keyword_clicks", "ad_keyword_leads", "ad_term_spend", "ad_term_clicks", "ad_term_leads", "ad_page_spend", "ad_page_clicks", "ad_page_leads",
   "ai_sessions", "ai_key_events", "ai_page_sessions", "ai_page_key_events", "event_count", "event_people",
+  "email_sent", "email_delivered", "email_bounced", "email_clicks", "email_replies", "email_unsubscribes", "email_complaints", "email_opens",
 ] as const;
 /** The part of a day that belongs to none of the named pages or devices. */
 export const REST = "All others";
