@@ -65,7 +65,79 @@ const SALESFORCE_RIGHTS: Record<string, MissingRight> = {
   activity_email: { what: "Emails. You picked them, but none come in.", box: "Access Activities" },
   ...Object.fromEntries(["call", "meeting", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "Access Activities" }])),
 };
+/** For Attio, what a token may not read, and what the company hasn't made a place for. `box` is a scope, and for the rest it is empty. */
+const ATTIO_LACKS: Record<string, MissingRight> = {
+  deals: { what: "Deals. They are switched off in Attio, so there are no deals, no pipeline and no won revenue.", box: "" },
+  owners: { what: "Owners. Your deals show no owner.", box: "User management" },
+  deals_closeDate: { what: "The close date of deals. Pushed deals can't be counted, and a won deal counts on the day it was moved to its stage.", box: "" },
+  deals_source: { what: "The source of deals. They all count as having none.", box: "" },
+  people_source: { what: "The source of people. Leads can't be split by channel.", box: "" },
+  people_qualified: { what: "The day someone was qualified. Qualified leads stay at zero.", box: "" },
+  people_campaign: { what: "The campaign of people. Leads can't be matched to a campaign.", box: "" },
+  stages_won: { what: "A stage for deals you won. Won revenue and win rate stay empty.", box: "" },
+  stages_lost: { what: "A stage for deals you lost. Win rate would look too good.", box: "" },
+  stages_closed: { what: "Whether deals in a stage named only Closed were won. They count as not won.", box: "" },
+  activity_call: { what: "Calls. You picked them, but none come in.", box: "Activity configuration and Activity records" },
+  activity_meeting: { what: "Meetings. You picked them, but none come in.", box: "Meetings" },
+  activity_task: { what: "Tasks. You picked them, but none come in.", box: "Tasks" },
+};
+/** What to name a new attribute, and its type. fields.ts looks for these. */
+const ATTIO_MAKE: Record<string, [where: string, what: string]> = {
+  deals_closeDate: ["Deals", "Close date (type Date)"], deals_source: ["Deals", "Source (type Select)"],
+  people_source: ["People", "Lead source (type Select)"], people_qualified: ["People", "Qualified on (type Date)"], people_campaign: ["People", "Campaign (type Text)"],
+};
+function attioHelp(lacks: readonly string[]): Connection["missing"] {
+  const known = lacks.filter((one) => Object.hasOwn(ATTIO_LACKS, one));
+  if (known.length === 0) return null;
+  const boxes = [...new Set(known.flatMap((one) => ATTIO_LACKS[one]!.box || []))];
+  const make = ["Deals", "People"].flatMap((where) => { const own = known.flatMap((one) => (ATTIO_MAKE[one]?.[0] === where ? [ATTIO_MAKE[one][1]] : [])); return own.length > 0 ? [`In Attio, open Workspace settings, then Objects and ${where}. Under Attributes, add ${and(own)}. If you already have one under another name, rename it, and nothing in it is lost.`] : []; });
+  return {
+    title: "Some numbers need more from Attio", how: "Each of these is a change in Attio. The token stays the same, so there is nothing to paste here.",
+    stillWorks: "Everything else comes in as usual. These don't:", what: known.map((one) => ATTIO_LACKS[one]!.what),
+    steps: [
+      ...(boxes.length > 0 ? [`In Attio, open Workspace settings, then Developers. Click the three dots next to your token, then Edit. Set ${and(boxes)} to Read, and save.`] : []),
+      ...(known.includes("deals") ? ["An Attio admin opens Workspace settings, then Objects, and switches Deals on."] : []),
+      ...make,
+      ...(known.some((one) => one.startsWith("stages_")) ? ["In Attio, open Workspace settings, then Objects, Deals and the attribute Deal stage. Name the two last stages so that the words Won and Lost are in them."] : []),
+      "Come back here and press Sync now.",
+    ],
+  };
+}
+/** For Pipedrive, what the user may not see, and what the company has no field for. */
+const PIPEDRIVE_LACKS: Record<string, string> = {
+  owners: "The owners of some deals. Those deals show no owner.",
+  deals_archived: "Deals in the archive. They are missing from every number.",
+  deals_source: "The source of deals. They all count as having none.",
+  people_source: "The source of people. Leads can't be split by channel.",
+  people_qualified: "The day someone was qualified. Qualified leads stay at zero.",
+  people_campaign: "The campaign of people. Leads can't be matched to a campaign.",
+  activity_call: "Calls. You picked them, but none come in.", activity_meeting: "Meetings. You picked them, but none come in.", activity_task: "Tasks. You picked them, but none come in.",
+};
+/** What to name a new custom field, and its type. fields.ts looks for these. */
+const PIPEDRIVE_MAKE: Record<string, [where: string, what: string]> = {
+  deals_source: ["Deal", "Deal source (type Single option)"],
+  people_source: ["Person", "Lead source (type Single option)"], people_qualified: ["Person", "Qualified on (type Date)"], people_campaign: ["Person", "Campaign (type Text)"],
+};
+function pipedriveHelp(lacks: readonly string[]): Connection["missing"] {
+  const known = [...new Set(lacks)].filter((one) => Object.hasOwn(PIPEDRIVE_LACKS, one));
+  if (known.length === 0) return null;
+  const make = ["Deal", "Person"].flatMap((where) => { const own = known.flatMap((one) => (PIPEDRIVE_MAKE[one]?.[0] === where ? [PIPEDRIVE_MAKE[one][1]] : [])); return own.length > 0 ? [`In Pipedrive, click your name at the top right, then Personal preferences, Data fields and ${where}. Press + Custom field and add ${and(own)}. If you already have one under another name, rename it, and nothing in it is lost.`] : []; });
+  return {
+    title: "Some numbers need more from Pipedrive", how: "Each of these is a change in Pipedrive. The token stays the same, so there is nothing to paste here.",
+    stillWorks: "Everything else comes in as usual. These don't:", what: known.map((one) => PIPEDRIVE_LACKS[one]!),
+    steps: [
+      ...(known.includes("owners") ? ["In Pipedrive, an admin opens Manage users, then Permission sets, picks the global set of the user you made for Groundroot, and ticks See other users' data. If the owner was deleted in Pipedrive, give the deal a new one."] : []),
+      ...(known.some((one) => one === "deals_archived" || one.startsWith("activity_")) ? ["Sign in to Pipedrive as the user you made for Groundroot, and check that you can see these there. If not, an admin has to let the user see them, under Manage users."] : []),
+      ...make,
+      "Come back here and press Sync now.",
+    ],
+  };
+}
+const and = (items: readonly string[]) => new Intl.ListFormat("en-US").format(items);
+
 export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
+  if (kind === "attio") return attioHelp(rights);
+  if (kind === "pipedrive") return pipedriveHelp(rights);
   if (kind === "salesforce") {
     const lost = rights.flatMap((right) => (Object.hasOwn(SALESFORCE_RIGHTS, right) ? [SALESFORCE_RIGHTS[right]!] : []));
     return lost.length === 0 ? null : {
@@ -152,6 +224,43 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "I uploaded files from Salesforce before", text: "They stay. If the files stand under Another CRM and come from this same Salesforce, Groundroot moves them here when you connect, and the history goes on. Salesforce then replaces what the file said about a deal now.", links: [] },
       { title: "The numbers look too low", text: "The user then sees only some records. Salesforce doesn't tell us that, so check the permission set: View All Records has to be ticked for Accounts, Contacts, Leads and Opportunities. Press Save, then Sync now.", links: [] },
       { title: "We have no API", text: "Close this and use a file instead. You can change to the connection at any time, and what you uploaded stays.", links: [] },
+    ],
+  },
+  // https://pipedrive.readme.io/docs/core-api-concepts-authentication
+  pipedrive: {
+    label: "Pipedrive API token", heading: "Copy the token of a user with few rights", submit: "Connect", isFile: false, letIn: null,
+    how: "You copy the API token of one Pipedrive user and paste it here. A token there can do all that its user can, and Pipedrive has none that only reads. So make a user for Groundroot with few rights. A Pipedrive admin needs about 15 minutes, and the user takes a seat on your plan.",
+    steps: [
+      "In Pipedrive, open Manage users, then Permission sets. Press + Permission set and make one for Global and one for Deals, both named Groundroot. In the global one, tick See other users' data and Access their own API token. Untick everything that adds, edits, deletes, imports or exports, in both. Smaller plans have no sets of your own: use the regular ones there.",
+      "Add a user with an email address of your own, and give it those two permission sets and no admin rights. Check that it can see all deals, people and organizations.",
+      "Sign in as that user. Click the name at the top right, then Personal preferences and API.",
+      "Copy the token that is there, and paste it below. Don't make a new one if another tool uses this user: each user has only one token, and a new one stops every tool that has the old one.",
+    ],
+    links: [{ title: "Read Pipedrive's guide", url: "https://support.pipedrive.com/en/article/how-can-i-find-my-personal-api-key" }],
+    address: { label: "Address of your Pipedrive", hint: "Copy it from the browser. Such as https://harborlane.pipedrive.com." },
+    trouble: [
+      { title: "We don't want to pay for one more user", text: "You can use the token of someone who is there already. Groundroot still only reads. But whoever gets hold of that token can do all that this person can, so don't use an admin's.", links: [] },
+      { title: "The user has no page called API", text: "An admin opens Manage users, then Permission sets, picks the global set of this user, and ticks Access their own API token.", links: [] },
+      { title: "The numbers look too low", text: "The user then sees only some records. Pipedrive doesn't tell us that. Sign in as that user and compare the number of deals with what an admin sees. Records that only their owner may see stay hidden from it. An admin can change that under Manage users, in Visibility groups.", links: [] },
+      { title: "I uploaded files from Pipedrive before", text: "They stay. If the files stand under Another CRM and come from this same Pipedrive, Groundroot moves them here when you connect, and the history goes on.", links: [] },
+    ],
+  },
+  // https://attio.com/help/reference/apps/generating-an-api-key
+  attio: {
+    label: "Attio access token", heading: "Make a token that can only read, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "You make an access token in Attio that can only read, and paste it here. It takes an Attio admin about five minutes, on any plan.",
+    steps: [
+      "In Attio, click the name of your workspace, then Workspace settings. Open Developers, and press New access token. Name it Groundroot.",
+      "Under Scopes, set these three to Read: Records, Object configuration and User management. Leave everything else empty. Groundroot refuses a token that could change something.",
+      "If you want to see when your team last met or called a customer, also set Meetings, Tasks, Activity configuration and Activity records to Read. You can add them later.",
+      "Save it, click the token to copy it, and paste it below. Treat it like a password.",
+      "Check that Deals are on: in Workspace settings, open Objects. Attio keeps them off until an admin switches them on.",
+    ],
+    links: [{ title: "Read Attio's guide", url: "https://attio.com/help/reference/apps/generating-an-api-key" }],
+    trouble: [
+      { title: "We don't use Deals in Attio", text: "Connect it all the same. Companies, people and leads come in. Deals, pipeline and won revenue stay empty, and this page says so. Deals that you keep in a list in Attio can't be read.", links: [] },
+      { title: "Which of our own attributes count?", text: "Attio has no fixed place for a close date, a source or the day someone was qualified. Groundroot looks for attributes with these names, and says here which ones it didn't find. The guide lists all the names.", links: [] },
+      { title: "I uploaded files from Attio before", text: "They stay. If the files stand under Another CRM and come from this same Attio, Groundroot moves them here when you connect, and the history goes on.", links: [] },
     ],
   },
   google_analytics: google(

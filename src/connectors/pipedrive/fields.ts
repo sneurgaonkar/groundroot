@@ -1,0 +1,27 @@
+// Some of what Groundroot counts has no fixed place in Pipedrive. A company makes
+// custom fields for it, so these are the names it looks for, best first. The
+// guide lists them too. What isn't found is named on the Connections page.
+import { named, type Own } from "../own-fields.ts";
+
+const WORDS = ["enum", "set", "varchar", "varchar_auto", "varchar_options", "text"], DAYS = ["date"];
+export const WANTED = {
+  organizations: {
+    segment: { names: ["segment", "customer segment"], types: WORDS },
+    website: { names: ["website", "domain", "web site"], types: ["varchar", "varchar_auto", "text"] },
+  },
+  persons: {
+    source: { names: ["lead source", "source", "original source"], types: WORDS },
+    qualified: { names: ["qualified on", "qualified date", "date qualified", "qualified at"], types: DAYS },
+    campaign: { names: ["campaign", "utm campaign"], types: WORDS },
+  },
+  deals: { source: { names: ["deal source", "lead source", "source", "original source"], types: WORDS } },
+} as const;
+export type PipedriveObject = keyof typeof WANTED;
+
+/** `options`: the words behind the numbers that a list field holds. */
+export type Field = Own & { custom: boolean; options: ReadonlyMap<string, string> };
+export type Found<O extends PipedriveObject> = Record<keyof (typeof WANTED)[O], Field | null>;
+/** Which of the company's custom fields holds what. null for what it doesn't have. */
+export const findFields = <O extends PipedriveObject>(object: O, all: readonly Field[]): Found<O> => named(WANTED[object], all.filter(({ custom }) => custom)) as Found<O>;
+/** A field that every Pipedrive has. */
+export const standard = (all: readonly Field[], slug: string): Field | null => all.find((one) => !one.custom && one.slug === slug) ?? null;

@@ -1,10 +1,13 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
+import { WANTED } from "../../connectors/attio/fields.ts";
+import { WANTED as IN_PIPEDRIVE } from "../../connectors/pipedrive/fields.ts";
 import { sealSettings, TOOLS } from "../../connectors/index.ts";
 import { openDb } from "../../db/index.ts";
 import { jobs, sources, syncRuns } from "../../db/schema.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
+import { missingHelp } from "./ways.ts";
 import { KEY_HOME, readsSheets } from "./words.ts";
 
 const db = openDb(env);
@@ -91,6 +94,47 @@ test("a Salesforce user with fewer permissions: what is missing because of it, a
   expect((await shown()).missing).toBeNull();
 });
 
+test("Attio: what a token may not read and what the company has no place for, each with what to do", async () => {
+  const shown = async () => (await read()).tools.find(({ kind }) => kind === "attio")!.connection!;
+  await db.insert(sources).values(source("s1", "attio", { missingRights: ["pipelines", "deals", "people_qualified", "deals_closeDate", "people_source", "stages_lost", "owners", "activity_task", "something_newer"], activityKinds: ["task"] }));
+  const { missing, activity } = await shown();
+  expect(missing!.what).toEqual([expect.stringContaining("Deals. They are switched off"), expect.stringContaining("The day someone was qualified"), expect.stringContaining("The close date of deals"), expect.stringContaining("The source of people"), expect.stringContaining("A stage for deals you lost"), expect.stringContaining("Owners"), expect.stringContaining("Tasks")]);
+  expect(missing!.steps).toEqual([
+    expect.stringContaining("Set User management and Tasks to Read"), expect.stringContaining("switches Deals on"), expect.stringContaining("Objects and Deals. Under Attributes, add Close date (type Date)."), expect.stringContaining("Objects and People. Under Attributes, add Qualified on (type Date) and Lead source (type Select)."), expect.stringContaining("the words Won and Lost"), "Come back here and press Sync now.",
+  ]);
+  expect(activity!.map(({ kind, chosen, text }) => [kind, chosen, text])).toEqual([["call", false, null], ["meeting", false, null], ["task", true, null]]);
+  await db.update(sources).set({ missingRights: ["something_newer"] });
+  expect((await shown()).missing).toBeNull();
+});
+test("Pipedrive: what the user may not see and what the company has no field for, each with what to do", async () => {
+  const shown = async () => (await read()).tools.find(({ kind }) => kind === "pipedrive")!.connection!;
+  await db.insert(sources).values(source("s1", "pipedrive", { missingRights: ["owners", "deals_archived", "owners", "people_qualified", "people_source", "deals_source", "something_newer"], activityKinds: ["call"] }));
+  const { missing, activity } = await shown();
+  expect(missing!.what).toEqual([expect.stringContaining("owners of some deals"), expect.stringContaining("Deals in the archive"), expect.stringContaining("The day someone was qualified"), expect.stringContaining("The source of people"), expect.stringContaining("The source of deals")]);
+  expect(missing!.steps).toEqual([
+    expect.stringContaining("ticks See other users' data"), expect.stringContaining("check that you can see these"), expect.stringContaining("Data fields and Deal. Press + Custom field and add Deal source (type Single option)."), expect.stringContaining("Data fields and Person. Press + Custom field and add Qualified on (type Date) and Lead source (type Single option)."), "Come back here and press Sync now.",
+  ]);
+  expect(activity!.map(({ kind, chosen }) => [kind, chosen])).toEqual([["call", true], ["meeting", false], ["task", false]]);
+  await db.update(sources).set({ missingRights: ["something_newer"] });
+  expect((await shown()).missing).toBeNull();
+});
+test("what we tell people to name a field in Pipedrive is what we look for, and every gap has its words", () => {
+  const all = ["people_source", "people_qualified", "people_campaign", "deals_source"], help = missingHelp("pipedrive", all)!;
+  expect(all).toHaveLength(Object.keys(IN_PIPEDRIVE.persons).length + Object.keys(IN_PIPEDRIVE.deals).length);
+  expect(help.what).toHaveLength(all.length);
+  const names = [...Object.values(IN_PIPEDRIVE.persons), ...Object.values(IN_PIPEDRIVE.deals)].map((one) => one.names[0]);
+  const told = [...help.steps.join(" ").matchAll(/(?:add|,|and) ([A-Z][a-z ]+) \(type /g)].map(([, name]) => name!.toLowerCase());
+  expect(told.toSorted()).toEqual(names.toSorted());
+});
+test("what we tell people to name an attribute in Attio is what we look for, and every gap has its words", () => {
+  const all = Object.entries(WANTED).filter(([object]) => object !== "companies").flatMap(([object, fields]) => Object.keys(fields).map((field) => `${object}_${field}`));
+  expect(missingHelp("attio", all)!.what).toHaveLength(all.length);
+  const told = missingHelp("attio", all)!.steps.join(" ").matchAll(/(?:add|,|and) ([A-Z][a-z ]+) \(type (\w+)\)/g);
+  const names = Object.values(WANTED).flatMap((fields) => Object.values(fields).map((one: { names: readonly string[]; types: readonly string[] }) => one));
+  const found = [...told].map(([, name, type]) => names.some((one) => one.names.includes(name!.toLowerCase()) && one.types.includes(type!.toLowerCase())));
+  expect(found).toEqual(all.map(() => true));
+});
+
 test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {
   for (const { kind, title, routes } of (await read()).tools) {
     const help = routes.find((way) => way.route === "direct")?.needsKey;
@@ -98,7 +142,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^(outlook\.office\.com|(support|learn)\.microsoft\.com|(developers|myaccount)\.google\.com|developers\.hubspot\.com|help\.salesforce\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
+      expect(new URL(url).host, url).toMatch(/^(outlook\.office\.com|(support|learn)\.microsoft\.com|(developers|myaccount)\.google\.com|developers\.hubspot\.com|help\.salesforce\.com|attio\.com|support\.pipedrive\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));

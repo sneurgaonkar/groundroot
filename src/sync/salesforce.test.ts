@@ -1,6 +1,6 @@
 // Salesforce from end to end: the real connector, sync and numbers, with only the tool itself made up.
 import { env } from "cloudflare:workers";
-import { asc, eq, like } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { openConnector } from "../connectors/index.ts";
 import { uploadRoutes } from "../connectors/csv/routes.ts";
@@ -8,40 +8,16 @@ import { openSettings, sealSettings } from "../connectors/settings.ts";
 import { connectionRoutes } from "../connectors/routes.ts";
 import { longId } from "../connectors/salesforce/ids.ts";
 import { CLIENT_ID, HOST, onSalesforce, questions, SECRET, settings, sfId, short, type Options, type Records } from "../connectors/salesforce/test-fake.ts";
-import { answerWith, json } from "../connectors/test-helpers.ts";
-import { activities, companies, dealEvents, deals, leads, people, sources, syncCursors, user, workspace } from "../db/schema.ts";
-import { METRICS, readBridge, readFollowups, readMetric, readRows, readWeeks, type MetricId, type MetricsContext } from "../metrics/index.ts";
-import { as, db, freshInstall, request } from "../ops/test-helpers.ts";
+import { activities, companies, deals, leads, people, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { readFollowups, type MetricsContext } from "../metrics/index.ts";
+import { as, db, request } from "../ops/test-helpers.ts";
 import { addPrints, recordPrint } from "../your-data/forgotten.ts";
 import { addSource, count, later, noted, sourceOf, sync, TUESDAY } from "./test-kit.ts";
 import { runSync, type Steps } from "./run.ts";
+import { addOurs, COMPANIES, DEALS, ownerNow, OWNERS, PEOPLE, sameAsHubspot, STAGES, steps } from "./test-company.ts";
 
-const ZONE = "America/New_York";
-const addOurs = () => db.insert(workspace).values({ id: "workspace", name: "Harbor Lane", timeZone: ZONE, currency: "USD" });
 beforeEach(async () => { await addOurs(); });
 afterEach(() => void vi.restoreAllMocks());
-
-// --- One made-up company, told once and written down in the words of both tools ---
-type Person = { n: number; name: string; email: string; came: string; source: string; /** The day sales took them over. */ taken?: string; company?: number };
-type Step = { at: string; stage: string; amount: number; close: string };
-type Deal = { n: number; name: string; company: number; owner: number; source: string; steps: Step[]; /** A later owner. */ moved?: { at: string; to: number } };
-const COMPANIES = [{ n: 1, name: "Brightwave Studio", domain: "brightwave.example", employees: 40 }, { n: 2, name: "Fernhill Clinic", domain: "fernhill.example", employees: 220 }];
-const OWNERS = [{ n: 1, first: "Maya", last: "Ferris" }, { n: 2, first: "Jonas", last: "Reed" }];
-const STAGES = [{ id: "Discovery", open: true, won: false }, { id: "Proposal", open: true, won: false }, { id: "Closed Won", open: false, won: true }, { id: "Closed Lost", open: false, won: false }];
-const SOURCES: Record<string, { hubspot: string; detail?: string }> = { "Organic search": { hubspot: "ORGANIC_SEARCH" }, "Paid search": { hubspot: "PAID_SEARCH" }, Referral: { hubspot: "REFERRALS" }, "Email marketing": { hubspot: "EMAIL_MARKETING" } };
-const PEOPLE: Person[] = [
-  { n: 1, name: "Ada Birch", email: "ada@brightwave.example", came: "2026-12-15T15:00:00Z", source: "Paid search" }, { n: 2, name: "Ivo Lund", email: "ivo@brightwave.example", came: "2026-12-29T15:00:00Z", source: "Referral" },
-  { n: 3, name: "Nela Moss", email: "nela@fernhill.example", came: "2026-12-30T02:00:00Z", source: "Organic search", taken: "2027-01-05", company: 2 }, { n: 4, name: "Otto Vale", email: "otto@fernhill.example", came: "2027-01-06T15:00:00Z", source: "Paid search", taken: "2027-01-07", company: 2 },
-  { n: 5, name: "Rhea Sund", email: "rhea@brightwave.example", came: "2027-01-07T15:00:00Z", source: "Email marketing" }, { n: 6, name: "Tova Hale", email: "tova@brightwave.example", came: "2026-11-02T15:00:00Z", source: "Referral", taken: "2026-11-09", company: 1 },
-];
-const DEALS: Deal[] = [
-  { n: 1, name: "Brightwave, 40 seats", company: 1, owner: 1, source: "Paid search", steps: [{ at: "2026-11-10T15:00:00Z", stage: "Discovery", amount: 12000, close: "2026-12-20" }, { at: "2026-12-16T15:00:00Z", stage: "Proposal", amount: 15000.5, close: "2027-01-08" }, { at: "2027-01-08T15:00:00Z", stage: "Closed Won", amount: 15000.5, close: "2027-01-08" }] },
-  { n: 2, name: "Fernhill, pilot", company: 2, owner: 1, source: "Organic search", moved: { at: "2026-12-10T15:00:00Z", to: 2 }, steps: [{ at: "2026-12-02T15:00:00Z", stage: "Discovery", amount: 8000, close: "2026-12-31" }, { at: "2026-12-28T15:00:00Z", stage: "Discovery", amount: 8000, close: "2027-02-15" }, { at: "2027-01-06T15:00:00Z", stage: "Proposal", amount: 9500, close: "2027-02-15" }] },
-  { n: 3, name: "Fernhill, second site", company: 2, owner: 2, source: "Referral", steps: [{ at: "2026-12-22T15:00:00Z", stage: "Discovery", amount: 4000, close: "2027-01-07" }, { at: "2027-01-07T15:00:00Z", stage: "Closed Lost", amount: 4000, close: "2027-01-07" }] },
-  { n: 4, name: "Brightwave, add-on", company: 1, owner: 2, source: "Email marketing", steps: [{ at: "2027-01-05T15:00:00Z", stage: "Discovery", amount: 2500, close: "2027-03-01" }] },
-];
-const midnight = (day: string) => `${day}T05:00:00Z`;
-const ownerNow = (one: Deal) => one.moved?.to ?? one.owner;
 
 const inSalesforce = (): Records => ({
   Account: COMPANIES.map(({ n, name, domain, employees }) => ({ Id: sfId("001", n), Name: name, Website: `https://www.${domain}/`, NumberOfEmployees: employees, Industry: "Services" })),
@@ -55,72 +31,7 @@ const inSalesforce = (): Records => ({
   OpportunityFieldHistory: DEALS.flatMap(({ n, owner, moved }) => (moved ? [{ Id: sfId("017", n), OpportunityId: sfId("006", n), Field: "Owner", OldValue: sfId("005", owner), NewValue: sfId("005", moved.to), CreatedDate: moved.at }] : [])),
 });
 
-function onHubspot(): void {
-  const stageId = (id: string) => `s${STAGES.findIndex((one) => one.id === id)}`;
-  const sourceOfIt = (source: string) => ({ hs_analytics_source: SOURCES[source]!.hubspot });
-  const all: Record<string, object[]> = {
-    companies: COMPANIES.map(({ n, name, domain, employees }) => ({ id: String(n), properties: { name, domain, numberofemployees: String(employees), industry: "Services" } })),
-    contacts: PEOPLE.map(({ n, name, email, came, source, taken, company }) => ({ id: String(n), properties: { firstname: name.split(" ")[0], lastname: name.split(" ")[1], email, createdate: came, associatedcompanyid: company ? String(company) : null, hs_v2_date_entered_salesqualifiedlead: taken ? midnight(taken) : null, ...sourceOfIt(source) } })),
-    deals: DEALS.map((one) => {
-      const last = one.steps.at(-1)!, stage = STAGES.find(({ id }) => id === last.stage)!;
-      const through = (make: (step: Step) => string) => one.steps.map((step) => ({ value: make(step), timestamp: step.at }));
-      return {
-        id: String(one.n), associations: { companies: { results: [{ id: String(one.company), type: "deal_to_company" }] } },
-        properties: { dealname: one.name, dealstage: stageId(last.stage), pipeline: "default", hubspot_owner_id: String(ownerNow(one)), amount: String(last.amount), deal_currency_code: "USD", createdate: one.steps[0]!.at, closedate: midnight(last.close), hs_is_closed: String(!stage.open), hs_is_closed_won: String(stage.won), ...sourceOfIt(one.source) },
-        propertiesWithHistory: { dealstage: through(({ stage: at }) => stageId(at)), amount: through(({ amount }) => String(amount)), closedate: through(({ close }) => midnight(close)), hubspot_owner_id: [{ value: String(one.owner), timestamp: one.steps[0]!.at }, ...(one.moved ? [{ value: String(one.moved.to), timestamp: one.moved.at }] : [])] },
-      };
-    }),
-  };
-  answerWith(({ path, url }) => {
-    if (path.startsWith("/crm/pipelines/")) return json({ results: [{ id: "default", label: "Opportunities", displayOrder: 0, stages: STAGES.map(({ id, open, won }, i) => ({ id: stageId(id), label: id, displayOrder: i, metadata: { isClosed: String(!open), probability: won ? "1.0" : open ? "0.4" : "0.0" } })) }] });
-    if (path.startsWith("/crm/owners/")) return json({ results: url.searchParams.get("archived") === "true" ? [] : OWNERS.map(({ n, first, last }) => ({ id: String(n), firstName: first, lastName: last, email: `${first.toLowerCase()}@harborlane.example` })) });
-    if (path.startsWith("/marketing/")) return json({ results: [] });
-    return json({ results: all[path.split("/").at(-1)!] });
-  });
-}
-
-/** Everything on the Numbers page that comes from a CRM, without the name of the tool. */
-async function numbers() {
-  const ctx: MetricsContext = { db, workspace: (await db.select().from(workspace))[0]!, now: later(0) };
-  const ids: MetricId[] = ["leads", "qualified_leads", "deals_created", "deals_created_value", "open_pipeline", "pushed_deals", "pushed_value", "won_revenue", "win_rate"];
-  const periods = [{ from: "2027-01-04", to: "2027-01-10" }, { from: "2026-12-28", to: "2027-01-03" }, { from: "2026-11-01", to: "2026-12-31" }, { from: "2027-01-01", to: "2027-01-11" }];
-  const found: Record<string, unknown> = {};
-  for (const id of ids) {
-    expect(METRICS).toContain(id);
-    found[`${id} by week`] = (await readWeeks(ctx, id, 10)).map(({ value, weekStart }) => [weekStart, value]);
-    for (const period of periods) {
-      const { value, parts, currency, complete } = await readMetric(ctx, id, period);
-      found[`${id} ${period.from}`] = { value, parts, currency, complete };
-      if (id !== "win_rate") { const { rows } = await readRows(ctx, id, period); found[`${id} rows ${period.from}`] = rows.map((row) => JSON.parse(JSON.stringify(row, (key, value: unknown) => (key === "id" || key === "link" ? undefined : value))) as object)
-        // Rows of equal size come in the order of their IDs, which are made at random.
-        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))); }
-    }
-  }
-  for (const period of periods) { const { parts, notes: _notes, ...bridge } = await readBridge(ctx, period) as unknown as Record<string, unknown>; found[`bridge ${period.from}`] = { parts, ...bridge }; }
-  return found;
-}
-const steps = async () => (await db.select({ deal: deals.name, field: dealEvents.field, from: dealEvents.oldValue, to: dealEvents.newValue, at: dealEvents.happenedAt, origin: dealEvents.origin }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId)).orderBy(asc(deals.name), asc(dealEvents.happenedAt), asc(dealEvents.field)));
-
-test("the same company gives the same numbers through HubSpot and through Salesforce", async () => {
-  onHubspot();
-  await addSource("s1", { kind: "hubspot" }, { key: "pat-na1-made-up" });
-  expect(await sync({ open: openConnector } as never)).toMatchObject({ status: "ok" });
-  const [hubspot, itsSteps] = [await numbers(), await steps()];
-  // Not the same because both are empty.
-  expect(hubspot["leads 2026-11-01"]).toMatchObject({ value: 4, complete: true });
-  expect(hubspot["qualified_leads 2027-01-04"]).toMatchObject({ value: 2 });
-  expect(hubspot["won_revenue 2027-01-04"]).toMatchObject({ value: 1_500_050 });
-  expect(hubspot["open_pipeline 2027-01-04"]).toMatchObject({ value: 1_200_000 });
-  expect(hubspot["pushed_deals 2026-12-28"]).toMatchObject({ value: 1 });
-
-  await freshInstall();
-  await addOurs();
-  onSalesforce(inSalesforce(), { most: 3 });
-  await addSource("s1", { kind: "salesforce" }, settings);
-  expect(await sync({ open: openConnector } as never, { twice: true })).toMatchObject({ status: "ok" });
-  expect(await numbers()).toEqual(hubspot);
-  expect(await steps()).toEqual(itsSteps);
-});
+test("the same company gives the same numbers through HubSpot and through Salesforce", () => sameAsHubspot("salesforce", settings, () => void onSalesforce(inSalesforce(), { most: 3 })));
 
 // --- From a file to the connection ---
 const routes = [...connectionRoutes, ...uploadRoutes];

@@ -48,6 +48,8 @@ It is read again every night.
 | --- | --- | --- |
 | HubSpot | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
 | [Salesforce](salesforce.md) | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
+| [Attio](attio.md) | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
+| [Pipedrive](pipedrive.md) | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
 | Another CRM | Leads, qualified leads, pipeline, won revenue | File or Google Sheet |
 | Google BigQuery | Companies, contacts and deals from tables you name | Key |
 | Google Analytics | Visits and key actions by channel | Key or file |

@@ -96,6 +96,17 @@ export const TOOLS: Record<ToolKind, Tool> = {
     routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS, activity: ["email", "call", "meeting", "task"],
     silentMeetings: true, // A standard event has no field for how it ended.
   },
+  attio: {
+    kind: "attio", title: "Attio", description: "Your CRM: companies, people and deals.",
+    brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS, activity: ["call", "meeting", "task"],
+    silentMeetings: true, // It says who accepted, and not who came.
+  },
+  pipedrive: {
+    kind: "pipedrive", title: "Pipedrive", description: "Your CRM: organizations, people and deals.",
+    brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS, activity: ["call", "meeting", "task"],
+  },
   google_analytics: {
     kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
     brings: "Visits and key actions by channel, one total a day.",

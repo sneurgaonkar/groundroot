@@ -1,5 +1,7 @@
 // The guide is read in the app and on GitHub. Both must find every page.
 import { describe, expect, test } from "vitest";
+import { WANTED } from "../connectors/attio/fields.ts";
+import { WANTED as IN_PIPEDRIVE } from "../connectors/pipedrive/fields.ts";
 import { NEEDED } from "../connectors/salesforce/fields.ts";
 import { GUIDE, guideLink, helpFor } from "./guide.ts";
 import { type Block, type Inline, parseMarkdown } from "./markdown.ts";
@@ -46,6 +48,12 @@ test("the Salesforce page names every field that Groundroot asks for, except tho
     const row = files["../../docs/guide/salesforce.md"]!.split("\n").find((line) => line.startsWith(`| ${tab} |`))!;
     for (const [field, label] of Object.entries(fields)) if (!always.includes(label) || field === "AccountId") expect(row, `${tab}: ${label}`).toContain(label);
   }
+});
+test.each([["attio", WANTED], ["pipedrive", IN_PIPEDRIVE]])("the page about %s names everything that Groundroot looks for, in its order", (page, all) => {
+  const rows = files[`../../docs/guide/${page}.md`]!.split("\n").filter((line) => line.startsWith("| The ")).map((line) => line.toLowerCase());
+  const wanted = Object.values<object>(all).flatMap((fields) => Object.values(fields).map(({ names }: { names: readonly string[] }) => names.filter((name) => name !== "categories").join(", ")));
+  expect(rows).toHaveLength(wanted.length);
+  for (const names of wanted) expect(rows.some((row) => row.includes(`| ${names}`)), names).toBe(true);
 });
 test("a link in the guide can't lead to anything else", () => {
   for (const bad of ["javascript:alert(1)", "http://plain.example/", "../../secrets.md", "nowhere.md", "/people"]) expect(guideLink(bad)).toBeNull();

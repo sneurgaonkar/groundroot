@@ -8,6 +8,12 @@ import { useSignedIn } from "../../web/session.tsx";
 import { Steps } from "./connect.tsx";
 import type { Connection, ToolShown } from "./output.ts";
 
+/** What isn't in the list, and why, for each tool that offers less than HubSpot. */
+const NOT_OFFERED: Partial<Record<ToolShown["kind"], string>> = {
+  salesforce: "Notes and the text of emails aren’t offered, because Groundroot doesn’t read them in Salesforce. Emails that Einstein Activity Capture shows can’t be read either.",
+  pipedrive: "Lunch counts as a meeting, and every type of activity that your company made itself counts as a task. Emails and notes aren’t offered: Pipedrive has no list of all emails, and a note is nothing but its text.",
+  attio: "Calls, meetings and tasks need more scopes for your token. The guide says which. Emails and notes aren’t offered: Attio opens its list of emails only to programs it has let in, and a note is nothing but its text. Meetings with nobody from Attio in them are left out.",
+};
 type MissingProps = { missing: NonNullable<Connection["missing"]> };
 export function Missing({ missing }: MissingProps) {
   const { isOwner } = useSignedIn();
@@ -54,7 +60,7 @@ export function PickActivity({ tool, activity, onClose, refresh }: PickProps) {
               <p className="muted">It is deleted after as many days as your call transcripts. Editors can find it with Ask. Readers can too, if you let them open call transcripts in Settings. Other emails are never copied.</p>
             </div>
           </fieldset>}
-          <p className="muted">{tool.kind === "salesforce" ? "Notes and the text of emails aren’t offered, because Groundroot doesn’t read them in Salesforce. Emails that Einstein Activity Capture shows can’t be read either." : "Emails need one more box for your key: sales-email-read."} What you untick is deleted here, and stays in {tool.title}.</p>
+          <p className="muted">{NOT_OFFERED[tool.kind] ?? "Emails need one more box for your key: sales-email-read."} What you untick is deleted here, and stays in {tool.title}.</p>
         </Form>
       </div>
     </Dialog>

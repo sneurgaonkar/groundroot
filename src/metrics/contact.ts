@@ -26,7 +26,7 @@ export type ContactKind = (typeof CONTACT_KINDS)[number];
 const LATE_MS = LATE_AFTER_HOURS * 60 * 60_000;
 
 export type Knowledge = {
-  /** "none": no CRM that can tell. "off": not all of it is copied. "reading": the first copy isn't finished. */
+  /** "none": no CRM that can tell, such as Attio or Pipedrive, which give no emails. "off": not all of it is copied. "reading": the first copy isn't finished. */
   state: "ok" | "none" | "off" | "reading";
   sample: boolean;
   /** The connections that bring activity. */
@@ -65,6 +65,8 @@ export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "no
   const nothing = { sample: false, sourceIds: found.map((one) => one.id), told, tools: tools.map(({ title }) => title), silent: tools.filter((one) => one.silentMeetings).map(({ title }) => title), through: null, late: false };
   if (found.length === 0) return { ...nothing, state: "none", missing: [...wanted] };
   const missing = wanted.filter((kind) => !isPicked(kind));
+  // What a CRM doesn't give, nobody can switch on.
+  if (missing.some((kind) => found.some(({ kind: tool }) => !TOOLS[tool as ToolKind].activity!.includes(kind)))) return { ...nothing, state: "none", missing };
   if (missing.length > 0) return { ...nothing, state: "off", missing };
   const times = wanted.flatMap(timesOf);
   if (times.includes(null)) return { ...nothing, state: "reading", missing: [] };

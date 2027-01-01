@@ -34,7 +34,7 @@ import { TOTAL } from "./posthog/index.ts";
 import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, allowedActions, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
-import { takeOver, uploadedBefore } from "./salesforce/takeover.ts";
+import { takeOver, uploadedBefore } from "./takeover.ts";
 import { look, readAddress, readSheet, sheetsApi, findTab, uploadOf, type Sheet } from "./sheets/index.ts";
 import { readsSheet, syncs, TOOLS } from "./tools.ts";
 import { checkMatch } from "./csv/import.ts";
@@ -276,11 +276,11 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           await save({ ...settings, waiting: { key: next.key!, startedAt: now.toISOString() } });
           return { next: "choose", id };
         }
-        // Files and sheets from this Salesforce that came in under "Another CRM" keep their history here.
-        const moved = kind === "salesforce" && !found ? await checked(ctx, "connection.connect", id, () => uploadedBefore(db, next)) : null;
+        // Files and sheets from this same CRM that came in under "Another CRM" keep their history here.
+        const moved = found ? null : await checked(ctx, "connection.connect", id, () => uploadedBefore(db, kind, next));
         if (moved) {
           const { sheet: _sheet, ...had } = await openSettings(env, moved);
-          const { checks: still, statements } = takeOver(db, moved, TOOLS.salesforce.title, allowedActions(kind));
+          const { checks: still, statements } = takeOver(db, kind, moved, TOOLS[kind].title, allowedActions(kind));
           const row = await switchRoute(ctx, moved, { route: "direct", settings: { ...had, key: next.key } }, { openConnector, otherTool: true, checks: { ...checks, ...still }, alongside: [...statements, audit(ctx, "connection.connect", moved.id)] });
           return load(ctx, { ...row, kind }, next);
         }
