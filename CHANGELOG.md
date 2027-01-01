@@ -7,6 +7,8 @@ What's new in each version, in words a marketer can use. Newest first. A version
 The groundwork. It isn't ready for real customer data yet.
 
 - Set up the Brain from your website. Type its address, add your help docs or files, and Groundroot reads them, looks at what others say about you and your competitors, and drafts facts with their sources. You approve them part by part: Overview, Product, Features, FAQ, Sales enablement, Competitors, Go-to-market and How we count.
+- Help, at the top of every page. It opens the page about what you are looking at: what it is good for, the steps, and what it does not do. Sixteen short pages, the same ones as in docs/guide.
+- Documents and drafts show tables as tables.
 - A new look on every page, by one written design guideline (docs/design.md): one calm sheet without boxes, titles in the margin, and color only where it means something. Home opens with the one thing that stands out most, and the picture of its weeks.
 - Light is the standard now, also on a computer that is set to dark. A switch behind your initials, on the top right, turns on dark mode, and your browser remembers it.
 - Ask AI opens at the right of any page, so that you can keep reading while you ask. The chat stays when you go to another page.

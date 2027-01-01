@@ -71,7 +71,7 @@ const SAYS: Record<AutomationInput["when"], [key: string, text: RegExp]> = {
   deal_pushed: ["deal_pushed:deal-1:e1", /^An open deal of \$5,000 moved to a later month\. It is now due to close on May 1, 2027\. /],
   page_changed: ["page_changed:o1", /^A page you watch on prices\.quillfold\.example changed\. Open Signals in Groundroot to read what is new\.$/],
   review_approved: ["review_approved:r1", /^A weekly review is approved\. /],
-  decision_opened: ["decision_opened:d1", /^A new question is waiting for an answer\. It is the only one\. Open Company brain in Groundroot to answer\.$/],
+  decision_opened: ["decision_opened:d1", /^A new question is waiting for an answer\. It is the only one\. Open Brain in Groundroot to answer\.$/],
   proposals_waiting: ["proposals_waiting:2027-03-03", /^2 clean-up suggestions are waiting\. /],
 };
 

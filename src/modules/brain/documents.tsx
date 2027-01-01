@@ -7,7 +7,7 @@ import { Button, Dialog, Load, Rows, Section } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { useBrain } from "./shared.tsx";
-import { Text } from "./Text.tsx";
+import { Text } from "../../web/text.tsx";
 import { keyFrom } from "./words.ts";
 
 type Doc = Returns<"document">;

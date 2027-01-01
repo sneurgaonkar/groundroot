@@ -6,7 +6,7 @@ import { approved, call, db, FACT, seedPeople } from "../../brain/test-helpers.t
 import { openDecision, proposeFact } from "../../brain/index.ts";
 import { cleanText } from "../../brain/values.ts";
 import { documents, factSources } from "../../db/schema.ts";
-import { inline, parseMarkdown, safeLink } from "./markdown.ts";
+import { inline, parseMarkdown, safeLink } from "../../web/markdown.ts";
 import { job } from "./job.ts";
 import { main, output, type Playbook } from "./output.ts";
 import { detailsOf, fromRows, keyFrom, toRows } from "./words.ts";
@@ -88,6 +88,12 @@ describe("Markdown", () => {
     expect(inline(`[x](${address})`).every((part) => typeof part === "string")).toBe(true);
   });
   test("a tag stays text, and hard input is quick", () => {
+    expect(parseMarkdown("Plans\n| Plan | Price |\n| --- | ---: |\n| **Standard** | $9 |\n| a \\| b |\n\nEnd | of it")).toEqual([
+      { kind: "paragraph", parts: ["Plans"] },
+      { kind: "table", head: [["Plan"], ["Price"]], rows: [[[{ kind: "strong", parts: ["Standard"] }], ["$9"]], [["a | b"], []]] },
+      { kind: "paragraph", parts: ["End | of it"] },
+    ]);
+    expect(parseMarkdown("a | b\n---")).toEqual([{ kind: "paragraph", parts: ["a | b"] }, { kind: "rule" }]);
     expect(parseMarkdown("<img src=x onerror=alert(1)>")).toEqual([{ kind: "paragraph", parts: ["<img src=x onerror=alert(1)>"] }]);
     const start = performance.now();
     for (const hard of ["*", "[", "**a ", "`", ">", "[a](", "_a ", "- "]) parseMarkdown(cleanText(hard.repeat(200_000 / hard.length)));

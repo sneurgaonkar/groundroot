@@ -9,7 +9,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
 | **A key** (HubSpot, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, or 15 for Google | Nobody else |
-| **A file** (every tool but Slack) | An export from the tool | Nobody else |
+| **A file** (HubSpot, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -224,7 +224,7 @@ If some calls are missing, share them in Fathom with the person who made the key
 
 You can also upload transcripts as files. [Bring in your calls](calls.md) says how, and how calls find their company and deal.
 
-## Slack notes
+## Slack
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
 **Shares:** nothing. Groundroot can only post to the one channel you pick. It can't read messages, or see your channels or people.

@@ -1,6 +1,6 @@
 // A draft on its way to another program: as plain text, or with its headings,
 // lists and bold words. Nothing in a draft can become a tag.
-import { type Block, type Inline, parseMarkdown } from "../brain/markdown.ts";
+import { type Block, type Inline, parseMarkdown } from "../../web/markdown.ts";
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (sign) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[sign]!);
 const inHtml = (parts: Inline[]): string => parts.map((part) =>
@@ -15,6 +15,10 @@ const html = (block: Block): string => {
     case "paragraph": return `<p>${inHtml(block.parts)}</p>`;
     case "code": return `<pre>${escape(block.text)}</pre>`;
     case "quote": return `<blockquote>${block.blocks.map(html).join("")}</blockquote>`;
+    case "table": {
+      const row = (cells: Inline[][], tag: "th" | "td") => `<tr>${cells.map((cell) => `<${tag}>${inHtml(cell)}</${tag}>`).join("")}</tr>`;
+      return `<table><thead>${row(block.head, "th")}</thead><tbody>${block.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
+    }
     case "rule": return "<hr>";
     case "list": { const tag = block.ordered ? "ol" : "ul"; return `<${tag}>${block.items.map((item) => `<li>${inHtml(item)}</li>`).join("")}</${tag}>`; }
   }
@@ -24,6 +28,7 @@ const plain = (block: Block): string => {
     case "heading": case "paragraph": return inText(block.parts);
     case "code": return block.text;
     case "quote": return block.blocks.map(plain).join("\n\n");
+    case "table": return [block.head, ...block.rows].map((cells) => cells.map(inText).join("\t")).join("\n");
     case "rule": return "---";
     case "list": return block.items.map((item, i) => `${block.ordered ? `${i + 1}.` : "-"} ${inText(item)}`).join("\n");
   }

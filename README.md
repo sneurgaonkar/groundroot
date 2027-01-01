@@ -16,6 +16,10 @@ What helps most right now:
 - **Setup stories.** Tell us where you got stuck setting up a tool like this.
 - **Doc fixes.** Anything unclear or misspelled.
 
+## What it does, and how to use it
+
+[The guide](docs/guide/README.md) is short and needs no technical knowledge. Start with [what Groundroot is, and what you get from it](docs/guide/what-it-is.md), [your first hour](docs/guide/get-started.md) or [where to start in your job](docs/guide/by-role.md). The same pages are in the app, under **Help**.
+
 ## Run it on your laptop
 
 You need [Node](https://nodejs.org), in the version named in `.nvmrc`. You don't need a Cloudflare account, a connection account or an AI key.

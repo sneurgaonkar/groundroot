@@ -6,6 +6,7 @@ import type { AskPanelProps } from "../core/module.ts";
 import { fixedFor, GROUPS } from "../core/page-list.ts";
 import { Account } from "./account.tsx";
 import { call } from "./api.ts";
+import { helpFor } from "./guide.ts";
 import { Icon, iconFor } from "./icons.tsx";
 import { later } from "./later.tsx";
 import { nameOf, Palette, pressable, remember } from "./palette.tsx";
@@ -136,8 +137,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             <aside className="sample" aria-label="Sample data"><strong className="tag warn">Sample data</strong> <span>{sampleMixed ? "Some numbers are your own now. The ones marked “Sample” are from Quillmere Shifts, a made-up company." : "You're looking at Quillmere Shifts, a made-up company."}{" "}
               {isOwner && <Link to="/settings#sample">{sampleMixed ? "Remove the sample" : "Remove it"}</Link>}</span></aside>
           )}
-          <section className="topbar-does" aria-label="Ask and your account">
+          <section className="topbar-does" aria-label="Ask, help and your account">
             {canAsk && pathname !== ASK && <button ref={askButton} type="button" className="button quiet" aria-expanded={beside} onClick={() => (beside ? closeAsk() : ask(""))}><Icon name="ask" size={16} />Ask AI</button>}
+            {!pathname.startsWith("/help") && <Link className="button quiet" to={helpFor(pathname)}><Icon name="help" size={16} />Help</Link>}
             <Account dark={dark} setDark={setDark} leaving={leaving} signOut={signOut} />
           </section>
         </div>

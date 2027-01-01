@@ -31,7 +31,7 @@ Install only one Groundroot per Cloudflare account. Two in one account can end u
 7. Enter the setup code and create your account.
 8. Set up two-step sign-in: type your password again, scan the picture with your authenticator app, and type the code it shows. Nothing else opens before that.
 9. **Save the ten backup codes** in your password manager or on paper. Each one gets you in once without your phone. Groundroot shows them only now.
-10. Look around the sample company.
+10. Give it your website to build your knowledge base, or look around the sample company first.
 
 ## After the install
 

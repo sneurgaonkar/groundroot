@@ -8,7 +8,7 @@ import { when } from "../../web/format.ts";
 import { Button, Confirm, ErrorNote, LateNote, Load, Tag } from "../../web/parts.tsx";
 import { useOpenLink, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
-import { Text } from "../brain/Text.tsx";
+import { Text } from "../../web/text.tsx";
 import { Claims } from "./claims.tsx";
 import { place, toHtml, toPlain, without } from "./copy.ts";
 import { Export, Review, type Stop } from "./review.tsx";

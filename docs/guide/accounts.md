@@ -1,0 +1,56 @@
+# Get ready for a meeting, and follow up
+
+Accounts puts what you know about a company on one page, and gives you a short brief before each meeting. Follow-ups lists the customers who wait to hear from you.
+
+## What you can do with it
+
+- Walk into a call knowing the deal, the last contact and what the customer last said.
+- Get three questions to ask, each with the record it comes from.
+- See whether a company fits your ideal customer, with the reason.
+- Find the email that nobody answered.
+- Catch an open deal before it goes cold.
+
+## Do it
+
+### Read tomorrow's briefs
+
+Briefs are for owners and editors. They need a CRM and a calendar connected.
+
+1. Open **Accounts** and press **Open tomorrow's briefs**. Briefs are written at 6 PM the day before and checked again in the morning.
+2. Read **Who's coming**, **Where things stand**, **What they last said** and **Ask them**. Each fact links to where it comes from.
+3. Press **Copy** or **Print** to take it with you.
+4. If a meeting has no brief yet, press **Make a brief now**. If something changed since it was written, press **Make it again**.
+
+### Look up a company
+
+1. Open **Accounts**, type a name into **Find a company**, and press **Find**.
+2. Open the company to see its deals, what they said, promises from calls and what happened day by day.
+
+### Work through your follow-ups
+
+This needs HubSpot, connected with a key, with emails, calls and meetings copied.
+
+1. Open **Follow-ups**. You see **Waiting for an answer**, **After a meeting** and **Gone quiet**.
+2. Get back to the customer in your own email or by phone. Nothing is sent from here.
+3. Press **Done**. Or press **Later** and pick a day, up to 90 days ahead.
+
+If the page says it doesn't know who you are in the CRM, an owner can link you under **Follow-ups**, **Who is who**.
+
+## Good to know
+
+- No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.
+- Without the AI you still get the facts and quotes, but no summary or questions.
+- Groundroot can't tell whether a promise from a call was kept.
+- The follow-up list starts with an email unanswered for one business day, a meeting with nothing after it for three, and an open deal without contact for seven days. An owner can change these under **Who is who**.
+- An email that never reached your CRM is unknown here. Press **Done** if you already answered.
+- If emails, calls or meetings aren't shared, the page says so and lists nobody. That is better than saying someone waits when they don't.
+- You see your own list. Owners can open anyone's.
+- **Your activity** shows your own emails, calls, meetings and won deals by week. Nobody else sees it here. Owners get team totals without names.
+- Readers see companies and deals, but not briefs, contacts' names or the titles of meetings, calls and emails. They can't press **Done**.
+
+## More
+
+- [Accounts and briefs in detail](../accounts.md)
+- [Follow-ups in detail](../follow-ups.md)
+- [Connect your tools](connections.md)
+- [Hear what customers say](voices.md)

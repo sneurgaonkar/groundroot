@@ -40,7 +40,7 @@ HubSpot's permission covers everything about a deal. Groundroot has its own rule
 
 1. Pick the deals, or none for all of them, and press **Set new dates**.
 2. Type the new date for each, next to the old one. You can enter one date for all.
-3. Press **Change**. That is the approval. Up to 100 deals go in one batch.
+3. Press the button that says **Change** and how many deals. That is the approval. Up to 100 deals go in one batch.
 
 The page then shows where each deal stands:
 

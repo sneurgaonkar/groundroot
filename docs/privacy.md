@@ -164,7 +164,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.
 - **A saved answer:** delete it on the Ask page. Only the person who saved it can see it. Removing a person deletes theirs too.
-- **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that quotes someone goes when you forget that person. If you only delete a call or disconnect a tool, the words that a draft took from it stay in the draft.
+- **A draft under Write:** open it and press "Delete draft". That deletes its earlier versions too. A draft that repeats a customer's words goes when you delete the call or forget the person.
 - **A file in the library:** its author or an owner opens it and presses "Delete".
 - **A topic under Write:** press "Delete" beside it. Its draft stays.
 - **Your voice profile:** open **Write, Your voice** and press "Delete my profile". Drafts in your voice stay, and so does what they tell. They can't be marked ready while they tell a story of yours.

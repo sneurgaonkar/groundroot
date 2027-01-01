@@ -214,7 +214,7 @@ function Companies() {
       {starting && (
         <Confirm title={`Ask ${starting.title} every month?`} yes="Switch it on" busyLabel="Switching on…" onClose={() => setStarting(null)} onYes={async () => { await call("switchAsking", { params: { kind: starting.kind }, body: { on: true } }); await done(`${starting.title} is asked from the next morning on.`); }}>
           <p><strong>Likely between {cents(cost.lowUsd)} and {cents(cost.highUsd)} a month</strong> for your {plural(willAsk, "question")}. What it really is depends on the model you picked and on how much it reads.</p>
-          <p>{starting.title} bills you directly. This is worked out from public prices of {day(cost.pricesFrom)}, and they can change. It doesn't count towards the AI limit in Settings, so also set a limit in your account there.</p>
+          <p>{starting.title} bills you directly. This is worked out from public prices of {day(cost.pricesFrom)}, and they can change. It doesn't count towards the monthly AI limit of Groundroot, so also set a limit in your account there.</p>
           <p>It is never asked more than {mostCalls} times a month, however many questions you add or tries fail.</p>
           <p>Your questions go to {starting.title}, and nothing else does.</p>
         </Confirm>

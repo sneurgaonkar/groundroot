@@ -104,7 +104,9 @@ test("a reader finds none of the owner's pages and actions", async ({ page, api 
   await page.getByRole("button", { name: "Search or do" }).click();
   for (const words of ["people", "invite", "forget", "runs"]) {
     await box(page).fill(words);
-    await expect(options(page)).toHaveCount(0);
+    // Help is for everyone, also where it explains what an owner does.
+    await expect(page.getByRole("combobox")).toHaveValue(words);
+    for (const group of ["On this page", "Do something", "Go to"]) await expect(page.getByRole("group", { name: group })).toHaveCount(0);
   }
   await box(page).fill("password");
   await options(page).filter({ hasText: "Settings" }).last().click();

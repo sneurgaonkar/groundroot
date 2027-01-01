@@ -32,7 +32,7 @@ A day starts at midnight in your workspace's time zone, also when the clocks cha
 
 "Usual" is the middle one of the eight whole weeks before. A count is above or below it only when it is at least five and at least 20% away, and luck alone would rarely do that. Money and rates have to be further away than those weeks normally move. This says that a number moved. It never says why.
 
-Home and Numbers start with "What stands out": up to three such numbers, how far off each is, and the channel or campaign where most of the difference is. For that, each part's usual level is its share of the eight weeks before, so the parts add up to the difference. A number whose data is late or not complete is named there and not judged.
+Home starts with "What stands out": up to three such numbers, how far off each is, and the channel or campaign where most of the difference is. For that, each part's usual level is its share of the eight weeks before, so the parts add up to the difference. A number whose data is late or not complete is named there and not judged.
 
 The [weekly review](weekly-review.md) uses the same rules for its findings, and splits each one further.
 

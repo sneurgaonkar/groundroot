@@ -98,7 +98,7 @@ function Workspace() {
         <SelectField name="currency" label="Currency" options={currencyChoices(workspace.currency)} value={workspace.currency} />
         <SelectField name="weekStartsOn" label="Weeks start on" options={WEEKDAYS} value={String(workspace.weekStartsOn)} />
         <SelectField name="fiscalYearStartMonth" label="Fiscal year starts in" options={MONTHS} value={String(workspace.fiscalYearStartMonth)} />
-        <CheckField name="readersSeeTranscripts" label="Readers may open full call transcripts" checked={workspace.readersSeeTranscripts} hint="Off means that only owners and editors can. If you copy what was written in your CRM, this also decides whether readers find it with Ask." />
+        <CheckField name="readersSeeTranscripts" label="Readers may open full call transcripts" checked={workspace.readersSeeTranscripts} hint="Off means that only owners and editors can, and readers see only the quotes marked safe to use. If you copy what was written in your CRM, this also decides whether readers find it with Ask." />
         <CheckField name="sellsByUsage" label="We sell by use" checked={workspace.sellsByUsage} hint="Adds a price calculator to the Playbook in the Brain, for plans with an allowance and a price for extra use." />
       </Form>
     </Section>
