@@ -2,6 +2,10 @@
 
 What's new in each version, in words a marketer can use. Newest first. A version without a date isn't out yet.
 
+## 0.1.1 - 2027-01-01
+
+- The tools that build and install Groundroot no longer use two packages with known security holes, `ws` and `esbuild`. The app itself never contained them, so nothing changes on screen and your database stays as it is.
+
 ## 0.1.0 - 2027-01-01
 
 The first release, and an alpha. Look around with the made-up company, or use a test account. **Don't put real customer data in it yet:** an outside security test and a few companies trying it out come first. Things can still change between versions. New here? Read [what Groundroot is](https://github.com/sneurgaonkar/groundroot/blob/main/docs/guide/what-it-is.md) and [your first hour](https://github.com/sneurgaonkar/groundroot/blob/main/docs/guide/get-started.md).
