@@ -189,7 +189,7 @@ function MakePart({ work, make, ask }: { work: Work; make: (week: Week) => Promi
   if (work.making.running) return null;
   return (
     <Section title="Make a review" note="One is made every Monday at 6 AM. You can also make one yourself.">
-      {work.ai !== "on" && <p className="muted">{work.ai === "off" ? "The AI is off." : "This month's AI limit is reached."} Reviews are complete without it, only plainer.</p>}
+      {work.ai !== "on" && <p className="muted">{work.ai === "off" ? "The AI is off." : "The AI limit is reached."} Reviews are complete without it, only plainer.</p>}
       {last.has === null && <div><Button kind="main" busy={busy} busyLabel="Starting…" onClick={() => void run(() => make(last))}>Make last week's review now</Button></div>}
       {failure && <ErrorNote failure={failure} />}
       <Form plain submit="Make this review" busyLabel="Starting…" onSubmit={(read) => start(work.weeks.find((week) => week.from === read("week"))!)}>

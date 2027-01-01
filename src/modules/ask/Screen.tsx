@@ -24,7 +24,7 @@ const FIRST_QUESTIONS = 6;
 const FIRST_EXAMPLES = 2;
 const HOW = {
   off: ["Typed questions are off.", "The AI is switched off here. The questions below work without it."],
-  limit: ["This month's AI limit is used up.", "Typed questions work again next month, or when an owner raises the limit. The questions below are free."],
+  limit: ["The AI limit is used up.", "Typed questions work again when the limit starts again, or when an owner raises the limit. The questions below are free."],
 } as const;
 
 /** Ask as a page. Its address says which chat is open. */

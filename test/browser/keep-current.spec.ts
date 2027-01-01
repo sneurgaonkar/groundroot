@@ -30,7 +30,7 @@ const SUGGESTIONS: Suggestion[] = [
 const FULL: KeepCurrent = {
   page: "keep-current", today: "2027-03-02", lookedAt: at("2027-03-02"), failed: false, suggestions: SUGGESTIONS,
   questions: [{ id: "q1", kind: "current", question: "Your website said something that doesn't fit an approved fact. Which one is right?", askedAt: at("2027-03-02"), facts: ["price.standard"], a: { label: "It stays as it is: The Standard plan is $9 per person.", detail: null, then: "It stays." }, b: { label: "It changed: The Standard plan is $10 per person.", detail: null, then: "It is retired." }, evidence: [{ label: "https://quillmere.example/pricing", text: "\"Standard plan: $10 per person\"" }] }],
-  unread: [{ what: "3 calls", why: "This month's AI limit is used up." }],
+  unread: [{ what: "3 calls", why: "The AI limit is used up." }],
   passed: [{ id: "f9", key: "feature.payroll", statement: "Hours go to payroll.", since: "2027-03-01" }],
   old: Array.from({ length: 12 }, (_, n) => ({ id: `o${n}`, key: `tone.rule_${n}`, statement: `Rule number ${n}.`, since: "2026-10-01" })),
   people: [{ id: "u1", name: "Maya Ortiz" }],
@@ -63,7 +63,7 @@ test("old and new stand side by side, and Approve sends exactly what was shown",
   const one = card(page, "Spanish");
   await expect(one.locator(".choose")).toHaveText([/Now.*Coming/, /Suggested.*Live/]);
   await expect(one.locator("blockquote")).toHaveText("“The Spanish texts went live for every clinic this morning.”");
-  await expect(page.getByRole("note")).toContainText("3 calls: This month's AI limit is used up.");
+  await expect(page.getByRole("note")).toContainText("3 calls: The AI limit is used up.");
   server.now({ subPage: pageOf({ ...FULL, suggestions: SUGGESTIONS.slice(1) }) });
   await page.getByRole("button", { name: "Approve: Spanish" }).press("Enter");
   await expect(page.locator(".said")).toHaveText("Approved: Spanish.");

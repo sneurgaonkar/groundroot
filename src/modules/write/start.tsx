@@ -118,7 +118,7 @@ export function Start({ view: { name, origin, recipe }, answer, topic }: { view:
           </div>
         )}
         {failure && <ErrorNote failure={failure} />}
-        {!withAi && <p className="muted">{body.ai === "off" ? "The AI is switched off here" : "This month's AI limit is used up"}, so you get the outline to write from by hand.</p>}
+        {!withAi && <p className="muted">{body.ai === "off" ? "The AI is switched off here" : "The AI limit is used up"}, so you get the outline to write from by hand.</p>}
         <div className="actions">
           {withAi && <Button type="submit" kind="main" busy={busy === "ai"} busyLabel="Writing…">Write a draft</Button>}
           <Button type={withAi ? "button" : "submit"} kind={withAi ? "plain" : "main"} busy={busy === "hand"} busyLabel="Opening…" onClick={withAi ? () => void start("hand") : undefined}>{withAi ? "Just give me the outline" : "Open the outline"}</Button>

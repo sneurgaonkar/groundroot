@@ -68,7 +68,7 @@ function Signals({ body: first }: { body: Body }) {
 
 const AI_NOTE = {
   off: "The AI is switched off, so changes show without a one-line summary.",
-  limit: "This month's AI limit is used up, so new changes show without a one-line summary.",
+  limit: "The AI limit is used up, so new changes show without a one-line summary.",
 } as const;
 
 function Changes() {

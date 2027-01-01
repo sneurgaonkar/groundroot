@@ -75,10 +75,10 @@ test("without AI, and when its limit is reached meanwhile, there is the outline"
   await expect(page).toHaveURL(OPEN);
   expect(server.last("createDraft").body).toMatchObject({ how: "hand" });
 
-  server.now({ module: writePage(), createDraft: new Refusal(429, "ai_limit", "This month's AI spending limit is used up.", "Ask an owner to raise it.") });
+  server.now({ module: writePage(), createDraft: new Refusal(429, "ai_limit", "The AI's spending limit is used up for now.", "Ask an owner to raise it.") });
   await page.goto("/m/write?recipe=battlecard");
   await button(page, "Write a draft").click();
-  await expect(page.getByRole("alert")).toContainText("This month's AI spending limit is used up.");
+  await expect(page.getByRole("alert")).toContainText("The AI's spending limit is used up for now.");
   await expect(button(page, "Open the outline")).toBeVisible();
 });
 

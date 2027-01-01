@@ -182,7 +182,7 @@ function MakePart({ body: { ai, month }, make, ask }: { body: Body; make: () => 
   const { busy, failure, run } = useAction();
   return (
     <Section title="Make one" note="One is drafted on the first morning of each month, with the numbers of the last four whole weeks.">
-      {ai !== "on" && <p className="muted">{ai === "off" ? "The AI is off." : "This month's AI limit is reached."} Summaries are complete without it, only plainer.</p>}
+      {ai !== "on" && <p className="muted">{ai === "off" ? "The AI is off." : "The AI limit is reached."} Summaries are complete without it, only plainer.</p>}
       {failure && <ErrorNote failure={failure} />}
       <div><Button busy={busy} busyLabel="Starting…" onClick={() => (month.has === "draft" ? ask() : void run(make))}>{month.has === null ? `Make the one for ${month.label}` : month.has === "draft" ? `Make the one for ${month.label} again` : `Make a new version for ${month.label}`}</Button></div>
     </Section>

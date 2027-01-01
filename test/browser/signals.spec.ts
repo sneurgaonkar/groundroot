@@ -71,7 +71,7 @@ test("a change shows the lines, what the AI wrote and where it's from, and pages
   await expect(pages.nth(4)).toContainText("We try again tomorrow.");
 });
 
-for (const [ai, words] of [["off", "The AI is switched off, so changes show without a one-line summary."], ["limit", "This month's AI limit is used up"]] as const) {
+for (const [ai, words] of [["off", "The AI is switched off, so changes show without a one-line summary."], ["limit", "The AI limit is used up"]] as const) {
   test(`with the AI ${ai}, the page works and says so`, async ({ page, api }) => {
     await api(answers({ ...FULL, ai, changes: [{ ...PRICES, summary: null }] }));
     await page.goto("/m/signals");

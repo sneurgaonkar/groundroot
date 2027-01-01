@@ -31,7 +31,7 @@ const NOTES: Record<Stored["ai"], string | null> = {
   written: null,
   nothing: "There's too little about this company yet for a summary or questions.",
   off: "The AI is switched off here, so there's no summary and no questions. The facts are complete.",
-  limit: "This month's AI limit is used up, so there's no summary and no questions. The facts are complete.",
+  limit: "The AI limit is used up, so there's no summary and no questions. The facts are complete.",
   failed: "The AI didn't give an answer that passed our checks, so there's no summary and no questions. The facts are complete.",
 };
 const CHANGED = "Something changed since this brief was written. These are the facts as they are now. Make it again for a new summary and questions.";

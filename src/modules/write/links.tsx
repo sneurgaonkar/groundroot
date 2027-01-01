@@ -137,7 +137,7 @@ function Look({ reread }: { reread: () => Promise<void> }) {
       {ai === "on" ? <div className="actions">
         <Button kind="main" busy={now !== null} busyLabel="Looking…" onClick={() => void look()}>{going ? "Go on looking" : round.startedAt === null ? "Look for links" : "Look again"}</Button>
         {now !== null && <Button onClick={() => { stop.current = true; setEnd("Stopping after these pages."); }}>Stop</Button>}
-      </div> : <p className="muted">{ai === "limit" ? "This month's AI limit is used up, so no more pages are looked at until next month." : "This needs the AI, which is switched off here. An owner decides about it in Cloudflare."}</p>}
+      </div> : <p className="muted">{ai === "limit" ? "The AI limit is used up, so no more pages are looked at until it starts again." : "This needs the AI, which is switched off here. An owner decides about it in Cloudflare."}</p>}
       <p className="muted" role="status">{now ? `${plural(now.looked, "page")} looked at so far, ${plural(now.found, "new link")}.${now.left ? ` ${now.left} to go.` : ""} You can leave this page.` : end}</p>
       {failure && <ErrorNote failure={failure} />}
       {missed.length > 0 && <p className="muted">{missed.map((line) => <Fragment key={line}>{line} </Fragment>)}</p>}

@@ -7,4 +7,6 @@ interface __BaseEnv_Env {
 interface __BaseEnv_Env {
   /** Optional. US dollars of AI a month, 20 if left out. 0 turns the AI off. */
   AI_MONTHLY_LIMIT_USD?: string;
+  /** Optional. US dollars of AI a day, counted from midnight UTC. No daily limit if left out. */
+  AI_DAILY_LIMIT_USD?: string;
 }

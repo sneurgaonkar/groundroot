@@ -32,7 +32,7 @@ function common(body: SummaryBody, mask: Mask, links: boolean): Common {
 
 const WHY_PLAIN: Record<string, string> = {
   ai_off: "The AI is off, so this text is put together from the numbers. It is complete.",
-  ai_limit: "This month's AI limit is reached, so this text is put together from the numbers. It is complete.",
+  ai_limit: "The AI limit is reached, so this text is put together from the numbers. It is complete.",
 };
 
 async function viewSummary(db: Db, { id, status, body, approvedAt, approvedBy }: Loaded, all: readonly Listed[], now: Date): Promise<z.output<typeof summaryView>> {

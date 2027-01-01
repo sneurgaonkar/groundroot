@@ -4,7 +4,7 @@ import { z } from "zod";
 import { openDb } from "../db/index.ts";
 import { aiRuns, workspace } from "../db/schema.ts";
 import { aiState, askModel, type AiContext } from "./index.ts";
-import { limitUsd } from "./limit.ts";
+import { dailyLimitUsd, limitUsd } from "./limit.ts";
 import { JOBS } from "./models.ts";
 
 const db = openDb(env);
@@ -156,6 +156,30 @@ test("the monthly limit stops a call before it is made, and starts again next mo
   expect(await aiState(ctx({ AI_MONTHLY_LIMIT_USD: "2" }).env, db, march.now)).toBe("limit");
   expect(await aiState(ctx({ AI_MONTHLY_LIMIT_USD: "3" }).env, db, march.now)).toBe("on");
   expect(await askModel(ctx({ AI_MONTHLY_LIMIT_USD: "2" }, { now: new Date("2027-04-01T12:00:00Z") }), request)).toEqual(GOOD);
+});
+
+test("a daily limit stops the AI until midnight UTC, and the lower of the two limits counts", async () => {
+  await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software", timeZone: "America/New_York" });
+  const spend = (id: string, at: string, usd: number, module = "ask") => db.insert(aiRuns).values({ id, module, model: "m", tokensIn: 1, tokensOut: 1, costEstimate: usd, status: "ok", createdAt: new Date(at) });
+  await spend("a", "2027-03-19T23:59:59Z", 5);
+  await spend("b", "2027-03-20T00:00:00Z", 0.19999);
+  await spend("c", "2027-03-20T01:00:00Z", 9, "answers:openai"); // Paid to another company, with a limit of its own.
+  const { ctx, sent } = fake(says(JSON.stringify(GOOD)));
+  const late = new Date("2027-03-20T23:59:00Z"), next = new Date("2027-03-21T00:00:00Z");
+  const daily = { AI_DAILY_LIMIT_USD: "0.20" };
+  expect(await aiState(ctx(daily).env, db, late)).toBe("on");
+  expect(await code(askModel(ctx(daily, { now: late }), request))).toBe("ai_limit");
+  expect(sent).toHaveLength(0);
+  await spend("d", "2027-03-20T02:00:00Z", 0.1);
+  expect(await aiState(ctx(daily).env, db, late)).toBe("limit");
+  expect(await aiState(ctx(daily).env, db, next)).toBe("on");
+  expect(await aiState(ctx({ ...daily, AI_MONTHLY_LIMIT_USD: "5" }).env, db, next)).toBe("limit");
+  expect(await askModel(ctx(daily, { now: next }), request)).toEqual(GOOD);
+});
+
+test("a daily limit that isn't an amount switches the AI off, and an empty one means none", () => {
+  const of = (text?: string) => dailyLimitUsd({ ...env, AI_DAILY_LIMIT_USD: text } as Env);
+  expect([of(), of(" "), of("0.20"), of(" $.2 "), of("0"), of("lots"), of("-1")]).toEqual([null, null, 0.2, 0.2, 0, 0, 0]);
 });
 
 test("a limit that isn't an amount becomes the default, never no limit", () => {

@@ -249,7 +249,7 @@ test("stops at the AI limit and says when it goes on; calls that failed can be t
   await page.getByText("2 calls couldn't be read").press("Enter");
   await expect(page.locator(".reading .rows > li")).toHaveText([/Security questions.*We try again tonight/, /Second demo.*Company not known.*We stopped trying/]);
   await press(page, "Try these again now");
-  await expect(page.getByText("This month's AI limit is used up.")).toBeVisible();
+  await expect(page.getByText("The AI limit is used up.")).toBeVisible();
   expect(server.last("readCalls").body).toEqual({ again: true });
   server.now({ readCalls: new Refusal(409, "reading_already", "The calls are being read right now.", "Wait a few minutes.") });
   await press(page, "Read new calls now");
