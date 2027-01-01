@@ -8,7 +8,7 @@ Connect a tool once, and its numbers reach everyone in your workspace each night
 - Put ad spend next to the leads in your CRM
 - Hear what customers say, from calls you already record
 - Get a brief before tomorrow's meetings
-- Get a note in Slack when a tool stops updating
+- Get a note in Slack or Microsoft Teams when a tool stops updating
 
 ## Do it
 
@@ -59,6 +59,7 @@ It is read again every night.
 | Fireflies, Fathom | Call transcripts | Key |
 | Google Calendar | Meetings with people outside your company | Key or calendar file |
 | Slack | Nothing. It gets notes about problems | Address |
+| Microsoft Teams | The same as Slack | Address |
 | Slack channels | Sentences about your product, from channels you pick | Key |
 | PostHog | Signups, setup steps and who came back | Key |
 | Another product tool | The same | File or Google Sheet |

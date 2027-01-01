@@ -164,11 +164,20 @@ test("without HubSpot, an owner is sent to Connections", async ({ page, api }) =
   await expect(part(page, "Permission to change deals").getByRole("link", { name: "Connect HubSpot" })).toHaveAttribute("href", "/m/connections#hubspot");
 });
 
+test("with only Teams connected, every sentence about notes says Teams", async ({ page, api }) => {
+  await api({ session: { ...session, workspace: { ...session.workspace!, chat: ["teams"] } }, module: cleanUpPage({ ...EMPTY, automations: [{ ...AUTOMATION, runs: [] }] }) });
+  await page.goto(PATH);
+  await expect(page.getByText("When a deal of $25,000 or more has had no change for 60 days, post a note to Teams.")).toBeVisible();
+  await page.getByRole("button", { name: "Add an automation" }).click();
+  await expect(dialog(page).getByLabel("Then")).toContainText("Post a note to Teams");
+  await expect(page.getByText("Slack")).toHaveCount(0);
+});
+
 test("builds an automation as a sentence, tests it, and turns it on", async ({ page, api }) => {
   const server = await api({ session, module: cleanUpPage({ ...EMPTY, slack: false }), addAutomation: { id: "a1" }, switchAutomation: { ok: true }, removeAutomation: { ok: true }, tryAutomation: { total: 1, examples: [{ at: "2027-02-20T15:00:00.000Z", text: "An open deal of $30,000 has had no change for 60 days." }] } });
   await page.goto(PATH);
   await button(page, "Add an automation").click();
-  await expect(dialog(page)).toContainText("Slack isn't connected yet.");
+  await expect(dialog(page)).toContainText("Neither Slack nor Teams is connected yet.");
   await expect(dialog(page).getByLabel("Name the deal in the note")).not.toBeChecked();
   await dialog(page).getByLabel(/Only for deals/).fill("lots");
   await button(page, "Add it, switched off").click();

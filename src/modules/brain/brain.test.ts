@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import { loadSample } from "../../../sample/load.ts";
-import type { Returns } from "../../core/contract.ts";
 import { approved, call, db, FACT, seedPeople } from "../../brain/test-helpers.ts";
 import { openDecision, proposeFact } from "../../brain/index.ts";
 import { cleanText } from "../../brain/values.ts";
@@ -13,7 +12,7 @@ import { detailsOf, fromRows, keyFrom, toRows } from "./words.ts";
 
 const NOW = new Date("2027-03-01T15:00:00Z");
 const read = async (role: "owner" | "editor" | "reader", readersSeeTranscripts = false) =>
-  main.parse(await job.read({ db, now: NOW, role, workspace: { timeZone: "America/New_York", readersSeeTranscripts } as NonNullable<Returns<"session">["workspace"]> } as Parameters<typeof job.read>[0]));
+  main.parse(await job.read({ db, now: NOW, role, workspace: { timeZone: "America/New_York", readersSeeTranscripts } as Parameters<typeof job.read>[0]["workspace"] } as Parameters<typeof job.read>[0]));
 const open = async (page: Playbook["page"]) => output.parse(await job.read({ db, now: NOW, role: "reader", workspace: { timeZone: "America/New_York" }, page } as Parameters<typeof job.read>[0])) as Playbook;
 
 describe("what the page gets", () => {

@@ -1,4 +1,5 @@
 import type { IconName } from "../../web/icons.tsx";
+import { chatName, isChat } from "../../core/chat.ts";
 import type { Connection, ToolShown } from "./output.ts";
 
 type Kind = ToolShown["kind"];
@@ -6,7 +7,7 @@ type Kind = ToolShown["kind"];
 export const SIGN: Record<Kind, IconName> = {
   hubspot: "crm", salesforce: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
   google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
-  slack: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
+  slack: "chat", teams: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
 };
 /** The tools by what they are for, in the order that most people need them. */
 export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
@@ -15,7 +16,7 @@ export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
   { title: "Ads", kinds: ["google_ads", "ad_spend"] },
   { title: "Email", kinds: ["email_files"] },
   { title: "Calls and meetings", kinds: ["fireflies", "fathom", "google_calendar", "call_files"] },
-  { title: "Slack", kinds: ["slack", "slack_channels"] },
+  { title: "Your team's chat", kinds: ["slack", "teams", "slack_channels"] },
   { title: "Your product", kinds: ["posthog", "other_product"] },
   { title: "AI answers", kinds: ["openai", "anthropic", "perplexity"] },
 ];
@@ -52,8 +53,11 @@ export const withArticle = (what: string): string => `${/^[aeiou]/.test(what) ? 
 
 /** Its models are asked questions, and only their answers are kept. */
 export const isAsked = (tool: Pick<ToolShown, "kind">): boolean => ["openai", "anthropic", "perplexity"].includes(tool.kind);
-/** Slack only gets notes. Everything else leaves data here. */
-export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => tool.kind !== "slack";
+/** Slack and Teams only get notes. Everything else leaves data here. */
+export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => !isChat(tool.kind);
+/** What someone pastes: an address for a tool that only gets notes, and a key for the others. */
+export const secretWord = (tool: Pick<ToolShown, "kind">): string => (isChat(tool.kind) ? "address" : "key");
+export const chatOf = ({ kind }: Pick<ToolShown, "kind">): string => (isChat(kind) ? chatName(kind) : "");
 /** Files that people upload on the Voices page. Here they can only be deleted. */
 export const isUploadedCalls = (tool: Pick<ToolShown, "kind">): boolean => tool.kind === "call_files";
 
@@ -75,6 +79,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   anthropic: "The key itself keeps working until you delete it in the Claude Console.",
   perplexity: "The key itself keeps working until you delete it in your Perplexity account.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
+  teams: "The address itself keeps working until you delete the workflow in Teams.",
 };
 
 export function asRunning(tool: ToolShown): string {

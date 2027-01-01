@@ -77,8 +77,8 @@ export const reviewActions: Record<string, [done: string, tried: string]> = {
   "review.judge": ["Marked a reason in a weekly review", "mark a reason in a weekly review"],
   "review.approve": ["Approved a weekly review", "approve a weekly review"],
   "review.correct": ["Started a correction of a weekly review", "start a correction of a weekly review"],
-  "review.send": ["Sent a weekly review to Slack", "send a weekly review to Slack"],
-  "review.slack_switch": ["Changed whether weekly reviews go to Slack", "change whether weekly reviews go to Slack"],
+  "review.send": ["Sent a weekly review to the team's chat", "send a weekly review to the team's chat"],
+  "review.slack_switch": ["Changed whether weekly reviews go to the team's chat", "change whether weekly reviews go to the team's chat"],
   "review.share": ["Made a private link to a weekly review", "make a private link to a weekly review"],
   "review.unshare": ["Ended a private link to a weekly review", "end a private link to a weekly review"],
 };

@@ -116,18 +116,18 @@ export async function checkAlerts(env: Env, db: Db, now: Date): Promise<void> {
   }
 }
 
-/** What `sent_to` holds: empty until the first note is out. */
+/** What `sent_to` holds: empty until the first note is out. "slack" stands for the team's chat, whichever tool that is. */
 export const SENT = "slack";
-/** Slack didn't answer in time, so the note may have arrived. It is sent once more, and not for ever. */
+/** The team's chat didn't answer in time, so the note may have arrived. It is sent once more, and not for ever. */
 export const MAYBE_SENT = "slack, not sure";
 export const SENT_BOTH = "slack, closed";
 /** Nobody hears that this one is over. */
 export const REPLACED = "replaced";
 const NOTES_AT_ONCE = 20;
 
-/** Open, and Slack hasn't heard of it for sure. */
+/** Open, and the team's chat hasn't heard of it for sure. */
 export const notYetSaid = and(isNull(alerts.closedAt), or(isNull(alerts.sentTo), eq(alerts.sentTo, MAYBE_SENT)));
-/** Over, and Slack only knows that it began. */
+/** Over, and the chat only knows that it began. */
 export const overAndSaid = and(isNotNull(alerts.closedAt), inArray(alerts.sentTo, [SENT, MAYBE_SENT]), notInArray(alerts.kind, [...NEWS, "backup_restored"]));
 
 /** The words of alerts for a text that leaves Groundroot: the tool's own name, not the label someone typed, and no person's name. */
@@ -141,7 +141,7 @@ export async function wordsOutside(db: Db, list: readonly { subject: string }[])
   };
 }
 
-/** Tells the owner's Slack channel about each problem once, and once when it is over. With the morning message on, only what is urgent. */
+/** Tells the team's channel, in Slack, Teams or both, about each problem once, and once when it is over. With the morning message on, only what is urgent. */
 export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postNote = postNote): Promise<void> {
   const [space] = await db.select({ morning: workspace.morningNote }).from(workspace).limit(1);
   const waiting = await db.select().from(alerts)
@@ -154,7 +154,7 @@ export async function sendAlerts(env: Env, db: Db, now: Date, post: typeof postN
   for (const alert of waiting) {
     const { what, next } = words(alert);
     try {
-      if (!(await post({ env, db }, alert.closedAt ? `No longer a problem: ${what}` : `${what} ${next}`))) return; // no channel is set
+      if (!(await post({ env, db }, alert.closedAt ? `No longer a problem: ${what}` : `${what} ${next}`, { note: `alert:${alert.id}:${alert.closedAt ? "over" : "open"}` }))) return; // no channel is set
       await mark(alert.id, alert.closedAt ? SENT_BOTH : SENT);
     } catch (error) {
       const late = error instanceof TryAgain && error.code === "tool_timeout";

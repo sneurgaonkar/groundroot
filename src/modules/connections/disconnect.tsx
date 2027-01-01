@@ -4,11 +4,11 @@ import { Field, Form } from "../../web/form.tsx";
 import { Dialog } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import type { ToolShown } from "./output.ts";
-import { bringsData, isAsked, KEY_HOME } from "./words.ts";
+import { bringsData, isAsked, KEY_HOME, secretWord } from "./words.ts";
 
 /** Keeping the data is the first choice. Deleting it takes a second choice and the tool's name. */
 export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolShown; startWith: "keep" | "delete"; onClose: () => void; refresh: () => Promise<void> }) {
-  const { say } = useSignedIn();
+  const { say, refresh: lookAgain } = useSignedIn();
   const { title } = tool;
   const connection = tool.connection!;
   const [data, setData] = useState(startWith);
@@ -24,11 +24,12 @@ export function Disconnect({ tool, startWith, onClose, refresh }: { tool: ToolSh
         } finally {
           // Even a refusal can mean that part of it is done.
           await refresh();
+          if (!hasData) await lookAgain(); // Other pages name the chat that is connected.
         }
         say(remove ? `The data from ${title} is being deleted.` : `${title} is disconnected.${hasData ? " What it brought is still here." : ""}`);
         onClose();
       }}>
-        {!only && <p>Groundroot stops {isAsked(tool) ? `asking ${title}` : hasData ? `reading from ${title}` : "sending notes"} at once{connection.route === "direct" ? ` and forgets the ${tool.kind === "slack" ? "address" : "key"}` : ""}. Nothing in {title} itself changes.{tool.kind === "hubspot" && " If Clean-up may change close dates there, that ends too."}</p>}
+        {!only && <p>Groundroot stops {isAsked(tool) ? `asking ${title}` : hasData ? `reading from ${title}` : "sending notes"} at once{connection.route === "direct" ? ` and forgets the ${secretWord(tool)}` : ""}. Nothing in {title} itself changes.{tool.kind === "hubspot" && " If Clean-up may change close dates there, that ends too."}</p>}
         {!only && hasData && (
           <fieldset className="field">
             <legend>What it brought so far</legend>

@@ -266,6 +266,24 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
   },
+  // https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook
+  teams: {
+    label: "Webhook link of the workflow", heading: "Make a workflow for one channel, then paste its link", submit: "Connect and send a first note", isFile: false, letIn: null,
+    how: "Teams has an app named Workflows that can post to one channel. It gives you a link, and Groundroot sends its notes there. It can read nothing in Teams.",
+    steps: [
+      "In Teams, find the channel for the notes. Point to it, press the three dots, and open Workflows.",
+      "Pick the template Send webhook alerts to a channel. Sign in if Teams asks.",
+      "Check the team and the channel, and press Save. If it asks who can trigger the workflow, choose Anyone: Groundroot can't sign in to Microsoft.",
+      "Copy the webhook link that Teams shows and paste it below. Treat it like a password.",
+    ],
+    links: [{ title: "Read Microsoft's guide", url: "https://support.microsoft.com/en-us/office/send-messages-in-teams-using-incoming-webhooks-323660ec-12ca-40b1-a1d3-a3df47e808c4" }],
+    trouble: [
+      { title: "I can't find Workflows, or the template", text: "An admin can turn the Workflows app off, or stop workflows that anyone can trigger. Ask one to allow it, or to do these steps and give you the link.", links: [] },
+      { title: "It is connected, but no note is in the channel", text: "Teams says only that the workflow took the note. Open the workflow under Workflows and look at its latest runs: they say what went wrong, such as a channel that was deleted.", links: [] },
+      { title: "We have an older link with webhook.office.com or logic.azure.com", text: "Microsoft has switched those off. Make a workflow with the steps above and use its new link.", links: [] },
+      { title: "What happens when the person who made it leaves?", text: "The workflow belongs to whoever made it, and stops when their account is closed. Add a second owner to it under Workflows.", links: [] },
+    ],
+  },
   // https://docs.cloud.google.com/bigquery/docs/access-control
   bigquery: {
     label: "Text of the key file", heading: "Make a service account that can read a few tables", submit: "Connect", isFile: true,

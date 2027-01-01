@@ -43,9 +43,9 @@ A list like this can be wrong in a way that hurts: it says nobody answered, when
 
 The page looks again every 30 minutes while it is open. Emails, calls, meetings and new contacts come from HubSpot or Salesforce four times a day, at about 7, 11, 3 and 7, and once at night. So a lead can show up here a few hours late. A company that is new there comes in at night, so until then its first contact stands here without it.
 
-## A note in Slack
+## A note in Slack or Teams
 
-Under **Clean-up**, **Automations**, you can add one that posts to Slack when a new lead has waited too long, by the hours you set here. It says how many, and never who. All who reached the limit in the same hour are one note. [More about automations](clean-up.md)
+Under **Clean-up**, **Automations**, you can add one that posts to Slack or Teams when a new lead has waited too long, by the hours you set here. It says how many, and never who. All who reached the limit in the same hour are one note. [More about automations](clean-up.md)
 
 How fast new leads hear back, by source and by week, is in the [Funnel report](reports.md#funnel).
 

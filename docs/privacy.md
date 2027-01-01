@@ -113,13 +113,13 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | OpenAI, Anthropic or Perplexity, once an owner switches it on | The questions on your list, once a month, and that they came with your key. No name of your company, no data and no instruction goes with them. OpenAI and Perplexity are asked not to store them. What else they keep is in your agreement with them |
 | A calendar file you upload | Only Cloudflare |
-| Slack, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
+| Slack or Microsoft Teams, with a webhook address | Only the notes that Groundroot posts: about problems, approved weekly reviews if an owner turns that on, and those of your automations. A review's note has no customer's name, quote or deal in it. An automation's note names a deal only if you choose that. The morning message, if an owner turns it on, holds counts, page titles and links, and no names. Groundroot can read nothing there |
 | Slack channels, with the token of an app you make | That Groundroot reads the channels you picked, and one fixed notice in each. It has the messages already. The token could read every channel the app is in, so invite it only where you want it |
 | PostHog, with your personal key | That Groundroot asks who signed up and when, and with daily totals on, how often each event happened. It has the events already |
 | Google BigQuery, with the key of a service account | Which columns of which tables Groundroot reads. It has the data already. If an owner turns on [the daily copy](connect.md#copy-to-your-bigquery), also Groundroot's own tables, in your company's project there |
 | A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
-No other company stands in between. Groundroot only reads with a key, and an address from Slack can only post to one channel. There are three exceptions: the notice in a Slack channel that is read, the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates, and the key of its own that the daily copy to your BigQuery needs. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
+No other company stands in between. Groundroot only reads with a key, and an address from Slack or Teams can only post to one channel. There are three exceptions: the notice in a Slack channel that is read, the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates, and the key of its own that the daily copy to your BigQuery needs. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
 ## What the AI sees
 
@@ -166,7 +166,7 @@ Groundroot doesn't keep what an assistant asks. [Your own AI assistant](assistan
 ## Delete it
 
 - **One person's account:** an owner removes them under People. Their ID stays in the activity log, without a name.
-- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Salesforce, in Google Cloud, in Fireflies, in Fathom, in your Slack app, or at the AI company. [Connect your tools](connect.md#disconnect-and-delete) says where.
+- **A connected tool:** disconnect it under Connections. That deletes its key here. Also delete the key where you made it, because it keeps working until then: in HubSpot, in Salesforce, in Google Cloud, in Fireflies, in Fathom, in your Slack app, in Teams, or at the AI company. [Connect your tools](connect.md#disconnect-and-delete) says where.
 - **One call:** open it on the Voices page and delete it, with everything taken from it. [Bring in your calls](calls.md#delete-one-call) says what goes.
 - **The sample company:** an owner removes it in Settings. Drafts you wrote from it under Write stay, because they are your own work. Their claims are marked then, because the made-up facts behind them are gone.
 - **A chat in Ask:** delete it under "Your chats" on the Ask page. Its questions and answers go. An answer you saved from it stays until you delete that too.

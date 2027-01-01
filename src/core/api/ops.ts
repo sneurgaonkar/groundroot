@@ -19,5 +19,5 @@ export const opsApi = {
 
 /** Each action in the activity log: as it reads when it worked, and after "Tried to". */
 export const opsActions: Record<string, [done: string, tried: string]> = {
-  "morning.switch": ["Changed whether the morning message goes to Slack", "change whether the morning message goes to Slack"],
+  "morning.switch": ["Changed whether the team's chat gets a morning message", "change whether the team's chat gets a morning message"],
 };

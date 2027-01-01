@@ -19,7 +19,7 @@ Everything Groundroot stores is in your company's own Cloudflare account. The pe
 | Chats in Ask | The same. Only the person who asked can open one. Deleted after 90 days without a question, unless an owner changes that |
 | Weekly backups | The same, encrypted. The newest eight are kept |
 | What the AI reads | Cloudflare's AI, in your account |
-| Slack | Groundroot's own notes, if you connect it |
+| Slack or Microsoft Teams | Groundroot's own notes, if you connect it |
 | Linkup, a web search company | Names of your company and competitors, if you let Groundroot look at what others say when it builds the Brain |
 | OpenAI, Anthropic or Perplexity | Only the questions on your list in AI answers, if an owner switches it on |
 | Your own AI assistant | What a person asks it for, if an owner allows assistants |
@@ -28,7 +28,7 @@ Everything Groundroot stores is in your company's own Cloudflare account. The pe
 
 **What the AI sees:** questions and the rows that answer them, calls, the files and pages you give it, and the facts and quotes for a draft. Customers' words can be in there. It doesn't get your contacts' emails or your keys. Cloudflare says it doesn't train AI models on this.
 
-**What Groundroot can change:** it only reads your tools. An owner can turn on three exceptions: Slack messages, close dates in HubSpot that someone approves, and the BigQuery copy.
+**What Groundroot can change:** it only reads your tools. An owner can turn on three exceptions: notes to Slack or Teams, close dates in HubSpot that someone approves, and the BigQuery copy.
 
 ## Do it
 

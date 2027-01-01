@@ -72,6 +72,12 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     wider: "Whoever has the address can post to that one channel, and nothing else. To end that for good, also remove the webhook in your Slack app.",
     sees: "The notes. They never name a person.",
   },
+  teams: {
+    company: "Microsoft",
+    reads: ["Nothing. It only posts its own notes, to the one channel you pick in the workflow"],
+    wider: "Whoever has the address can start that one workflow, and nothing else. What the workflow does is set in Teams: whoever can edit it there can also send the notes somewhere else. To end it for good, also delete the workflow in Teams.",
+    sees: "The notes. A deal is named only if you choose that for an automation.",
+  },
   slack_channels: {
     company: "Slack",
     reads: [

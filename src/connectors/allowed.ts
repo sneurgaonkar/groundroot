@@ -1,6 +1,7 @@
 // Every request that a connector may send, and nothing else can leave. All of
-// them read or ask for a token that can, except two that post to Slack: Groundroot's own notes, and the one
-// fixed notice that a channel is read from now on.
+// them read or ask for a token that can, except three that post to the team's own chat: Groundroot's notes
+// to Slack and to Microsoft Teams, and the one fixed notice in Slack that a
+// channel is read from now on.
 //
 // At the end is a second list, for the copy to the company's own BigQuery. It
 // is no service of the first one, so a connector can't reach it, and the copy
@@ -9,6 +10,7 @@ import { z } from "zod";
 import { COPIED, COPY_LABEL, COPY_NOTE, COPY_PLACES, DATASET, fieldsOf, HISTORY_DAYS } from "../copy-out/tables.ts";
 import { AppError } from "../core/errors.ts";
 import { CHANNEL_ID, CHANNEL_NOTICE } from "./slack-channels/notice.ts";
+import { isSigned, teamsCard, WORKFLOW } from "./teams/card.ts";
 import { MOST_BYTES } from "./warehouse/limits.ts";
 
 type Rule = readonly [method: "GET" | "POST", address: RegExp];
@@ -71,6 +73,8 @@ const ALLOWED = {
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
   slack: [["POST", /^https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]{3,30}\/[A-Z0-9]{3,30}\/[A-Za-z0-9]{10,60}$/]],
+  // What follows the question mark, and the form of the card, are checked too: see onlyACard.
+  teams: [["POST", WORKFLOW]],
   // What is asked, and what the one post says, are checked too: see onlyChannels.
   slack_channels: [
     ["GET", /^https:\/\/slack\.com\/api\/(users\.conversations|conversations\.history|users\.info)$/],
@@ -162,12 +166,15 @@ function onlyAsks(service: Service, body: unknown): boolean {
     && tools?.length === 1 && /^web_search(_\d{8})?$/.test(tools[0].type) && Object.values(rest).every((value) => ["string", "number"].includes(typeof value)) && (service === "anthropic" || store === false);
 }
 
+/** Plain text and links in one card, at the signed address of one workflow. */
+const onlyACard = (url: URL, body: unknown): boolean => isSigned(url) && teamsCard.safeParse(body).success;
+
 /** Asked right before every request leaves. Returns the address exactly as it was checked. */
 export function checkAllowed(service: Service, method: string, address: string, body?: unknown): string {
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

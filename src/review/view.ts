@@ -4,6 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { fill } from "../ai/verify.ts";
 import type { reviewFinding, reviewText, reviewView, sharedReview } from "../core/api/review.ts";
+import type { ChatTool } from "../core/chat.ts";
 import { localDay } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
@@ -92,7 +93,7 @@ const WRITTEN: Record<string, string> = {
   ai_limit: "The AI limit is reached, so this text is put together from the numbers. It is complete.",
 };
 
-export async function viewReview(db: Db, workspace: Workspace, role: Role, review: Loaded, now: Date): Promise<ReviewView | null> {
+export async function viewReview(db: Db, workspace: Workspace, role: Role, review: Loaded, now: Date, chat: readonly ChatTool[] = []): Promise<ReviewView | null> {
   const canEdit = role !== "reader";
   if (review.status === "dismissed" || (review.status !== "approved" && !canEdit)) return null;
   const { body } = review;
@@ -100,11 +101,11 @@ export async function viewReview(db: Db, workspace: Workspace, role: Role, revie
   return {
     id: review.id, status: review.status, version: body.version, week: { ...body.week, label: weekLabel(body.week) }, sample: body.sample,
     madeAt: review.createdAt.toISOString(), approvedAt: review.approvedAt?.toISOString() ?? null, notes: body.notes, summary: textOf(body.summary, body, same), targets: body.targets, findings,
-    work: canEdit ? await workOf(db, workspace, review, now) : null,
+    work: canEdit ? await workOf(db, workspace, review, now, chat) : null,
   };
 }
 
-async function workOf(db: Db, workspace: Workspace, review: Loaded, now: Date): Promise<ReviewView["work"]> {
+async function workOf(db: Db, workspace: Workspace, review: Loaded, now: Date, chat: readonly ChatTool[]): Promise<ReviewView["work"]> {
   const { body } = review;
   const [links, [by], all] = await Promise.all([
     db.select().from(sharedLinks).where(eq(sharedLinks.outputId, review.id)).orderBy(sharedLinks.createdAt),
@@ -118,7 +119,7 @@ async function workOf(db: Db, workspace: Workspace, review: Loaded, now: Date): 
     writtenNote: body.writtenCode ? WRITTEN[body.writtenCode] ?? "The AI's text didn't pass our checks or didn't arrive, so this one is put together from the numbers. It is complete." : null,
     summary: editable(body.summary, body, review.findings.flatMap((finding) => finding.body.ids).concat(every.filter((id) => body.summary.includes(`{{${id}}}`)))),
     findings: Object.fromEntries(review.findings.map(({ id, body: finding }) => [id, { text: editable(finding.text, body, finding.ids), next: editable(finding.next, body, finding.ids) }])),
-    slack: slackView(body.slack, workspace, review.status === "approved", now),
+    slack: slackView(body.slack, workspace, review.status === "approved", now, chat),
     links: links.filter((link) => !link.revokedAt && link.expiresAt > now).map((link) => ({ id: link.id, createdAt: link.createdAt.toISOString(), expiresAt: link.expiresAt.toISOString(), showNames: link.showNames })),
     other: other ? { id: other.id, status: other.status } : null,
   };

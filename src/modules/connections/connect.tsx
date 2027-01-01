@@ -15,24 +15,25 @@ import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
 import { Icon } from "../../web/icons.tsx";
-import { bringsData, isAsked, isUploadedCalls, picksWhat, readsSheets, trailOf, withArticle } from "./words.ts";
+import { bringsData, chatOf, isAsked, isUploadedCalls, picksWhat, readsSheets, trailOf, withArticle } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "sheet" | "file" };
 export type Next = Returns<"connect">;
 
 type Props = { tool: ToolShown; start: Start; onClose: () => void; refresh: () => Promise<void>; wait: (on: boolean) => void };
 export function Connect({ tool, start, onClose, refresh, wait }: Props) {
-  const { say } = useSignedIn();
+  const { say, refresh: lookAgain } = useSignedIn();
   const [at, setAt] = useState(start);
   const [id, setId] = useState(tool.connection?.id ?? "");
 
   const go = useCallback(async (next: Next) => {
     setId(next.id);
     await refresh();
+    if (!bringsData(tool)) await lookAgain(); // Other pages name the chat that is connected.
     if (next.next === "choose") return setAt({ step: readsSheets(tool) ? "sheet" : "choose" });
-    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : isAsked(tool) ? `${tool.title} is connected. Nothing is asked until you switch it on under Signals, AI answers.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
+    say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. Look in the channel: a first note is there, or arrives in a moment.` : isAsked(tool) ? `${tool.title} is connected. Nothing is asked until you switch it on under Signals, AI answers.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
     onClose();
-  }, [refresh, say, onClose, tool]);
+  }, [refresh, lookAgain, say, onClose, tool]);
 
   // Someone who only changes what they picked has one thing to do, and no steps.
   const trail = (start.step === "choose" || start.step === "sheet") && tool.connection?.state === "connected" ? [] : trailOf(tool, at.step);
@@ -73,7 +74,7 @@ export function Access({ tool, route }: { tool: ToolShown; route: string }) {
     <div className="stack access">
       {access.reads.length > 0 && <div><h3>What Groundroot reads</h3><ul>{access.reads.map((item) => <li key={item}>{item}</li>)}</ul></div>}
       {access.wider && <div><h3>What the key allows</h3><p>{access.wider}</p></div>}
-      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : isAsked(tool) ? "Groundroot sends one question at a time from your list, up to a fixed number each month. It refuses to send anything else." : tool.kind === "slack_channels" ? "Groundroot only reads, apart from one fixed notice in each channel, which you post with a button. It has its own short list of what it may ask for, and refuses everything else." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : "Groundroot only posts its own notes, and only to the channel you pick in Slack. It refuses everything else."}</p>
+      <p>{isUploadedCalls(tool) ? "Nothing is asked from another tool." : isAsked(tool) ? "Groundroot sends one question at a time from your list, up to a fixed number each month. It refuses to send anything else." : tool.kind === "slack_channels" ? "Groundroot only reads, apart from one fixed notice in each channel, which you post with a button. It has its own short list of what it may ask for, and refuses everything else." : brings ? "Groundroot only reads. It has its own short list of what it may ask for, and refuses everything else." : `Groundroot only posts its own notes, and only to the channel you pick in ${chatOf(tool)}. It refuses everything else.`}</p>
       {access.passesThrough.length > 0 && <div><h3>Who sees it on the way</h3><ul>{access.passesThrough.map((item) => <li key={item.name}><strong>{item.name}:</strong> {item.sees}</li>)}</ul></div>}
     </div>
   );

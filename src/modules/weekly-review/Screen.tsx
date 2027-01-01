@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { chatNames } from "../../core/chat.ts";
 import type { ScreenProps } from "../../core/module.ts";
 import { ApiFailure, call } from "../../web/api.ts";
 import { Form, SelectField } from "../../web/form.tsx";
@@ -11,7 +12,7 @@ import { useAction } from "../../web/use.ts";
 import { EditWords, Judge, RemoveFinding, type Review } from "./edit.tsx";
 import { FindingView, ReviewTargets, Summary } from "./finding.tsx";
 import { type Body, output } from "./output.ts";
-import { LinksPart, SLACK_SAID, SlackPart } from "./share.tsx";
+import { ChatPart, chatSaid, LinksPart } from "./share.tsx";
 
 const PAGE = "/m/weekly-review";
 const POLL_MS = 3_000;
@@ -20,7 +21,7 @@ type Week = Work["weeks"][number];
 type Open = { kind: "summary" | "approve" } | { kind: "edit" | "remove"; finding: Review["findings"][number] } | { kind: "make"; week: Week };
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
-  const { say } = useSignedIn();
+  const { say, workspace } = useSignedIn();
   const [query] = useSearchParams();
   const go = useNavigate();
   const review = query.get("review"), week = query.get("week");
@@ -80,7 +81,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
         </Section>
       )}
       {shown?.status === "approved" && shown.work && <LinksPart thing="review" links={shown.work.links} isOwner={body.isOwner} done={done} make={(showNames) => call("shareReview", { params: { id: shown.id }, body: { showNames } })} end={(id) => call("endReviewLink", { params: { id } })} />}
-      {work && <SlackPart slack={work.slack} isOwner={body.isOwner} review={shown} done={done} />}
+      {work && <ChatPart slack={work.slack} isOwner={body.isOwner} review={shown} done={done} />}
       {work && shown && <MakePart work={work} make={make} ask={(chosen) => setOpen({ kind: "make", week: chosen })} />}
       {body.others.length > 0 && (
         <Section title="Other reviews">
@@ -98,10 +99,10 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
       {shown?.work && open?.kind === "approve" && (
         <Confirm title="Approve this review?" yes="Approve" busyLabel="Approving…" onClose={close} onYes={async () => {
           const { slack } = await call("approveReview", { params: { id: shown.id }, body: { rev: shown.work!.rev } });
-          await done(`The review is approved.${SLACK_SAID[slack]}`);
+          await done(`The review is approved.${chatSaid(workspace.chat)[slack]}`);
         }}>
           <p>Everyone in this workspace can read it then, and its text no longer changes. If something is wrong later, you can start a corrected version.</p>
-          {work?.slack.on && <p>A short version without customer names goes to Slack.</p>}
+          {work?.slack.on && <p>A short version without customer names goes to {chatNames(workspace.chat)}.</p>}
         </Confirm>
       )}
       {open?.kind === "make" && (

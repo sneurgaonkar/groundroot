@@ -1,4 +1,4 @@
-import { lt, sql } from "drizzle-orm";
+import { and, lt, notLike, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { attempts } from "../db/schema.ts";
 import { AppError } from "./errors.ts";
@@ -19,5 +19,8 @@ export async function takeTry(db: Db, key: string, max: number, windowMinutes = 
   if (!row || row.times > max) throw new AppError("too_many_tries");
 }
 
+const DAY = 24 * 60 * 60_000;
+/** What a chat tool already took (src/connectors/notes.ts) stays longer: someone may send a review again a week later. */
+const KEEP_NOTES_DAYS = 30;
 export const forgetOldTries = (db: Db, now = new Date()) =>
-  db.delete(attempts).where(lt(attempts.windowStart, new Date(now.getTime() - 24 * 60 * 60_000)));
+  db.delete(attempts).where(or(and(lt(attempts.windowStart, new Date(now.getTime() - DAY)), notLike(attempts.key, "note:%")), lt(attempts.windowStart, new Date(now.getTime() - KEEP_NOTES_DAYS * DAY))));

@@ -45,7 +45,7 @@ Readers see a customer's quote only if it is marked safe to use, or if an owner 
 
 Customer names are hidden: companies, people, their emails and web addresses, also inside sentences, quotes, deals and campaign names. Only an owner can make a link that shows them. We can only hide names we know. A nickname, a product or an unusual detail can still give a customer away, so open the link and read it before you send it.
 
-**Slack.** Once Slack is connected, an owner can turn this on at the bottom of the page. An approval then posts the summary, up to five lines and a link to the app. Never a customer's name, a quote or a deal. It is sent once. If Slack doesn't take it, the review stays approved and the page offers to send it again. While the [morning message](connect.md#one-morning-message) is on, the approval waits for it, as one line with a link. You can still send the short version by hand.
+**Slack or Teams.** Once [one of them](connect.md#slack) is connected, an owner can turn this on at the bottom of the page. An approval then posts the summary, up to five lines and a link to the app. Never a customer's name, a quote or a deal. It is sent once. If it isn't taken, the review stays approved and the page offers to send it again. While the [morning message](connect.md#one-morning-message) is on, the approval waits for it, as one line with a link. You can still send the short version by hand.
 
 ## Good to know
 

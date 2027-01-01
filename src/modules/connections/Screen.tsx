@@ -16,7 +16,7 @@ import { Disconnect } from "./disconnect.tsx";
 import { LOGO } from "./logos.ts";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, choiceWords, bringsData, GROUPS, isAsked, isRunning, isUploadedCalls, readsSheets, SIGN } from "./words.ts";
+import { asRunning, choiceWords, bringsData, chatOf, GROUPS, isAsked, isRunning, isUploadedCalls, readsSheets, secretWord, SIGN } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | Start };
@@ -336,7 +336,7 @@ function Actions({ tool, act, refresh, managing = false, manage, children }: Too
     : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : route === "csv" ? <Button label={`Upload a newer file: ${title}`} onClick={() => act({ step: "file" })}>Upload a newer file</Button>
     : isAsked(tool) ? <Link className="button" to="/m/signals/answers">Open AI answers</Link>
-    : !bringsData(tool) ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say("Sent. Look in the channel you picked in Slack."); })}>Send a test note</Button>
+    : !bringsData(tool) ? <Button busy={busy} busyLabel="Sending…" onClick={() => void run(async () => { await call("sendTestNote", { params: id }); say(`Sent. Look in the channel you picked in ${chatOf(tool)}.`); })}>Send a test note</Button>
     : <Button busy={busy || loading} busyLabel="Updating…" label={`Sync now: ${title}`} onClick={() => void run(async () => { await call("syncNow", { params: id }); await refresh(); })}>Sync now</Button>;
 
   // Nothing about where the data comes from may change while it is coming in.
@@ -346,7 +346,7 @@ function Actions({ tool, act, refresh, managing = false, manage, children }: Too
       {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
       {sheet && (state === "connected" || state === "needs_attention") && !loading && <Button kind="quiet" label={`Change the sheet: ${title}`} onClick={() => act({ step: "sheet" })}>Change the sheet</Button>}
       {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
-      {(state === "connected" || sheet && state === "needs_attention") && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
+      {(state === "connected" || sheet && state === "needs_attention") && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${secretWord(tool)}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {secretWord(tool)}</Button>}
       {others.map((way) => <Button key={way.route} kind="quiet" label={`${instead(tool, way.route)}: ${title}`} onClick={() => act(begin(way.route))}>{instead(tool, way.route)}</Button>)}
       {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
       {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
@@ -378,7 +378,7 @@ function WhoSees() {
     <Section title="Who sees your data" id="who" note="Every company between a tool and this page.">
       <dl className="facts">
         <div><dt>Cloudflare</dt><dd>Everything. Groundroot and its database run in your own account there.</dd></div>
-        <div><dt>The tools themselves</dt><dd>HubSpot, Salesforce, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack gets the notes you ask for, and if you connect its channels, one notice in each. The data comes straight from them to you, with no other company in between.</dd></div>
+        <div><dt>The tools themselves</dt><dd>HubSpot, Salesforce, Google, Fireflies, Fathom, PostHog and Slack have the data already, and see that Groundroot asks for it. Slack and Microsoft get the notes you ask for, if you connect Slack or Teams. If you connect Slack's channels, each also gets one notice. The data comes straight from them to you, with no other company in between.</dd></div>
         <div><dt>AI</dt><dd>No company that makes AI models gets any of your data. Cloudflare runs the models in your own account. Only if an owner connects OpenAI, Anthropic or Perplexity and switches it on does that company get something: the questions on your list under AI answers, and nothing with them. With Fireflies or Fathom and the Voices page, its AI reads each new call once. With a calendar and the Accounts page, it gets a company's deal and up to three quotes for each meeting brief. With Slack channels, it reads the kept sentences once, at night. When you pick a website for Search Console, it reads its public home page to suggest your names.</dd></div>
         <div><dt>Groundroot's makers</dt><dd>Nothing.</dd></div>
       </dl>

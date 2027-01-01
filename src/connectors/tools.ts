@@ -211,6 +211,11 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
     routes: ["direct"], objects: [], choice: null, uploads: [],
   },
+  teams: {
+    kind: "teams", title: "Microsoft Teams", description: "Where Groundroot tells you that something needs a look, if your team uses Teams.",
+    brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
+    routes: ["direct"], objects: [], choice: null, uploads: [],
+  },
   slack_channels: {
     kind: "slack_channels", title: "Slack channels", description: "What your team says about the product in channels you pick.",
     brings: "Single sentences about your features and buyers' questions, for the nightly look at what may have changed in the Brain.",

@@ -91,7 +91,7 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
   { name: "resume_copy", tables: ["sources", "jobs"], run: ({ env, db, now }) => resumeCopy(env, db, now) },
   { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },
-  { name: "send_alerts", tables: ["alerts", "sources", "workspace"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
+  { name: "send_alerts", tables: ["alerts", "sources", "workspace", "attempts"], run: ({ env, db, now }) => sendAlerts(env, db, now) },
   // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.
   { name: "deal_history", tables: ["workspace", "sources", "deals", "deal_events", "stages", "deal_histories", "deal_steps"], run: async (context) => { await keepHistories(context); } },
   // After the alerts, because a tool that stopped syncing can set one off.

@@ -1,10 +1,11 @@
-// Tells the owner's Slack channel about an approved review, once. Only approved
+// Tells the team's channel, in Slack, Teams or both, about an approved review, once. Only approved
 // text goes out, with customers' names hidden, and never a quote or a deal.
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { reviewView } from "../core/api/review.ts";
 import { postNote } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
+import { chatNames, NO_CHAT, type ChatTool } from "../core/chat.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { outputs } from "../db/schema.ts";
@@ -20,17 +21,18 @@ const STUCK_MS = 5 * 60_000;
 export type SlackResult = "off" | "morning" | "sent" | "failed" | "unsure";
 type SlackView = NonNullable<NonNullable<z.output<typeof reviewView>["work"]>["slack"]>;
 
-export function slackView(slack: ReviewBody["slack"], { reviewToSlack, morningNote }: Pick<Workspace, "reviewToSlack" | "morningNote">, approved: boolean, now: Date): SlackView | null {
+export function slackView(slack: ReviewBody["slack"], { reviewToSlack, morningNote }: Pick<Workspace, "reviewToSlack" | "morningNote">, approved: boolean, now: Date, connected: readonly ChatTool[] = []): SlackView | null {
+  const [all, any] = [chatNames(connected), chatNames(connected, "or")];
   const on = reviewToSlack && approved;
-  if (!slack) return on ? { state: "waiting", what: "This review hasn't been sent to Slack.", canSend: true } : null;
+  if (!slack) return on ? { state: "waiting", what: `This review hasn't been sent to ${all}.`, canSend: true } : null;
   const stuck = slack.state === "sending" && now.getTime() - Date.parse(slack.at) > STUCK_MS;
   const state = stuck ? "unsure" : slack.state;
   const what = {
-    waiting: on && morningNote ? "It is in the next morning message in Slack." : "This review hasn't been sent to Slack yet.",
-    sending: "It is on its way to Slack.",
-    sent: slack.code === IN_MORNING ? "The morning message in Slack had a link to it." : "The short version is in Slack.",
-    failed: slack.code === "slack_missing" ? "It didn't go to Slack, because Slack isn't connected. Connect it under Connections, and then send it." : "Slack didn't take it. The review is approved all the same. Check Slack under Connections, and then send it again.",
-    unsure: "Slack didn't answer in time, so it may or may not be there. Look in the channel before you send it again.",
+    waiting: on && morningNote ? `It is in the next morning message in ${all}.` : `This review hasn't been sent to ${all} yet.`,
+    sending: `It is on its way to ${all}.`,
+    sent: slack.code === IN_MORNING ? "The morning message had a link to it." : "The short version was sent to your team's chat.",
+    failed: slack.code === "slack_missing" ? `It wasn't sent. ${NO_CHAT}. Connect one under Connections, and then send it.` : `${any} didn't take it. The review is approved all the same. Check ${any} under Connections, and then send it again.`,
+    unsure: `${any} didn't answer in time, so it may or may not be there. Look in the channel before you send it again.`,
   }[state];
   return { state, what, canSend: on && state !== "sent" && state !== "sending" };
 }
@@ -47,7 +49,7 @@ export async function sendDigest(env: Env, db: Db, workspace: Workspace, review:
   if (taken.length === 0) return "off";
   const finish = (next: "sent" | "failed" | "unsure", code: string | null) => db.update(outputs).set(mark(next, code)).where(eq(outputs.id, review.id));
   try {
-    const sent = await post({ env, db }, await digestOf(db, workspace, review, origin));
+    const sent = await post({ env, db }, await digestOf(db, workspace, review, origin), { note: `review:${review.id}` });
     await finish(sent ? "sent" : "failed", sent ? null : "slack_missing");
     return sent ? "sent" : "failed";
   } catch (error) {

@@ -196,7 +196,7 @@ test("a key that works can be replaced, and says so in the tool's own words", as
   await dialog(page).getByLabel("Slack webhook address", { exact: true }).fill("made-up-address");
   await button(page, "Connect and send a first note").click();
   await expect(dialog(page)).toBeHidden();
-  await expect(page.getByText("Slack is connected. A first note is in your channel.")).toBeVisible();
+  await expect(page.getByText("Slack is connected. Look in the channel: a first note is there, or arrives in a moment.")).toBeVisible();
   expect(server.last("connect").body).toEqual({ kind: "slack", route: "direct", key: "made-up-address" });
 });
 
@@ -711,6 +711,28 @@ test("Slack: a test note", async ({ page, api }) => {
   expect(server.last("sendTestNote").params).toEqual({ id: "src-slack" });
 });
 
+test("Teams: says how to make the workflow, and connects with its link", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "teams_needs_anyone", "The workflow in Teams takes notes only from people who are signed in to Microsoft.", "In Teams, edit the workflow and let anyone trigger it.") });
+  await page.goto(PATH);
+  await tool(page, "Microsoft Teams").getByRole("button", { name: "Connect: Microsoft Teams" }).click();
+  await expect(dialog(page)).toContainText("Send webhook alerts to a channel");
+  await dialog(page).getByText("What it brings, and who sees it").click();
+  await expect(dialog(page)).toContainText("only to the channel you pick in Teams");
+  await dialog(page).getByLabel("Webhook link of the workflow", { exact: true }).fill("made-up-address");
+  await button(page, "Connect and send a first note").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("let anyone trigger it");
+  server.now({ connect: { next: "done", id: "src-teams" }, module: connectionsPage({ teams: connection("teams", { lastOkAt: null }) }), sendTestNote: { ok: true }, disconnect: { ok: true } });
+  await button(page, "Connect and send a first note").click();
+  await expect(page.getByText("Microsoft Teams is connected. Look in the channel")).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "teams", route: "direct", key: "made-up-address" });
+  await tool(page, "Microsoft Teams").getByRole("button", { name: "Send a test note" }).click();
+  await expect(page.getByText("Sent. Look in the channel you picked in Teams.")).toBeVisible();
+  await manage(page, "Microsoft Teams");
+  await expect(page.getByRole("button", { name: "Replace the address: Microsoft Teams" })).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Microsoft Teams" }).click();
+  await expect(dialog(page)).toContainText("stops sending notes at once and forgets the address");
+});
+
 test("an editor sees everything and can change nothing", async ({ page, api }) => {
   await api({ session: EDITOR, module: connectionsPage({ hubspot: connection("hubspot"), slack: connection("slack", { state: "needs_choice" }) }) });
   await page.goto(PATH);
@@ -781,6 +803,8 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
   ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
   ["Slack address", {}, async (page) => { await page.getByRole("button", { name: "Connect: Slack", exact: true }).click(); }],
+  ["Teams address", {}, async (page) => { await click("Connect: Microsoft Teams")(page); await dialog(page).getByText("no note is in the channel").click(); }],
+  ["Slack and Teams connected", { module: connectionsPage({ slack: connection("slack", { lastOkAt: null }), teams: connection("teams", { lastOkAt: null, state: "needs_attention", problem: { what: "Teams no longer accepts notes at this address.", next: "In Teams, open Workflows and see if the workflow is still there." } }) }) }, async (page) => { await manage(page, "Microsoft Teams"); }],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],
   ["pasting", {}, click("Connect: HubSpot")],
   ["Salesforce key", {}, click("Connect: Salesforce")],

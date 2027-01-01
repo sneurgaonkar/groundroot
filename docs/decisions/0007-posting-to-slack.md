@@ -16,6 +16,12 @@
 
 **Each connection's settings are encrypted together with its key.** The picked website and the brand words sit in the same encrypted field as the key, in the source's own row. They need no database change, they disappear together with the key, and someone with a copy of the database can't read them. The cost: we can't search by them.
 
+*Added in January 2027: **Microsoft Teams gets the same notes, if an owner connects it.** Microsoft has retired the old webhooks of Teams, so the address now comes from a workflow in Teams' own Workflows app ([Microsoft's guide](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook)). The same rules hold: the address is a key, its form is checked when it is pasted and right before each note, a redirect is never followed, and connecting posts one first note. The note is one card of plain text and links, so it can't mention anyone.*
+
+*Three things differ. The workflow has to take requests from anyone who has the address, because Groundroot can't sign in to Microsoft. Teams only says that the workflow took the note, and not that it stands in the channel, so the app never claims more than that. And whoever can edit the workflow in Teams can change where the notes go.*
+
+*With both connected, each gets every note once. If one doesn't take it, the other still gets it, and trying again reaches only the one that missed it. For that, Groundroot keeps which tool took which note, by ID and without its text, for 30 days.*
+
 *Added in December 2026: automations post here too, in fixed wording ([decision 12](0012-changing-deals-in-hubspot.md)). A deal's name is in a note only where someone chose that.*
 
 *Changed in December 2026: until [decision 9](0009-our-own-connections.md), notes went through a connection platform, whose permission in Slack was far wider.*

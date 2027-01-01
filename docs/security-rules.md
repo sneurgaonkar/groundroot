@@ -103,7 +103,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Reading new calls, marking a quote safe to use | Yes | Yes | No |
 | The price calculator, if the workspace sells by use | Yes, and say whether customers may see it | Yes | Yes |
 | Draft and retired facts, questions, older versions, changing the brain | Yes | Yes | No |
-| Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack | Yes | No |
+| Drafts of the weekly review, approving one, private links to it | Yes. Only an owner can show customer names in a link, or turn on Slack or Teams | Yes | No |
 | Leadership summary: read, edit, approve, private links to it | Yes | No. For them the page doesn't exist | No. For them the page doesn't exist |
 | Write | Yes, and change recipes | Yes | Only drafts marked ready, without the material behind them |
 | Opening a ready draft in your own mail program, downloading a draft | Yes | Yes | No |
@@ -189,6 +189,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Fathom: `api.fathom.ai` | Connecting and syncing | The same |
 | OpenAI, Anthropic and Perplexity: `api.openai.com`, `api.anthropic.com`, `api.perplexity.ai` | Connecting, and once a month for each question after an owner switched it on. At most 40 questions a month to each | The same. Only the list of models, and one question of 300 letters with nothing beside it: `onlyAsks` in `src/connectors/allowed.ts` |
 | Slack: `hooks.slack.com` | A note, and one when connecting | An owner pastes the end of it. Only `https://hooks.slack.com/services/` with Slack's form |
+| Microsoft Teams: `environment.api.powerplatform.com`, with the two parts in front that name your company's environment | A note, and one when connecting | An owner pastes it. Only the form that Teams' own workflows have, on the standard port, with its four signed parts and nothing else. Only a card of plain text and links: `src/connectors/teams/card.ts` |
 | Slack: `slack.com` | Reading the channels an owner picked, and one fixed notice in each | Fixed in the code. Never a direct message |
 | PostHog: `us.posthog.com`, `eu.posthog.com` | Connecting, and reading signups every few hours, and daily totals of events if an owner turned them on | Fixed in the code. An owner picks the project and which of the two. Only one question that starts with SELECT, put together by our code |
 | Google: `bigquery.googleapis.com` | Connecting, and reading up to three tables each night | Fixed in the code. An owner names the tables. Only named columns of one whole table, with a limit on the cost |

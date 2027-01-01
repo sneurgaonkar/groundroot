@@ -49,7 +49,7 @@ To save the leadership summary as a PDF, press **Print or save as PDF**.
 - Changes you log with **Note a change** in Campaigns can show up as reasons. The more you log, the more it can explain.
 - Code finds the numbers, and the AI only words the sentences. Without the AI you get plainer sentences and nothing is missing.
 - Readers see only approved reviews.
-- An owner can send approved weekly reviews to Slack, under **Slack** on the page. This is off at first and needs Slack connected. No customer name, quote or deal goes there.
+- An owner can send approved weekly reviews to Slack or Teams, at the bottom of the page. This is off at first and needs one of them connected. No customer name, quote or deal goes there.
 
 ## More
 

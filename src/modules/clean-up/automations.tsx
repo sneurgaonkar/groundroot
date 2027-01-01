@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { AutomationRow } from "../../automations/shapes.ts";
-import { THEN, WHEN } from "../../automations/words.ts";
+import { inChat, THEN, WHEN } from "../../automations/words.ts";
+import { chatNames, NO_CHAT } from "../../core/chat.ts";
 import { FITS, REACTIONS, TRIGGERS, WITH_AMOUNT, type AutomationInput, type Reaction, type Trigger } from "../../core/api/automations.ts";
 import type { Returns } from "../../core/contract.ts";
 import { call, checkFields } from "../../web/api.ts";
@@ -16,11 +17,12 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function Automations() {
   const { body: { automations } } = useCleanUp();
+  const { workspace: { chat } } = useSignedIn();
   const [adding, setAdding] = useState(false);
   const add = <Button onClick={() => setAdding(true)}>Add an automation</Button>;
   return (
     <Section title="Automations" id="automations" note="When something happens in Groundroot, do one small thing. They never change anything in your CRM." aside={automations.length > 0 && add}>
-      {automations.length === 0 && <p>None yet. One could post to Slack when a large deal has gone quiet, for example.</p>}
+      {automations.length === 0 && <p>None yet. One could post to {chatNames(chat)} when a large deal has gone quiet, for example.</p>}
       {automations.length > 0 && <ul className="rows">{automations.map((row) => <Automation key={row.id} row={row} />)}</ul>}
       {automations.length === 0 && <div className="actions">{add}</div>}
       {adding && <Add onClose={() => setAdding(false)} />}
@@ -33,14 +35,15 @@ function Automation({ row }: { row: AutomationRow }) {
   const { say, workspace } = useSignedIn();
   const { busy, failure, run } = useAction();
   const [open, setOpen] = useState<"remove" | "try" | null>(null);
-  const { id, on, sentence, rule, runs, by } = row;
+  const { id, on, rule, runs, by } = row;
+  const sentence = inChat(row.sentence, chatNames(workspace.chat));
   const [last] = runs;
   return (
     <li>
       <div className="row-main automation">
         <span className="row-title" id={`automation-${id}`}>{sentence}</span>
         {rule === null && <span className="muted">A newer version of Groundroot made this one. It doesn't run in this version.</span>}
-        {on && rule?.then === "slack_note" && !slack && <span className="muted">Slack isn't connected, so no note can be sent. <Link to="/m/connections#slack">Open Connections</Link></span>}
+        {on && rule?.then === "slack_note" && !slack && <span className="muted">{NO_CHAT}, so no note can be sent. <Link to="/m/connections#slack">Open Connections</Link></span>}
         <span className="muted">{by && `Added by ${by}. `}{last ? `Last time: ${moment(last.at, workspace.timeZone)}.` : on ? "Nothing has set it off yet." : ""}</span>
         {last?.problem && <span className="tool-state"><Tag tone="bad">Didn't work</Tag><span className="muted">{last.problem.what} {last.problem.next}</span></span>}
         {failure && <ErrorNote failure={failure} />}
@@ -86,7 +89,7 @@ function Automation({ row }: { row: AutomationRow }) {
 /** The sentence is the form: pick what happens, then what Groundroot does. */
 function Add({ onClose }: { onClose: () => void }) {
   const { body: { currency, slack }, refresh } = useCleanUp();
-  const { say } = useSignedIn();
+  const { say, workspace: { chat } } = useSignedIn();
   const [when, setWhen] = useState<Trigger>("deal_stale");
   const [then, setThen] = useState<Reaction>("slack_note");
   const withAmount = WITH_AMOUNT.includes(when);
@@ -104,9 +107,9 @@ function Add({ onClose }: { onClose: () => void }) {
       }}>
         <SelectField name="when" label="When" value={when} onChange={(value) => setWhen(value as Trigger)} options={TRIGGERS.map((value) => ({ value, label: WHEN[value](0, currency) }))} />
         {withAmount && <Field name="amount" inputMode="numeric" label={`Only for deals of at least this amount, in ${currency}`} defaultValue="0" hint="Use 0 for every deal." />}
-        <SelectField key={when} name="then" label="Then" value={chosen} onChange={(value) => setThen(value as Reaction)} options={possible.map((value) => ({ value, label: capital(THEN[value]) }))} />
-        {withAmount && chosen === "slack_note" && <CheckField name="names" label="Name the deal in the note" checked={false} hint="Off by default: a deal's name often is a customer's name, and everyone in the Slack channel sees it." />}
-        {chosen === "slack_note" && !slack && <p className="muted">Slack isn't connected yet. You can add this now, and connect Slack under Connections later.</p>}
+        <SelectField key={when} name="then" label="Then" value={chosen} onChange={(value) => setThen(value as Reaction)} options={possible.map((value) => ({ value, label: capital(inChat(THEN[value], chatNames(chat))) }))} />
+        {withAmount && chosen === "slack_note" && <CheckField name="names" label="Name the deal in the note" checked={false} hint="Off by default: a deal's name often is a customer's name, and everyone in the channel sees it." />}
+        {chosen === "slack_note" && !slack && <p className="muted">{NO_CHAT} yet. You can add this now, and connect one under Connections later.</p>}
       </Form>
     </Dialog>
   );

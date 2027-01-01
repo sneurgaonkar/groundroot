@@ -11,7 +11,7 @@ import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
 import { buildConnectionRoutes, type ConnectionHelpers } from "./routes.ts";
 import { openSettings, RETIRED_KEY_KIND, RETIRED_ROUTE, sealSettings } from "./settings.ts";
-import { answerWith, GOOGLE_EMAIL, googleFile, json, oldSource, SLACK_ADDRESS } from "./test-helpers.ts";
+import { answerWith, GOOGLE_EMAIL, googleFile, json, oldSource, SLACK_ADDRESS, TEAMS_ADDRESS } from "./test-helpers.ts";
 import { TryAgain, type Choice, type ConnectionSettings, type SourceRow, type Status } from "./types.ts";
 
 const ORIGIN = "https://hub.example";
@@ -20,7 +20,7 @@ const FILE = await googleFile();
 const SITES: Choice[] = [{ id: "site-1", label: "harborlane.example" }, { id: "site-2", label: "docs.harborlane.example" }];
 
 /** The outside world, as the tests set it. */
-let outside: { status: Status; choices: Choice[]; fail: Error | null; endFails: Error | null; noteSent: boolean };
+let outside: { status: Status; choices: Choice[]; fail: Error | null; endFails: Error | null; noteSent: boolean; noteTo: string | null };
 let calls: { did: string; route: SourceRow["route"]; settings: ConnectionSettings }[];
 const startSync = vi.fn<ConnectionHelpers["startSync"]>();
 const startDelete = vi.fn<ConnectionHelpers["startDelete"]>();
@@ -38,7 +38,7 @@ const helpers: ConnectionHelpers = {
     };
   },
   startSync, startDelete,
-  postNote: async () => outside.noteSent,
+  postNote: async (_context, _text, options) => { outside.noteTo = options?.only ?? null; return outside.noteSent; },
   postChannelNotice: async (_settings, channel) => { calls.push({ did: `notice ${channel}`, route: "direct", settings: {} }); if (outside.fail) throw outside.fail; },
   openWarehouse: () => ({
     check: async () => {}, rows: async () => { throw new Error("a page never reads rows"); },
@@ -68,7 +68,7 @@ const lock = (name: string) => db.insert(jobs).values({ id: name, name, lockToke
 
 afterEach(() => void vi.restoreAllMocks());
 beforeEach(async () => {
-  outside = { status: { state: "connected" }, choices: SITES, fail: null, endFails: null, noteSent: true };
+  outside = { status: { state: "connected" }, choices: SITES, fail: null, endFails: null, noteSent: true, noteTo: null };
   calls = [];
   startSync.mockReset().mockResolvedValue(true);
   startDelete.mockReset().mockResolvedValue();
@@ -233,7 +233,7 @@ test("a key that sees nothing yet is kept, so that the owner can let it in and l
 });
 
 test("a wrong file or address is refused before anything is sent, and the answer never repeats it", async () => {
-  for (const [kind, text, code] of [["google_analytics", '{"type":"authorized_user","note":"planted"}', "google_key_form"], ["search_console", "planted", "google_key_form"], ["slack", "https://hooks.slack.com.planted.example/services/T0/B0/x", "slack_address_form"]] as const) {
+  for (const [kind, text, code] of [["google_analytics", '{"type":"authorized_user","note":"planted"}', "google_key_form"], ["search_console", "planted", "google_key_form"], ["slack", "https://hooks.slack.com.planted.example/services/T0/B0/x", "slack_address_form"], ["teams", "https://x.environment.api.powerplatform.com.planted.example/workflows/1", "teams_address_form"]] as const) {
     const { body } = await connect(kind, "direct", text);
     expect(body.error.code).toBe(code);
     expect(JSON.stringify(body)).not.toContain("planted");
@@ -280,6 +280,13 @@ test("Slack: the address is checked with one first note and then it is done", as
   expect((await only()).settings).toEqual({ key: SLACK_ADDRESS });
   expect(await shown("slack")).toMatchObject({ state: "connected", choice: null, email: null });
   expect(JSON.stringify(await shown("slack"))).not.toContain("hooks");
+});
+
+test("Teams: the same, and its address never comes back", async () => {
+  expect((await connect("teams", "direct", TEAMS_ADDRESS)).body.next).toBe("done");
+  expect((await only()).settings).toEqual({ key: TEAMS_ADDRESS });
+  expect(await shown("teams")).toMatchObject({ state: "connected", choice: null, email: null });
+  expect(JSON.stringify(await shown("teams"))).not.toMatch(/powerplatform|sig=/);
 });
 
 test("Google's own reasons reach the page in words", async () => {
@@ -430,6 +437,8 @@ test("a tool that doesn't answer is said in words, and changes nothing", async (
 test("a test note needs a working address", async () => {
   await existing("slack", "direct", { key: SLACK_ADDRESS });
   expect((await send("POST", "/api/connections/s1/test-note")).body).toEqual({ ok: true });
+  // With two chats connected, only the one whose button was pressed.
+  expect(outside.noteTo).toBe("s1");
   outside.noteSent = false;
   expect(await codeOf(send("POST", "/api/connections/s1/test-note"))).toBe("not_connected");
   expect(await actions()).toEqual(["connection.test_note"]);

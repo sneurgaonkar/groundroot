@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
+| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, Microsoft Teams, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
 | **A file** (HubSpot, Salesforce, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -287,6 +287,27 @@ You can also upload transcripts as files. [Bring in your calls](calls.md) says h
 
 A first note arrives in the channel. **Send a test note** posts another one at any time. Everyone in that channel sees the notes. To use another channel, add a second webhook in the same Slack app, and press **Manage**, then **Replace the address**.
 
+Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+
+## Microsoft Teams
+
+**Brings:** the same notes as Slack. Connect one of them, or both: then each gets every note once.
+**Shares:** nothing. Groundroot can only send notes to one workflow, which posts them to one channel. It can't read messages, or see your channels or people.
+
+1. In Teams, find the channel for the notes. Point to it, press the three dots, and open **Workflows**.
+2. Pick the template **Send webhook alerts to a channel**. Check the team and the channel, and press **Save**.
+3. If it asks who can trigger the workflow, choose **Anyone**. Groundroot can't sign in to Microsoft, so a workflow for people in your company refuses its notes.
+4. Copy the webhook link that Teams shows.
+5. In Groundroot, press **Connect** beside Microsoft Teams, paste the link, and press **Connect and send a first note**.
+
+Look in the channel. Teams tells Groundroot only that the workflow took the note, not that it was posted. If none arrives within a minute, open the workflow in Teams and look at its latest runs.
+
+- **Treat the link like a password.** Whoever has it can post to that channel.
+- **The workflow belongs to the person who made it,** and stops when their account is closed. Add a second owner to it in Teams.
+- **Whoever can edit the workflow can also send the notes somewhere else.** Keep its owners few.
+- Older links, with `webhook.office.com` or `logic.azure.com` in them, no longer work at Microsoft. Links from Microsoft's clouds for governments and for China aren't supported yet.
+- Nobody has tried this with a real Teams yet, only with a stand-in.
+
 ### One morning message
 
 Many small notes are easy to miss. Under **Settings, Morning message**, an owner can have one message instead, at 8 AM in the workspace's time zone:
@@ -295,11 +316,9 @@ Many small notes are easy to miss. Under **Settings, Morning message**, an owner
 - the problems, such as a tool that stopped syncing,
 - what is new: an approved weekly review, suggestions to look at, and what your automations noticed.
 
-While it is on, these don't send notes of their own. What may mean that someone broke in, such as many failed sign-ins or a new owner, still goes to Slack at once. If nothing is new, no message is sent. It holds counts, titles of Groundroot's own pages and links, and never the name of a person, a company or a deal.
+While it is on, these don't send notes of their own. What may mean that someone broke in, such as many failed sign-ins or a new owner, still goes to Slack or Teams at once. If nothing is new, no message is sent. It holds counts, titles of Groundroot's own pages and links, and never the name of a person, a company or a deal.
 
-If Slack can't take it, Groundroot tries again until noon. If Slack doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
-
-Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+If Slack or Teams can't take it, Groundroot tries again until noon. If it doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
 
 ## Slack channels
 
@@ -449,6 +468,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
 - **Slack notes:** your Slack app, Incoming Webhooks.
+- **Microsoft Teams:** the workflow, in Teams under Workflows.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
 - **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
@@ -457,7 +477,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 
 ## Replace a key
 
-Make a new key as above. Then press **Manage** at the tool, and **Replace the key**, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
+Make a new key as above. Then press **Manage** at the tool, and **Replace the key**, or **Replace the address** for Slack and Teams. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
 
 ## When something goes wrong
 
@@ -477,6 +497,8 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | None of the calendars is shared any more | Someone stopped sharing, or only shares free and busy times. Follow [Share a calendar](#share-a-calendar) again |
 | Some calls were left out | The note under the tool names them, and says why. A call that failed is tried again. One without a transcript yet is looked at again for five days |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
+| Teams no longer accepts notes | The workflow was deleted, turned off, or is open only to people who are signed in. Look at it in Teams under **Workflows**, or make a new one, and connect again |
+| Teams is connected, and no note arrives | The workflow took it and couldn't post it. Its latest runs in Teams say why |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |
 | "Updates work, but no new days come in" | Look in the tool. If it has newer days, press **Sync now**. If it has none either, check that it still measures your website, for example after a change to the site. After a quiet time, the note goes away with the next new day |
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |

@@ -1,9 +1,8 @@
-import { and, eq } from "drizzle-orm";
 import { readAutomations } from "../../automations/read.ts";
 import { findProposals } from "../../cleanup/find.ts";
 import { readCleanup } from "../../cleanup/read.ts";
+import { connectedChat } from "../../connectors/index.ts";
 import { defineJob } from "../../core/module.ts";
-import { sources } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
 
 export const job = defineJob<Body>({
@@ -12,11 +11,11 @@ export const job = defineJob<Body>({
   tables: ["proposals", "sources", "deals", "deal_events", "stages", "people", "companies"],
   async read(context) {
     const { db, workspace } = context;
-    const [cleanup, automations, slack] = await Promise.all([
+    const [cleanup, automations, chat] = await Promise.all([
       readCleanup(context), readAutomations(context),
-      db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "slack"), eq(sources.status, "connected"))).limit(1),
+      connectedChat(db),
     ]);
-    return { ...cleanup, automations, slack: slack.length > 0, currency: workspace.currency };
+    return { ...cleanup, automations, slack: chat.length > 0, currency: workspace.currency };
   },
   async run(context) {
     await findProposals(context);

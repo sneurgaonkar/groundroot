@@ -12,6 +12,8 @@ export const db = openDb(env);
 export const context = { env, db };
 /** Put together here, so that no whole address or key is ever in the code. */
 export const SLACK_ADDRESS = ["https://hooks.slack.com", "services", "T0TESTTEAM", "B0TESTHOOK", "made".repeat(6)].join("/");
+/** In parts for the same reason, and in the form that Microsoft gives out. */
+export const TEAMS_ADDRESS = [`https://default${"0a".repeat(15)}.d1.environment.api.powerplatform.com:443`, "powerautomate/automations/direct/cu/07/workflows", "1b".repeat(16), `triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=${"made-up_".repeat(5)}abc`].join("/");
 export const GOOGLE_EMAIL = "groundroot@made-up-project.iam.gserviceaccount.com";
 
 export type Sent = { method: string; url: URL; path: string; headers: Headers; body: any; init: RequestInit };
