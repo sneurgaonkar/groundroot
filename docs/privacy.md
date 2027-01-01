@@ -106,6 +106,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | --- | --- |
 | HubSpot, Google, Fireflies or Fathom, with a key | It has the data already. It sees that Groundroot asks for it |
 | HubSpot, if an owner lets Clean-up change close dates | The new date of each deal that someone approved |
+| Google Sheets, with a key | The same. Whoever holds the key can read every spreadsheet that was shared with it, all tabs included. Groundroot asks for the one tab an owner picked. All its cells arrive, and the columns nobody matched are deleted right after. The copy of the last reading stays in your file storage, encrypted, until the next one or until you disconnect |
 | Google Calendar, with a key | The same. Whoever holds the key can read every calendar that was shared with it, descriptions included. Groundroot asks for titles, times and guests only |
 | OpenAI, Anthropic or Perplexity, once an owner switches it on | The questions on your list, once a month, and that they came with your key. No name of your company, no data and no instruction goes with them. OpenAI and Perplexity are asked not to store them. What else they keep is in your agreement with them |
 | A calendar file you upload | Only Cloudflare |

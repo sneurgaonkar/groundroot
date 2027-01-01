@@ -9,14 +9,15 @@ import { useAction, useLoad } from "../../web/use.ts";
 import type { Returns } from "../../core/contract.ts";
 import type { KeyHelp, ToolShown } from "./output.ts";
 import { SignupSteps } from "./steps.tsx";
+import { Sheet } from "./sheet.tsx";
 import { Tables } from "./tables.tsx";
 import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
 import { Icon } from "../../web/icons.tsx";
-import { bringsData, isAsked, isUploadedCalls, picksWhat, trailOf, withArticle } from "./words.ts";
+import { bringsData, isAsked, isUploadedCalls, picksWhat, readsSheets, trailOf, withArticle } from "./words.ts";
 
-export type Start = { step: "paste" | "choose" | "file" };
+export type Start = { step: "paste" | "choose" | "sheet" | "file" };
 export type Next = Returns<"connect">;
 
 type Props = { tool: ToolShown; start: Start; onClose: () => void; refresh: () => Promise<void>; wait: (on: boolean) => void };
@@ -28,17 +29,18 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
   const go = useCallback(async (next: Next) => {
     setId(next.id);
     await refresh();
-    if (next.next === "choose") return setAt({ step: "choose" });
+    if (next.next === "choose") return setAt({ step: readsSheets(tool) ? "sheet" : "choose" });
     say(next.next === "syncing" ? `${tool.title} is connected and loading. You can use Groundroot meanwhile.` : !bringsData(tool) ? `${tool.title} is connected. A first note is in your channel.` : isAsked(tool) ? `${tool.title} is connected. Nothing is asked until you switch it on under Signals, AI answers.` : tool.kind === "slack_channels" ? "Saved. Now post the notice, and reading starts." : "Saved.");
     onClose();
   }, [refresh, say, onClose, tool]);
 
   // Someone who only changes what they picked has one thing to do, and no steps.
-  const trail = start.step === "choose" && tool.connection?.state === "connected" ? [] : trailOf(tool, at.step);
+  const trail = (start.step === "choose" || start.step === "sheet") && tool.connection?.state === "connected" ? [] : trailOf(tool, at.step);
   return (
-    <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
-      <OnTrail steps={trail} at={at.step === "choose" ? 1 : 0}>
+    <Dialog title={at.step === "choose" ? tool.choice!.title : at.step === "file" ? `Upload a file: ${tool.title}` : readsSheets(tool) ? `Read a Google Sheet: ${tool.title}` : `Connect ${tool.title}`} onClose={onClose}>
+      <OnTrail steps={trail} at={at.step === "choose" || at.step === "sheet" ? 1 : 0}>
       {at.step === "choose" && (tool.choice!.what === "tables" ? <Tables tool={tool} id={id} go={go} onClose={onClose} /> : tool.choice!.what === "steps" ? <SignupSteps id={id} go={go} onClose={onClose} /> : tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
+      {at.step === "sheet" && <Sheet tool={tool} id={id} go={go} onClose={onClose} />}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
       {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
       </OnTrail>

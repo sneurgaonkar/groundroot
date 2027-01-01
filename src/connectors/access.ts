@@ -1,5 +1,6 @@
 // What Groundroot reads, what the key would allow beyond that, and who the
 // data passes through. The owner reads this before connecting anything.
+import { TOOLS } from "./tools.ts";
 import type { AccessNote, RouteName, ToolKind } from "./types.ts";
 
 type Direct = { company: string; reads: string[]; wider: string; sees?: string };
@@ -111,12 +112,24 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   },
 };
 
+/** A Google Sheet that stands in for the file. */
+const SHEET: Direct = {
+  company: "Google",
+  reads: [
+    "The one tab you name, in one spreadsheet, each night and when you press Sync now. All its cells arrive, and the columns you don't match are deleted right after",
+    "What it read stays here, encrypted, until the next sync replaces it, so that you can see which rows were left out",
+    "The name of that spreadsheet and of its tabs, so that you can pick one",
+    "Never read: any other spreadsheet or tab. Nothing is ever written there",
+  ],
+  wider: "Whoever has the key can read every spreadsheet that is shared with the service account, all of its tabs included. Google can't limit it to one tab, so keep the rest in another spreadsheet. As a Viewer it can change nothing. To end the access at once, take the address off the sheet. To end it for good, also delete the key in Google Cloud.",
+};
+
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
-  const direct = DIRECT[kind];
+  const direct = TOOLS[kind].sheet ? SHEET : DIRECT[kind];
   if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
-  if (kind === "other_product") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
+  if (kind === "other_product" && route === "csv") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

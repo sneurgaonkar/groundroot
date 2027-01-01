@@ -12,6 +12,8 @@ export type ToolKind = (typeof TOOL_KINDS)[number];
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS as readonly string[]).includes(kind);
+/** What Google calls a spreadsheet by, in the middle of its address. */
+export const SHEET_ID = /^[\w-]{20,100}$/;
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
 export type SourceRow = typeof sources.$inferSelect;
@@ -223,6 +225,8 @@ export const connectionSettings = z.object({
   channels: z.record(z.string(), z.object({ label: z.string(), notice: z.enum(["none", "unsure", "posted"]), at: z.iso.datetime().nullable() })).optional(),
   /** For a data warehouse: the tables that an owner allows, by what each holds, and which column goes where. Nothing else there may be read. */
   tables: z.object({ companies: approvedTable, contacts: approvedTable, deals: approvedTable }).partial().optional(),
+  /** For a Google Sheet that is read in place of a file: one tab of one spreadsheet, what it holds, and which column goes where. Nothing else is read with this key here. */
+  sheet: z.object({ id: z.string().regex(SHEET_ID), name: z.string().max(300), tab: z.string().min(1).max(200), object: z.enum(OBJECTS), match: z.record(z.string(), z.string()), fixed: z.record(z.string(), z.string()) }).optional(),
   brandWords: z.array(z.string()).optional(),
   /** For uploads: which column goes where, by kind of record. */
   matches: z.partialRecord(z.enum(OBJECTS), z.record(z.string(), z.string())).optional(),

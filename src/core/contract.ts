@@ -88,6 +88,8 @@ export const connectionView = z.object({
   reloadDays: z.number().nullable(),
   /** What the key may not read, as the last sync found it, and how to add it. Everything else goes on. */
   missing: z.object({ stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
+  /** The Google Sheet that is read in place of a file, if there is one. Only for owners. */
+  sheet: z.object({ name: z.string(), tab: z.string() }).nullable(),
   /** The kinds of activity that an owner can pick, for a CRM that is connected with a key. */
   activity: z.array(z.object({ kind: activityKind, label: z.string(), chosen: z.boolean(), /** Is what was written copied too? null for a kind that has no text to copy. */ text: z.boolean().nullable() })).nullable(),
 });
@@ -117,6 +119,7 @@ export const toolView = z.object({
   connection: connectionView.nullable(),
 });
 export const nextStep = z.object({ next: z.enum(["choose", "upload", "syncing", "done"]), id });
+const sheetAddress = z.string().trim().min(1, "Paste the address of the sheet.").max(2000, "That is too long to be the address of a sheet.");
 export const rejectedRow = z.object({ ref: z.string(), why: z.string() });
 const ok = z.object({ ok: z.literal(true) });
 
@@ -289,6 +292,13 @@ export const API = {
   /** The columns of one table that an owner is about to allow, and our best guess at the match. No row is read. */
   tableColumns: { method: "GET", path: "/api/connections/:id/table-columns", access: ["owner"], query: z.object({ object: tableKind, table: tableName }), returns: z.object({ table: z.string(), columns: z.array(z.string()), match: z.record(z.string(), z.string()) }) },
   saveTables: { method: "POST", path: "/api/connections/:id/tables", access: ["owner"], body: z.object({ tables: z.array(z.object({ object: tableKind, table: tableName, match: z.record(z.string().max(40), columnName) })).min(1, "Add at least one table.").max(3).refine((all) => new Set(all.map((one) => one.object)).size === all.length, "One table for each.") }), returns: nextStep },
+  /** For a Google Sheet that is read in place of a file: the address that the key signs in as, and the sheet in use. */
+  sheet: { method: "GET", path: "/api/connections/:id/sheet", access: ["owner"], returns: z.object({ email: z.string().nullable(), sheet: z.object({ address: z.string(), name: z.string(), tab: z.string(), object: recordKind }).nullable() }) },
+  /** These only look. They are POST because what stands in an address can end up in a log. */
+  sheetTabs: { method: "POST", path: "/api/connections/:id/sheet/tabs", access: ["owner"], body: z.object({ address: sheetAddress }), returns: z.object({ name: z.string(), tabs: z.array(z.string()), picked: z.string().nullable() }) },
+  sheetColumns: { method: "POST", path: "/api/connections/:id/sheet/columns", access: ["owner"], body: z.object({ address: sheetAddress, tab: z.string().min(1).max(200), object: recordKind }), returns: z.object({ columns: z.array(z.string()), examples: z.array(z.array(z.string())), match: z.record(z.string(), z.string()), fixed: z.record(z.string(), z.string()) }) },
+  /** Reads all of it once to check it, then makes it the one in use. */
+  saveSheet: { method: "POST", path: "/api/connections/:id/sheet", access: ["owner"], body: z.object({ address: sheetAddress, tab: z.string().min(1).max(200), object: recordKind, match: z.record(z.string().max(60), z.string().max(300)), fixed: z.record(z.string().max(60), z.string().max(300)).optional() }), returns: nextStep },
   signupRules: { method: "GET", path: "/api/connections/:id/signup-rules", access: ["owner"], returns: z.object({ rules: signupRules.omit({ testers: true }), testers: z.number(), ownDomains: z.array(z.string()), events: z.array(z.string()).nullable() }) },
   /** Signups are read again by the new rules, so the ones there are go first. */
   saveSignupRules: { method: "POST", path: "/api/connections/:id/signup-rules", access: ["owner"], body: newSignupRules, returns: nextStep },

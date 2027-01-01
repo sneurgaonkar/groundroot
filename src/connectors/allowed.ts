@@ -50,6 +50,8 @@ const ALLOWED = {
     ["GET", /^https:\/\/googleads\.googleapis\.com\/v26\/customers:listAccessibleCustomers$/],
     ["POST", /^https:\/\/googleads\.googleapis\.com\/v26\/customers\/\d{1,20}\/googleAds:search$/],
   ],
+  // The names of a spreadsheet's tabs, and the cells of one tab. What is asked is checked too: see onlyOneTab.
+  google_sheets: [["GET", /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/[\w-]{20,100}$/], ["GET", /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/[\w-]{20,100}\/values\/[^/]{1,2000}$/]],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
@@ -95,6 +97,19 @@ function onlyChannels({ pathname, searchParams }: URL, body: unknown): boolean {
   }
 }
 
+/** Of a whole spreadsheet only its name and its tabs, and never a cell. Cells only of one tab that is named in full: all of it, or its first rows. */
+export const SHEET_FIELDS = "properties.title,sheets.properties(sheetId,title,sheetType,gridProperties.rowCount)";
+function onlyOneTab({ pathname, searchParams }: URL): boolean {
+  const range = pathname.split("/values/")[1];
+  const asked = [...searchParams].map(([name, value]) => `${name}=${value}`).join("&");
+  if (range === undefined) return asked === `fields=${SHEET_FIELDS}`;
+  return asked === "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE" && /^'(?:[^']|'')+'(?:!1:\d{1,2})?$/.test(decoded(range));
+}
+/** Empty for an address that is written wrong. */
+function decoded(text: string): string {
+  try { return decodeURIComponent(text); } catch { return ""; }
+}
+
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
   const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
@@ -126,7 +141,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

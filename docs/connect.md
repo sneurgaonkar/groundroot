@@ -73,7 +73,7 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 **Search Console brings:** clicks and views in Google search, one total a day. By week, also the pages and searches that count most, with their place in the results. A search with an email address or a long number in it is left out. If you follow a [page group](reports.md#page-groups), also whether its pages are in Google's index.
 **Calendar brings:** meetings with someone from outside your company. [More below](#google-calendar).
 
-All four use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website, an ad account or a calendar. One key works for all of them. It is free, and Google asks for no card.
+All four, and a [Google Sheet](#google-sheets), use a **service account**: a Google account for a program instead of a person. It sees nothing until you let it into a website, an ad account or a calendar. One key works for all of them. It is free, and Google asks for no card.
 
 ### 1. Make the service account and its key
 
@@ -159,6 +159,37 @@ Search Console may say **"Failed to add user: email not found"**, and Analytics 
 - Keep the same account. Try again after a few hours, then once a day.
 - If your company has an older service account, make a key for that one. It usually works at once.
 - Until then, [use a file](#upload-a-file). You can change to the key later and keep your history.
+
+## Google Sheets
+
+If someone keeps your ad spend, customers, signups, or links and rankings in a Google Sheet, Groundroot can read that sheet each night, so nobody has to save and upload a file. You find it at the tools that take a file: **Another CRM**, **Ad spend**, **Links and rankings** and **Another product tool**. We haven't tried it with a real Google Sheet yet, only with a stand-in for Google.
+
+1. Under **Connections**, find the tool and press **Read a Google Sheet**.
+2. Choose the key file of a service account. If you have none, make one with [the steps above](#1-make-the-service-account-and-its-key), and turn on the [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com). If another Google tool is connected already, you can use its key.
+3. In Google Sheets, press **Share**, paste the address that Groundroot shows, and choose **Viewer**.
+4. Copy the address of the sheet from your browser, and paste it in Groundroot.
+5. Pick the tab, and what is in it.
+6. Check which column is which, and press **Save and load**.
+
+After that, it is read every night and when you press **Sync now**. The rules are those of [a file](connect-files.md#what-a-file-must-look-like): the same checks, the same list of rows that were left out, and a row that you change is updated and never doubled. A row that you delete in the sheet stays in Groundroot, as with a newer file.
+
+**What it can't do:**
+
+- One tool reads one tab, with one kind of record. So a sheet at Another CRM brings companies, contacts or deals, and not all three.
+- If you upload a file at the same tool, Groundroot stops reading the sheet and forgets its key. What came in stays.
+- A tab can have up to 100,000 rows, 1,000 columns and about 10 MB of text.
+
+**What the key can see:** every spreadsheet that is shared with the service account, with all of its tabs. Google can't limit it to one. Groundroot asks for the tab you picked and the names of the tabs, and for nothing else. Keep the data for Groundroot in a spreadsheet of its own. A sheet that is open to anyone with the link can be read without sharing it, so don't open it that way.
+
+| It says | What to do |
+| --- | --- |
+| The sheet isn't shared | Share it with the address shown at the tool, then press **Sync now** |
+| The tab isn't there any more | Give it its old name back and press **Sync now**, or press **Manage**, then **Change the sheet** |
+| A column isn't there any more | The same |
+| Dates or numbers can be read in two ways | Press **Manage**, **Change the sheet**, and save once more. The note at the column says what to change in the sheet |
+| It is an Excel file | In Google Sheets, pick **File**, then **Save as Google Sheets**, and share the new one |
+
+If your company doesn't allow sharing with anyone outside, a Google Workspace admin can [allow it](https://knowledge.workspace.google.com/admin/drive/manage-external-sharing-for-your-organization). Or save the sheet as CSV and upload it.
 
 ## Google Ads
 

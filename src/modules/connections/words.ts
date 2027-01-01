@@ -34,9 +34,13 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channel
   : choice?.what === "model" ? { label: "Model", pick: "Pick the model", change: "Change model", left: "The key works. Pick the model, and then switch it on under AI answers." }
   : { label: "Website", pick: "Pick the website", change: `Change website${choice?.asksBrandWords ? " or names" : ""}`, left: "The key works. Pick the website, and loading starts." });
 
+/** With a key, these read a Google Sheet in place of a file. */
+export const readsSheets = (tool: Pick<ToolShown, "kind">): boolean => ["ad_spend", "other_crm", "seo_files", "other_product"].includes(tool.kind);
+
 /** The steps of connecting, in one or two words each. */
-export function trailOf(tool: ToolShown, step: "paste" | "choose" | "file"): string[] {
+export function trailOf(tool: ToolShown, step: "paste" | "choose" | "sheet" | "file"): string[] {
   if (step === "file") return tool.kind === "google_calendar" ? ["File", "Result"] : ["File", "Columns", "Result"];
+  if (readsSheets(tool) && step !== "choose") return ["Key", "Sheet", "Columns"];
   if (!tool.choice) return [];
   return ["Key", tool.choice.what === "steps" ? "What counts" : choiceWords(tool).label, ...(tool.choice.what === "channels" ? ["Notice"] : [])];
 }
@@ -59,6 +63,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",
   google_ads: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also remove its address in Google Ads, under Access and security.",
+  ...Object.fromEntries((["ad_spend", "other_crm", "seo_files", "other_product"] as const).map((kind) => [kind, "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also take its address off the sheet, under Share."])),
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
   fathom: "The key itself keeps working until you delete it in Fathom, under API Access.",
   bigquery: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",

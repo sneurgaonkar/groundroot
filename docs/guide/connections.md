@@ -27,6 +27,15 @@ You need to be an owner. Editors can look at the page. Readers don't see it.
 2. Choose a CSV file and press **Continue**.
 3. Check which column is which, then press **Import**.
 
+### Read a Google Sheet
+
+1. At a tool that takes a file, press **Read a Google Sheet**.
+2. Choose the key file from Google, as the window explains.
+3. Share the sheet with the address you see, as a Viewer. Paste the address of the sheet.
+4. Pick the tab, check the columns, and press **Save and load**.
+
+It is read again every night.
+
 ### Stop
 
 1. Press **Manage** at the tool, then **Disconnect**.
@@ -38,19 +47,19 @@ You need to be an owner. Editors can look at the page. Readers don't see it.
 | Tool | What it brings | How |
 | --- | --- | --- |
 | HubSpot | Leads, qualified leads, pipeline, won revenue, deal history | Key or file |
-| Another CRM, such as Salesforce | Leads, qualified leads, pipeline, won revenue | File |
+| Another CRM, such as Salesforce | Leads, qualified leads, pipeline, won revenue | File or Google Sheet |
 | Google BigQuery | Companies, contacts and deals from tables you name | Key |
 | Google Analytics | Visits and key actions by channel | Key or file |
 | Google Search Console | Search clicks and views, by page and search | Key or file |
-| Links and rankings | Who links to your pages, and places in search | File |
+| Links and rankings | Who links to your pages, and places in search | File or Google Sheet |
 | Google Ads | Spend, clicks and conversions by campaign | Key |
-| Ad spend | Spend, clicks and leads from any ad platform | File |
+| Ad spend | Spend, clicks and leads from any ad platform | File or Google Sheet |
 | Fireflies, Fathom | Call transcripts | Key |
 | Google Calendar | Meetings with people outside your company | Key or calendar file |
 | Slack | Nothing. It gets notes about problems | Address |
 | Slack channels | Sentences about your product, from channels you pick | Key |
 | PostHog | Signups, setup steps and who came back | Key |
-| Another product tool | The same | File |
+| Another product tool | The same | File or Google Sheet |
 | OpenAI, Anthropic, Perplexity | What their AI answers to your buyers' questions | Key |
 
 ## Good to know
@@ -59,9 +68,9 @@ You need to be an owner. Editors can look at the page. Readers don't see it.
 - Keys are encrypted and never shown again.
 - For call transcripts, an owner first confirms under **Settings**, **Calls** that everyone on your calls knows and agrees.
 - OpenAI, Anthropic and Perplexity charge you per question. Nothing is asked until an owner switches it on under **Signals**, **AI answers**.
-- Files don't update by themselves.
+- Files don't update by themselves. A Google Sheet does, each night.
 - **Late** means nothing new came in when it should have. Press **Sync now**.
-- We haven't tried Google Ads with a real account yet.
+- We haven't tried Google Ads with a real account yet, nor Google Sheets with a real sheet.
 
 ## More
 

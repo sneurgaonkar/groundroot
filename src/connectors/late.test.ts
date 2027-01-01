@@ -78,7 +78,7 @@ describe("broken, or was there nothing?", () => {
     await add({ route: "csv" });
     await visits(20, 80);
     expect(await stopped()).toBe(false);
-    for (const values of [{ route: "direct", status: "disconnected" }, { status: "connected", route: "sample" }, { route: "direct", kind: "hubspot" }, { kind: "ad_spend" }] as const) {
+    for (const values of [{ route: "direct", status: "disconnected" }, { status: "connected", route: "sample" }, { route: "direct", kind: "hubspot" }, { kind: "ad_spend" }, { kind: "ad_spend", route: "direct" }] as const) {
       await db.update(sources).set(values);
       expect(await stopped() ?? false).toBe(false);
     }

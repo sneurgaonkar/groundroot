@@ -5,6 +5,7 @@ import { openDb } from "../../db/index.ts";
 import { jobs, sources, syncRuns } from "../../db/schema.ts";
 import { job } from "./job.ts";
 import { output } from "./output.ts";
+import { KEY_HOME, readsSheets } from "./words.ts";
 
 const db = openDb(env);
 const NOW = new Date("2027-03-01T15:00:00Z");
@@ -22,6 +23,18 @@ test("a new install lists every tool, how to connect it, and nothing as connecte
   const scopes = tools[0]!.routes[0]!.needsKey!.steps.join(" ").match(/crm\.[\w.]+\w/g)!;
   expect(scopes).toHaveLength(4);
   expect(scopes.every((scope) => scope.endsWith(".read"))).toBe(true);
+});
+
+test("every tool that takes only files can read a Google Sheet too, with the steps to share it", async () => {
+  const { tools } = await read();
+  const sheets = tools.filter(readsSheets);
+  expect(sheets.map((tool) => tool.kind)).toEqual(Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind));
+  for (const { kind, routes } of sheets) {
+    expect(routes.map((way) => way.route)).toEqual(["csv", "direct"]);
+    expect(routes[1]!.needsKey!.letIn!.steps.join(" ")).toContain("choose Viewer");
+    expect(routes[1]!.access.wider).toContain("every spreadsheet that is shared");
+    expect(KEY_HOME[kind]).toContain("Google Cloud");
+  }
 });
 
 test("uploaded calls show once there are some, so that they can be deleted", async () => {
@@ -72,7 +85,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));

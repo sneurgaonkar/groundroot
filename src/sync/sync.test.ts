@@ -367,7 +367,7 @@ describe("daily numbers", () => {
   });
 
   test("what a campaign is set to is kept for each day, and a repeat changes nothing", async () => {
-    await addSource("s1", { kind: "ad_spend" });
+    await addSource("s1", { kind: "ad_spend" }, { key: "k", sheet: { id: "1MadeUpSheetForTests0001", name: "Ad costs", tab: "Spend", object: "days", match: {}, fixed: {} } });
     const spend = day("2027-01-11", { source: "linkedin_ads", metric: "ad_spend", dimensions: { campaign: "Spring", currency: "USD" } });
     const set = (date: string, status: "running" | "paused") => ({ day: date, source: "linkedin_ads", campaignId: "77", name: "Spring", status, budget: 30_000, currency: "USD" });
     const script: Script = { days: [spend], settings: [set("2027-01-11", "running")] };

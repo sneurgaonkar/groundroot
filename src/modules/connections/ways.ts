@@ -72,6 +72,31 @@ export function missingHelp(kind: ToolKind, rights: readonly string[]): Connecti
   };
 }
 
+/** The same for every tool that takes a file. */
+const SHEET: Help = google(
+  "Google Sheets",
+  [api("Google Sheets API", "sheets")],
+  "the Google Sheets API",
+  {
+    steps: [
+      "In Google Sheets, open the sheet and press Share. You need to be its owner, or an editor who may share it.",
+      "Paste the address above, and choose Viewer, which can only read.",
+      "Untick Notify people, because nobody reads mail at this address. Then press Share.",
+    ],
+    links: [{ title: "Open Google Sheets", url: "https://docs.google.com/spreadsheets/" }, { title: "Read Google's guide", url: "https://support.google.com/docs/answer/2494822" }],
+  },
+  "It may warn that the address is outside your company, which is right: press Share anyway. Or it may not find the address.",
+  [{
+    title: "My company doesn't allow sharing with anyone outside",
+    text: "Google counts the service account as outside. A Google Workspace admin can allow it: in the Admin console they open Apps, Google Workspace, Drive and Docs, then Sharing settings. If that isn't an option, save the sheet as CSV and upload it as a file.",
+    links: [{ title: "Read Google's guide for admins", url: "https://knowledge.workspace.google.com/admin/drive/manage-external-sharing-for-your-organization" }],
+  }, {
+    title: "The service account should see only what Groundroot needs",
+    text: "A key opens every sheet that is shared with its account, with all tabs. So keep a spreadsheet for Groundroot alone, and share nothing else with this address.",
+    links: [],
+  }],
+);
+
 const KEYS: Partial<Record<ToolKind, Help>> = {
   hubspot: {
     label: "HubSpot service key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null, trouble: [],
@@ -85,6 +110,7 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     ],
     links: [{ title: "See the steps with pictures at HubSpot", url: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys" }],
   },
+  ad_spend: SHEET, other_crm: SHEET, seo_files: SHEET, other_product: SHEET,
   google_analytics: google(
     "Google Analytics",
     [api("Google Analytics Admin API", "analyticsadmin"), api("Google Analytics Data API", "analyticsdata")],
@@ -282,5 +308,5 @@ export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = n
   const help = KEYS[kind];
   if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
   const { how, sharing, ...rest } = help;
-  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+  return { route: "direct", title: help === SHEET ? `Read a Google Sheet for ${tool}` : `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
 }

@@ -4,7 +4,7 @@
 import { sql } from "drizzle-orm";
 import { addDays, daysBetween, localDay } from "../core/dates.ts";
 import type { Db } from "../db/index.ts";
-import { syncs, TOOLS } from "./tools.ts";
+import { readsSheet, syncs, TOOLS } from "./tools.ts";
 import type { ToolKind } from "./types.ts";
 
 export const LATE_AFTER_HOURS = 26;
@@ -13,8 +13,8 @@ export const LATE_AFTER_HOURS = 26;
 export const RELOAD_DAYS = { standard: 5, most: 90 };
 /** Google Ads goes on adding leads to the day of the click, by its own standard for 30 days: https://support.google.com/google-ads/answer/3123169 */
 export const standardReload = (kind: string): number => (kind === "google_ads" ? 30 : RELOAD_DAYS.standard);
-/** Can an owner choose it? Only daily numbers are added to later. Files are read whole. */
-export const reloads = ({ kind, route }: Pick<Source, "kind" | "route">): boolean => route === "direct" && Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.includes("days");
+/** Can an owner choose it? Only daily numbers are added to later. Files and sheets are read whole. */
+export const reloads = ({ kind, route }: Pick<Source, "kind" | "route">): boolean => route === "direct" && !readsSheet({ kind, route }) && Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.includes("days");
 
 type Source = { id: string; kind: string; route: string; status: string; lastOkAt: Date | number | null; createdAt: Date | number };
 

@@ -246,6 +246,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
 | PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
+| Google Sheets, in place of a file | A service account's key | Read one named tab of one spreadsheet that was shared with the account |
 | Everything but Slack | A CSV file | Nothing outside |
 
 **Keys live in the hub, encrypted.** Data passes through nobody but Cloudflare and the tool.
@@ -259,6 +260,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Source | Route | Watch out for |
 | --- | --- | --- |
 | CSV files | Upload, match columns, remember the match | Show rejected rows and why |
+| A Google Sheet, in place of a file | A service account's key | Each night the same checks as a file. The key opens every sheet shared with the account, so our own list lets out only the named tab |
 | HubSpot | A pasted service key made by a super admin | Older private apps [can't be created any more](https://developers.hubspot.com/changelog/legacy-private-app-creation-sunset). Search stops at [10,000 results](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), so page by date. Deal history comes from the read endpoints |
 | Google Analytics | A service account's key | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
 | Search Console | The same key | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
