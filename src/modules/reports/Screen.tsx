@@ -186,7 +186,7 @@ function Behind({ report, opens, back }: { report: Report; opens: Opens; back: s
             </Section>
           )}
           <Section title="Rows behind it" note={ABOUT_ROWS[about?.id ?? ""]}>
-            {first.data ? <Behinds unit={first.data.number.unit} from={async (after) => (after === undefined ? first.data! : call("reportRows", { ...ask, query: { ...ask.query, after } }))} /> : <p role="status" className="muted">Loading the rows…</p>}
+            {first.data ? <Behinds unit={first.data.number.unit} first={first} more={(after) => call("reportRows", { ...ask, query: { ...ask.query, after } })} /> : <p role="status" className="muted">Loading the rows…</p>}
           </Section>
         </>
       )}

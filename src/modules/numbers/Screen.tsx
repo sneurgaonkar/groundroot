@@ -55,8 +55,8 @@ export default function Screen({ body }: ScreenProps<Body>) {
 /** Keeps the last numbers on screen, dimmed, while the next ones load. */
 function Other({ asked }: { asked: { period: (typeof PERIODS)[number][0] } | { from: string; to: string } }) {
   const board = useLoad("numbers", { query: asked });
-  if (board.failure && !board.busy) return <ErrorNote failure={board.failure} retry={() => void board.reload()} />;
-  return <div className={board.busy && board.data ? "refreshing" : undefined} aria-busy={board.busy}><Load from={board} name="the numbers">{(data) => <View board={data} />}</Load></div>;
+  if (board.failure && !board.busy && (board.other || !board.data)) return <ErrorNote failure={board.failure} retry={() => void board.reload()} />;
+  return <div className={board.other ? "refreshing" : undefined} aria-busy={board.other || !board.data}><Load from={board} name="the numbers">{(data) => <View board={data} />}</Load></div>;
 }
 
 function PeriodPicker({ current, from, to }: { current: string; from: string; to: string }) {
@@ -193,7 +193,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
         </Section>
       )}
       <Section title="Rows behind it" note={definition.id === "win_rate" ? "Every deal won or lost in the 90 days." : definition.id === "cost_per_qualified_lead" ? <>The spend. The leads are under <Link to={`/m/numbers?${new URLSearchParams({ metric: "qualified_leads", from: period.from, to: period.to })}`}>Qualified leads</Link>.</> : part ? `Only ${part}.` : undefined}>
-        <Behinds key={part ?? ""} from={(after) => call("numberRows", { params: { metric: definition.id }, query: { ...period, after, part: part ?? undefined } })} unit={definition.unit} />
+        <NumberRows key={part ?? ""} metric={definition.id} period={period} part={part ?? undefined} unit={definition.unit} />
       </Section>
       <Section title="What it means">
         <p>{definition.text}</p>
@@ -212,7 +212,16 @@ function BehindBridge({ part, bridge, back }: { part: keyof typeof PARTS; bridge
     <Detail title={PARTS[part]} back={`${back}#bridge`} to="all numbers">
       <div className="figure"><p className="card-value">{formatValue(value, "money", bridge.currency)}</p><p className="muted">{days(bridge.period)}</p></div>
       <List notes={bridge.notes} />
-      <Section title="Deals behind it"><Behinds from={(after) => call("bridgeRows", { params: { part }, query: { ...bridge.period, after } })} unit="money" /></Section>
+      <Section title="Deals behind it"><BridgeRows part={part} period={bridge.period} /></Section>
     </Detail>
   );
+}
+
+function NumberRows({ metric, period, part, unit }: { metric: Card["definition"]["id"]; period: { from: string; to: string }; part: string | undefined; unit: Card["definition"]["unit"] }) {
+  const ask = { params: { metric }, query: { from: period.from, to: period.to, part } };
+  return <Behinds first={useLoad("numberRows", ask)} more={(after) => call("numberRows", { ...ask, query: { ...ask.query, after } })} unit={unit} />;
+}
+function BridgeRows({ part, period }: { part: keyof typeof PARTS; period: { from: string; to: string } }) {
+  const ask = { params: { part }, query: { from: period.from, to: period.to } };
+  return <Behinds first={useLoad("bridgeRows", ask)} more={(after) => call("bridgeRows", { ...ask, query: { ...ask.query, after } })} unit="money" />;
 }

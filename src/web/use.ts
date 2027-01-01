@@ -1,36 +1,60 @@
 // The two things a screen does with the server: load something, or do something.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Returns } from "../core/contract.ts";
-import { ApiFailure, call, type Input, type Key } from "./api.ts";
+import { ApiFailure, call, TAKEN_AWAY, type Input, type Key } from "./api.ts";
+import { forgotten, keep, look, nameOf } from "./kept.ts";
 
 /** Anything unexpected still becomes words, never a frozen page. */
 export const asFailure = (error: unknown): ApiFailure =>
   error instanceof ApiFailure ? error : new ApiFailure("page_error", "Something went wrong on this page.", "Reload the page and try again.");
 
-export type Loaded<T> = { data: T | null; failure: ApiFailure | null; busy: boolean; reload: () => Promise<void> };
+export type Loaded<T> = {
+  data: T | null; failure: ApiFailure | null; busy: boolean;
+  /** `data` still answers the question before this one. */
+  other: boolean;
+  reload: () => Promise<void>;
+};
+type State<T> = Omit<Loaded<T>, "reload">;
 
 /**
+ * What this tab loaded before is there at once and is asked for again quietly.
  * `data` stays while it reloads, and stays next to `failure` if that reload
- * fails. It also reloads whenever `again` changes. Without `on` it asks nothing,
- * for what this person may not see.
+ * fails, unless the server took the page away. It also reloads whenever `again`
+ * changes. Without `on` it asks nothing, for what this person may not see.
  */
 export function useLoad<K extends Key>(key: K, input?: Omit<Input<K>, "signal">, again?: string, on = true): Loaded<Returns<K>> {
-  const [state, setState] = useState<{ data: Returns<K> | null; failure: ApiFailure | null; busy: boolean }>({ data: null, failure: null, busy: on });
-  const current = useRef<AbortController>(null);
+  type T = Returns<K>;
   const asked = JSON.stringify(input ?? {});
+  const name = nameOf(key, asked);
+  const [state, setState] = useState<State<T>>(() => ({ data: on ? (look(name) as T | null) : null, failure: null, busy: on, other: false }));
+  const current = useRef<AbortController>(null);
+  /** The question that `state.data` answers. */
+  const answers = useRef(name);
 
   const reload = useCallback(async () => {
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
-    setState((old) => ({ ...old, busy: true }));
+    const since = forgotten();
+    const had = look(name) as T | null;
+    if (had !== null) answers.current = name;
+    setState((old) => {
+      const data = had ?? old.data;
+      return { data, failure: old.failure, busy: true, other: data !== null && answers.current !== name };
+    });
     try {
-      const data = await (call as (key: K, input: unknown) => Promise<Returns<K>>)(key, { ...JSON.parse(asked), signal: controller.signal });
-      if (!controller.signal.aborted) setState({ data, failure: null, busy: false });
+      const data = await (call as (key: K, input: unknown) => Promise<T>)(key, { ...JSON.parse(asked), signal: controller.signal });
+      keep(key, name, data, since);
+      if (controller.signal.aborted) return;
+      answers.current = name;
+      // Mostly nothing changed since the page was last open. Then nothing is drawn again either.
+      setState((old) => ({ data: old.data !== null && JSON.stringify(old.data) === JSON.stringify(data) ? old.data : data, failure: null, busy: false, other: false }));
     } catch (error) {
-      if (!controller.signal.aborted) setState((old) => ({ ...old, failure: asFailure(error), busy: false }));
+      if (controller.signal.aborted) return;
+      const failure = asFailure(error);
+      setState((old) => ({ ...old, ...(TAKEN_AWAY.has(failure.code) && { data: null, other: false }), failure, busy: false }));
     }
-  }, [key, asked]);
+  }, [key, asked, name]);
 
   useEffect(() => {
     if (on) void reload();

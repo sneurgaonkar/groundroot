@@ -289,9 +289,9 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 14.2.2 | 2 | Nothing sensitive in shared caches | Yes | `no-store` on every API answer: `src/core/http.ts` |
 | 14.2.3 | 2 | Nothing to trackers | Yes | "nothing from another website" in `test/browser/look.spec.ts` |
 | 14.2.4 | 2 | The rules are followed | Yes | `test/leak.test.ts`, `src/your-data/person.test.ts`, `src/your-data/export.test.ts` |
-| 14.3.1 | 1 | Page cleared after sign-out | Yes | Also in another tab, once it is looked at: `test/browser/flows.spec.ts`. *Fixed in this check.* A screen nobody touches keeps showing its page |
+| 14.3.1 | 1 | Page cleared after sign-out | Yes | Also in another tab, once it is looked at: `test/browser/flows.spec.ts`. What a tab remembers goes too: `test/browser/kept.spec.ts`. *Fixed in this check.* A screen nobody touches keeps showing its page |
 | 14.3.2 | 2 | Not kept by the browser | Yes | `no-store`: `src/core/http.ts`, `src/core/pages.test.ts` |
-| 14.3.3 | 2 | Nothing left in browser storage | Yes | The app writes only its cookies: `src/core/auth/session.ts` |
+| 14.3.3 | 2 | Nothing left in browser storage | Yes | The app writes only its cookies: `src/core/auth/session.ts`. Loaded pages are only in the memory of the tab: `src/web/kept.ts` |
 
 ## 15. Code and packages
 

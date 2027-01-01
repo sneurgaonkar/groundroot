@@ -55,6 +55,8 @@ function useFresh(first: Body) {
       asking.current--;
     }
   }, []);
+  // A page that was kept from before is followed by a newer one. What this page asked for itself is newer still.
+  useEffect(() => { if (newest.current === 0) setState((old) => ({ ...old, body: first })); }, [first]);
   const on = state.body.batches.some(({ running }) => running);
   useEffect(() => {
     if (!on) return;

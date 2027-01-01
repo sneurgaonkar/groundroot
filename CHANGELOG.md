@@ -5,6 +5,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 ## 0.1.2 (Unreleased)
 
 - The app's files come from a Cloudflare location near you again, and no longer make the trip to where your database is. The first page opens sooner, above all far from it.
+- Going back to a page shows it at once. What changed meanwhile comes in by itself, and the page says so if that fails. An open tab remembers this only in its own memory, and forgets it when you sign out.
 - Pages open faster. They ask the database more at once, so they wait for it at most 6 times in a row, and no longer up to 19 times. An owner can see these times for each request in the browser's developer tools.
 - Connections shows the logo of each tool.
 - The logo and the menu on the left stay where they are while a page scrolls.
