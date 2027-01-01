@@ -99,13 +99,13 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
   if (state === "none") {
     return (
       <Empty icon="connections" title="We can't tell who is waiting" action={fix("Open Connections")}>
-        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot, connected with a key, tells us that. Uploaded files don't.
+        For this list, Groundroot has to see when your team last emailed, called and met each customer. Only HubSpot or Salesforce, connected with a key, tells us that. Uploaded files don't.
       </Empty>
     );
   }
   return (
     <Empty icon="connections" title="We can't tell who is waiting" action={fix("Choose what to copy")}>
-      Your CRM doesn't share {kindsInWords(missing)} with Groundroot. Someone may well have answered, so nobody is listed here. {isOwner ? "In Connections, under HubSpot, choose which activity to copy." : "An owner can choose to copy them in Connections, under HubSpot."} We copy that something took place, who it was with and its title, and never what was written or said.
+      Your CRM doesn't share {kindsInWords(missing)} with Groundroot. Someone may well have answered, so nobody is listed here. {isOwner ? "In Connections, under your CRM, choose which activity to copy." : "An owner can choose to copy them in Connections, under your CRM."} We copy that something took place, who it was with and its title, and never what was written or said.
     </Empty>
   );
 }

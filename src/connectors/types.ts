@@ -4,9 +4,10 @@
 import { z } from "zod";
 import type { IndexState } from "../core/api/groups.ts";
 import type { sources } from "../db/schema.ts";
+import { earlierIds } from "./salesforce/ids.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
+export const TOOL_KINDS = ["hubspot", "salesforce", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
@@ -14,6 +15,7 @@ export type AnswerKind = (typeof ANSWER_KINDS)[number];
 export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS as readonly string[]).includes(kind);
 /** What Google calls a spreadsheet by, in the middle of its address. */
 export const SHEET_ID = /^[\w-]{20,100}$/;
+export { earlierIds };
 /** "direct": a key pasted here. "csv": an uploaded file. */
 export type RouteName = "direct" | "csv";
 export type SourceRow = typeof sources.$inferSelect;
@@ -67,6 +69,8 @@ export const dealRecord = z.object({
   source: short.nullable(), isOpen: z.boolean(), isWon: z.boolean(),
   /** The tool's own IDs, which stay the same when someone renames a stage. A file has only names, so it leaves these out. */
   stageExternalId: externalId.nullish(), pipelineExternalId: externalId.nullish(), ownerExternalId: externalId.nullish(),
+  /** false: of this deal's owners the tool says only who it is now. The sync then notes when that changes, as it does for a file. */
+  ownerHistory: z.boolean().optional(),
   /** Oldest first. null when this route has no history: the sync then notes what changed since last time. */
   history: z.array(dealChange).nullable(),
 });

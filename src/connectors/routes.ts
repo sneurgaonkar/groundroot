@@ -32,7 +32,8 @@ import { reloads, standardReload } from "./late.ts";
 import { TOTAL } from "./posthog/index.ts";
 import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
-import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
+import { addSource, allowedActions, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
+import { takeOver, uploadedBefore } from "./salesforce/takeover.ts";
 import { look, readAddress, readSheet, sheetsApi, findTab, uploadOf, type Sheet } from "./sheets/index.ts";
 import { readsSheet, syncs, TOOLS } from "./tools.ts";
 import { checkMatch } from "./csv/import.ts";
@@ -41,7 +42,7 @@ import { guessMatch } from "./csv/table.ts";
 import { bigquery } from "./warehouse/bigquery.ts";
 import { TABLE_KINDS, type ApprovedTables, type TableKind } from "./warehouse/names.ts";
 import { onlyTables, tablesChoice, type Warehouse } from "./warehouse/tables.ts";
-import { ACTIVITY_KINDS, isAnswerKind, TEXT_KINDS, textFlag, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
+import { isAnswerKind, TEXT_KINDS, textFlag, TryAgain, type Choice, type ConnectionSettings, type Connector, type SourceRow, type ToolKind } from "./types.ts";
 
 type Next = z.output<typeof nextStep>;
 type Known = SourceRow & { kind: ToolKind };
@@ -255,7 +256,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const picks = TOOLS[kind].choice !== null;
         const { choice, webAddress: _account, ...rest } = settings;
         const next = await checked(ctx, "connection.connect", id, async (): Promise<ConnectionSettings> => {
-          const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!, body.address);
+          const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!, body.address, body.clientId);
           // An account that may write there must not read here as well.
           if (await copiesWith(env, db, keyEmail(kind, { key }))) throw new AppError("copy_key_reads", { key: "Use the key of another service account." });
           if (kind === "posthog" && choice && choice.id !== projectOf(key)) throw new AppError("posthog_other_project");
@@ -273,6 +274,13 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         if (picks && !next.choice) {
           await save({ ...settings, waiting: { key: next.key!, startedAt: now.toISOString() } });
           return { next: "choose", id };
+        }
+        // Files from this Salesforce that were uploaded under "Another CRM" keep their history here.
+        const moved = kind === "salesforce" && !found ? await checked(ctx, "connection.connect", id, () => uploadedBefore(db, next)) : null;
+        if (moved) {
+          const { checks: still, statements } = takeOver(db, moved, TOOLS.salesforce.title, allowedActions(kind));
+          const row = await switchRoute(ctx, moved, { route: "direct", settings: { ...(await openSettings(env, moved)), key: next.key } }, { openConnector, checks: { ...checks, ...still }, alongside: [...statements, audit(ctx, "connection.connect", moved.id)] });
+          return load(ctx, { ...row, kind }, next);
         }
         const row = found ? source : await addSource(ctx, id, kind, "direct", {}, [], checks);
         await switchRoute(ctx, row, { route: "direct", settings: next }, { openConnector, checks, alongside: [audit(ctx, "connection.connect", id)] });
@@ -589,11 +597,12 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const { env, db } = ctx;
         await takeTry(db, `choices:${ctx.actor.id}`, 60);
         const source = await findSource(db, ctx.params.id);
-        if (!TOOLS[source.kind].activity) throw new AppError("not_found");
+        const { activity = [], texts: withText = [] } = TOOLS[source.kind];
+        if (activity.length === 0) throw new AppError("not_found");
         if (routeOf(source) !== "direct" || source.status === "disconnected") throw new AppError("not_connected");
-        const kinds = ACTIVITY_KINDS.filter((kind) => ctx.body.kinds.includes(kind));
+        const kinds = activity.filter((kind) => ctx.body.kinds.includes(kind));
         const had = TEXT_KINDS.filter((kind) => source.activityKinds?.includes(textFlag(kind)));
-        const texts = (ctx.body.texts ?? had).filter((kind) => kinds.includes(kind)).map(textFlag);
+        const texts = (ctx.body.texts ?? had).filter((kind) => kinds.includes(kind) && withText.includes(kind)).map(textFlag);
         const other = TEXT_KINDS.some((kind) => had.includes(kind) !== texts.includes(textFlag(kind)));
         await saveSource(ctx, source, { values: { activityKinds: kinds.length > 0 ? [...kinds, ...texts] : null }, settings: await openSettings(env, source), checks: byOwner(ctx), alongside: [audit(ctx, "connection.activity", source.id), ...(other ? [audit(ctx, "connection.activity_text", source.id)] : []),
           // Turned on now, all texts of a kind are read, also if some of an earlier time were deleted.

@@ -54,7 +54,7 @@ export async function addSource({ env, db }: ConnectorContext, id: string, kind:
   await changeIf(db, { ...checks, connection_changed: notExists(db.select({ id: sources.id }).from(sources).where(eq(sources.kind, kind))) }, [db.insert(sources).values(row), ...alongside]);
   return (await db.select().from(sources).where(eq(sources.id, id)))[0]!;
 }
-const allowedActions = (kind: ToolKind): string[] => {
+export const allowedActions = (kind: ToolKind): string[] => {
   const { objects, choice } = TOOLS[kind];
   return [...objects.map((object) => `${object}.page`), ...(objects.length > 0 ? ["count"] : []), ...(choice ? ["choices"] : [])];
 };

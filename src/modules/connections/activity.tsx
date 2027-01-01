@@ -8,16 +8,16 @@ import { useSignedIn } from "../../web/session.tsx";
 import { Steps } from "./connect.tsx";
 import type { Connection, ToolShown } from "./output.ts";
 
-type MissingProps = { tool: ToolShown; missing: NonNullable<Connection["missing"]> };
-export function Missing({ tool, missing }: MissingProps) {
+type MissingProps = { missing: NonNullable<Connection["missing"]> };
+export function Missing({ missing }: MissingProps) {
   const { isOwner } = useSignedIn();
   return (
     <details className="more">
-      <summary>Your key can't read everything</summary>
+      <summary>{missing.title}</summary>
       <div className="stack">
         <p>{missing.stillWorks}</p>
         <ul>{missing.what.map((item) => <li key={item}>{item}</li>)}</ul>
-        {isOwner ? <><p>To add it, change the key in {tool.title}. The key itself stays the same, so there is nothing to paste here.</p><Steps items={missing.steps} /></> : <p>An owner can change that.</p>}
+        {isOwner ? <><p>{missing.how}</p><Steps items={missing.steps} /></> : <p>An owner can change that.</p>}
       </div>
     </details>
   );
@@ -28,11 +28,12 @@ export function PickActivity({ tool, activity, onClose, refresh }: PickProps) {
   const { say } = useSignedIn();
   const [picked, setPicked] = useState(() => new Set(activity.filter((one) => one.chosen).map((one) => one.kind)));
   const [texts, setTexts] = useState(() => new Set(activity.filter((one) => one.chosen && one.text).map((one) => one.kind)));
+  const withText = activity.filter(({ text }) => text !== null);
   const change = (set: typeof picked, kind: (typeof activity)[number]["kind"], on: boolean) => { const next = new Set(set); if (on) next.add(kind); else next.delete(kind); return next; };
   return (
     <Dialog title={`Activity from ${tool.title}`} onClose={onClose}>
       <div className="stack">
-        <p>Groundroot can note when someone wrote, called or met, with whom, and how it ended. It copies the title, and never what was written or said, unless you turn that on below.</p>
+        <p>Groundroot can note when someone wrote, called or met, with whom, and how it ended. It copies the title, and never what was written or said{withText.length > 0 && ", unless you turn that on below"}.</p>
         <Form submit="Save" busyLabel="Saving…" onCancel={onClose} onSubmit={async () => {
           const inOrder = (set: typeof picked) => activity.filter(({ kind }) => set.has(kind)).map(({ kind }) => kind);
           const kinds = inOrder(picked);
@@ -45,15 +46,15 @@ export function PickActivity({ tool, activity, onClose, refresh }: PickProps) {
             <legend>Copy from {tool.title}</legend>
             <div className="checks">{activity.map(({ kind, label }) => <label key={kind} className="check"><input type="checkbox" name="kinds" value={kind} checked={picked.has(kind)} onChange={({ target }) => { setPicked(change(picked, kind, target.checked)); if (!target.checked) setTexts(change(texts, kind, false)); }} />{label}</label>)}</div>
           </fieldset>
-          <fieldset className="field" aria-describedby="crm-text-about">
+          {withText.length > 0 && <fieldset className="field" aria-describedby="crm-text-about">
             <legend>Also copy what was written, so that Ask can search it</legend>
-            <div className="checks">{activity.filter(({ text }) => text !== null).map(({ kind, label }) => <label key={kind} className="check"><input type="checkbox" name="texts" value={kind} checked={texts.has(kind)} disabled={!picked.has(kind)} onChange={({ target }) => setTexts(change(texts, kind, target.checked))} />{kind === "email" ? "Email text, only if it belongs to a deal" : `${label.slice(0, -1)} text`}</label>)}</div>
+            <div className="checks">{withText.map(({ kind, label }) => <label key={kind} className="check"><input type="checkbox" name="texts" value={kind} checked={texts.has(kind)} disabled={!picked.has(kind)} onChange={({ target }) => setTexts(change(texts, kind, target.checked))} />{kind === "email" ? "Email text, only if it belongs to a deal" : `${label.slice(0, -1)} text`}</label>)}</div>
             <div id="crm-text-about" className="stack">
               <p className="muted">This is off until you turn it on, one kind at a time. The text is stored in your company’s own Cloudflare account, and it can hold anything that people wrote. The outside security test of Groundroot is still to come, so turn on only what you would store before that.</p>
               <p className="muted">It is deleted after as many days as your call transcripts. Editors can find it with Ask. Readers can too, if you let them open call transcripts in Settings. Other emails are never copied.</p>
             </div>
-          </fieldset>
-          <p className="muted">Emails need one more box for your key: sales-email-read. What you untick is deleted here, and stays in {tool.title}.</p>
+          </fieldset>}
+          <p className="muted">{tool.kind === "salesforce" ? "Notes and the text of emails aren’t offered, because Groundroot doesn’t read them in Salesforce. Emails that Einstein Activity Capture shows can’t be read either." : "Emails need one more box for your key: sales-email-read."} What you untick is deleted here, and stays in {tool.title}.</p>
         </Form>
       </div>
     </Dialog>

@@ -60,7 +60,7 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
+export const toolKind = z.enum(["hubspot", "salesforce", "google_analytics", "search_console", "google_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "call_files", "slack", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
 export const routeName = z.enum(["direct", "csv"]);
 const tableKind = z.enum(TABLE_KINDS);
 export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups"]);
@@ -88,7 +88,7 @@ export const connectionView = z.object({
   /** How many of the last days each sync reads again. null where an owner can't choose it. */
   reloadDays: z.number().nullable(),
   /** What the key may not read, as the last sync found it, and how to add it. Everything else goes on. */
-  missing: z.object({ stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
+  missing: z.object({ title: z.string(), how: z.string(), stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
   /** The Google Sheet that is read in place of a file, if there is one. Only for owners. */
   sheet: z.object({ name: z.string(), tab: z.string() }).nullable(),
   /** The kinds of activity that an owner can pick, for a CRM that is connected with a key. */
@@ -104,6 +104,8 @@ export const keyHelp = z.object({
   isFile: z.boolean(),
   /** The key alone doesn't say where to ask: also the address from the browser. */
   address: z.object({ label: z.string(), hint: z.string() }).nullable(),
+  /** The key has two halves, and this one is no secret. */
+  clientId: z.object({ label: z.string(), hint: z.string() }).nullable(),
   /** For a key that signs in as an address of its own: how to let that address in. */
   letIn: z.object({ steps: z.array(z.string()), links: z.array(helpLink) }).nullable(),
   /** Known obstacles, and the way around each. */
@@ -277,7 +279,7 @@ export const API = {
   removeSample: { method: "DELETE", path: "/api/sample", access: ["owner"], returns: sampleView },
   // Everyone who can open the Connections page reads it as a module. Only an owner changes anything.
   /** Starts, or changes the route of, one tool's connection. History stays. The direct route needs `key`, or `sharedKey` to use the one that the other Google tool already has. A Google key is a small file, so there is room for one. */
-  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), address: text(300).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
+  connect: { method: "POST", path: "/api/connections", access: ["owner"], body: z.object({ kind: toolKind, route: routeName, key: text(10_000).optional(), address: text(300).optional(), clientId: text(500).optional(), sharedKey: z.boolean().optional() }), returns: nextStep },
   connectionChoices: { method: "GET", path: "/api/connections/:id/choices", access: ["owner"], returns: z.object({ choices: z.array(z.object({ id: z.string(), label: z.string() })), /** The address to let in at the tool, if one is missing. */ email: z.string().nullable() }) },
   /** Names to start from, for the person to check. `note` says why the website itself couldn't help. */
   suggestNames: { method: "POST", path: "/api/connections/:id/names", access: ["owner"], body: z.object({ choiceId: text(300) }), returns: z.object({ names: z.array(z.string()), note: z.string().nullable() }) },

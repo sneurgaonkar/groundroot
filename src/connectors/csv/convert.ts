@@ -5,6 +5,7 @@ import { addDays, weekStart } from "../../core/dates.ts";
 import { AI_CHANNEL, isAssistantChannel } from "../assistants.ts";
 import { adSourceOf, channelFrom, channelOf, mailSourceOf } from "../channels.ts";
 import { isKept, pageAddress, type SearchPart } from "../searches.ts";
+import { shortId } from "../salesforce/ids.ts";
 import type { Upload } from "../tools.ts";
 import { companyRecord, contactRecord, dealRecord, linkRecord, signupRecord, SIGNUP_STEPS, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
@@ -78,6 +79,11 @@ function readDomain(value: string): Reading<string> {
   const domain = value.toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
   return domain.length <= 253 && /^([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u.test(domain) ? { value: domain } : { why: "this isn't a website address" };
 }
+/** The domain in a website's address, or null. */
+export function domainFrom(value: string): string | null {
+  const read = readDomain(value);
+  return "value" in read ? read.value : null;
+}
 /** Yes or no, or HubSpot's "Record source", which says "Import" or names something else. */
 function readImported(value: string): Reading<boolean> {
   const answer = readYesNo(value);
@@ -91,18 +97,22 @@ function readBrand(value: string): Reading<string> {
   return "why" in answer ? answer : { value: answer.value ? "yes" : "no" };
 }
 
-function company(cells: Cells) {
+/** Salesforce's reports have the short form of an ID, and its data exports the long one. */
+const idIn = (kind: ToolKind, id: string): string => (kind === "salesforce" ? shortId(id) : id);
+const linkIn = (kind: ToolKind, cells: Cells): string | null => { const id = cells.maybe("companyExternalId", readLink); return id && idIn(kind, id); };
+
+function company(cells: Cells, { kind }: Setting) {
   return {
-    externalId: cells.need("externalId", readId), name: cells.need("name", text), domain: cells.extra("domain", readDomain),
+    externalId: idIn(kind, cells.need("externalId", readId)), name: cells.need("name", text), domain: cells.extra("domain", readDomain),
     employees: cells.extra("employees", (value) => readCount(value)), segment: cells.extra("segment", text),
   };
 }
 
-function contact(cells: Cells, { dates }: Setting) {
+function contact(cells: Cells, { kind, dates }: Setting) {
   const parts = [cells.extra("firstName", text), cells.extra("lastName", text)].filter(Boolean).join(" ");
   return {
-    externalId: cells.need("externalId", readId), name: cells.extra("name", text) || (parts.slice(0, 500) || null), email: cells.extra("email", readEmail),
-    companyExternalId: cells.maybe("companyExternalId", readLink), createdAt: cells.need("createdAt", dates.instant), qualifiedAt: cells.maybe("qualifiedAt", dates.instant),
+    externalId: idIn(kind, cells.need("externalId", readId)), name: cells.extra("name", text) || (parts.slice(0, 500) || null), email: cells.extra("email", readEmail),
+    companyExternalId: linkIn(kind, cells), createdAt: cells.need("createdAt", dates.instant), qualifiedAt: cells.maybe("qualifiedAt", dates.instant),
     source: channelFrom(cells.text("source"), cells.text("sourceDetail")), campaign: cells.extra("campaign", text), createdByImport: cells.maybe("createdByImport", readImported) ?? false,
   };
 }
@@ -126,7 +136,7 @@ function outcome(cells: Cells, stage: string): "open" | "won" | "lost" {
   return won === false ? "lost" : cells.stop("stage", "this deal is closed, but nothing says whether it was won or lost. Match the Won column");
 }
 
-function deal(cells: Cells, { dates, currency, headingCurrency }: Setting) {
+function deal(cells: Cells, { kind, dates, currency, headingCurrency }: Setting) {
   const stage = cells.need("stage", text);
   const result = outcome(cells, stage);
   const code = cells.maybe("currency", readCurrency);
@@ -135,7 +145,7 @@ function deal(cells: Cells, { dates, currency, headingCurrency }: Setting) {
   const closedAt = cells.maybe("closeDate", dates.instant);
   if (result !== "open" && !closedAt) cells.notes.push({ column: "closeDate", why: "this closed deal has no close date, so it can't be counted in any week" });
   return {
-    externalId: cells.need("externalId", readId), name: cells.need("name", text), companyExternalId: cells.maybe("companyExternalId", readLink), ownerRef: cells.extra("ownerRef", text), stage,
+    externalId: idIn(kind, cells.need("externalId", readId)), name: cells.need("name", text), companyExternalId: linkIn(kind, cells), ownerRef: cells.extra("ownerRef", text), stage,
     amount: money?.amount ?? null, currency: money?.currency ?? code ?? currency, createdAt: cells.need("createdAt", dates.instant),
     closedAt: result === "open" ? null : closedAt, closeDate: cells.maybe("closeDate", dates.day), source: channelFrom(cells.text("source"), cells.text("sourceDetail")),
     isOpen: result === "open", isWon: result === "won", history: null,
@@ -240,7 +250,7 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     if (object === "searches") return { result: { search: search(cells, setting) }, notes: cells.notes };
     const record = object === "links" ? { page: cells.need("page", readPageAddress), sites: cells.need("sites", (value) => readCount(value)), on: setting.today }
-      : object === "companies" ? company(cells) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : deal(cells, setting);
+      : object === "companies" ? company(cells, setting) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : deal(cells, setting);
     const checked = SCHEMAS[object].safeParse(record);
     if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };
     return { result: { record: checked.data }, notes: cells.notes };

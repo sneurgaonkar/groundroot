@@ -1,5 +1,5 @@
 import { inArray, sql } from "drizzle-orm";
-import { ACTIVITY_KINDS, ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, textFlag, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
+import { ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, textFlag, TOOLS, type SourceRow, type TextKind, type ToolKind } from "../../connectors/index.ts";
 import { isLate, newestDays, reloads, standardReload, type NewestDays } from "../../connectors/late.ts";
 import { readsSheet } from "../../connectors/tools.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
@@ -77,10 +77,11 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
     lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
     missing: route === "direct" && !off ? missingHelp(kind, source.missingRights ?? []) : null,
-    activity: TOOLS[kind].activity && route === "direct" && (state === "connected" || state === "needs_attention") ? ACTIVITY_KINDS.map((one) => ({ kind: one, label: ACTIVITY_WORDS[one], chosen: source.activityKinds?.includes(one) ?? false, text: one === "task" ? null : source.activityKinds?.includes(textFlag(one)) ?? false })) : null,
+    activity: route === "direct" && (state === "connected" || state === "needs_attention") ? TOOLS[kind].activity?.map((one) => ({ kind: one, label: ACTIVITY_WORDS[one], chosen: source.activityKinds?.includes(one) ?? false, text: isTextKind(kind, one) ? source.activityKinds?.includes(textFlag(one)) ?? false : null })) ?? null : null,
     sync: deleting ? { id: "delete", status: "running", started: source.updatedAt.toISOString(), finished: null, rowsIn: 0, rowsSkipped: 0, missing: null, progress: [] }
       : off && run?.status === "running" ? null : run,
     newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? standardReload(source.kind) : null,
   };
 }
+const isTextKind = (kind: ToolKind, one: string): one is TextKind => TOOLS[kind].texts?.some((text) => text === one) ?? false;
 const words = ({ what, next }: AppError) => ({ what, next });

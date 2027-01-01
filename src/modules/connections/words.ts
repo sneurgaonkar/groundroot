@@ -4,13 +4,13 @@ import type { Connection, ToolShown } from "./output.ts";
 type Kind = ToolShown["kind"];
 /** A sign for what a tool is, and never its maker's logo. */
 export const SIGN: Record<Kind, IconName> = {
-  hubspot: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
+  hubspot: "crm", salesforce: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
   google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
   slack: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
 };
 /** The tools by what they are for, in the order that most people need them. */
 export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
-  { title: "Customers and deals", kinds: ["hubspot", "other_crm", "bigquery"] },
+  { title: "Customers and deals", kinds: ["hubspot", "salesforce", "other_crm", "bigquery"] },
   { title: "Website and search", kinds: ["google_analytics", "search_console", "seo_files"] },
   { title: "Ads", kinds: ["google_ads", "ad_spend"] },
   { title: "Email", kinds: ["email_files"] },
@@ -60,6 +60,7 @@ export const isUploadedCalls = (tool: Pick<ToolShown, "kind">): boolean => tool.
 /** Where the owner deletes a key for good, after Groundroot has forgotten it. */
 export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   hubspot: "The key itself keeps working until you delete it in HubSpot, under Service keys.",
+  salesforce: "The app in Salesforce keeps working until you delete it there, under External Client App Manager. Also deactivate the integration user if nothing else uses it.",
   google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",

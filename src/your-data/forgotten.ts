@@ -3,6 +3,7 @@
 // them" and never who they are.
 //
 // A new way in, such as calls, asks isForgotten() or leaveOutForgotten() before it saves.
+import { earlierIds } from "../connectors/types.ts";
 import { fingerprint } from "../core/crypto.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks } from "../db/bulk.ts";
@@ -19,10 +20,14 @@ export const emailPrint = (secret: string, email: string): Promise<string> => fi
 /** A deleted call is on the list too, so that the next sync doesn't bring it back. By tool and not by source, because both ways to connect a tool, and a new connection to it, know a record by the same ID. */
 export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | "signups" | "searches" | "activity_text" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
 
+/** The same record under this tool, and under "Another CRM" if its file was uploaded there before the tool itself was connected. This tool comes first. */
+const everyPrint = (secret: string, tool: string, table: "contacts" | Nameless, externalId: string): Promise<string[]> =>
+  Promise.all([recordPrint(secret, tool, table, externalId), ...earlierIds(tool, externalId).map((id) => recordPrint(secret, "other_crm", table, id))]);
+
 /** mergedFrom: a merge gives a contact a new ID, which must not bring back someone who was forgotten under an old one. */
 type Contact = { externalId: string; email: string | null; mergedFrom?: readonly string[] };
-const contactPrints = (secret: string, tool: string, { externalId, email, mergedFrom = [] }: Contact): Promise<string[]> =>
-  Promise.all([...[externalId, ...mergedFrom].map((id) => recordPrint(secret, tool, "contacts", id)), ...(email ? [emailPrint(secret, email)] : [])]);
+const contactPrints = async (secret: string, tool: string, { externalId, email, mergedFrom = [] }: Contact): Promise<string[]> =>
+  [...(await Promise.all([externalId, ...mergedFrom].map((id) => everyPrint(secret, tool, "contacts", id)))).flat(), ...(email ? [await emailPrint(secret, email)] : [])];
 
 /** Which of these fingerprints are on the list. */
 export async function onTheList(db: D1Database, prints: readonly string[]): Promise<Set<string>> {
@@ -59,9 +64,9 @@ type Activity = { externalId: string; contactExternalIds: readonly string[]; sub
 /** Activity with only someone on the list is left out. If others took part it stays, without them and without its subject, which may name them. */
 export async function leaveOutTheirActivity<T extends Activity>({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, all: readonly T[]): Promise<T[]> {
   const ids = [...new Set(all.flatMap((one) => one.contactExternalIds))];
-  const prints = await Promise.all(ids.map((id) => recordPrint(secret, tool, "contacts", id)));
-  const listed = await onTheList(DB, prints);
-  const theirs = new Set(ids.filter((_, i) => listed.has(prints[i]!)));
+  const prints = await Promise.all(ids.map((id) => everyPrint(secret, tool, "contacts", id)));
+  const listed = await onTheList(DB, prints.flat());
+  const theirs = new Set(ids.filter((_, i) => prints[i]!.some((print) => listed.has(print))));
   return all.flatMap((one) => {
     const others = one.contactExternalIds.filter((id) => !theirs.has(id));
     if (others.length === one.contactExternalIds.length) return [one];
@@ -71,7 +76,7 @@ export async function leaveOutTheirActivity<T extends Activity>({ DB, ENCRYPTION
 
 /** For the end of the batch that saves activity: someone may be forgotten between the check above and this batch. */
 export async function guardActivity({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, sourceId: string, all: readonly Activity[]): Promise<D1PreparedStatement[]> {
-  const rows = (await Promise.all(all.map(({ externalId, contactExternalIds }) => Promise.all(contactExternalIds.map(async (id) => [externalId, await recordPrint(secret, tool, "contacts", id)]))))).flat();
+  const rows = (await Promise.all(all.map(({ externalId, contactExternalIds }) => Promise.all(contactExternalIds.map(async (id) => (await everyPrint(secret, tool, "contacts", id)).map((print) => [externalId, print])))))).flat(2);
   return [...jsonChunks(rows)].map((chunk) =>
     DB.prepare("DELETE FROM activities WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)").bind(chunk, sourceId));
 }
@@ -96,7 +101,7 @@ export async function guardContacts({ DB, ENCRYPTION_SECRET: secret }: Keys, too
 
 /** For the end of the batch that saves companies, deals or meetings: the ones that carried a forgotten person's name lose it again. */
 export async function guardNames({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, table: Nameless, sourceId: string, externalIds: readonly string[]): Promise<D1PreparedStatement[]> {
-  const rows = await Promise.all(externalIds.map(async (externalId) => [externalId, await recordPrint(secret, tool, table, externalId)]));
+  const rows = (await Promise.all(externalIds.map(async (externalId) => (await everyPrint(secret, tool, table, externalId)).map((print) => [externalId, print])))).flat();
   return [...jsonChunks(rows)].map((chunk) =>
     DB.prepare(`UPDATE ${table} SET ${NAME_OF[table]} = ?3 WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId, NAME_REMOVED));
 }

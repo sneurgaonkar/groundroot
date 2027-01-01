@@ -4,7 +4,7 @@ import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, 
 import type { z } from "zod";
 import { NO_WRITES, routeOf, type SourceRow } from "../connectors/index.ts";
 import { readsSheet, syncs, TOOLS } from "../connectors/tools.ts";
-import { ACTIVITY_KINDS, type ObjectName, type ToolKind } from "../connectors/types.ts";
+import { type ObjectName, type ToolKind } from "../connectors/types.ts";
 import type { syncView } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -84,7 +84,7 @@ export const syncAll = (env: Env, db: Db, now: Date, only?: ToolKind): Promise<v
 export const syncSignups = (env: Env, db: Db, now: Date): Promise<void> => syncAll(env, db, now, "posthog");
 /** The same during the day, for the activity that an owner picked. */
 export const syncActivity = (env: Env, db: Db, now: Date): Promise<void> =>
-  startEach(env, db, now, (source) => TOOLS[source.kind as ToolKind].activity === true && (source.activityKinds ?? []).length > 0, "activity");
+  startEach(env, db, now, (source) => TOOLS[source.kind as ToolKind].activity !== undefined && (source.activityKinds ?? []).length > 0, "activity");
 
 async function startEach(env: Env, db: Db, now: Date, wanted: (source: SourceRow) => boolean, only?: SyncParams["only"]): Promise<void> {
   const connected = await db.select().from(sources).where(eq(sources.status, "connected"));
@@ -119,7 +119,7 @@ export async function latestSyncs(db: Db, sourceIds: string[]): Promise<Map<stri
     const touched = cursors.filter((one) => one.sourceId === run.sourceId && one.updatedAt >= run.started);
     // An upload or a sheet holds one kind of record. The others never start.
     const objects: readonly ObjectName[] = route === "csv" || readsSheet({ kind, route }) ? touched.map((one) => one.object as ObjectName)
-      : syncs(kind) ? [...TOOLS[kind as ToolKind].objects, ...ACTIVITY_KINDS.filter((one) => TOOLS[kind as ToolKind].activity && chosen?.includes(one)).map((one) => `activity_${one}` as const)].filter((object) => !missingRights?.includes(object)) : [];
+      : syncs(kind) ? [...TOOLS[kind as ToolKind].objects, ...(TOOLS[kind as ToolKind].activity ?? []).filter((one) => chosen?.includes(one)).map((one) => `activity_${one}` as const)].filter((object) => !missingRights?.includes(object)) : [];
     return [run.sourceId, {
       id: run.id, status: run.status, started: run.started.toISOString(), finished: run.finished?.toISOString() ?? null, rowsIn: run.rowsIn, rowsSkipped: run.rowsSkipped, missing: run.errorPlain,
       progress: objects.map((object) => ({ object, label: LABELS[object], done: touched.some((one) => one.object === object && one.position === null && one.updatedThrough !== null) })),

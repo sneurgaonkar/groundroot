@@ -1,6 +1,10 @@
 // What the owner reads when a connected tool can't be used. 409 and not 401 or
 // 403, because those mean that the person is signed out of Groundroot itself.
 import { defineErrors } from "../core/errors.ts";
+import { MISSING_MESSAGES } from "./salesforce/fields.ts";
+
+// Which permission or field is missing in Salesforce, one message for each.
+defineErrors(MISSING_MESSAGES);
 
 export const TOOL_ERRORS = defineErrors({
   connection_retired: { status: 409, what: "This was connected through a sign-in service that Groundroot no longer uses.", next: "Connect it again under Connections. Everything that came in before is still here. You can also remove the old sign-in from the list of connected apps in the tool itself." },
@@ -57,6 +61,14 @@ export const TOOL_ERRORS = defineErrors({
   answers_model_gone: { status: 409, what: "The model you picked isn't in the provider's list any more, or none is picked.", next: "Pick a model under Connections." },
   answers_model_refused: { status: 409, what: "The provider didn't accept the question for this model. Not every model can search the web.", next: "Pick another model under Connections, best a newer one made for text." },
   answers_cut_off: { status: 409, what: "The model stopped before its answer was finished, so nothing was saved.", next: "Nothing to do. It's asked again another night, as long as the month's limit of questions allows it." },
+  salesforce_address: { status: 400, what: "That isn't the address of a company's own Salesforce.", next: "Open Salesforce and copy the address from the browser. It ends in .lightning.force.com or .my.salesforce.com. login.salesforce.com is the same for everyone, so it doesn't work here." },
+  salesforce_key_form: { status: 400, what: "That isn't the consumer key and consumer secret of a Salesforce app.", next: "In Salesforce, open Setup, then External Client App Manager, your app, Edit Settings, OAuth Settings. Press Consumer Key and Secret, and copy each one whole." },
+  salesforce_key_swapped: { status: 400, what: "The consumer key and the consumer secret are in each other's place.", next: "Put the longer one, which starts with 3MVG, in the field Consumer key." },
+  salesforce_key_wrong: { status: 409, what: "Salesforce didn't accept the consumer key or the consumer secret.", next: "In Salesforce, open Setup, then External Client App Manager, your app, Edit Settings, OAuth Settings. Copy both again and connect again under Connections. A new app can take 10 minutes until it works." },
+  salesforce_app_setup: { status: 409, what: "Salesforce knows the app, but doesn't let it sign in as a user.", next: "In Salesforce, open Setup, then External Client App Manager and your app. Under Policies, check that Enable Client Credentials Flow is ticked and that Run As names the integration user. Check that this user is active and has the permission API Enabled. Then try again." },
+  salesforce_login_blocked: { status: 409, what: "Salesforce only lets this user in from certain addresses or at certain hours.", next: "In Salesforce, open Setup, then Profiles and the integration user's profile. Take away its Login IP Ranges and Login Hours, because Groundroot runs at Cloudflare and reads at night. In the app's Policies, set IP Relaxation to relax IP restrictions. Then try again." },
+  salesforce_other_address: { status: 409, what: "There is no Salesforce at this address, or Salesforce named another one, so Groundroot sent nothing more.", next: "Your company's address may have changed. Open Salesforce, copy the address from the browser, and connect again under Connections." },
+  salesforce_api_off: { status: 409, what: "Salesforce doesn't answer programs here. Your edition has no API, or the user may not use it.", next: "In Salesforce, check that the integration user has the permission API Enabled. Enterprise, Unlimited, Performance and Developer have the API, and Professional can add it. Without it, use a file." },
   hubspot_key_wrong: { status: 409, what: "HubSpot didn't accept the service key.", next: "In HubSpot, open Development, then Keys, then Service keys. Copy the key again and paste it under Connections." },
   hubspot_needs_companies: { status: 409, what: "The HubSpot key isn't allowed to read companies.", next: "In HubSpot, edit the service key, add the scope crm.objects.companies.read, and try again." },
   hubspot_needs_contacts: { status: 409, what: "The HubSpot key isn't allowed to read contacts.", next: "In HubSpot, edit the service key, add the scope crm.objects.contacts.read, and try again." },

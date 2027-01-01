@@ -23,6 +23,8 @@ export type Subject = {
   faults: Partial<Record<Fault, string>>;
   /** How a skipped record is named, if not by its ID. */
   badRef?: string;
+  /** For a tool whose IDs have a form of their own: the number in one. */
+  numberOf?: (externalId: string) => string;
 };
 
 const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord };
@@ -40,14 +42,14 @@ export function connectorChecks(subject: Subject): void {
         // A new connector each time: nothing may depend on what an earlier one remembers.
         const page: AnyPage = await readPage(await subject.open(object), object, position);
         for (const record of page.records) expect(SCHEMAS[object].safeParse(record).success).toBe(true);
-        ids.push(...page.records.map((record) => record.externalId));
+        ids.push(...page.records.map((record) => subject.numberOf?.(record.externalId) ?? record.externalId));
         skipped.push(...page.skipped);
         position = page.next;
         expect(++pages).toBeLessThan(20);
       } while (position);
       expect(ids.sort((a, b) => Number(a) - Number(b))).toEqual(Array.from({ length: GOOD }, (_, index) => String(index + 1)));
       expect(skipped).toHaveLength(1);
-      expect(skipped[0]!.ref).toBe(subject.badRef ?? BAD_REF);
+      expect(subject.numberOf?.(skipped[0]!.ref) ?? skipped[0]!.ref).toBe(subject.badRef ?? BAD_REF);
       expect(skipped[0]!.why).toMatch(/^[A-Z].*\.$/);
       expect(JSON.stringify(skipped)).not.toContain(PLANTED);
     });
