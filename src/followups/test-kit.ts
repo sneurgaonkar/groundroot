@@ -2,7 +2,7 @@
 import { env } from "cloudflare:workers";
 import { emailFingerprint } from "../core/crypto.ts";
 import { openDb } from "../db/index.ts";
-import { activities, calls, companies, deals, meetings, owners, people, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { activities, calls, companies, deals, leads, meetings, owners, people, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import type { Role } from "../core/http.ts";
 import type { ListContext } from "./list.ts";
 
@@ -41,6 +41,11 @@ export async function addCompany(name: string, more: { owner?: string | null; do
   if (more.deal !== false) await addDeal(name, { companyId: `c-${name}`, ownerId: more.owner === undefined ? "ed" : more.owner, createdOn: more.created ?? at("01-04 09:00"), ...more.deal });
 }
 export const addPerson = (name: string, companyId: string | null, more: Partial<typeof people.$inferInsert> = {}) => db.insert(people).values({ ...of(`p-${name}`), companyId, name: `${name} contact`, emailHash: `hash-${name}`, ...more });
+/** Someone who is new in the CRM, without a company unless told otherwise. */
+export async function addLead(name: string, when: string, { companyId = null, ...more }: Partial<typeof leads.$inferInsert> = {}): Promise<void> {
+  await addPerson(name, companyId);
+  await db.insert(leads).values({ ...of(`p-${name}`), companyId, source: "Website", createdOn: at(when), ...more });
+}
 export const addDeal = (name: string, more: Partial<typeof deals.$inferInsert>) => db.insert(deals).values({ ...of(`d-${name}`), name: `${name} deal`, stage: "Proposal", createdOn: at("01-04 09:00"), isOpen: true, isWon: false, ...more });
 
 type Activity = typeof activities.$inferInsert;

@@ -1,6 +1,6 @@
 // What the reports should show for the sample. For tests only. Worked out
 // from the finished rows, row by row, and not with the app's own queries.
-import { addDays, localDay, mondayOf } from "./dates.ts";
+import { addDays, clock, localDay, mondayOf } from "./dates.ts";
 import type { SampleRows } from "./generate.ts";
 
 type Table = Record<string, number>;
@@ -87,6 +87,28 @@ export function funnelKey(rows: SampleRows, timeZone: string) {
     /** Of the companies that became a lead on these days, how many got to each step on that day or later. */
     reached: (from: string, to: string) => { const born = [...steps[0]!].filter(([, day]) => day >= from && day <= to); return steps.map((step) => born.filter(([company, day]) => (step.get(company) ?? "") >= day).length); },
   };
+}
+
+/**
+ * New leads on these days, how many had an answer by `now`, and the middle wait in whole minutes of work. Only for leads with a company,
+ * because the sample's leads have no email address. Every wait is walked through day by day.
+ */
+export function answersKey(rows: SampleRows, timeZone: string, { from, to }: { from: string; to: string }, now: Date, source?: string) {
+  const at = clock(timeZone);
+  const waits = rows.leads.filter((lead) => { const day = localDay(lead.createdOn, timeZone); return lead.companyId && !lead.createdByImport && day >= from && day <= to && (!source || lead.source === source); }).map((lead) => {
+    const first = [...rows.activities.filter((one) => one.companyId === lead.companyId && (one.kind === "call" || one.kind === "meeting" || (one.kind === "email" && one.direction === "out"))).map((one) => one.happenedAt), ...rows.meetings.filter((one) => one.companyId === lead.companyId).map((one) => one.startsAt)]
+      .filter((moment) => moment > lead.createdOn && moment <= now).sort((a, b) => a.getTime() - b.getTime())[0];
+    if (!first) return Infinity;
+    let minutes = 0;
+    for (let day = localDay(lead.createdOn, timeZone); day <= localDay(first, timeZone); day = addDays(day, 1)) {
+      if (["Sat", "Sun"].includes(new Date(day).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))) continue;
+      const start = Math.max(at(day, 9 * 60).getTime(), lead.createdOn.getTime()), end = Math.min(at(day, 17 * 60).getTime(), first.getTime());
+      minutes += Math.max(0, end - start) / 60_000;
+    }
+    return minutes;
+  }).sort((a, b) => a - b);
+  const middle = (waits[Math.floor((waits.length - 1) / 2)]! + waits[Math.ceil((waits.length - 1) / 2)]!) / 2;
+  return { leads: waits.length, answered: waits.filter((one) => one < Infinity).length, minutes: middle === Infinity ? null : Math.round(middle) };
 }
 
 /** What each of the 40 articles needs, decided by a person who read their numbers and the rules in docs/reports.md. */

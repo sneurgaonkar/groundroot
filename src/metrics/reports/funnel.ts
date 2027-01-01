@@ -3,10 +3,14 @@
 // makes one of them look larger by coming back.
 import { sql, type SQL } from "drizzle-orm";
 import { addDays, formatDay, localDay } from "../../core/dates.ts";
+import { middleWait, readAnswerTimes, type AnswerTimes } from "../answer-times.ts";
 import { compared, expected, TREND_WEEKS } from "../board.ts";
+import type { Knowledge } from "../contact.ts";
 import { spansOf, type Cursor } from "../deals.ts";
 import { loadDefinitions } from "../definitions.ts";
 import { spanOf, today, weeksUpTo, type Span } from "../periods.ts";
+import { knowsAnswers } from "../followups.ts";
+import { NO_CHANNEL } from "../read.ts";
 import { coverage, halfSample, isLate, pickSources, tooFew, type Coverage, type Picked } from "../sources.ts";
 import { standoutsOf } from "../standouts.ts";
 import { USUAL_WEEKS } from "../usual.ts";
@@ -60,12 +64,13 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
   const since = thisYear.length > 1 ? firstDay : years[1]![0]!.from;
   const periods = [period, before, ...usual, ...weeks, ...years.flat()];
   const spans = periods.map((one) => spanOf(one, timeZone));
-  const [{ sources, without, from }, words] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS)]);
-  const [counts, starts, unnamed] = await Promise.all([
+  const [{ sources, without, from }, words, known] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS), knowsAnswers(ctx)]);
+  const [counts, starts, unnamed, answers] = await Promise.all([
     db.all<{ step: Step; i: number; companies: number }>(sql`with ${firsts(from)}, ${spansOf("spans", spans)} select f.step, s.i, count(*) as companies from spans s cross join firsts f on f.at >= s.f and f.at < s.t group by 1, 2`),
     db.get<{ leads: number | null; deals: number | null }>(sql`select (select min(created_on) from leads where source_id = ${from.leads}) as leads, (select min(created_on) from deals where source_id = ${from.deals}) as deals`),
     db.get<{ leads: number; deals: number }>(sql`select (select count(*) from leads where source_id = ${from.leads} and company_id is null ${from.imports ? sql`` : sql`and not created_by_import`} and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as leads,
       (select count(*) from deals where source_id = ${from.deals} and company_id is null and deleted_at is null and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as deals`),
+    from.leads ? readAnswerTimes(ctx, { sourceId: from.leads, imports: from.imports }, spanOf({ from: weeks[0]!.from, to: period.to }, timeZone), known) : null,
   ]);
 
   // One half of the steps from a real tool and the other from the sample would put two companies' customers into one funnel.
@@ -104,6 +109,7 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
       rows: STEPS.map((step, i) => ({ label: shown(step), values: [cohort[i]!, cohort[i]! / cohort[0]!, i === 0 || cohort[i - 1] === 0 ? null : cohort[i]! / cohort[i - 1]!], opens: [i === 0 ? opens(step, { from: since, to: now }) : null, null, null] })),
     });
   }
+  if (answers && !half) tables.push(...answerTables(answers, period, weeks, timeZone));
   let at = 2 + USUAL_WEEKS + TREND_WEEKS;
   for (const months of years) {
     const rows = months.map((month, n) => ({ month, values: STEPS.map((step) => count(step, at + n)) })).filter(({ values }) => values.some((value) => value !== null));
@@ -126,6 +132,41 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
     trend: cards[0]!.trend.some((point) => point.value !== null) ? trendOf(cards[0]!, "Companies that became a lead in each week.") : null,
     standouts, tables: cards.every((card) => card.value === null) ? [] : tables, notes: [...new Set([...notesOf(cards), ...leftOut, ...begin])], asOf: oldest(cards),
   };
+}
+
+const KIND_WORDS = { email: "emails", call: "calls", meeting: "meetings" } as const;
+/** Why nobody can say how long a lead waited. null if we can. */
+const cantKnow = ({ state, missing }: Knowledge): string | null =>
+  state === "ok" ? null : state === "reading" ? "Your CRM's activity is still coming in. Until all of it is here, we can't know who got an answer."
+    : state === "off" ? `Your CRM doesn't share ${new Intl.ListFormat("en-US").format(missing.map((kind) => KIND_WORDS[kind]))} with Groundroot, so we can't know how fast a new lead hears back. An owner can choose to copy them in Connections, under HubSpot.`
+    : "We can't know how fast a new lead hears back. Only HubSpot, connected with a key, tells us when your team emailed, called and met people. Other CRMs and uploaded files don't.";
+
+/** By source and by week, for everyone together. Nothing here says who answered. */
+function answerTables({ knowledge, leads, unmatched }: AnswerTimes, period: Period, weeks: readonly Period[], timeZone: string): ReportTable[] {
+  const columns: ReportTable["columns"] = [{ title: "Middle time to an answer", unit: "hours" }, { title: "New leads", unit: "count" }, { title: "Got an answer", unit: "count" }];
+  const shape = { title: "How fast new leads hear back, by source", rowTitle: "Source", bars: false, columns };
+  const why = cantKnow(knowledge);
+  if (why) return [{ id: "answers_source", ...shape, note: why, rows: [] }];
+  const through = knowledge.through!.getTime(), span = spanOf(period, timeZone);
+  const valuesOf = (some: AnswerTimes["leads"]) => [middleWait(some), some.length, some.filter((one) => one.hours !== null).length];
+  const row = (label: string, some: AnswerTimes["leads"], total?: true) => ({ label, ...(total && { total }), values: valuesOf(some), opens: [null, null, null] });
+  const recent = leads.filter((one) => one.at >= span.from && one.at < span.to);
+  const channels = [...new Set(recent.map((one) => one.channel))].map((channel) => ({ channel, some: recent.filter((one) => one.channel === channel) })).sort((a, b) => b.some.length - a.some.length || (a.channel < b.channel ? -1 : 1));
+  const note = [
+    "The first email, call or meeting with them or their company. Only working hours count: Monday to Friday, 9 to 5. Half of the leads heard back faster than the middle time. Whoever still waits counts as the longest wait, so there is a dash where too few have an answer.",
+    unmatched > 0 && `Since ${formatDay(weeks[0]!.from)}, ${unmatched} without an email address or a company ${unmatched === 1 ? "is" : "are"} left out, because nothing can be matched to them.`,
+    through < span.to && `Your tools last told us everything on ${formatDay(localDay(knowledge.through!, timeZone))}, so later leads aren't here yet.`,
+  ].filter(Boolean).join(" ");
+  return [
+    { id: "answers_source", ...shape, note, rows: recent.length === 0 ? [] : [...channels.map(({ channel, some }) => row(channel || NO_CHANNEL, some)), row("All new leads", recent, true)] },
+    {
+      id: "answers_week", ...shape, title: "How fast new leads hear back, by week", rowTitle: "Week from", note: "By the week in which they were new. In the last weeks, some may still get an answer.",
+      rows: weeks.map((week) => {
+        const { from, to } = spanOf(week, timeZone);
+        return through < from ? { label: formatDay(week.from), values: [null, null, null], opens: [null, null, null] } : row(formatDay(week.from), leads.filter((one) => one.at >= from && one.at < to));
+      }),
+    },
+  ];
 }
 
 /**

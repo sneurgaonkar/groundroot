@@ -2,7 +2,7 @@
 // Alerts, the Runs page and the morning message all read this list.
 type Words = { title: string; /** One sentence, for someone who asks what was read and changed. */ does: string };
 
-const ACTIVITY = { title: "Sync of activity in your CRM", does: "Copies when your team wrote, called or met, for the kinds you picked. It reads your CRM and changes only Groundroot." };
+const ACTIVITY = { title: "Sync of activity in your CRM", does: "Copies when your team wrote, called or met, for the kinds you picked, and contacts who are new since the night. It reads your CRM and changes only Groundroot." };
 export const JOBS: Record<string, Words> = {
   tidy_up: { title: "Nightly tidy-up", does: "Deletes what has run out: old sessions, links, meeting briefs and chats." },
   expire_transcripts: { title: "Deleting old transcripts", does: "Deletes the words of calls that are older than you chose to keep them. Approved quotes stay." },

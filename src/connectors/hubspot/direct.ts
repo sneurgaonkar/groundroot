@@ -35,6 +35,7 @@ export function directApi(settings: ConnectionSettings): HubspotApi {
   return {
     list: (object, query) => ask(settings, object, `/crm/objects/${VERSION}/${object}?${toQuery(query)}`),
     search: (object) => ask(settings, object, `/crm/objects/${VERSION}/${object}/search`, { limit: 1, properties: ["hs_object_id"], filterGroups: [] }),
+    newContacts: (question) => ask(settings, "contacts", `/crm/objects/${VERSION}/contacts/search`, question),
     pipelines: () => ask(settings, "deals", `/crm/pipelines/${VERSION}/deals`),
     owners: (query) => ask(settings, null, `/crm/owners/${VERSION}?${new URLSearchParams(query)}`),
     // Forms have no dated version yet. HubSpot supports this older one until September 2027.

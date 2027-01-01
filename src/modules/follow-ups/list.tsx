@@ -78,12 +78,14 @@ function Shown({ list, onCleared }: { list: List; onCleared: (one: Cleared) => P
         </div>
       )}
       {items.length === 0 && (
-        <Empty icon="good" title="Nobody is waiting">Everyone who wrote has an answer, each meeting has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
+        <Empty icon="good" title="Nobody is waiting">{who === "all" ? "Everyone who wrote has an answer, someone got in touch with each new lead, each meeting" : "Everyone on your list who wrote has an answer, each meeting"} has something after it, and no open deal has gone quiet, as far as your CRM shows.</Empty>
       )}
       {KIND_ORDER.map((kind) => {
         const own = items.filter((one) => one.kind === kind);
         return own.length > 0 && <Section key={kind} title={KINDS[kind].title} note={KINDS[kind].note(list.rules)}><Items items={own} list={list} onCleared={onCleared} /></Section>;
       })}
+      {!list.noShows && <p className="muted">We can't know who didn't come to a meeting, because your CRM's meetings aren't copied. A calendar doesn't say it. {isOwner ? "You can choose to copy them in Connections, under HubSpot." : "An owner can choose to copy them in Connections, under HubSpot."}</p>}
+      {!list.sample && list.through && <p className="muted">HubSpot is read every few hours, not all the time. This is what it showed on {when(list.through, workspace.timeZone)}.</p>}
       <How list={list} />
     </>
   );
@@ -158,10 +160,12 @@ function How({ list: { rules } }: { list: List }) {
       <ul className="notes">
         <li>It only knows what your CRM, your calendars and your recorded calls show. An email from a phone that isn't connected to the CRM is missing here, so press Done if you already got back to someone.</li>
         <li>Accepted invitations and automatic replies don't count as an answer. Notes and tasks don't either.</li>
-        <li>Business days are Monday to Friday. We don't know your holidays.</li>
+        <li>Business days are Monday to Friday, and working hours are 9 to 5 on those days, in this workspace's time zone. So a lead that comes in at night starts to wait in the morning. We don't know your holidays.</li>
+        <li>An answer to a new lead is the first email, call or meeting with them or their company. One without an email address or a company can't be matched to anything, so it isn't listed.</li>
+        <li>Groundroot doesn't copy who owns a contact. A new lead is on someone's own list only if there is an open deal with that company. The others are on everyone's list, which owners of this workspace see.</li>
         <li>Done takes a customer off right away. An open deal comes back if it stays quiet for {plural(rules.quietDays, "more day")}.</li>
         <li>Nothing is sent to the customer or changed in your CRM.</li>
-        {isOwner && <li><Link to="/m/follow-ups/setup">Change the number of days, or who is who</Link></li>}
+        {isOwner && <li><Link to="/m/follow-ups/setup">Change the number of days and hours, or who is who</Link></li>}
       </ul>
     </details>
   );

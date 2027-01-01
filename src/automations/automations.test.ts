@@ -8,9 +8,9 @@ import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { alerts, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, moduleSettings, outputs, proposals, sources, user, workspace } from "../db/schema.ts";
+import { activities, alerts, appErrors, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
-import { runDueJobs } from "../ops/scheduler.ts";
+import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
 import { readAutomations } from "./read.ts";
 import { automationsRoutes } from "./routes.ts";
@@ -63,7 +63,16 @@ const happen: Record<AutomationInput["when"], () => Promise<unknown>> = {
   review_approved: () => db.insert(outputs).values({ id: "r1", module: "weekly-review", kind: "review", bodyJson: {}, sourcesJson: [], status: "approved", approvedAt: ago(1), createdAt: ago(50) }),
   decision_opened: () => db.insert(decisions).values({ id: "d1", kind: "conflict", question: "Is Ada Quill right?", optionAJson: {}, optionBJson: {}, evidenceJson: {}, status: "open", createdAt: ago(1) }),
   proposals_waiting: () => db.insert(proposals).values([1, 2].map((n) => ({ id: `p${n}`, targetTool: "hubspot", recordRef: `deal-${n}`, field: "closedate", why: "w", status: "open" as const, createdAt: ago(1) }))),
+  // From 1:15 PM the day before, so the fourth working hour was over at 9:15 AM.
+  lead_waiting: () => newLead("ana", new Date("2027-03-02T18:15:00Z")),
 };
+async function newLead(name: string, createdOn: Date) {
+  const own = { id: `l-${name}`, sourceId: "s1", externalId: name };
+  await db.update(sources).set({ activityKinds: ["email", "call", "meeting"] });
+  await db.insert(syncCursors).values(["email", "call", "meeting"].map((kind) => ({ id: `c-${kind}`, sourceId: "s1", object: `activity_${kind}`, updatedThrough: NOW }))).onConflictDoNothing();
+  await db.insert(people).values({ ...own, name: `Ada ${name}`, emailHash: `hash-${name}` });
+  await db.insert(leads).values({ ...own, source: "Tern & Co fair", createdOn });
+}
 const SAYS: Record<AutomationInput["when"], [key: string, text: RegExp]> = {
   standout: ["standout:sessions:2027-02-22", /^Visits.* last week: 6,300, which is 5,600 \(800%\) above the usual 700\. Open Numbers in Groundroot to see where the difference is\.$/],
   sync_failed: ["sync_failed:al1", /^HubSpot stopped syncing\. Open Connections/],
@@ -73,6 +82,7 @@ const SAYS: Record<AutomationInput["when"], [key: string, text: RegExp]> = {
   review_approved: ["review_approved:r1", /^A weekly review is approved\. /],
   decision_opened: ["decision_opened:d1", /^A new question is waiting for an answer\. It is the only one\. Open Brain in Groundroot to answer\.$/],
   proposals_waiting: ["proposals_waiting:2027-03-03", /^2 clean-up suggestions are waiting\. /],
+  lead_waiting: [`lead_waiting:${Date.parse("2027-03-03T14:00:00Z") / 3_600_000}`, /^A new lead has waited more than 4 working hours without an answer, as far as your CRM showed when it was last read\. Open Follow-ups in Groundroot to see who it is\.$/],
 };
 
 describe("each trigger", () => {
@@ -93,7 +103,7 @@ describe("each trigger", () => {
     expect(posted[0]).not.toMatch(/Tern|Ada|Our own label|Ignore/);
   });
 
-  test.each(["standout", "deal_stale", "deal_pushed"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
+  test.each(["standout", "deal_stale", "deal_pushed", "lead_waiting"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
     await db.delete(sources);
     await loadSample(env, { timeZone: "America/New_York" }, NOW);
     await on(rule(when), "a1", ago(400 * DAYS));
@@ -124,6 +134,38 @@ test("deals: only open ones above the amount, in the company's currency, that mo
   await deal(8, 9000); await push(8, { oldValue: null });
   await run();
   expect(await runs()).toEqual([["deal_pushed:deal-1:e1", "ok", null]]);
+});
+
+test("new leads: one note for all who came in over the night, none for those who have an answer, and another for the next", async () => {
+  await on(rule("lead_waiting"));
+  for (const name of ["ana", "bo", "cy"]) await newLead(name, new Date(`2027-03-02T0${name.length}:00:00Z`));
+  await db.insert(activities).values({ id: "a1", sourceId: "s1", externalId: "a1", kind: "email", direction: "out", happenedAt: new Date("2027-03-02T16:00:00Z"), personId: "l-cy", subject: "Hello" });
+  await run();
+  expect(posted).toEqual([expect.stringMatching(/^2 new leads have waited more than 4 working hours/)]);
+  // One of them gets an answer, which is no news.
+  await db.insert(activities).values({ id: "a2", sourceId: "s1", externalId: "a2", kind: "call", direction: "out", happenedAt: new Date("2027-03-03T14:30:00Z"), personId: "l-bo", subject: "Hello" });
+  await newLead("di", new Date("2027-03-02T18:15:00Z"));
+  await run(new Date(NOW.getTime() + 5 * 60_000)); await run(new Date(NOW.getTime() + 20 * 60_000));
+  expect(posted).toHaveLength(2);
+  expect(posted[1]).toMatch(/^A new lead has/);
+  expect(await runs()).toHaveLength(2);
+});
+
+test("the job that runs them may read all that the list of leads needs", async () => {
+  await happen.lead_waiting();
+  await on(rule("lead_waiting"));
+  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never });
+  expect(await db.select().from(appErrors)).toEqual([]);
+  // There is no Slack here. That it got this far is the point.
+  expect(await runs()).toEqual([[SAYS.lead_waiting[0], "failed", "automation_no_slack"]]);
+});
+
+test("nothing is said about leads when the CRM doesn't tell who got an email", async () => {
+  await happen.lead_waiting();
+  await db.update(sources).set({ activityKinds: ["call", "meeting"] });
+  await on(rule("lead_waiting"));
+  await run();
+  expect([posted, await runs()]).toEqual([[], []]);
 });
 
 describe("each action", () => {

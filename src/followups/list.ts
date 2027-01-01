@@ -1,7 +1,7 @@
 // One person's list, or everyone's for an owner. What someone may see is
 // decided here, and what counts in src/metrics/followups.ts.
 import { eq, inArray, lt, or, sql } from "drizzle-orm";
-import { LONGEST_SNOOZE_DAYS, MOST_FOLLOWUPS } from "../core/api/followups.ts";
+import { LONGEST_SNOOZE_DAYS, MOST_FOLLOWUPS, MOST_LEADS } from "../core/api/followups.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf } from "../core/auth/guard.ts";
 import type { Returns } from "../core/contract.ts";
@@ -46,16 +46,18 @@ async function look(ctx: ListContext, asked: string | undefined, marked = true):
 export async function listFollowups(ctx: ListContext, asked?: string): Promise<Returns<"followups">> {
   const { person: { role }, now, workspace } = ctx;
   const { knowledge, rules, rulesFrom, crm, own, who, items } = await look(ctx, asked);
-  const shown = items.slice(0, MOST_FOLLOWUPS);
+  const extra = new Set(items.filter((one) => one.kind === "lead").slice(MOST_LEADS));
+  const shown = items.filter((one) => !extra.has(one)).slice(0, MOST_FOLLOWUPS);
   const contacts = await lastContacts(ctx, knowledge, shown.filter((one) => one.kind === "deal" && one.since === null).map((one) => one.deal!.id));
   const names = new Map(crm.map((one) => [one.id, nameOfOwner(one)]));
   const canRead = role !== "reader";
   return {
-    state: knowledge.state, missing: knowledge.missing, through: knowledge.through?.toISOString() ?? null, late: knowledge.late, sample: knowledge.sample, rules, rulesFrom,
+    state: knowledge.state, missing: knowledge.missing, through: knowledge.through?.toISOString() ?? null, late: knowledge.late, sample: knowledge.sample, rules, rulesFrom, noShows: knowledge.told.includes("meeting"),
     linked: own.length > 0, who, canMark: canRead, total: items.length, today: localDay(now, workspace.timeZone),
     people: role === "owner" ? crm.filter((one, i) => crm.findIndex((other) => (one.personId ? other.personId === one.personId : other.id === one.id)) === i).map((one) => ({ id: one.id, name: names.get(one.id)! })) : null,
-    items: shown.map(({ item, kind, company, deal, person, title, since, ownerIds }) => ({
+    items: shown.map(({ item, kind, company, deal, person, title, lead, since, ownerIds }) => ({
       item, kind, company, deal, person: canRead ? person : null, title: canRead ? title : null, since: since ?? (deal && contacts.get(deal.id)) ?? null,
+      lead: lead && { channel: lead.channel, hours: lead.hours },
       owners: who === "all" ? ownerIds.flatMap((id) => names.get(id) ?? []) : null,
     })),
   };
@@ -107,4 +109,4 @@ const KEEP_DAYS = 120;
 const RECORD = sql.raw("substr(followup_marks.item, instr(followup_marks.item, ':') + 1)");
 /** Marks that ran out, or whose record is gone: deleted in the CRM, with its tool, or because someone asked to be forgotten. */
 export const oldMarks = (db: Db, now: Date) => db.delete(followupMarks).where(or(lt(followupMarks.updatedAt, new Date(now.getTime() - KEEP_DAYS * 24 * 60 * 60_000)), sql`coalesce(
-  (select id from deals where id = ${RECORD}), (select id from activities where id = ${RECORD}), (select id from meetings where id = ${RECORD})) is null`));
+  (select id from deals where id = ${RECORD}), (select id from leads where id = ${RECORD}), (select id from activities where id = ${RECORD}), (select id from meetings where id = ${RECORD})) is null`));

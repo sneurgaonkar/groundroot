@@ -6,7 +6,7 @@ import { ACTIVITY_KINDS, MissingRight, TryAgain, type DealChange } from "../conn
 import { emailFingerprint } from "../core/crypto.ts";
 import { AppError } from "../core/errors.ts";
 import { getWorkspace } from "../core/settings.ts";
-import { activities, companies, dealEvents, deals, forms, owners, people, pipelines, stages, syncCursors, syncRuns } from "../db/schema.ts";
+import { activities, appErrors, companies, dealEvents, deals, forms, owners, people, pipelines, stages, syncCursors, syncRuns } from "../db/schema.ts";
 import { dealTotals } from "../metrics/deals.ts";
 import { addWorkspace, db } from "../ops/test-helpers.ts";
 import { addPrints, recordPrint } from "../your-data/forgotten.ts";
@@ -273,7 +273,8 @@ describe("activity", () => {
     const tool = fakeConnector(script);
     const { started } = await byDay(tool, later(0, 200));
     expect(started).toMatchObject([{ only: "activity", work: "sync" }]);
-    expect(tool.reads.map(({ action }) => action)).toEqual(["activity_email.page", "activity_call.page"]);
+    // New contacts come along. Companies, deals and the other contacts wait for the night.
+    expect(tool.reads.map(({ action }) => action)).toEqual(["contacts.page", "activity_email.page", "activity_call.page"]);
     expect(await count("sync_runs")).toBe(1);
     expect(await sourceOf()).toMatchObject({ lastOkAt: TUESDAY, missingRights: ["owners"] });
     // It fails all day long. The nights decide whether the tool needs attention.
@@ -283,6 +284,44 @@ describe("activity", () => {
     // A refused key is refused at any time.
     await byDay({ status: { state: "broken", code: "hubspot_key_wrong" }, before: () => { throw new AppError("hubspot_key_wrong"); } }, later(6, 200));
     expect((await sourceOf()).status).toBe("needs_attention");
+  });
+
+  test("new contacts come in by day, ahead of the email that answers them, and nothing else is touched", async () => {
+    await addSource("s1", { activityKinds: ["email"] });
+    const script = { ...crm({ contacts: range(3, (n) => contact(n)), activity: [activity(1)] }), pageSize: 2 };
+    await sync(script);
+    const cursor = async () => (await db.select().from(syncCursors)).find((one) => one.object === "contacts");
+    const before = [await cursor(), await count("people"), await count("leads")];
+    expect(before.slice(1)).toEqual([3, 3]);
+    // Three are new, one of them asked to be forgotten, and an old one is gone at the tool.
+    script.contacts = [contact(2), contact(3), ...range(3, (n) => contact(n, { companyExternalId: null, createdAt: later(0, 100).toISOString() }), 11)];
+    await env.DB.batch(addPrints(env.DB, [await recordPrint(env.ENCRYPTION_SECRET, "hubspot", "contacts", "p13")]));
+    script.activity!.push(activity(11, { companyExternalId: null, dealExternalId: null, contactExternalIds: ["p11"], happenedAt: later(0, 120).toISOString(), changedAt: later(0, 120).toISOString() }));
+    const tool = fakeConnector(script);
+    for (let n = 0; n < 2; n++) expect((await byDay(tool, later(0, 200 + n))).result).toEqual({ status: "ok" });
+    expect(tool.reads.slice(0, 2)).toMatchObject([{ action: "contacts.page", position: null, createdSince: new Date(TUESDAY.getTime() - 3_600_000).toISOString() }, { action: "contacts.page", position: "2" }]);
+    expect((await db.select().from(people)).map((one) => one.externalId).sort()).toEqual(["p1", "p11", "p12", "p2", "p3"]);
+    expect(await count("leads")).toBe(5);
+    const [answer] = await db.select({ person: people.externalId }).from(activities).innerJoin(people, eq(people.id, activities.personId)).where(eq(activities.externalId, "email:11"));
+    expect(answer).toEqual({ person: "p11" });
+    expect(await cursor()).toEqual(before[0]);
+    // The night reads all of them, and takes away who is gone.
+    await sync(script, { now: later(1) });
+    expect((await db.select().from(people)).map((one) => one.externalId).sort()).toEqual(["p11", "p12", "p2", "p3"]);
+  });
+
+  test("activity still comes in by day when the new contacts can't be read, and before the first night none are asked for", async () => {
+    await addSource("s1", { activityKinds: ["email"] });
+    const first = fakeConnector(crm({ activity: [activity(1)] }));
+    await byDay(first, later(0, 10));
+    expect(first.reads.map(({ action }) => action)).toEqual(["activity_email.page"]);
+    await sync(crm({ activity: [activity(1)] }), { now: later(0, 20) });
+    for (const error of [new TryAgain("tool_slow_down", 5), new AppError("tool_bad_answer")]) {
+      const { result } = await byDay({ ...crm({ activity: [activity(1), activity(2, { changedAt: later(0, 190).toISOString() })] }), before: ({ action }) => { if (action === "contacts.page") throw error; } }, later(0, 200));
+      expect(result).toEqual({ status: "ok" });
+    }
+    expect(await count("activities")).toBe(2);
+    expect((await db.select().from(appErrors)).map(({ code }) => code).sort()).toEqual(["tool_bad_answer", "tool_slow_down"]);
   });
 
   test("goes when the owner takes a kind away, and comes back whole when it is picked again", async () => {

@@ -466,7 +466,7 @@ One page per company: deal stage, timeline, quotes, open promises, and fit with 
 
 ### Follow-ups
 
-Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a meeting without a next step, an open deal without contact. The number of days is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.
+Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a new lead nobody got in touch with, a guest who didn't come, a meeting without a next step, an open deal without contact. The number of days, and of working hours for a lead, is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.
 
 ### Write
 

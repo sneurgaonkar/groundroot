@@ -329,6 +329,12 @@ test("activity agrees with the deals, their stages and the calls", () => {
   const deals = byId(rows.deals);
   const people = byId(rows.people);
   for (const one of rows.activities) {
+    if (one.dealId === null) {
+      // The first answer to a new lead, or the meeting after it.
+      expect([people.get(one.personId!)!.companyId, one.direction]).toEqual([one.companyId, one.kind === "email" ? "out" : null]);
+      expect(rows.leads.some((lead) => lead.companyId === one.companyId && lead.createdOn < one.happenedAt)).toBe(true);
+      continue;
+    }
     const deal = deals.get(one.dealId!)!;
     expect([one.companyId, one.ownerId, people.get(one.personId!)!.companyId]).toEqual([deal.companyId, deal.ownerId, deal.companyId]);
     expect(one.happenedAt.getTime()).toBeGreaterThan(deal.createdOn.getTime());
@@ -350,6 +356,15 @@ test("only one customer still waits for an answer, and a quiet deal has no activ
   expect(waiting.map((deal) => deal.id)).toEqual([STORIES.unanswered.dealId]);
   expect(rows.activities.filter((one) => one.subject === STORIES.unanswered.subject).map((one) => [one.dealId, weekOf(one.happenedAt)])).toEqual([[STORIES.unanswered.dealId, 26]]);
   for (const dealId of STORIES.staleDeals.dealIds) for (const one of rows.activities.filter((row) => row.dealId === dealId)) expect(daysBetween(localDay(one.happenedAt, EASTERN), TODAY)).toBeGreaterThan(STORIES.staleDeals.quietDays);
+});
+
+test("most new leads get an answer, and two guests didn't come", () => {
+  const counted = rows.leads.filter((lead) => lead.companyId && !lead.createdByImport);
+  const answered = counted.filter((lead) => rows.activities.some((one) => one.companyId === lead.companyId && one.direction !== "in" && one.happenedAt > lead.createdOn));
+  expect(answered.length / counted.length).toBeGreaterThan(0.8);
+  const missed = rows.activities.filter((one) => one.outcome === "No show");
+  expect(missed.map((one) => one.subject)).toEqual(Array.from({ length: STORIES.noShows.count }, () => STORIES.noShows.subject));
+  for (const one of missed) expect([weekOf(one.happenedAt), rows.activities.some((other) => other.companyId === one.companyId && other.happenedAt > one.happenedAt)]).toEqual([26, false]);
 });
 
 test("a deal won at 11:30 PM Pacific on a Sunday counts in the workspace's Monday", () => {

@@ -22,7 +22,7 @@ export const reportView = z.object({
   trend: z.object({ title: z.string(), note: z.string(), unit, currency: z.string().nullable(), usual: z.number().nullable(), points: z.array(z.object({ weekStart: day, value: z.number().nullable(), complete: z.boolean() })) }).nullable(),
   standouts: z.object({ state: z.enum(["found", "none", "nothing"]), say: z.string(), held: z.array(z.string()), found: z.array(z.object({ id: z.string(), title: z.string(), state: z.enum(["above", "below"]), say: z.string(), where: z.string().nullable() })).max(3) }),
   tables: z.array(z.object({
-    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days", "place", "change"]) })),
+    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days", "hours", "place", "change"]) })),
     /** `opens` has one entry for each value. */
     rows: z.array(z.object({ label: z.string(), note: z.string().optional(), link: z.url({ protocol: /^https?$/ }).optional(), total: z.boolean().optional(), values: z.array(z.number().nullable()), opens: z.array(opensView.nullable()) })),
   })),

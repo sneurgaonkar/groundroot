@@ -177,6 +177,23 @@ describe("HubSpot with a service key", () => {
     }
   });
 
+  test("new contacts are found by a search, in the order of their ID, with the same fields as all the others", async () => {
+    const sent = answerWith(() => json({ results: [{ id: "70", properties: { ...PROPERTIES.contacts, email: "ada@harborlane.example" } }, { id: "71", properties: PROPERTIES.contacts }] }));
+    const connector = await openDirect();
+    const page = await connector.read("contacts.page", { position: "69", createdSince: "2027-01-12T07:00:00.000Z" });
+    expect(page).toMatchObject({ next: null, skipped: [], records: [{ externalId: "70", email: "ada@harborlane.example" }, { externalId: "71" }] });
+    const body = JSON.parse(String(sent[0]!.init.body));
+    expect([sent.length, sent[0]!.path]).toEqual([1, "/crm/objects/2026-09/contacts/search"]);
+    expect(body).toMatchObject({ limit: 100, sorts: [{ propertyName: "hs_object_id", direction: "ASCENDING" }], filterGroups: [{ filters: [{ propertyName: "createdate", operator: "GTE", value: String(Date.parse("2027-01-12T07:00:00Z")) }, { propertyName: "hs_object_id", operator: "GT", value: "69" }] }] });
+    const list = answerWith(() => json({ results: [] }));
+    await connector.read("contacts.page", { position: null });
+    expect(body.properties.join()).toBe(list[0]!.url.searchParams.get("properties"));
+    answerWith(() => json({ results: Array.from({ length: 100 }, (_, i) => ({ id: String(100 + i), properties: PROPERTIES.contacts })) }));
+    expect(await connector.read("contacts.page", { position: null, createdSince: "2027-01-12T07:00:00.000Z" })).toMatchObject({ next: "199" });
+    answerWith(() => json({ results: [{ id: "71", properties: PROPERTIES.contacts }, { id: "70", properties: PROPERTIES.contacts }] }));
+    await expect(connector.read("contacts.page", { position: null, createdSince: "2027-01-12T07:00:00.000Z" })).rejects.toMatchObject({ code: "tool_bad_answer" });
+  });
+
   test("stops when HubSpot points to the same page again", async () => {
     answerWith(() => json({ results: [], paging: { next: { after: "5" } } }));
     await expect((await openDirect()).read("companies.page", { position: "5" })).rejects.toMatchObject({ code: "tool_bad_answer" });

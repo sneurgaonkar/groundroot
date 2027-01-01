@@ -9,11 +9,12 @@ const activityPage = { name: "activity", title: "Your activity", description: "Y
 const followUps = { ...OWNER.modules[0]!, name: "follow-ups", title: "Follow-ups", description: "Which customers wait to hear from you.", menu: { group: "work" as const, note: "Who waits to hear from you" }, release: 3, needs: ["deals"], pages: [activityPage, setupPage] };
 const withFollowUps = (session: Returns<"session">): Returns<"session"> => ({ ...session, sampleLoaded: false, modules: [...session.modules, { ...followUps, pages: session.person!.role === "owner" ? [activityPage, setupPage] : [activityPage] }] });
 
-const item = (n: number, more: Partial<List["items"][number]> = {}): List["items"][number] => ({ item: `deal:d${n}`, kind: "deal", company: { id: `c${n}`, name: `Aspenfield Clinic ${n}` }, deal: { id: `d${n}`, name: `Aspenfield ${n}: all sites`, stage: "Proposal" }, person: null, title: null, since: "2027-02-18", owners: null, ...more });
+const item = (n: number, more: Partial<List["items"][number]> = {}): List["items"][number] => ({ item: `deal:d${n}`, kind: "deal", company: { id: `c${n}`, name: `Aspenfield Clinic ${n}` }, deal: { id: `d${n}`, name: `Aspenfield ${n}: all sites`, stage: "Proposal" }, person: null, title: null, since: "2027-02-18", lead: null, owners: null, ...more });
 const LIST: List = {
-  state: "ok", missing: [], through: "2027-03-01T14:10:00.000Z", late: false, sample: false, rules: { replyDays: 1, meetingDays: 3, quietDays: 7 }, rulesFrom: "standard",
-  linked: true, who: "mine", people: null, canMark: true, total: 3, today: "2027-03-01",
-  items: [item(1, { item: "email:e1", kind: "answer", title: "A question about the start", person: "Dana Reyes", since: "2027-02-25" }), item(2, { item: "meeting:m2", kind: "meeting", title: "Demo", since: "2027-02-22" }), item(3, { since: null })],
+  state: "ok", missing: [], through: "2027-03-01T14:10:00.000Z", late: false, sample: false, noShows: true, rules: { replyDays: 1, meetingDays: 3, quietDays: 7, leadHours: 4 }, rulesFrom: "standard",
+  linked: true, who: "mine", people: null, canMark: true, total: 5, today: "2027-03-01",
+  items: [item(1, { item: "email:e1", kind: "answer", title: "A question about the start", person: "Dana Reyes", since: "2027-02-25" }), item(2, { item: "meeting:m2", kind: "meeting", title: "Demo", since: "2027-02-22" }), item(3, { since: null }),
+    item(4, { item: "lead:l4", kind: "lead", company: null, deal: null, person: "Sam Birch", since: "2027-02-26", lead: { channel: "Website form", hours: 9.4 } }), item(5, { item: "meeting:m5", kind: "no_show", title: "First call", deal: null, since: "2027-02-25" })],
 };
 const TEAM: List = { ...LIST, who: "all", people: [{ id: "o1", name: "Ari Falk" }, { id: "o2", name: "Bea Lund" }], items: LIST.items.map((one, i) => ({ ...one, owners: i === 2 ? [] : ["Ari Falk"] })) };
 const SETUP: Returns<"followupSetup"> = {
@@ -46,13 +47,17 @@ const pagesOf = (api: Start): Start => async (given = {}) => {
 };
 const ok = { ok: true } as const;
 
-test("three reasons, in words that blame nobody, and Done takes someone off with the keyboard", async ({ page, api }) => {
+test("each reason, in words that blame nobody, and Done takes someone off with the keyboard", async ({ page, api }) => {
   const server = await pagesOf(api)({ markFollowup: ok, unmarkFollowup: ok });
   await page.goto("/m/follow-ups");
-  for (const name of ["Waiting for an answer", "After a meeting", "Gone quiet"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  for (const name of ["Waiting for an answer", "New leads nobody has answered", "The guest didn't come", "After a meeting", "Gone quiet"]) await expect(page.getByRole("heading", { name })).toBeVisible();
   const first = page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 1" });
   await expect(first).toContainText("“A question about the start”, Feb 25, 2027 · Aspenfield 1: all sites, Proposal");
   await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("No contact that we can see");
+  await expect(page.getByRole("listitem").filter({ hasText: "Sam Birch" })).toContainText("Came in Feb 26, 2027, through Website form, has waited 9 working hours");
+  await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 5" })).toContainText("“First call”, Feb 25, 2027");
+  await expect(page.locator("main")).toContainText("HubSpot is read every few hours, not all the time. This is what it showed on Mar 1, 2027");
+  await expect(page.locator("main")).not.toContainText("We can't know who didn't come");
   await expect(page.locator("main")).not.toContainText(/fail|forgot|too late|overdue|should have/i);
   server.now({ followups: { ...LIST, total: 2, items: LIST.items.slice(1) } });
   await page.getByRole("button", { name: "Done: Aspenfield Clinic 1" }).focus();
@@ -65,6 +70,15 @@ test("three reasons, in words that blame nobody, and Done takes someone off with
   await undo.getByRole("button", { name: "Put it back" }).click();
   await expect(first).toBeVisible();
   await expect(undo).toHaveCount(0);
+});
+
+test("a new lead can be done, and without the CRM's meetings nobody can say who didn't come", async ({ page, api }) => {
+  const server = await pagesOf(api)({ markFollowup: ok, followups: { ...LIST, noShows: false, items: LIST.items.filter((one) => one.kind !== "no_show") } });
+  await page.goto("/m/follow-ups");
+  await expect(page.locator("main")).toContainText("We can't know who didn't come to a meeting, because your CRM's meetings aren't copied.");
+  await page.getByRole("button", { name: "Done: Sam Birch" }).click();
+  await expect(page.getByRole("group", { name: "Sam Birch: done." })).toBeFocused();
+  expect(server.sent.find((one) => one.key === "markFollowup")!.body).toEqual({ item: "lead:l4", action: "done", until: null });
 });
 
 test("later asks for a day, and says what is wrong with one", async ({ page, api }) => {
@@ -147,6 +161,16 @@ test("an owner sees everyone's, picks one person, and says who is who", async ({
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved. The list follows the new numbers.")).toBeAttached();
   expect(server.sent.find((one) => one.key === "saveFact")!.body).toMatchObject({ key: "definition.follow_up", approve: true, basedOn: null, value: { reply_business_days: 1, meeting_business_days: 3, quiet_days: 10 } });
+  const facts = () => server.sent.filter((one) => one.key === "saveFact").map((one) => one.body as { value: object; statement: string });
+  // The usual hours stay out of the fact, so that the version before this one can still read it.
+  expect(facts()[0]!.value).not.toHaveProperty("lead_hours");
+  await page.getByLabel("Working hours to get in touch").fill("81");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a whole number from 1 to 80.")).toBeVisible();
+  await page.getByLabel("Working hours to get in touch").fill("2");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => facts().length).toBe(2);
+  expect(facts()[1]).toMatchObject({ value: { lead_hours: 2 }, statement: expect.stringContaining("get in touch with a new lead within 2 working hours") });
 });
 
 test("your activity: your own weeks, and the team only for an owner", async ({ page, api }) => {

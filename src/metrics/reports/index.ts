@@ -26,7 +26,7 @@ import { isOwn, wordsOf, type OwnId } from "./words.ts";
 export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
-export const REPORT_VERSION = 3;
+export const REPORT_VERSION = 4;
 const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, assistants, pipeline, funnel, signups, events };
 export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"], events: ["events"] };
 

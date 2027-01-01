@@ -7,8 +7,11 @@ import { auditEvents, deals, followupMarks, owners, user } from "../db/schema.ts
 import { request as send } from "../ops/test-helpers.ts";
 import { countFollowups, listFollowups, markFollowup, oldMarks, unmarkFollowup } from "./list.ts";
 import { linkOwner, showOwners } from "./people.ts";
+import { MOST_LEADS } from "../core/api/followups.ts";
+import { STANDARD_RULES } from "../metrics/index.ts";
+import { USUAL_LEAD_HOURS } from "../modules/follow-ups/setup.tsx";
 import { followupsRoutes } from "./routes.ts";
-import { add, addCompany, addTeam, addToCalendar, as, at, db, NOW, read } from "./test-kit.ts";
+import { add, addCompany, addLead, addTeam, addToCalendar, as, at, db, NOW, read } from "./test-kit.ts";
 
 const names = async (...[role, asked, more]: [Parameters<typeof as>[0], string?, Parameters<typeof as>[1]?]) => (await listFollowups(await as(role, more), asked)).items.map((one) => one.company!.name).sort();
 const code = async (work: Promise<unknown>) => { try { await work; return null; } catch (error) { if (error instanceof AppError) return error.code; throw error; } };
@@ -117,6 +120,24 @@ describe("done and later", () => {
     expect((await listFollowups(await as("editor"))).items).toEqual([]);
     expect((await db.select().from(followupMarks)).map((row) => row.item.split(":")[0]).sort()).toEqual(["deal", "meeting", "meeting"]);
   });
+  test("a new lead and a guest who didn't come can be done, put off and put back", async () => {
+    await addLead("ana", "03-09 10:00");
+    const meeting = `meeting:${await add("meeting", "03-09 10:00", "harbor", { outcome: "No show" })}`;
+    const kinds = async () => (await listFollowups(await as("owner"))).items.map((one) => one.kind).filter((kind) => kind !== "deal");
+    expect(await kinds()).toEqual(["lead", "no_show"]);
+    for (const item of ["lead:p-ana", meeting]) for (const [action, until] of [["done", null], ["snooze", "2027-03-12"]] as const) {
+      const body = API.markFollowup.body.parse({ item, action, until });
+      for (let i = 0; i < 2; i++) await markFollowup(await as("owner"), body.item, action, until);
+      expect(await kinds()).toEqual([item === meeting ? "lead" : "no_show"]);
+      await oldMarks(db, NOW);
+      expect(await kinds()).toHaveLength(1);
+      await unmarkFollowup(await as("owner"), item);
+      expect(await kinds()).toEqual(["lead", "no_show"]);
+    }
+    expect((await log()).filter((line) => line.endsWith("lead p-ana"))).toEqual(["followup.done lead p-ana", "followup.undo lead p-ana", "followup.snooze lead p-ana", "followup.undo lead p-ana"]);
+    // Nobody owns the lead in the CRM, so a colleague can't touch it.
+    expect(await code(mark("lead:p-ana", "done"))).toBe("followup_gone");
+  });
   test("putting it back works, and doing so twice changes nothing", async () => {
     await mark("deal:d-harbor", "done");
     for (let i = 0; i < 2; i++) await unmarkFollowup(await as("editor"), "deal:d-harbor");
@@ -145,6 +166,15 @@ describe("done and later", () => {
   });
 });
 
+test("a flood of new leads leaves room for everyone else, and a reader gets no names", async () => {
+  for (let n = 0; n < MOST_LEADS + 5; n++) await addLead(`n${n}`, "03-09 10:00");
+  const { items, total, noShows } = await listFollowups(await as("owner"));
+  expect([items.length, total, noShows]).toEqual([MOST_LEADS + 4, MOST_LEADS + 9, true]);
+  expect(items[0]).toMatchObject({ kind: "lead", person: expect.stringContaining("contact"), lead: { channel: "Website", hours: 9 } });
+  await addCompany("pond", { owner: "rea" }); await addLead("lea", "03-09 10:00", { companyId: "c-pond" });
+  expect((await listFollowups(await as("reader"))).items.find((one) => one.kind === "lead")).toMatchObject({ person: null, company: { name: "pond Clinic" } });
+});
+test("the page knows the usual hours for a new lead", () => expect(USUAL_LEAD_HOURS).toBe(STANDARD_RULES.leadHours));
 test("two open deals of one company are two lines", async () => {
   await db.insert(deals).values({ id: "d-two", sourceId: "crm", externalId: "d-two", companyId: "c-harbor", ownerId: "ed", name: "Second", stage: "Demo", createdOn: at("01-04 09:00"), isOpen: true, isWon: false });
   expect((await listFollowups(await as("editor"))).items.map((one) => one.deal!.name).sort()).toEqual(["Second", "harbor deal"]);

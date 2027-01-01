@@ -23,14 +23,14 @@ export type Script = {
 };
 
 /** Change `script` between runs to change what the tool holds. `reads` lists every page asked for. */
-export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; texts?: boolean }[] } {
-  const reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; texts?: boolean }[] = [];
+export function fakeConnector(script: Script): { open: OpenConnector; reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; createdSince?: string; texts?: boolean }[] } {
+  const reads: { action: Action; position: string | null; from?: string; to?: string; since?: string | null; createdSince?: string; texts?: boolean }[] = [];
   const connector: Connector = {
     connect: async () => {},
     status: async () => script.status ?? { state: "connected" },
     describeAccess: () => ({ reads: [], wider: null, passesThrough: [] }),
     disconnect: async () => {},
-    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; since?: string | null; object?: ObjectName; texts?: boolean }): Promise<any> => {
+    read: async (action: Action, params: { position?: string | null; from?: string; to?: string; since?: string | null; createdSince?: string; object?: ObjectName; texts?: boolean }): Promise<any> => {
       const position = params.position ?? null;
       reads.push({ action, ...params, position });
       await script.before?.({ action, position, nth: reads.filter((one) => one.action === action).length });
@@ -40,6 +40,7 @@ export function fakeConnector(script: Script): { open: OpenConnector; reads: { a
       const all = object === "days" ? (script.days ?? []).filter((one) => one.day >= params.from! && one.day <= params.to!)
         : object === "searches" ? (script.searches ?? []).filter((one) => one.weekStart >= params.from! && one.weekStart <= params.to!)
         : object.startsWith("activity_") ? (script.activity ?? []).filter((one) => `activity_${one.kind}` === object && one.happenedAt >= params.from! && (!params.since || (one.changedAt ?? one.happenedAt) >= params.since)).map(({ changedAt: _changed, ...one }) => one)
+        : object === "contacts" && params.createdSince ? (script.contacts ?? []).filter((one) => one.createdAt >= params.createdSince!)
         : script[object as Exclude<ObjectName, ActivityObject | "days" | "searches">] ?? [];
       const size = script.pageSize ?? 100;
       const from = Number(position ?? 0);

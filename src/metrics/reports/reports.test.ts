@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { totalsBetween } from "../../../sample/answer-key.ts";
 import { generateSample, type SampleRows } from "../../../sample/generate.ts";
 import { loadSample } from "../../../sample/load.ts";
-import { ARTICLE_KEY, assistantsKey, funnelKey, reportWeeks, SEARCH_KEY, searchSum, stagesKey, websiteKey } from "../../../sample/report-key.ts";
+import { answersKey, ARTICLE_KEY, assistantsKey, funnelKey, reportWeeks, SEARCH_KEY, searchSum, stagesKey, websiteKey } from "../../../sample/report-key.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { openDb } from "../../db/index.ts";
 import { companies, dailyMetrics, deals, facts, leads, sources, workspace } from "../../db/schema.ts";
@@ -94,6 +94,25 @@ describe("the sample company", () => {
         row.values.forEach((value, i) => { if (value !== null) expect(value, `${row.label} ${i}`).toBe(key.between(days.from, days.to)[i]); });
       }
     }
+  });
+
+  test("the time to a first answer matches the answer key, by source and by week, and names nobody", async () => {
+    const report = await buildReport(ctx, "funnel");
+    const shown = (values: (number | null)[]) => ({ minutes: values[0] === null ? null : Math.round(values[0]! * 60), leads: values[1], answered: values[2] });
+    const near = (values: (number | null)[], key: ReturnType<typeof answersKey>, label: string) => {
+      const { minutes, ...rest } = shown(values);
+      expect(rest, label).toEqual({ leads: key.leads, answered: key.answered });
+      if (key.minutes === null || minutes === null) expect(minutes, label).toBe(key.minutes); else expect(Math.abs(minutes - key.minutes), label).toBeLessThanOrEqual(1);
+    };
+    const sourceRows = table(report, "answers_source").rows;
+    expect(sourceRows.length).toBeGreaterThan(4);
+    for (const row of sourceRows) near(row.values, answersKey(rows, zone, period, NOW, row.total ? undefined : row.label), row.label);
+    const weekRows = table(report, "answers_week").rows;
+    expect(weekRows).toHaveLength(12);
+    weekRows.forEach((row, n) => near(row.values, answersKey(rows, zone, { from: addDays(period.to, -6 - 7 * (11 - n)), to: addDays(period.to, -7 * (11 - n)) }, NOW), row.label));
+    for (const row of [...sourceRows, ...weekRows]) expect(row.opens).toEqual([null, null, null]);
+    const words = JSON.stringify([table(report, "answers_source"), table(report, "answers_week")]);
+    for (const { name } of rows.owners) expect(words).not.toContain(name);
   });
 
   test("on the first days of a fiscal year, where companies stop still has last year in it", async () => {
@@ -237,6 +256,18 @@ describe("what connected tools do that the sample doesn't", () => {
     const deal = (companyId: string, at: string) => ({ ...synced(`d-${companyId}`), companyId, name: companyId, stage: "Demo", createdOn: new Date(at), isOpen: true, isWon: false });
     await db.insert(deals).values([deal("c1", "2026-12-10T13:59:58Z"), deal("c2", "2026-12-10T04:59:00Z")]);
     expect(table(await buildReport(ctx, "funnel"), "drop").rows.map((row) => row.values[0])).toEqual([2, 0, 1, 0]);
+  });
+
+  test("how fast leads hear back is unknown without activity, and says why", async () => {
+    const ctx = await open();
+    const lead = (sourceId: string) => db.insert(leads).values({ id: `l-${sourceId}`, sourceId, externalId: "l", createdOn: new Date("2026-12-20T12:00:00Z") });
+    const answers = async () => { const { rows, note } = table(await buildReport(ctx, "funnel"), "answers_source"); return [rows.length, note]; };
+    await source("File", "other_crm", { route: "csv" }); await lead("File");
+    expect(await answers()).toEqual([0, expect.stringContaining("Other CRMs and uploaded files don't.")]);
+    await source("CRM", "hubspot", { activityKinds: ["call", "meeting"] }); await lead("CRM");
+    expect(await answers()).toEqual([0, expect.stringContaining("doesn't share emails with Groundroot, so we can't know")]);
+    await db.update(sources).set({ activityKinds: ["email", "call", "meeting"] });
+    expect(await answers()).toEqual([0, expect.stringContaining("still coming in")]);
   });
 
   test("half from a tool and half from the sample makes no funnel, and contacts without a company are named", async () => {

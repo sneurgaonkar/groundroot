@@ -1,5 +1,6 @@
-// Who waits to hear from us: a customer's email without an answer, a meeting
-// with nothing after it, and an open deal gone quiet with nothing booked. The
+// Who waits to hear from us: a customer's email without an answer, a new lead
+// nobody got in touch with, a meeting where the guest didn't come, one with
+// nothing after it, and an open deal gone quiet with nothing booked. The
 // rules are in code and their numbers in an approved fact. It says nothing at
 // all unless the CRM tells us about emails, calls and meetings, because what we
 // can't see could have happened anyway.
@@ -8,22 +9,25 @@ import { isSyncLate } from "../connectors/late.ts";
 import { addBusinessDays, addDays, daysBetween, instantOf, localDay } from "../core/dates.ts";
 import { domainOf, FREE_MAIL } from "../core/domains.ts";
 import { facts, followupMarks, SAMPLE_PREFIX, sources } from "../db/schema.ts";
-import { isNotice, isOff, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
+import { isNoShow, isNotice, isOff, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
+import { loadDefinitions } from "./definitions.ts";
+import { firstContacts } from "./people.ts";
 import { RULES } from "./rules.ts";
 import type { MetricsContext } from "./types.ts";
+import { workHours, type WorkHours } from "./work-hours.ts";
 
 export const FOLLOWUP_KEY = "definition.follow_up";
-export type FollowupRules = { replyDays: number; meetingDays: number; quietDays: number };
-export const STANDARD_RULES: FollowupRules = { replyDays: 1, meetingDays: 3, quietDays: 7 };
+export type FollowupRules = { replyDays: number; meetingDays: number; quietDays: number; /** In working hours. */ leadHours: number };
+export const STANDARD_RULES: FollowupRules = { replyDays: 1, meetingDays: 3, quietDays: 7, leadHours: 4 };
 /** Older meetings and emails are history, not something to follow up. */
 export const LOOK_BACK_DAYS = 30;
 /** Two copies of a meeting rarely differ by more. A call this close to its start is that same meeting, recorded or logged once more. */
 const SAME_MS = 15 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
-export type FollowupKind = "answer" | "meeting" | "deal";
+export type FollowupKind = "answer" | "lead" | "no_show" | "meeting" | "deal";
 export type Followup = {
-  /** "email:", "meeting:" or "deal:" with the ID of the record. */
+  /** "email:", "lead:", "meeting:" or "deal:" with the ID of the record. */
   item: string;
   kind: FollowupKind;
   /** Everything this one stands for: other copies of the meeting, and what else is open for the same deal. */
@@ -34,7 +38,9 @@ export type Followup = {
   person: string | null;
   /** The title of the meeting, or the subject of the email. */
   title: string | null;
-  /** The day of the email, the meeting or the last contact. null if there was no contact that we know of. */
+  /** Only for a new lead. */
+  lead: { /** What the CRM says brought them. */ channel: string | null; /** Working hours without an answer so far. */ hours: number; /** When that got longer than the rule allows. */ lateAt: number } | null;
+  /** The day of the email, the lead, the meeting or the last contact. null if there was no contact that we know of. */
   since: string | null;
   /** Owners in the CRM. Empty when it names nobody. */
   ownerIds: string[];
@@ -46,16 +52,17 @@ export async function readFollowupRules({ db }: Pick<MetricsContext, "db">): Pro
   if (!fact) return { rules: STANDARD_RULES, rulesFrom: "standard" };
   const read = RULES[FOLLOWUP_KEY].safeParse(fact.value);
   if (!read.success) return { rules: STANDARD_RULES, rulesFrom: "unreadable" };
-  const { reply_business_days: replyDays, meeting_business_days: meetingDays, quiet_days: quietDays } = read.data;
-  return { rules: { replyDays, meetingDays, quietDays }, rulesFrom: "fact" };
+  const { reply_business_days: replyDays, meeting_business_days: meetingDays, quiet_days: quietDays, lead_hours: leadHours = STANDARD_RULES.leadHours } = read.data;
+  return { rules: { replyDays, meetingDays, quietDays, leadHours }, rulesFrom: "fact" };
 }
 
 type Links = { deal: string | null; company: string | null; companyName: string | null; domain: string | null; person: string | null; personName: string | null; owner: string | null };
 type Deal = { id: string; name: string; stage: string; company: string | null; companyName: string | null; domain: string | null; owner: string | null; created: number; open: number; closed: number | null };
 type Contact = Links & { id: string; subject: string | null; how: "in" | "out" | "call"; at: number };
-type Meeting = Links & { id: string; at: number; title: string | null; persons: string; companies: string };
+type Meeting = Links & { id: string; at: number; title: string | null; persons: string; companies: string; /** Did the guest stay away? null for a calendar, which can't know. */ missed: number | null };
+type Lead = Links & { id: string; at: number; channel: string };
 /** Before duplicates of one deal are put together and marks are looked at. */
-type Found = Omit<Followup, "covers" | "since"> & { ids: string[]; at: number; known: boolean; scope: string };
+type Found = Omit<Followup, "covers" | "since" | "lead"> & { lead?: Followup["lead"] } & { ids: string[]; at: number; known: boolean; scope: string };
 
 /** A mail service in place of a company would make strangers colleagues, so then only the person counts. */
 const realCompany = (id: string | null, domain: string | null) => (id !== null && !(domain !== null && FREE_MAIL.has(domainOf(domain).replace(/^www\./, ""))) ? id : null);
@@ -76,20 +83,20 @@ const mine = (id: string, sample: boolean) => sql.raw(`${id} ${sample ? "" : "no
 const among = (column: string, ids: readonly string[]) => sql`${sql.raw(column)} in (select value from json_each(${JSON.stringify(ids)}))`;
 const PERSON = "case when p.is_internal then null else coalesce(p.email_hash, p.id) end";
 
-async function readRecords({ db }: MetricsContext, { sample, sourceIds }: Knowledge, from: number, at: number) {
+async function readRecords({ db }: MetricsContext, { sample, sourceIds }: Knowledge, from: number, at: number, imports: boolean) {
   const links = sql.raw(`a.deal_id as deal, coalesce(a.company_id, d.company_id, p.company_id) as company, c.name as companyName, c.domain, ${PERSON} as person, case when p.is_internal then null else p.name end as personName, coalesce(a.owner_id, d.owner_id) as owner`);
   const joins = sql.raw("from activities a left join deals d on d.id = a.deal_id left join people p on p.id = a.person_id left join companies c on c.id = coalesce(a.company_id, d.company_id, p.company_id)");
   // With max() SQLite takes the other columns from the same row, so this is the newest one for each group.
   const contacts = db.all<Contact>(sql`select a.id, a.subject, case when a.kind = 'call' then 'call' when a.direction = 'in' then 'in' else 'out' end as how, max(a.happened_at) as at, ${links} ${joins}
     where a.happened_at >= ${from} and a.happened_at <= ${at} and a.kind in ('email', 'call') and ${among("a.source_id", sourceIds)} and not (a.kind = 'email' and ${isNotice(sql`a.subject`)})
     group by how, a.deal_id, company, person`);
-  const crmMeetings = db.all<Meeting>(sql`select a.id, a.happened_at as at, a.subject as title, '[]' as persons, '[]' as companies, ${links} ${joins}
-    where a.happened_at >= ${from} and a.kind = 'meeting' and ${among("a.source_id", sourceIds)} and not ${isOff(sql`a.outcome`)}`);
+  const crmMeetings = db.all<Meeting>(sql`select a.id, a.happened_at as at, a.subject as title, '[]' as persons, '[]' as companies, ${isNoShow(sql`a.outcome`)} as missed, ${links} ${joins}
+    where a.happened_at >= ${from} and a.kind = 'meeting' and ${among("a.source_id", sourceIds)} and (not ${isOff(sql`a.outcome`)} or ${isNoShow(sql`a.outcome`)})`);
   // A guest with a free address is known by who they are in the CRM, never by the address's domain.
   const guests = sql`from json_each(m.guests_hash_json) g join people p on p.email_hash = g.value where not p.is_internal`;
   const calendar = db.all<Meeting>(sql`select m.id, m.starts_at as at, m.title, null as deal, m.company_id as company, c.name as companyName, c.domain, null as person, (select p.name ${guests} and p.name is not null limit 1) as personName, null as owner,
       (select json_group_array(distinct p.email_hash) ${guests}) as persons,
-      (select json_group_array(json_array(pc.id, pc.name, pc.domain)) from json_each(m.guests_hash_json) g join people p on p.email_hash = g.value join companies pc on pc.id = p.company_id where not p.is_internal) as companies
+      (select json_group_array(json_array(pc.id, pc.name, pc.domain)) from json_each(m.guests_hash_json) g join people p on p.email_hash = g.value join companies pc on pc.id = p.company_id where not p.is_internal) as companies, null as missed
     from meetings m left join companies c on c.id = m.company_id where m.starts_at >= ${from} and ${mine("m.id", sample)}`);
   // Another tool may have recorded a call that the CRM knows nothing of.
   const recorded = db.all<{ deal: string | null; company: string | null; domain: string | null; at: number }>(sql`select k.deal_id as deal, k.company_id as company, c.domain, max(k.started_at) as at
@@ -97,15 +104,19 @@ async function readRecords({ db }: MetricsContext, { sample, sourceIds }: Knowle
   // Of the closed ones, only those from these weeks can explain why nothing followed.
   const deals = db.all<Deal>(sql`select d.id, d.name, d.stage, d.company_id as company, c.name as companyName, c.domain, d.owner_id as owner, d.created_on as created, d.is_open as open, d.closed_at as closed
     from deals d left join companies c on c.id = d.company_id where ${among("d.source_id", sourceIds)} and d.deleted_at is null and (d.is_open or d.closed_at >= ${from}) order by d.created_on desc, d.id`);
-  const [a, b, c, d, e] = await Promise.all([contacts, crmMeetings, calendar, recorded, deals]);
-  return { contacts: a, meetings: [...b, ...c], recorded: d, deals: e };
+  // New people only, by the same rule as the number of leads. Those of a file or another CRM aren't here, because nothing says who wrote to them.
+  const leads = Promise.all(sourceIds.map((sourceId) => db.all<Lead>(sql`with ${firstContacts({ sourceId, imports }, { from, to: at + 1 })}
+    select n.id, n.at, n.channel, null as deal, n.company_id as company, c.name as companyName, c.domain, coalesce(n.email_hash, n.person) as person, p.name as personName, null as owner
+    from new_people n left join people p on p.id = n.person left join companies c on c.id = n.company_id where not coalesce(p.is_internal, 0)`))).then((all) => all.flat());
+  const [a, b, c, d, e, f] = await Promise.all([contacts, crmMeetings, calendar, recorded, deals, leads]);
+  return { contacts: a, meetings: [...b, ...c], recorded: d, deals: e, leads: f };
 }
 type Records = Awaited<ReturnType<typeof readRecords>>;
 
-type Event = { ids: string[]; keys: string[]; at: number; company: Followup["company"]; person: string | null; title: string | null; deal: string | null; owners: string[] };
+type Event = { ids: string[]; keys: string[]; at: number; company: Followup["company"]; person: string | null; title: string | null; deal: string | null; owners: string[]; missed: boolean | null };
 const both = <T>(a: readonly T[], b: readonly T[]): T[] => [...new Set([...a, ...b])];
 
-/** One entry for each meeting that took place or will, however many calendars and colleagues noted it. */
+/** One entry for each meeting that took place or will, or that the guest missed, however many calendars and colleagues noted it. */
 function eventsOf(meetings: Records["meetings"]): Event[] {
   const found: Event[] = [];
   for (const one of [...meetings].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))) {
@@ -116,22 +127,24 @@ function eventsOf(meetings: Records["meetings"]): Event[] {
     const keys = [...keysOf({ ...one, company: company?.id ?? null, domain: null }), ...(JSON.parse(one.persons) as string[]).map((person) => `p:${person}`)];
     // Someone we know nothing about.
     if (keys.length === 0) continue;
-    const next: Event = { ids: [`meeting:${one.id}`], keys, at: one.at, company, person: one.personName, title: one.title, deal: one.deal, owners: one.owner ? [one.owner] : [] };
+    const next: Event = { ids: [`meeting:${one.id}`], keys, at: one.at, company, person: one.personName, title: one.title, deal: one.deal, owners: one.owner ? [one.owner] : [], missed: one.missed === null ? null : one.missed === 1 };
     const same = found.findLast((other) => next.at - other.at <= SAME_MS && other.keys.some((key) => keys.includes(key)));
     if (!same) { found.push(next); continue; }
-    Object.assign(same, { ids: both(same.ids, next.ids), keys: both(same.keys, next.keys), owners: both(same.owners, next.owners), company: same.company ?? next.company, person: same.person ?? next.person, title: same.title ?? next.title, deal: same.deal ?? next.deal });
+    Object.assign(same, { ids: both(same.ids, next.ids), keys: both(same.keys, next.keys), owners: both(same.owners, next.owners), company: same.company ?? next.company, person: same.person ?? next.person, title: same.title ?? next.title, deal: same.deal ?? next.deal,
+      // The CRM knows more than a calendar, and if one colleague says that it took place, it did.
+      missed: same.missed === null ? next.missed : same.missed && next.missed !== false });
   }
   return found;
 }
 
-function findAll({ contacts, meetings, recorded, deals }: Records, rules: FollowupRules, at: number, zone: string): Found[] {
+function findAll({ contacts, meetings, recorded, deals, leads }: Records, rules: FollowupRules, at: number, zone: string, hours: WorkHours): Found[] {
   const today = localDay(new Date(at), zone);
   const overdue = (from: number, count: number) => addBusinessDays(localDay(new Date(from), zone), count) < today;
   const events = eventsOf(meetings);
-  const wrote = new Latest(), called = new Latest(), met = new Latest(), booked = new Latest(), heard = new Latest();
+  const wrote = new Latest(), called = new Latest(), met = new Latest(), booked = new Latest(), heard = new Latest(), missed = new Latest();
   for (const one of contacts) (one.how === "in" ? heard : one.how === "call" ? called : wrote).add(keysOf(one), one.at);
   for (const one of recorded) called.add(keysOf({ ...one, person: null }), one.at);
-  for (const one of events) (one.at <= at ? met : booked).add(one.keys, one.at);
+  for (const one of events) (one.missed ? missed : one.at <= at ? met : booked).add(one.keys, one.at);
 
   const open = new Map(deals.filter((one) => one.open).map((one) => [one.id, one]));
   const dealOf = new Map<string, Deal>();
@@ -159,8 +172,27 @@ function findAll({ contacts, meetings, recorded, deals }: Records, rules: Follow
     const company = realCompany(one.company, one.domain);
     return deal === undefined ? [] : [{ item: `email:${one.id}`, kind: "answer", ids: [`email:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: one.subject, at: one.at, known: true, ownerIds: ownersOf(one.owner ? [one.owner] : [], deal), scope: scopeOf(deal, keys) }];
   });
+  const fresh = leads.flatMap((one): Found[] => {
+    const keys = keysOf(one), day = localDay(new Date(one.at), zone);
+    const lateAt = keys.length === 0 || one.at < at - LOOK_BACK_DAYS * DAY_MS ? null : hours.after(one.at, rules.leadHours);
+    if (lateAt === null) return [];
+    /** A meeting that the guest missed was an answer too. */
+    const reached = (of: readonly string[]) => Math.max(...[wrote, called, met, booked, missed].map((times) => times.of(of)));
+    // People often write first and put someone in the CRM afterwards, so with the person themselves the whole day counts.
+    if (reached(keys) > one.at || (one.person && reached([`p:${one.person}`]) >= instantOf(day, "00:00", zone).getTime())) return [];
+    const deal = about(keys, null, one.at), company = realCompany(one.company, one.domain);
+    return deal === undefined ? [] : [{ item: `lead:${one.id}`, kind: "lead", ids: [`lead:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: null, at: one.at, known: true, ownerIds: ownersOf([], deal), scope: scopeOf(deal, keys),
+      lead: { channel: one.channel || null, hours: hours.between(one.at, at), lateAt } }];
+  });
+  // Nobody can say yet that nothing followed on the day itself.
+  const noShows = events.flatMap((one): Found[] => {
+    if (!one.missed || one.at < at - LOOK_BACK_DAYS * DAY_MS || localDay(new Date(one.at), zone) >= today) return [];
+    if (Math.max(wrote.of(one.keys), called.of(one.keys), met.of(one.keys), booked.of(one.keys), missed.of(one.keys)) > one.at) return [];
+    const deal = about(one.keys, one.deal, one.at);
+    return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "no_show", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
+  });
   const after = events.flatMap((one): Found[] => {
-    if (one.at > at || one.at < at - LOOK_BACK_DAYS * DAY_MS || !overdue(one.at, rules.meetingDays)) return [];
+    if (one.missed || one.at > at || one.at < at - LOOK_BACK_DAYS * DAY_MS || !overdue(one.at, rules.meetingDays)) return [];
     if (wrote.of(one.keys) > one.at || Math.max(called.of(one.keys), met.of(one.keys), booked.of(one.keys)) > one.at + SAME_MS) return [];
     const deal = about(one.keys, one.deal, one.at);
     return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "meeting", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
@@ -174,7 +206,7 @@ function findAll({ contacts, meetings, recorded, deals }: Records, rules: Follow
     if (booked.of(keys) > at || daysBetween(localDay(new Date(since), zone), today) < rules.quietDays) return [];
     return [{ item: `deal:${deal.id}`, kind: "deal", ids: [`deal:${deal.id}`], company: company ? { id: company, name: deal.companyName! } : null, deal: show(deal), person: null, title: null, at: since, known: last > -Infinity, ownerIds: deal.owner ? [deal.owner] : [], scope: `d:${deal.id}` }];
   });
-  return [...answers, ...after, ...quiet];
+  return [...answers, ...fresh, ...noShows, ...after, ...quiet];
 }
 
 type Mark = Pick<typeof followupMarks.$inferSelect, "action" | "until" | "updatedAt">;
@@ -189,31 +221,39 @@ function isCleared(one: Found, marks: ReadonlyMap<string, Mark>, { now, workspac
   });
 }
 
-const ORDER: readonly FollowupKind[] = ["answer", "meeting", "deal"];
+const ORDER: readonly FollowupKind[] = ["answer", "lead", "no_show", "meeting", "deal"];
+/** Whoever waits longest comes first. A new lead is worth most while it is new, so there it is the other way round. */
+const byTime = (a: Found, b: Found) => (a.kind === "lead" ? b.at - a.at : a.at - b.at);
 /** One line for each deal, with the most pressing reason. Whoever is named by one of them sees it. */
 function together(found: readonly Found[], zone: string): Followup[] {
   const groups = new Map<string, Found[]>();
-  for (const one of [...found].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.at - b.at || (a.item < b.item ? -1 : 1))) groups.set(one.scope, [...groups.get(one.scope) ?? [], one]);
+  for (const one of [...found].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byTime(a, b) || (a.item < b.item ? -1 : 1))) groups.set(one.scope, [...groups.get(one.scope) ?? [], one]);
   return [...groups.values()].map((all) => {
     const [{ ids: _ids, at, known, scope: _scope, ...first }] = all as [Found, ...Found[]];
-    return { ...first, since: known ? localDay(new Date(at), zone) : null, covers: both(all.flatMap((one) => one.ids), first.deal ? [`deal:${first.deal.id}`] : []), ownerIds: [...new Set(all.flatMap((one) => one.ownerIds))].sort() };
+    return { ...first, lead: first.lead ?? null, since: known ? localDay(new Date(at), zone) : null, covers: both(all.flatMap((one) => one.ids), first.deal ? [`deal:${first.deal.id}`] : []), ownerIds: [...new Set(all.flatMap((one) => one.ownerIds))].sort() };
   });
+}
+
+/** Does the CRM tell us enough to say that nobody answered? The list and the time to a first answer both ask this. */
+export async function knowsAnswers(ctx: MetricsContext): Promise<{ knowledge: Knowledge }> {
+  const { db, now } = ctx;
+  const connected = db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
+  // The next meeting can also stand in a calendar.
+  const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
+  const [calendars, knowledge] = await Promise.all([connected, readKnowledge(ctx, wanted)]);
+  return { knowledge: knowledge.state === "ok" && !knowledge.sample && calendars.some((one) => isSyncLate(one, now)) ? { ...knowledge, late: true } : knowledge };
 }
 
 /** `marked: false` also lists what someone dealt with or put off. */
 export async function readFollowups(ctx: MetricsContext, { marked = true }: { marked?: boolean } = {}): Promise<Followups> {
-  const { db, now, workspace: { timeZone } } = ctx;
-  const connected = db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
-  // The next meeting can also stand in a calendar.
-  const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
-  const [read, calendars, knowledge] = await Promise.all([readFollowupRules(ctx), connected, readKnowledge(ctx, wanted)]);
+  const { db, workspace: { timeZone } } = ctx;
+  const [read, { knowledge }, { settings }] = await Promise.all([readFollowupRules(ctx), knowsAnswers(ctx), loadDefinitions(ctx)]);
   if (knowledge.state !== "ok" || !knowledge.through) return { ...read, knowledge, items: [] };
-  if (!knowledge.sample && calendars.some((one) => isSyncLate(one, now))) knowledge.late = true;
   const at = knowledge.through.getTime();
   const today = localDay(knowledge.through, timeZone);
   const from = instantOf(addDays(today, -Math.max(LOOK_BACK_DAYS, read.rules.quietDays) - 1), "00:00", timeZone).getTime();
-  const [records, rows] = await Promise.all([readRecords(ctx, knowledge, from, at), marked ? db.select().from(followupMarks) : []]);
-  const found = findAll(records, read.rules, at, timeZone);
+  const [records, rows] = await Promise.all([readRecords(ctx, knowledge, from, at, settings.countImports), marked ? db.select().from(followupMarks) : []]);
+  const found = findAll(records, read.rules, at, timeZone, workHours(timeZone, from, at));
   const marks = new Map(rows.map((row) => [row.item, row]));
   return { ...read, knowledge, items: together(found.filter((one) => !isCleared(one, marks, ctx, read.rules.quietDays)), timeZone) };
 }
@@ -221,7 +261,11 @@ export async function readFollowups(ctx: MetricsContext, { marked = true }: { ma
 /** When a quiet deal's customer was last in contact, however long ago. Only for the few that are shown. */
 export async function lastContacts({ db, workspace }: MetricsContext, { through }: Knowledge, dealIds: readonly string[]): Promise<Map<string, string>> {
   if (dealIds.length === 0 || !through) return new Map();
-  const rows = await db.all<{ id: string; at: number | null }>(sql`select d.id, max(coalesce((select max(a.happened_at) from activities a where a.deal_id = d.id and a.kind in ('email', 'call', 'meeting') and a.happened_at <= ${through.getTime()} and not ${isOff(sql`a.outcome`)} and not (a.kind = 'email' and ${isNotice(sql`a.subject`)})), 0),
+  const taken = sql`a.kind in ('email', 'call', 'meeting') and a.happened_at <= ${through.getTime()} and not ${isOff(sql`a.outcome`)} and not (a.kind = 'email' and ${isNotice(sql`a.subject`)})`;
+  // What belongs to no deal counts for the company, as in the list. A mail service is no company.
+  const mail = JSON.stringify([...FREE_MAIL].flatMap((domain) => [domain, `www.${domain}`]));
+  const rows = await db.all<{ id: string; at: number | null }>(sql`select d.id, max(coalesce((select max(a.happened_at) from activities a where a.deal_id = d.id and ${taken}), 0),
+    coalesce((select max(a.happened_at) from activities a join companies c on c.id = a.company_id where a.company_id = d.company_id and a.deal_id is null and coalesce(lower(c.domain), '') not in (select value from json_each(${mail})) and ${taken}), 0),
     coalesce((select max(k.started_at) from calls k where k.deal_id = d.id and k.started_at <= ${through.getTime()}), 0)) as at from deals d where ${among("d.id", dealIds)}`);
   return new Map(rows.filter((row) => row.at).map((row) => [row.id, localDay(new Date(row.at!), workspace.timeZone)]));
 }

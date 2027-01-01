@@ -18,8 +18,8 @@ export type ReportNumber = {
   state: Comparison["state"]; say: string; late: boolean; complete: boolean; sample: boolean; notes: string[]; opens: Opens;
 };
 export type Trend = { title: string; note: string; unit: Unit; currency: string | null; /** For one week. */ usual: number | null; points: Pick<WeekPoint, "weekStart" | "value" | "complete">[] };
-/** A place in the results of a search has one decimal, and a change has its sign. */
-export type ColumnUnit = Unit | "days" | "place" | "change";
+/** A place in the results of a search has one decimal, and a change has its sign. Hours are working hours. */
+export type ColumnUnit = Unit | "days" | "hours" | "place" | "change";
 /** `opens` has one entry for each value: the rows behind it, or null. */
 export type ReportRow = { label: string; /** A second line, such as the reason. */ note?: string; /** The page on the website that the row is about. */ link?: string; total?: boolean; values: (number | null)[]; opens: (Opens | null)[] };
 export type ReportTable = { id: string; title: string; note: string | null; /** What the rows are, such as "Channel". */ rowTitle: string; columns: { title: string; unit: ColumnUnit }[]; /** Draws the first column to scale. */ bars: boolean; rows: ReportRow[] };

@@ -22,6 +22,7 @@ export const ACTIVITY = {
   out: ["The two reference clinics", "Summary of our call", "Times for next week", "Your trial is ready", "Answers to your questions"],
   tasks: ["Send the reference clinics", "Set up the trial", "Ask about the start date", "Send the security answers"],
   unanswered: "One question before our board meets",
+  hello: ["Your question about scheduling", "Thanks for asking for a demo", "A time to talk this week?", "Quillmere Shifts for your clinic"],
 };
 
 export type Topic = "reason to buy" | "objection" | "price" | "competitor" | "timing" | "missing feature" | "praise";

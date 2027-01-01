@@ -14,6 +14,19 @@ test("the first page says the main point of each report and leads to it", async 
   await expect(page.getByRole("heading", { level: 1, name: "Pipeline" })).toBeVisible();
 });
 
+test("how fast new leads hear back is in hours and minutes, and what can't be known says so", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(FUNNEL) });
+  await page.goto("/m/reports/funnel");
+  const sources = page.getByRole("region", { name: "How fast new leads hear back, by source" });
+  for (const line of ["LinkedIn3.3 hours3126", "Google Ads24 minutes129", "Events–41", "All new leads1 hour4736"]) await expect(sources.getByRole("row", { name: line.slice(0, 6) })).toHaveText(line);
+  const why = "Your CRM doesn't share emails with Groundroot, so we can't know how fast a new lead hears back.";
+  const [drop, answers] = FUNNEL.report.tables;
+  await api({ session, subPage: reportPage({ ...FUNNEL, report: { ...FUNNEL.report, tables: [drop!, { ...answers!, note: why, rows: [] }] } }) });
+  await page.reload();
+  await expect(sources).toContainText(why);
+  await expect(sources.getByRole("row")).toHaveCount(0);
+});
+
 test("a report starts with its main point, and a chart has a table", async ({ page, api }) => {
   await api({ session, subPage: reportPage(WEBSITE) });
   await page.goto("/m/reports/website");

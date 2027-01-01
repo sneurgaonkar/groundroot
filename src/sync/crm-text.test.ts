@@ -61,10 +61,10 @@ test("turned on later, it brings the texts of what is here already, once", async
   const tool = fakeConnector(crm());
   await sync(tool, { now: later(1), only: "activity" });
   expect(await stored()).toEqual({ "note:1": OWN["note:1"], "note:2": OWN["note:2"] });
-  expect(tool.reads.map(({ action, since, texts }) => [action, since === null, texts ?? false])).toEqual([["activity_email.page", false, false], ["activity_note.page", true, true]]);
+  expect(tool.reads.filter(({ action }) => action.startsWith("activity_")).map(({ action, since, texts }) => [action, since === null, texts ?? false])).toEqual([["activity_email.page", false, false], ["activity_note.page", true, true]]);
   const next = fakeConnector(crm());
   await sync(next, { now: later(2), only: "activity" });
-  expect(next.reads.map(({ since }) => since === null)).toEqual([false, false]);
+  expect(next.reads.filter(({ action }) => action.startsWith("activity_")).map(({ since }) => since === null)).toEqual([false, false]);
 });
 
 test("a sync that stopped halfway goes on, and all texts are there in the end", async () => {

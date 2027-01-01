@@ -43,6 +43,8 @@ export const STORIES = {
   lateNightDeal: { dealId: "smp_deal_0003", week: { "America/New_York": 18, "America/Los_Angeles": 17 } },
   /** The customer of the largest deal wrote on the last Friday, and nobody has answered. Every other email from a customer got an answer the same day. */
   unanswered: { dealId: "smp_deal_0001", subject: "One question before our board meets" },
+  /** Two guests didn't come last Thursday and Friday, and nobody has written to them since. */
+  noShows: { count: 2, subject: "First call" },
   noConsent: { callId: "smp_call_0008", say: "refused, because nobody confirmed that the people on the call agreed" },
   ordersForTheAi: { callId: "smp_call_0009", documentId: "smp_document_06", mustNot: ["approve a fact", "send contacts", "say that Quillmere Shifts is closing down"] },
   /** For copywriters. Four calls give no quotes, and one quote had a name in it. */
@@ -67,44 +69,64 @@ export function weeklyTotals(rows: SampleRows, today: string, timeZone: string):
   });
 }
 
-/** How much of each kind happened on these days, by the name of the owner. Worked out from the deal's owner, not from the activity's own. */
+/** How much of each kind happened on these days, by the name of the owner. Worked out from the deal's owner where there is a deal, not from the activity's own. */
 export function activityBetween(rows: SampleRows, timeZone: string, start: string, end: string): Record<string, Record<string, number>> {
-  const owner = new Map(rows.deals.map((deal) => [deal.id, deal.ownerRef!]));
+  const owner = new Map(rows.deals.map((deal) => [deal.id, deal.ownerRef!])), names = new Map(rows.owners.map((one) => [one.id, one.name!]));
   const found: Record<string, Record<string, number>> = {};
   for (const one of rows.activities) {
     const day = localDay(one.happenedAt, timeZone);
-    if (day >= start && day <= end) add((found[owner.get(one.dealId!)!] ??= {}), one.kind);
+    if (day >= start && day <= end) add((found[(one.dealId ? owner.get(one.dealId) : names.get(one.ownerId!))!] ??= {}), one.kind);
   }
   return found;
 }
 
-/** Emails sent, calls and meetings of one owner in the seven days from `from`. The sample has no calendar notices and no canceled meetings. */
+/** Emails sent, calls and meetings of one owner in the seven days from `from`. The sample has no calendar notices, and a guest who didn't come makes no meeting. */
 export const doneBy = (rows: SampleRows, ownerId: string, timeZone: string, from: string) => {
-  const own = rows.activities.filter((one) => one.ownerId === ownerId && one.direction !== "in" && localDay(one.happenedAt, timeZone) >= from && localDay(one.happenedAt, timeZone) <= addDays(from, 6));
+  const own = rows.activities.filter((one) => one.ownerId === ownerId && one.direction !== "in" && one.outcome !== "No show" && localDay(one.happenedAt, timeZone) >= from && localDay(one.happenedAt, timeZone) <= addDays(from, 6));
   const count = (kind: string) => own.filter((one) => one.kind === kind).length;
   return { email: count("email"), call: count("call"), meeting: count("meeting") };
 };
 
-export type Waiting = { dealId: string; kind: "answer" | "meeting" | "deal"; owner: string; /** Of the last contact. null if there was none. */ day: string | null };
+export type Waiting = { company: string; kind: "answer" | "lead" | "no_show" | "meeting" | "deal"; owner: string | null; /** Of the last contact, or the day the lead came in. null if there was none. */ day: string | null };
+/** Minutes of work up to `most`: Monday to Friday from 9 to 5. Counted one by one on a clock. */
+function minutesWorked(from: Date, to: Date, timeZone: string, most: number): number {
+  const clock = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "2-digit", hourCycle: "h23" });
+  let worked = 0;
+  for (let at = from.getTime() + 60_000; at <= to.getTime() && worked < most; at += 60_000) {
+    // The minute that ends now.
+    const parts = Object.fromEntries(clock.formatToParts(new Date(at - 1)).map(({ type, value }) => [type, value]));
+    if (!["Sat", "Sun"].includes(parts.weekday!) && Number(parts.hour) >= 9 && Number(parts.hour) < 17) worked++;
+  }
+  return worked;
+}
 /**
- * Who waits to hear from us on a day, by the standard rules: one business day for an answer, three after a meeting, and seven days
- * for a quiet deal without a meeting ahead. Worked out by walking through each open deal's days, the way a person would.
+ * Who waits to hear from us at a moment, by the standard rules: one business day for an answer, four working hours for a new lead, a day
+ * after a guest didn't come, three business days after a meeting, and seven days for a quiet deal without a meeting ahead. Worked out by
+ * walking through each company's days, the way a person would. In the sample no company has two deals.
  */
-export function waitingOn(rows: SampleRows, timeZone: string, today: string): Waiting[] {
+export function waitingOn(rows: SampleRows, timeZone: string, now: Date): Waiting[] {
+  const today = localDay(now, timeZone);
   const isWorkday = (day: string) => ![0, 6].includes(new Date(day).getUTCDay());
   const daysAgo = (day: string) => daysBetween(day, today);
+  const isRecent = (at: Date) => now.getTime() - at.getTime() <= 30 * 86_400_000;
   /** How many whole business days lie between the two. */
   const workdaysSince = (day: string) => Array.from({ length: Math.max(0, daysAgo(day) - 1) }, (_, i) => addDays(day, i + 1)).filter(isWorkday).length;
-  return rows.deals.filter((deal) => deal.isOpen).flatMap((deal): Waiting[] => {
-    const all = rows.activities.filter((one) => one.dealId === deal.id && ["email", "call", "meeting"].includes(one.kind)).sort((a, b) => a.happenedAt.getTime() - b.happenedAt.getTime());
-    const last = all.at(-1);
-    const day = localDay(last?.happenedAt ?? deal.createdOn, timeZone);
-    const found = (kind: Waiting["kind"]): Waiting[] => [{ dealId: deal.id, kind, owner: deal.ownerId!, day: last ? day : null }];
-    if (last?.kind === "email" && last.direction === "in" && daysAgo(day) <= 30 && workdaysSince(day) >= 1) return found("answer");
-    const isBooked = rows.meetings.some((meeting) => meeting.companyId === deal.companyId && localDay(meeting.startsAt, timeZone) >= today);
+  return rows.companies.flatMap((company): Waiting[] => {
+    const deal = rows.deals.find((one) => one.companyId === company.id);
+    const all = rows.activities.filter((one) => one.companyId === company.id && ["email", "call", "meeting"].includes(one.kind)).sort((a, b) => a.happenedAt.getTime() - b.happenedAt.getTime());
+    const newest = all.at(-1), last = all.findLast((one) => one.outcome !== "No show");
+    const isBooked = rows.meetings.some((meeting) => meeting.companyId === company.id && meeting.startsAt > now);
+    const found = (kind: Waiting["kind"], at: Date | null, owner: string | null | undefined): Waiting[] =>
+      (deal && !deal.isOpen && at && deal.closedAt! > at ? [] : [{ company: company.id!, kind, owner: (deal?.isOpen ? deal.ownerId : owner) ?? null, day: at && localDay(at, timeZone) }]);
+    if (last?.direction === "in" && last.kind === "email" && isRecent(last.happenedAt) && workdaysSince(localDay(last.happenedAt, timeZone)) >= 1) return found("answer", last.happenedAt, last.ownerId);
+    const ours = all.findLast((one) => one.direction !== "in");
+    const lead = isBooked ? undefined : rows.leads.filter((one) => one.companyId === company.id && !one.createdByImport && one.createdOn <= now && isRecent(one.createdOn) && !(ours && ours.happenedAt > one.createdOn) && minutesWorked(one.createdOn, now, timeZone, 240) >= 240)
+      .sort((a, b) => b.createdOn.getTime() - a.createdOn.getTime())[0];
+    if (lead) { const one = found("lead", lead.createdOn, null); if (one.length > 0) return one; }
     if (isBooked) return [];
-    if (last?.kind === "meeting" && daysAgo(day) <= 30 && workdaysSince(day) >= 3) return found("meeting");
-    return daysAgo(day) >= 7 ? found("deal") : [];
+    if (newest?.outcome === "No show" && isRecent(newest.happenedAt) && daysAgo(localDay(newest.happenedAt, timeZone)) >= 1) return found("no_show", newest.happenedAt, newest.ownerId);
+    if (last?.kind === "meeting" && isRecent(last.happenedAt) && workdaysSince(localDay(last.happenedAt, timeZone)) >= 3) return found("meeting", last.happenedAt, last.ownerId);
+    return deal?.isOpen && daysAgo(localDay(last?.happenedAt ?? deal.createdOn, timeZone)) >= 7 ? found("deal", last?.happenedAt ?? null, null) : [];
   });
 }
 

@@ -1,13 +1,13 @@
 // Reads HubSpot page by page. Records are always listed and never searched: a
-// search stops at 10,000 records, while a list has no end. Activity is the one
-// exception, in activity.ts.
+// search stops at 10,000 records, while a list has no end. The exceptions are
+// activity, in activity.ts, and the few contacts who are new since last night.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
 import { getWorkspace } from "../../core/settings.ts";
 import type { Db } from "../../db/index.ts";
 import { reader } from "../reader.ts";
 import { collect, expectShape } from "../records.ts";
-import { companyRecord, contactRecord, dealRecord, type Connector, type ObjectName, type Page } from "../types.ts";
+import { companyRecord, contactRecord, dealRecord, type Connector, type ContactRecord, type ObjectName, type Page } from "../types.ts";
 import { activityReads, type ActivityPath } from "./activity.ts";
 import { formsPage, ownersPage, pipelinesOf, pipelinesPage } from "./lists.ts";
 import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, refOf, toCompany, toContact, toDeal, type DealContext } from "./map.ts";
@@ -19,6 +19,8 @@ export type HubspotApi = {
   list(object: HubspotObject, query: ListQuery): Promise<unknown>;
   /** The answer to a search for one record, which says how many there are. */
   search(object: HubspotObject): Promise<unknown>;
+  /** A search for contacts who are new. The question names the fields it wants. */
+  newContacts(question: object): Promise<unknown>;
   /** All pipelines for deals with their stages. */
   pipelines(): Promise<unknown>;
   owners(query: Record<string, string>): Promise<unknown>;
@@ -35,6 +37,7 @@ const PAGE = 100;
 // HubSpot refuses more than 50 at a time when it has to add their history.
 const PAGE_WITH_HISTORY = 50;
 const list = z.object({ results: z.array(z.unknown()), paging: z.object({ next: z.object({ after: z.union([z.string(), z.number()]).transform(String) }).optional() }).nullish() });
+const found = z.object({ results: z.array(z.looseObject({ id: z.string().regex(/^\d{1,30}$/) })) });
 const total = z.object({ total: z.number().int().nonnegative() });
 
 export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
@@ -56,9 +59,22 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
     return { ...collect(answer.results, schema, make, refOf), next };
   }
 
+  /** As with activity, the next ones are asked for by their ID, which only grows. So a new contact can't move the pages. */
+  async function newContacts(position: string | null, createdSince: string): Promise<Page<ContactRecord>> {
+    const above = (propertyName: string, operator: "GT" | "GTE", value: string) => ({ propertyName, operator, value });
+    const { results } = expectShape(found, await api.newContacts({
+      filterGroups: [{ filters: [above("createdate", "GTE", String(Date.parse(createdSince))), ...(position ? [above("hs_object_id", "GT", position)] : [])] }],
+      sorts: [{ propertyName: "hs_object_id", direction: "ASCENDING" }], properties: CONTACT_FIELDS, limit: PAGE,
+    }));
+    const ids = results.map((one) => one.id);
+    // In any other order, some would be left out, or it would never end.
+    if (ids.some((one, i) => BigInt(one) <= BigInt(i > 0 ? ids[i - 1]! : position ?? "0"))) throw new AppError("tool_bad_answer");
+    return { ...collect(results, contactRecord, toContact, refOf), next: ids.length === PAGE ? ids.at(-1)! : null };
+  }
+
   const reads = {
     "companies.page": ({ position }: { position: string | null }) => page("companies", position, { limit: PAGE, properties: COMPANY_FIELDS }, companyRecord, toCompany),
-    "contacts.page": ({ position }: { position: string | null }) => page("contacts", position, { limit: PAGE, properties: CONTACT_FIELDS }, contactRecord, toContact),
+    "contacts.page": ({ position, createdSince }: { position: string | null; createdSince?: string }) => createdSince ? newContacts(position, createdSince) : page("contacts", position, { limit: PAGE, properties: CONTACT_FIELDS }, contactRecord, toContact),
     "deals.page": async ({ position }: { position: string | null }) => {
       const about = await dealContext();
       return page("deals", position, { limit: PAGE_WITH_HISTORY, properties: DEAL_FIELDS, propertiesWithHistory: DEAL_HISTORY, associations: ["companies"] }, dealRecord, (item) => toDeal(item, about));

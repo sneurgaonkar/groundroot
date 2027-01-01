@@ -111,6 +111,14 @@ A company counts once for each step, on the first day it got there. Five contact
 
 "Where companies stop" follows the companies that became a lead in that time and says how far they are now. New ones have had little time, so the last steps still grow.
 
+**How fast new leads hear back** shows the middle time to a first answer, by source and by week. Half of the leads heard back faster.
+
+- It counts people, not companies. An answer is the first email, call or meeting with them or their company, as in [Follow-ups](follow-ups.md).
+- Only working hours count: Monday to Friday, 9 to 5, in your workspace's time zone. An answer on a Saturday to a lead from that Saturday took no working time at all.
+- Whoever still waits counts as the longest wait. So leads that nobody answers can't make the time look better, and there is a dash where too few have an answer.
+- It is for the whole team. Who answered is never looked at, and there is no ranking of people.
+- It needs emails and calls from HubSpot, and meetings from there or from a calendar. Without them it says that it can't know.
+
 ## Signups
 
 For companies whose product people can start by themselves. It needs [PostHog](connect.md#posthog), or a file from another product tool. Without one, the page isn't among the others under **All reports**. If your product doesn't send an event for real use yet, the report stops at the setup steps and leaves out who is stuck.

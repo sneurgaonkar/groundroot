@@ -14,6 +14,8 @@ type Data = Returns<"followupSetup">;
 type Owner = Data["owners"][number];
 const KEY = "definition.follow_up";
 const BY_EMAIL = "";
+/** As in src/metrics/followups.ts, which a page can't load. A test compares them. */
+export const USUAL_LEAD_HOURS = 4;
 
 export function Setup({ came }: { came: Returns<"followupSetup"> | null }) {
   const loaded = useLoad("followupSetup", undefined, undefined, true, came);
@@ -50,23 +52,26 @@ function Rules({ data: { rules, rulesFrom, ruleFact }, reload }: { data: Data; r
   const { say } = useSignedIn();
   const canOpen = useCanOpen();
   const save = async (read: (name: string) => string) => {
-    const [replyDays, meetingDays, quietDays] = ["reply", "meeting", "quiet"].map((name) => {
+    const [replyDays, leadHours, meetingDays, quietDays] = ["reply", "lead", "meeting", "quiet"].map((name) => {
       const typed = read(name).trim();
-      const [least, most] = name === "quiet" ? [2, 90] : [1, 20];
+      const [least, most] = name === "quiet" ? [2, 90] : name === "lead" ? [1, 80] : [1, 20];
       if (!/^\d{1,3}$/.test(typed) || Number(typed) < least || Number(typed) > most) throw checkFields({ [name]: `Enter a whole number from ${least} to ${most}.` });
       return Number(typed);
-    }) as [number, number, number];
-    const checked = checkValue(KEY, { reply_business_days: replyDays, meeting_business_days: meetingDays, quiet_days: quietDays });
+    }) as [number, number, number, number];
+    const checked = checkValue(KEY, { reply_business_days: replyDays, meeting_business_days: meetingDays, quiet_days: quietDays,
+      // Left out while it is the usual one, so that the version before this can still read the fact.
+      ...(leadHours !== USUAL_LEAD_HOURS && { lead_hours: leadHours }) });
     if ("problem" in checked) throw checkFields({ reply: checked.problem });
-    await call("saveFact", { body: { key: KEY, type: "definition", statement: ruleSentence({ replyDays, meetingDays, quietDays }), value: checked.value, ownerId: null, reviewBy: null, basedOn: ruleFact, seen: ruleFact, approve: true } });
+    await call("saveFact", { body: { key: KEY, type: "definition", statement: ruleSentence({ replyDays, meetingDays, quietDays, leadHours }), value: checked.value, ownerId: null, reviewBy: null, basedOn: ruleFact, seen: ruleFact, approve: true } });
     say("Saved. The list follows the new numbers.");
     await reload();
   };
   return (
-    <Section title="After how many days" note={<>These count for everyone. {canOpen("brain") && <>They are kept as an approved fact in <Link to={`/m/brain?fact=${KEY}`}>Brain</Link>, with who changed them and when.</>}</>}>
+    <Section title="After how long" note={<>These count for everyone. {canOpen("brain") && <>They are kept as an approved fact in <Link to={`/m/brain?fact=${KEY}`}>Brain</Link>, with who changed them and when.</>}</>}>
       {rulesFrom === "unreadable" && <LateNote title="The saved numbers can't be used.">The list follows the standard ones, shown here. Save them, or enter your own.</LateNote>}
       <Form submit="Save" busyLabel="Saving…" onSubmit={save}>
         <Field name="reply" label="Business days to answer an email" inputMode="numeric" autoComplete="off" defaultValue={rules.replyDays} />
+        <Field name="lead" label="Working hours to get in touch with a new lead" inputMode="numeric" autoComplete="off" defaultValue={rules.leadHours} hint="Only Monday to Friday, 9 to 5, counts. A working day has 8 hours." />
         <Field name="meeting" label="Business days to follow up after a meeting" inputMode="numeric" autoComplete="off" defaultValue={rules.meetingDays} />
         <Field name="quiet" label="Days without contact until an open deal counts as quiet" inputMode="numeric" autoComplete="off" defaultValue={rules.quietDays} />
       </Form>

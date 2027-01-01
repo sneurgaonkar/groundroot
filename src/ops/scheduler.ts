@@ -57,7 +57,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); } },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "search_text", "vectors"], run: expireCalls },
   // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
   { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
@@ -95,7 +95,7 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.
   { name: "deal_history", tables: ["workspace", "sources", "deals", "deal_events", "stages", "deal_histories", "deal_steps"], run: async (context) => { await keepHistories(context); } },
   // After the alerts, because a tool that stopped syncing can set one off.
-  { name: "automations", module: "clean-up", tables: [...NUMBERS, "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten"], run: (context) => runAutomations(context) },
+  { name: "automations", module: "clean-up", tables: [...NUMBERS, "activities", "calls", "meetings", "people", "followup_marks", "sync_cursors", "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten"], run: (context) => runAutomations(context) },
   // Last, so that it knows all of this morning's news.
   { name: MORNING, tables: MORNING_TABLES, run: (context) => sendMorning(context) },
 ];

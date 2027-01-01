@@ -11,11 +11,11 @@ import type { AutomationInput } from "../core/api/automations.ts";
 import { formatDay, localDay } from "../core/dates.ts";
 import type { JobContext } from "../core/module.ts";
 import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX, sources } from "../db/schema.ts";
-import { METRICS, presetPeriod, readBoard } from "../metrics/index.ts";
+import { METRICS, presetPeriod, readBoard, readFollowups } from "../metrics/index.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
 import type { Happened } from "./words.ts";
 
-const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 export const QUIET_DAYS = 60;
 /** Of one kind at a time. */
 export const MOST_EVENTS = 100;
@@ -89,6 +89,19 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       const [newest] = await db.select({ at: proposals.createdAt, open: sql<number>`(select count(*) from ${proposals} where ${waiting})` }).from(proposals)
         .where(and(waiting, gt(proposals.createdAt, since))).orderBy(desc(proposals.createdAt)).limit(1);
       return newest ? [{ key: `proposals_waiting:${localDay(newest.at, workspace.timeZone)}`, at: newest.at, say: `${newest.open === 1 ? "1 clean-up suggestion is" : `${newest.open} clean-up suggestions are`} waiting.`, name: null, next: "Open Clean-up in Groundroot to look at them." }] : [];
+    }
+    case "lead_waiting": {
+      const { knowledge, rules, items } = await readFollowups({ db, now, workspace });
+      if (knowledge.sample && !look.sample) return [];
+      // Everyone who came in over a weekend has waited too long at the same moment, so one note is for all of one hour. Its key
+      // doesn't change when some of them get their answer.
+      const hours = new Map<number, number>();
+      for (const { lead } of items) if (lead && lead.lateAt > since.getTime()) { const hour = Math.floor(lead.lateAt / HOUR); hours.set(hour, (hours.get(hour) ?? 0) + 1); }
+      const limit = `${rules.leadHours} working ${rules.leadHours === 1 ? "hour" : "hours"}`;
+      return [...hours].sort(([a], [b]) => b - a).slice(0, MOST_EVENTS).map(([hour, n]) => ({
+        key: `lead_waiting:${hour}`, at: new Date(hour * HOUR), say: `${n === 1 ? "A new lead has" : `${n} new leads have`} waited more than ${limit} without an answer, as far as your CRM showed when it was last read.`, name: null,
+        next: "Open Follow-ups in Groundroot to see who it is.",
+      }));
     }
   }
 }
