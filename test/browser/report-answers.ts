@@ -1,4 +1,5 @@
 // Made-up reports for the screens.
+import { LEADS_GOAL, REVENUE_GOAL } from "./target-answers.ts";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/reports/output.ts";
 import { homeModule, OWNER } from "./mock.ts";
@@ -14,7 +15,7 @@ const row = (label: string, values: (number | null)[], links: (Opens | null)[]) 
 export const WEBSITE: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
-    report: "website", period, before, currency: "USD", asOf: "2027-03-01T08:10:00.000Z",
+    report: "website", targets: [], period, before, currency: "USD", asOf: "2027-03-01T08:10:00.000Z",
     main: "Key actions: 96, which is 41 (30%) below the usual 137 for this many days.",
     numbers: [
       number("visitors", "Visitors", 6_412, 6_208), number("sessions", "Visits", 9_840, 9_655, { say: "Close to the usual 2,410 a week. This is 2,460 a week." }),
@@ -36,7 +37,7 @@ const money = { unit: "money" as const, currency: "USD" };
 export const PIPELINE: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
-    ...WEBSITE.report, report: "pipeline", main: "Nothing is out of the ordinary. Open pipeline: $1,180,000 in the four weeks up to Feb 28, 2027.",
+    ...WEBSITE.report, report: "pipeline", targets: [REVENUE_GOAL], main: "Nothing is out of the ordinary. Open pipeline: $1,180,000 in the four weeks up to Feb 28, 2027.",
     numbers: [number("open_pipeline", "Open pipeline", 118_000_000, 116_500_000, { ...money, say: "Close to the usual $1,170,000." }), number("won_revenue", "Won revenue", 4_800_000, 5_200_000, { ...money, say: "Close to the usual $12,000 a week." }), number("win_rate", "Win rate", 0.31, 0.29, { unit: "rate", say: "Close to the usual 30%." })],
     standouts: { state: "none", say: "Nothing is out of the ordinary. All 3 numbers we could compare are close to the usual level.", held: [], found: [] },
     tables: [
@@ -63,7 +64,7 @@ const ANSWER_COLUMNS = [{ title: "Middle time to an answer", unit: "hours" as co
 export const FUNNEL: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
-    ...WEBSITE.report, report: "funnel", main: "Nothing is out of the ordinary. Became a lead: 29 in the four weeks up to Feb 28, 2027.",
+    ...WEBSITE.report, report: "funnel", targets: [LEADS_GOAL], main: "Nothing is out of the ordinary. Became a lead: 29 in the four weeks up to Feb 28, 2027.",
     numbers: [number("funnel_lead", "Became a lead", 29, 31), number("funnel_qualified", "Were qualified", 21, 19), number("funnel_deal", "Got a deal", 20, 20), number("funnel_won", "Became a customer", 6, 7)],
     standouts: PIPELINE.report.standouts, notes: ["12 new contacts in these 28 days have no company in the CRM, so they aren't counted here."],
     tables: [{ id: "drop", title: "Where companies stop", note: "Companies that became a lead since Jan 1, 2027.", rowTitle: "Step", bars: true, columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }], rows: [row("Became a lead", [60, 1, null], [opens("funnel_lead"), null, null]), row("Were qualified", [38, 0.63, 0.63], [null, null, null])] },

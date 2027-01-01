@@ -10,7 +10,7 @@ One page a month for the people who run the company and for the board. It always
 | What's next | The next steps in your approved weekly reviews. Change them as you like |
 | What's needed | Empty until you write it. Nobody else can know what you need |
 
-Below them is a table with all the numbers, the ones before, and how far each is from usual.
+Below them are your approved [targets](brain.md#targets), if you have any: what was there on the last of those days, the goal, and how much of its time had passed. A private link shows them too. Then comes a table with all the numbers, the ones before, and how far each is from usual.
 
 ## How it is made
 

@@ -6,6 +6,7 @@ import type { importPreview } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { documents, facts, user } from "../db/schema.ts";
+import { targetFor } from "../metrics/target-rules.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { cleanDocument } from "./documents.ts";
 import { listed, sameFact } from "./facts.ts";
@@ -145,9 +146,13 @@ export async function previewImport(db: Db, file: Uint8Array<ArrayBuffer>): Prom
     const name = `${fact.key} ${wantsApproval ? "" : JSON.stringify([fact.statement, fact.value])}`;
     const twice = seen.has(name);
     seen.add(name);
+    const note = twice ? "Another file here is the same fact." : waits ? "It is already waiting here as a draft." : fact.owner !== null && ownerId === null && alike.length === 0 ? "Nobody here has the name of its owner, or two people do, so it comes in without one." : wantsApproval && alike.length === 0 && fact.type === "feature" && stateOf(fact.value) === "live" ? "It says Live, so only the person who keeps it right can approve it." : null;
+    // The form says so before someone saves, so a file does too.
+    const target = fact.type === "target" && !twice && alike.length === 0 ? targetFor(fact.key, fact.value) : null;
+    const uncounted = target && "problem" in target ? target.problem : null;
     out.facts.push({
       path, state: twice ? "refused" : alike.length > 0 ? "same" : rows.length > 0 ? "changed" : "new",
-      note: twice ? "Another file here is the same fact." : waits ? "It is already waiting here as a draft." : fact.owner !== null && ownerId === null && alike.length === 0 ? "Nobody here has the name of its owner, or two people do, so it comes in without one." : wantsApproval && alike.length === 0 && fact.type === "feature" && stateOf(fact.value) === "live" ? "It says Live, so only the person who keeps it right can approve it." : null,
+      note: [note, uncounted].filter(Boolean).join(" ") || null,
       asksApproval: wantsApproval, now: (approved ?? rows[0])?.statement ?? null, seen: rows[0]?.id ?? null,
       file: twice ? null : { key: fact.key, type: fact.type, statement: fact.statement, value: fact.value, ownerId, reviewBy: fact.reviewBy, audience: fact.audience, sayLine: fact.sayLine },
     });

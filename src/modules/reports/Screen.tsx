@@ -9,6 +9,7 @@ import { Behinds, Detail, List } from "../../web/behind.tsx";
 import { days, number, plural, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
+import { Targets, useOpensBrain } from "../../web/targets.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { Against, WeekColumns } from "../numbers/charts.tsx";
 import { Standouts } from "../numbers/standouts.tsx";
@@ -60,7 +61,7 @@ function One({ first }: { first: Saved }) {
   const [said, setSaid] = useState("");
   const { busy, failure, run } = useAction();
   const { workspace } = useSignedIn();
-  const looks = useRef(0);
+  const looks = useRef(0), brain = useOpensBrain();
   const { report, builtAt, old } = saved;
   const make = (asked: boolean) => run(async () => {
     const { made, ...next } = await call("refreshReport", { params: { report: report.report } });
@@ -94,6 +95,7 @@ function One({ first }: { first: Saved }) {
         {failure && <ErrorNote failure={failure} retry={() => void make(true)} busy={busy} />}
       </div>
       <ul className="cards report-numbers">{report.numbers.map((one) => <li key={one.id}><Headline one={one} before={`the ${lengthOf(report.period)} days before`} to={address(back, one.opens)} /></li>)}</ul>
+      {report.targets.length > 0 && <Section title="Targets" note={`Up to now, and not only for the days of this report.${report.report === "funnel" ? " Counted as in Numbers: contacts and deals, where the steps below count companies." : ""}`}><Targets of={report.targets} brain={brain} /></Section>}
       {report.trend && (
         <Section title="Week by week" note={report.trend.note}>
           <WeekColumns card={{ definition: report.trend, currency: report.trend.currency, trend: report.trend.points, comparison: report.trend }} />

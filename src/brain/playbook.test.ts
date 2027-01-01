@@ -136,7 +136,7 @@ describe("what stays with the team", () => {
       // The first two compare only public facts with what an AI model says in public, and read the names of competitors.
       "/src/answers/against.ts", "/src/answers/names.ts", "/src/ask/lookups.ts", "/src/brain/approval.ts", "/src/brain/checks.ts", "/src/brain/facts.ts", "/src/brain/routes.ts", "/src/brain/transfer.ts", "/src/connectors/fathom/index.ts", "/src/current/count.ts", "/src/current/gather.ts", "/src/current/messages.ts", "/src/current/page.ts", "/src/current/pick.ts", "/src/current/run.ts", "/src/followups/setup.ts",
       // Setting up the Brain: only so that it drafts nothing twice. Its AI sees names of facts, never their words, and its web searches neither.
-      "/src/learn/read.ts", "/src/metrics/definitions.ts", "/src/metrics/followups.ts", "/src/metrics/moves.ts", "/src/metrics/reports/words.ts", "/src/modules/home/job.ts", "/src/review/draft.ts", "/src/review/view.ts", "/src/site/address.ts", "/src/sync/fake-connector.ts", "/src/voices/against.ts", "/src/voices/names.ts", "/src/write/material.ts",
+      "/src/learn/read.ts", "/src/metrics/definitions.ts", "/src/metrics/followups.ts", "/src/metrics/moves.ts", "/src/metrics/reports/words.ts", "/src/metrics/targets.ts", "/src/modules/home/job.ts", "/src/review/draft.ts", "/src/review/view.ts", "/src/site/address.ts", "/src/sync/fake-connector.ts", "/src/voices/against.ts", "/src/voices/names.ts", "/src/write/material.ts",
     ]);
   });
 });

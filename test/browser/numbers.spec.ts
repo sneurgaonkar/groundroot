@@ -5,6 +5,26 @@ import { expect, homePage, HOME, NEVER, numbersPage, READER, READER_HOME, REFUSE
 
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 
+test("an approved target stands next to its number, with the way to its fact", async ({ page, api }) => {
+  const brain = { ...withNumbers().modules[0]!, name: "brain", title: "Brain" };
+  const server = await api({ session: { ...withNumbers(), modules: [...withNumbers().modules, brain] } });
+  await page.goto("/m/numbers");
+  const card = page.getByRole("article").filter({ has: page.getByRole("link", { name: "Qualified leads", exact: true }) });
+  await expect(card.locator(".goal")).toContainText("March 2027: 2 so far, 4% of the goal of 45, with 1% of the month gone.");
+  await expect(page.locator(".goal")).toHaveCount(1);
+  await expect(card.getByRole("link", { name: "See the target for Qualified leads" })).toHaveAttribute("href", "/m/brain?fact=target.qualified_leads");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/numbers-target.png`, fullPage: true });
+  await card.getByRole("link", { name: "Qualified leads", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Target", exact: true })).toBeVisible();
+  await expect(page.locator(".goals")).toContainText("2 so far");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/number-target.png`, fullPage: true });
+  // Without the Brain in their menu, people see the goal and no link that leads nowhere.
+  server.now({ session: withNumbers(READER) });
+  await page.goto("/m/numbers");
+  await expect(card.locator(".goal")).toContainText("goal of 45");
+  await expect(card.getByRole("link", { name: /See the target/ })).toHaveCount(0);
+});
+
 test("a card says its value, its change and its trend in words, and opens the rows", async ({ page, api }) => {
   const server = await api({ session: withNumbers() });
   await page.goto("/m/numbers");

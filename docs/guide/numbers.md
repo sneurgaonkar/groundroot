@@ -33,7 +33,8 @@ Everyone can open these pages: owners, editors and readers.
 1. Open **Numbers** and pick **This week**, **Last week**, **Last 4 weeks**, **Quarter to date** or **Other days**.
 2. Select a number. You see its weeks, its channels or campaigns, and **Rows behind it**.
 3. Pick a channel to see only its rows.
-4. To share the view, copy the address from your browser. The other person needs an account.
+4. If the Brain has an approved target for it, you see how much of the goal is there, and how much of the time has passed.
+5. To share the view, copy the address from your browser. The other person needs an account.
 
 ### Read a report
 
@@ -51,6 +52,7 @@ Everyone can open these pages: owners, editors and readers.
 - **Sample** marks numbers from the made-up company. They are never added to yours.
 - Code counts the numbers, not AI.
 - No row names a person.
+- To set a target, add a fact of the kind **Targets** in the [Brain](brain.md) and pick its number from the list.
 - To change what counts as a new lead, edit that fact in the [Brain](brain.md), under **How we count**.
 
 ## More

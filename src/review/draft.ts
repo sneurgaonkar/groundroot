@@ -8,7 +8,7 @@ import { addDays, instantOf, weekdayOf } from "../core/dates.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { changes, facts, SAMPLE_PREFIX } from "../db/schema.ts";
-import { readHeard, readMoves, settingChanges, USUAL_WEEKS, wordsOf, type DataProblem, type Heard, type MetricId, type RealMove, type SettingChange, type Split } from "../metrics/index.ts";
+import { readHeard, readMoves, readTargets, settingChanges, USUAL_WEEKS, wordsOf, type DataProblem, type Heard, type MetricId, type RealMove, type SettingChange, type Split } from "../metrics/index.ts";
 import { reviewId, type Draft, type Finding, type FindingBody, type Reason, type ReviewBody } from "./body.ts";
 
 /** The plan's limit for one week, everything counted. */
@@ -76,7 +76,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
   ]);
   const settings = (await Promise.all(moves.spendFrom.map((from) => settingChanges(ctx, from, { from: addDays(week.from, -DAYS_BEFORE), to: week.to })))).flat().sort((a, b) => a.day.localeCompare(b.day));
   const names = rivals.filter((row) => row.id.startsWith(SAMPLE_PREFIX) === sample).flatMap(({ value }) => (value && typeof value === "object" && "name" in value && typeof value.name === "string" ? [value.name] : []));
-  const heard = await readHeard(ctx, week, names, sample);
+  const [heard, targets] = await Promise.all([readHeard(ctx, week, names, sample), readTargets(ctx, undefined, week.to)]);
 
   const id = reviewId(run, sample);
   const book = new Book(week);
@@ -94,7 +94,7 @@ export async function makeDraft(ctx: Context, run: string, weekStart: string, ve
     ...(moves.more.length > 0 ? [`Also unusual this week, and left out to keep this short: ${list.format(moves.more.map(inside))}.`] : []),
   ];
   const summary = summaryOf(book, findings.map((finding) => finding.body), moves);
-  return { id, findings, body: { v: 1, week, version, rev: 0, summary, packet: { facts: book.facts, changes: book.changes }, notes, written: "template", writtenCode: null, sample, slack: null } };
+  return { id, findings, body: { v: 1, week, version, rev: 0, summary, packet: { facts: book.facts, changes: book.changes }, notes, targets: targets.filter((one) => !one.sample), written: "template", writtenCode: null, sample, slack: null } };
 }
 
 /** Gives every number and logged change an ID, and remembers which finding it belongs to. */

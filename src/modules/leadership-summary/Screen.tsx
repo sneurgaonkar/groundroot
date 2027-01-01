@@ -6,6 +6,7 @@ import { Form, TextAreaField } from "../../web/form.tsx";
 import { when } from "../../web/format.ts";
 import { Button, Confirm, Dialog, Empty, ErrorNote, focusTitle, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
+import { useOpensBrain } from "../../web/targets.tsx";
 import { useAction } from "../../web/use.ts";
 import { toStored } from "../weekly-review/edit.tsx";
 import { LinksPart } from "../weekly-review/share.tsx";
@@ -23,6 +24,7 @@ const ASKS: Partial<Record<Part["id"], string>> = { next: "The few things you'll
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
   const { say, workspace } = useSignedIn();
+  const brain = useOpensBrain();
   const [query] = useSearchParams();
   const go = useNavigate();
   const chosen = query.get("summary");
@@ -97,7 +99,7 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
             <p className="no-print">{summary.other.status === "draft" ? "A corrected version is waiting." : "The approved version still counts."}{" "}
               <Link to={`${PAGE}?summary=${summary.other.id}`}>{summary.other.status === "draft" ? "Open the draft" : "Open the approved one"}</Link></p>
           )}
-          <SummaryText of={summary} frozenOn={frozenDay(summary.frozenAt, workspace.timeZone)} act={draft ? (part) => (
+          <SummaryText of={summary} brain={brain} frozenOn={frozenDay(summary.frozenAt, workspace.timeZone)} act={draft ? (part) => (
             <div className="actions"><Button kind="quiet" label={`${part.lines.length ? "Edit" : "Write"}: ${part.title}`} onClick={() => setOpen({ kind: "edit", part })}>{part.lines.length ? "Edit" : "Write"}</Button></div>
           ) : undefined} />
           {summary.writtenNote && !making.running && <p className="muted no-print">{summary.writtenNote}</p>}

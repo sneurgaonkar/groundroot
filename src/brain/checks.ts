@@ -5,6 +5,7 @@
 import { eq, sql } from "drizzle-orm";
 import { addDays, formatDay, instantOf, localDay } from "../core/dates.ts";
 import type { Workspace } from "../core/module.ts";
+import { goalOf } from "../metrics/target-rules.ts";
 import type { Db } from "../db/index.ts";
 import { facts, type Json } from "../db/schema.ts";
 import { openDecision, type DecisionOption } from "./decisions.ts";
@@ -69,9 +70,10 @@ export function contradictions(approved: readonly Fact[]): Question[] {
       return detail ? `They give a different "${detail.replaceAll("_", " ")}" for ${textOf(x, "name") ?? subjectOf(a)}.` : null;
     },
   );
-  // The same sentence with other numbers in it.
+  // The same sentence with other numbers in it. Two targets for other days, such as two quarters, don't disagree.
+  const ofDays = (fact: Fact): string => { const goal = fact.type === "target" ? goalOf(fact.valueJson) : null; return goal ? `|${goal.length}|${goal.days?.from}|${goal.days?.to}` : ""; };
   compare(
-    (fact) => (/\d/.test(fact.statement) ? `${fact.type}|${fact.statement.replace(NUMBERS, "#").replace(/\s+/g, " ").toLowerCase()}` : null),
+    (fact) => (/\d/.test(fact.statement) ? `${fact.type}${ofDays(fact)}|${fact.statement.replace(NUMBERS, "#").replace(/\s+/g, " ").toLowerCase()}` : null),
     (a, b) => ((a.statement.match(NUMBERS) ?? []).join() !== (b.statement.match(NUMBERS) ?? []).join() ? "They say the same thing with different numbers." : null),
   );
   const [won, lost] = ["definition.won", "definition.lost"].map((key) => approved.find((fact) => fact.key === key));

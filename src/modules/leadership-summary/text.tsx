@@ -3,14 +3,15 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { day, days } from "../../web/format.ts";
+import { Targets } from "../../web/targets.tsx";
 
-type Of = Pick<Returns<"sharedSummary">, "sample" | "period" | "notes" | "sections" | "numbers">;
+type Of = Pick<Returns<"sharedSummary">, "sample" | "period" | "notes" | "sections" | "numbers" | "targets">;
 type Section = Of["sections"][number];
-type Props = { of: Of; frozenOn: string; /** What an owner can do with one part. */ act?: (section: Section) => ReactNode };
+type Props = { of: Of; frozenOn: string; /** Whether a target leads to its fact in the Brain. */ brain?: boolean; /** What an owner can do with one part. */ act?: (section: Section) => ReactNode };
 
 const Shown = ({ text, to, about }: { text: string; to: string | null; about?: string }) => (to ? <Link to={to} aria-label={about ? `${about}: ${text}` : undefined}>{text}</Link> : <strong>{text}</strong>);
 
-export function SummaryText({ of: { sample, period, notes, sections, numbers }, frozenOn, act }: Props) {
+export function SummaryText({ of: { sample, period, notes, sections, numbers, targets }, frozenOn, brain = false, act }: Props) {
   return (
     <>
       <p className="muted frozen">The numbers are from {days(period)}. They were frozen on {day(frozenOn)} and don't change anymore. "Before" is the four weeks before those.</p>
@@ -27,6 +28,12 @@ export function SummaryText({ of: { sample, period, notes, sections, numbers }, 
           </div>
         </section>
       ))}
+      {targets.length > 0 && (
+        <section aria-labelledby="part-targets">
+          <h3 id="part-targets">Targets</h3>
+          <div><p className="muted">As they stood on {day(period.to)}.</p><Targets of={targets} brain={brain} /></div>
+        </section>
+      )}
       {numbers.length > 0 && (
         <section className="all-numbers" aria-labelledby="part-numbers">
           <h3 id="part-numbers">The numbers</h3>

@@ -5,7 +5,7 @@
 import { addDays } from "../core/dates.ts";
 import type { Db } from "../db/index.ts";
 import { fill } from "../ai/verify.ts";
-import { buildReport, formatValue, isSampleOnly, NO_CHANNEL, type MetricsContext, type ReportId } from "../metrics/index.ts";
+import { buildReport, formatValue, isSampleOnly, NO_CHANNEL, readTargets, type MetricsContext, type ReportId } from "../metrics/index.ts";
 import { packetOf as reviewPacket, weekLabel } from "../review/body.ts";
 import { listReviews, loadReview, type Loaded } from "../review/store.ts";
 import type { SummaryBody } from "./body.ts";
@@ -40,7 +40,7 @@ export async function makeBody(ctx: MetricsContext, month: string, version: numb
     const value = fact(title, formatValue(number.value, unit, currency), to, state === "above" ? "up" : state === "below" ? "down" : "same");
     return [{ id, title, state, row: { report, title: number.title, value, before: number.before === null ? null : fact(`${title}, before`, formatValue(number.before, unit, currency), to), say: number.say } }];
   }));
-  const sample = await isSampleOnly(ctx);
+  const [sample, targets] = await Promise.all([isSampleOnly(ctx), readTargets(ctx, undefined, period.to)]);
   const find = (id: string) => known.find((one) => one.id === id);
 
   const stands = FIRST.flatMap((id) => { const one = find(id); return one ? [`${one.title}: {{${one.row.value}}}${one.row.before ? `, against {{${one.row.before}}} before` : ""}.`] : []; });
@@ -92,7 +92,7 @@ export async function makeBody(ctx: MetricsContext, month: string, version: numb
       working: working.join("\n") || "Nothing in the reports stands out as better than usual.",
       next: [...next].join("\n"), needed: "",
     },
-    numbers: known.map((one) => one.row), packet: { facts }, notes: [...new Set(notes)], written: "template", writtenCode: null,
+    numbers: known.map((one) => one.row), packet: { facts }, notes: [...new Set(notes)], targets: targets.filter((one) => !one.sample), written: "template", writtenCode: null,
   };
 }
 

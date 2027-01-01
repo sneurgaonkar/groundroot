@@ -1,4 +1,5 @@
 // The Leadership summary: its states, every flow in it, the private page, paper, and how all of it looks and reads.
+import { LEADS_GOAL, REVENUE_GOAL, VISITS_GOAL } from "./target-answers.ts";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
@@ -19,7 +20,7 @@ const SECTIONS: Summary["sections"] = [
   { id: "needed", title: "What's needed", lines: [] },
 ];
 const DRAFT: Summary = {
-  id: "s1", status: "draft", version: 1, rev: 2, sample: false, month: "March 2027", period: { from: "2027-02-01", to: "2027-02-28" }, notes: ["Paid media: part of the data was late when the numbers were taken."], sections: SECTIONS,
+  id: "s1", status: "draft", version: 1, rev: 2, sample: false, targets: [LEADS_GOAL, REVENUE_GOAL, VISITS_GOAL], month: "March 2027", period: { from: "2027-02-01", to: "2027-02-28" }, notes: ["Paid media: part of the data was late when the numbers were taken."], sections: SECTIONS,
   numbers: [
     { report: "Funnel", title: "Became a lead", value: "48", before: "41", say: "Close to the usual 46.", to: FUNNEL },
     { report: "Pipeline", title: "Open pipeline", value: "$1,204,000", before: null, say: "Too early to tell. There is no usual level yet.", to: PIPELINE },
@@ -35,7 +36,7 @@ const FULL: Body = { summary: DRAFT, newest: true, making: { running: false, err
 const NONE: Body = { ...FULL, summary: null, month: { label: "March 2027", has: null }, others: [] };
 const DONE: Body = { ...FULL, summary: APPROVED, month: { label: "March 2027", has: "approved" } };
 const plain = (sections: Summary["sections"]) => sections.map((one) => ({ ...one, lines: one.lines.map((line) => line.map((piece) => ({ ...piece, to: null }))) }));
-const SHARED: Returns<"sharedSummary"> = { workspaceName: "Harbor Lane Software", month: "March 2027", period: DRAFT.period, notes: [], sections: plain(NEEDED), numbers: DRAFT.numbers.map((one) => ({ ...one, to: null })), frozenOn: "2027-03-01", approvedOn: "2027-03-01", expiresAt: "2027-03-15T14:10:00.000Z", namesHidden: true, sample: false };
+const SHARED: Returns<"sharedSummary"> = { workspaceName: "Harbor Lane Software", month: "March 2027", period: DRAFT.period, targets: DRAFT.targets, notes: [], sections: plain(NEEDED), numbers: DRAFT.numbers.map((one) => ({ ...one, to: null })), frozenOn: "2027-03-01", approvedOn: "2027-03-01", expiresAt: "2027-03-15T14:10:00.000Z", namesHidden: true, sample: false };
 
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
 const ok = { ok: true } as const;
@@ -73,7 +74,7 @@ test("the five parts are there in their order, it says when it was frozen, and e
   await api(answers());
   await open(page);
   const summary = page.getByRole("article");
-  await expect(summary.locator("section h3")).toHaveText(["Where things stand", "What moved", "What's working", "What's next", "What's needed", "The numbers"]);
+  await expect(summary.locator("section h3")).toHaveText(["Where things stand", "What moved", "What's working", "What's next", "What's needed", "Targets", "The numbers"]);
   await expect(summary).toContainText("They were frozen on Mar 1, 2027 and don't change anymore.");
   await expect(summary.getByText("Nobody has written this yet.")).toBeVisible();
   await expect(summary.getByRole("link", { name: "48", exact: true })).toHaveAttribute("href", FUNNEL);
@@ -207,3 +208,14 @@ for (const [name, path, given, act] of looks) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+test("the targets stand in the summary as they were, and behind a private link they lead nowhere", async ({ page, api }) => {
+  await api(answers());
+  await page.goto("/m/leadership-summary");
+  const goals = page.getByRole("region", { name: "Targets" });
+  await expect(goals).toContainText("As they stood on Feb 28, 2027.");
+  await expect(goals).toContainText("372 so far, 62% of the goal of 600, with 70% of the quarter gone.");
+  await page.goto(`/shared-summary#${TOKEN}`);
+  await expect(goals).toContainText("$198,000 so far, 132% of the goal of $150,000");
+  await expect(goals.getByRole("link")).toHaveCount(0);
+});

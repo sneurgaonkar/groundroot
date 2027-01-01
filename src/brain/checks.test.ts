@@ -40,6 +40,8 @@ test.each<[string, [string, string, Json], [string, string, Json], boolean]>([
   ["the same sentence with the same price", ["price.a", "It is $9.", null], ["price.b", "It is $9.", null], false],
   ["different sentences", ["price.a", "Standard is $9.", null], ["price.b", "Group is $12.", null], false],
   ["the same sentence in another type", ["price.a", "It is $9.", null], ["proof.b", "It is $12.", null], false],
+  ["one target for two quarters", ["target.leads_2027_01_01_to_2027_03_31", "We want 140 in Q1.", { in_all: 140, from: "2027-01-01", to: "2027-03-31" }], ["target.leads_2027_04_01_to_2027_06_30", "We want 160 in Q2.", { in_all: 160, from: "2027-04-01", to: "2027-06-30" }], false],
+  ["two targets for the same time", ["target.leads", "We want 45 a month.", { per_month: 45 }], ["target.new_people", "We want 50 a month.", { per_month: 50 }], true],
   ["one stage for won and lost", ["definition.won", "W", { crm_field: "deal_stage", equals: "Closed" }], ["definition.lost", "L", { crm_field: "deal_stage", equals: "closed" }], true],
 ])("contradictions: %s", async (_, a, b, expected) => {
   for (const [key, statement, valueJson] of [a, b]) await approved(key, statement, { valueJson });

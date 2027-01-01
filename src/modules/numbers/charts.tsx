@@ -55,7 +55,7 @@ export function Against({ state, children }: { state: Card["comparison"]["state"
 }
 
 /** One number with its change and its last weeks. Home shows a few of the same. */
-export function NumberCard({ card, to }: { card: Card; to: string | null }) {
+export function NumberCard({ card, to, goal }: { card: Card; to: string | null; goal?: ReactNode }) {
   const { definition, value, comparison, late, complete } = card;
   const unusual = comparison.state === "above" || comparison.state === "below";
   return (
@@ -63,6 +63,7 @@ export function NumberCard({ card, to }: { card: Card; to: string | null }) {
       <h3>{to ? <Link to={to}>{definition.title}</Link> : definition.title}</h3>
       {value === null ? <p className="card-none">Not known</p> : <p className="card-value">{shown(card, value)}</p>}
       <Against state={value === null ? "unknown" : comparison.state}>{value === null ? card.notes[0] ?? comparison.say : comparison.say}</Against>
+      {goal}
       <TrendLine card={card} />
       {(card.sample || late || (!complete && value !== null)) && <p className="actions">{card.sample && <Tag>Sample</Tag>}{late && <Tag tone="warn">Late</Tag>}{!complete && value !== null && <Tag>Not complete</Tag>}</p>}
     </article>

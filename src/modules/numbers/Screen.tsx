@@ -11,6 +11,7 @@ import { days, plural, when } from "../../web/format.ts";
 import { Empty, ErrorNote, LateNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { Behinds, Detail, List } from "../../web/behind.tsx";
 import { useSignedIn } from "../../web/session.tsx";
+import { GoalText, type Target, Targets, useOpensBrain } from "../../web/targets.tsx";
 import { useLoad } from "../../web/use.ts";
 import { BridgeTable, NumberCard, shown, Verdict, WeekColumns } from "./charts.tsx";
 import type { Body } from "./output.ts";
@@ -102,11 +103,13 @@ function PeriodPicker({ current, from, to }: { current: string; from: string; to
 function View({ board }: { board: Omit<Body, "preset"> }) {
   const [query] = useSearchParams();
   const { isOwner, sampleLoaded, modules } = useSignedIn();
-  const address = useAddress();
+  const address = useAddress(), brain = useOpensBrain();
   const metric = metricId.safeParse(query.get("metric")).data;
   const part = bridgePart.safeParse(query.get("bridge")).data;
   const card = board.cards.find((one) => one.definition.id === metric);
-  if (card) return <Behind card={card} back={address()} />;
+  const goal = (id: string) => board.targets.find((one) => one.id === id);
+  const goalOf = (id: string) => { const of = goal(id); return of && <GoalText of={of} brain={brain} />; };
+  if (card) return <Behind card={card} target={goal(card.definition.id)} back={address()} />;
   if (part && board.bridge) return <BehindBridge part={part} bridge={board.bridge} back={address()} />;
 
   if (board.cards.every((one) => one.asOf === null && one.value === null)) {
@@ -124,7 +127,7 @@ function View({ board }: { board: Omit<Body, "preset"> }) {
         const cards = ids.map((id) => board.cards.find((one) => one.definition.id === id)!);
         return (
           <Section key={title} open title={title}>
-            <ul className="cards">{cards.map((one) => <li key={one.definition.id}><NumberCard card={one} to={address({ metric: one.definition.id })} /></li>)}</ul>
+            <ul className="cards">{cards.map((one) => <li key={one.definition.id}><NumberCard card={one} to={address({ metric: one.definition.id })} goal={goalOf(one.definition.id)} /></li>)}</ul>
             <Notes cards={cards} />
           </Section>
         );
@@ -152,11 +155,11 @@ function Notes({ cards }: { cards: Card[] }) {
   return <List notes={[...said].map(([note, titles]) => (titles.length === known && known > 1 ? note : `${titles.join(", ")}: ${note}`))} />;
 }
 
-function Behind({ card, back }: { card: Card; back: string }) {
+function Behind({ card, target, back }: { card: Card; target: Target | undefined; back: string }) {
   const { definition, period, comparison, value, parts, notes, asOf, late, complete } = card;
-  const { workspace, modules, person } = useSignedIn();
+  const { workspace } = useSignedIn();
   const [part, setPart] = useState<string | null>(null);
-  const brain = modules.some((module) => module.name === "brain" && module.enabled && module.roles.includes(person.role));
+  const brain = useOpensBrain();
   // An unusual number shows each part next to its usual level, also a part that has nothing now.
   const split = card.against.length > 0 ? card.against : parts.map((one) => ({ ...one, usual: null, difference: null }));
   const compared = card.against.length > 0;
@@ -173,6 +176,7 @@ function Behind({ card, back }: { card: Card; back: string }) {
       </div>
       {late && <LateNote title="Late: this is older than it should be.">The tool behind it hasn't sent its newest data. The number can still change.</LateNote>}
       <List notes={notes} />
+      {target && <Section title="Target" note="Up to now, whatever days are picked above."><Targets of={[target]} brain={brain} /></Section>}
       <Section title="Week by week"><WeekColumns card={card} /></Section>
       {split.length > 0 && (
         <Section title={definition.splitBy === "campaign" ? "By campaign" : definition.splitBy === "query" ? "By search" : "By channel"} note={compared ? "Pick one to see only its rows. Each part's usual level is its share of the eight weeks before, so the parts add up." : "Pick one to see only its rows."}>

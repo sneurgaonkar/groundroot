@@ -119,6 +119,10 @@ A company counts once for each step, on the first day it got there. Five contact
 - It is for the whole team. Who answered is never looked at, and there is no ranking of people.
 - It needs emails and calls from HubSpot, and meetings from there or from a calendar. Without them it says that it can't know.
 
+## Targets in Pipeline and Funnel
+
+If the [Brain](brain.md#targets) has an approved target for a number that fits the report, it shows what there is so far, the goal, and how much of the time has passed, in the same words as [Numbers](numbers.md#next-to-your-target). It is read each time you open the page, so a changed target shows at once. Funnel shows targets for new leads, qualified leads and deals created. Pipeline shows those for deals created, their value, and won revenue. Targets count contacts and deals, as Numbers does, while the steps of the funnel count companies.
+
 ## Signups
 
 For companies whose product people can start by themselves. It needs [PostHog](connect.md#posthog), or a file from another product tool. Without one, the page isn't among the others under **All reports**. If your product doesn't send an event for real use yet, the report stops at the setup steps and leaves out who is stuck.

@@ -4,7 +4,7 @@ import { AppError } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
-import { definitions, METRICS, presetPeriod, readBoard, readBridgeRows, readRows, type MetricsContext } from "./index.ts";
+import { definitions, METRICS, presetPeriod, readBoard, readBridgeRows, readRows, readTargets, type MetricsContext } from "./index.ts";
 import { checkPeriod } from "./periods.ts";
 
 const open = async (db: Db): Promise<MetricsContext> => ({ db, workspace: await getWorkspace(db), now: new Date() });
@@ -15,7 +15,9 @@ export const metricRoutes: Route[] = [
     handler: async ({ db, query: { period, from, to } }): Promise<z.output<typeof numbersBoard>> => {
       const ctx = await open(db);
       if ((from === undefined) !== (to === undefined)) throw new AppError("period_not_usable");
-      return readBoard(ctx, METRICS, from !== undefined && to !== undefined ? checkPeriod(ctx, { from, to }) : presetPeriod(ctx, period ?? "last_week"));
+      const days = from !== undefined && to !== undefined ? checkPeriod(ctx, { from, to }) : presetPeriod(ctx, period ?? "last_week");
+      const [board, targets] = await Promise.all([readBoard(ctx, METRICS, days), readTargets(ctx)]);
+      return { ...board, targets };
     },
   }),
   route({

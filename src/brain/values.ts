@@ -5,6 +5,7 @@ import { z } from "zod";
 import { factValue } from "../core/contract.ts";
 import { planShape } from "../metrics/price.ts";
 import { RULES } from "../metrics/rules.ts";
+import { targetFor, targetShape } from "../metrics/target-rules.ts";
 import { isPlaybookType, PLAYBOOK } from "./playbook.ts";
 
 export type FactValue = z.output<typeof factValue>;
@@ -12,8 +13,6 @@ export type FactValue = z.output<typeof factValue>;
 /** The same text on every computer: Unix line ends, no control characters, nothing hanging at the ends. */
 export const cleanText = (text: string): string =>
   text.replace(/\p{Surrogate}/gu, "\ufffd").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
-
-const goal = z.number("Enter a number.").int("Enter a whole number.").positive("Enter a number above zero.").max(1e13, "That number is too large.");
 
 /** What to say when a definition isn't one that src/metrics can follow. Any other key can hold plain details. */
 const STRICT: { [K in keyof typeof RULES]: (value: FactValue) => string } = {
@@ -25,8 +24,6 @@ const STRICT: { [K in keyof typeof RULES]: (value: FactValue) => string } = {
     !Array.isArray(words) || words.length === 0 ? "Enter at least one word." : words.length > 20 ? "Enter 20 words or fewer." : "Use 100 characters or fewer for each word.",
   "definition.follow_up": () => "Enter whole numbers: 1 to 20 business days for an answer and after a meeting, 2 to 90 days for a quiet deal, and 1 to 80 working hours for a new lead.",
 };
-/** A target is a count, or money in whole cents. */
-const TARGET: z.ZodType<FactValue> = z.union([z.strictObject({ per_month: goal }), z.strictObject({ cents_per_month: goal })]);
 
 export type Checked = { value: FactValue | null } | { problem: string };
 /** Checks a value for its key. A definition that code counts by can't go without one. */
@@ -48,8 +45,11 @@ export function checkValue(key: string, value: unknown): Checked {
     if (Array.isArray(cleaned.contains) && cleaned.contains.some((word) => String(word).length < 2)) return { problem: "Use words of at least two letters." };
     return { value: cleaned };
   }
-  const checked = TARGET.safeParse(cleaned);
-  return checked.success ? { value: checked.data } : { problem: firstWords(checked.error) };
+  const checked = targetShape.safeParse(cleaned);
+  if (!checked.success) return { problem: firstWords(checked.error) };
+  // A target with a name of its own is kept, and the Brain says that no number goes with it.
+  const meant = targetFor(key, checked.data);
+  return "problem" in meant && meant.named ? { problem: meant.problem } : { value: checked.data };
 }
 /** Only these prices have to fit the calculator. Any other price keeps its details in whatever form it has them. */
 export const isSoldByUse = (value: unknown): boolean => typeof value === "object" && value !== null && (value as FactValue).sold_by === "use";

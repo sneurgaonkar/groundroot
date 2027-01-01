@@ -6,7 +6,9 @@ import { importPreview } from "../core/contract.ts";
 import { documents, facts } from "../db/schema.ts";
 import { readFile, writeDocument, writeFact, type FactText } from "./files.ts";
 import { all, approved, audit, call, db, seedPeople } from "./test-helpers.ts";
+import { workspace } from "../db/schema.ts";
 import { loadDefinitions } from "../metrics/definitions.ts";
+import { readTargets } from "../metrics/index.ts";
 import { exportFiles, type Preview } from "./transfer.ts";
 import { cleanText } from "./values.ts";
 import { ZipWriter } from "./zip-writer.ts";
@@ -131,6 +133,64 @@ describe("import and export", () => {
     const done = await call("importBrain", { body: choose(seen, true) });
     expect(done.body).toEqual({ facts: 52, approved: 49, documents: 6 });
     expect(await brain()).toEqual(before);
+  });
+
+  const targetFile = (key: string, value: string[]) => `---\nkey: ${key}\ntype: target\nstatus: approved\nvalue:\n${value.map((line) => `  ${line}`).join("\n")}\n---\nWhat we aim for.`;
+  test("targets for a month, a quarter and exact days come back the same, and so does what stands beside the numbers", async () => {
+    const now = new Date("2027-02-15T15:00:00Z");
+    await loadSample(env, { timeZone: "America/New_York" }, now);
+    const beside = async () => readTargets({ db, workspace: (await db.select().from(workspace))[0]!, now });
+    await db.delete(facts);
+    const DAYS = { from: "2027-01-01", to: "2027-03-31" };
+    const targets = {
+      "target.qualified_leads": { per_month: 45 }, "target.leads_quarter": { per_quarter: 700 }, "target.leads": { per_month: 250 }, "target.deals_created_value": { cents_per_quarter: 90_000_050 },
+      "target.won_revenue_2027_01_01_to_2027_03_31": { cents_in_all: 40_000_000, ...DAYS }, "target.sessions": { in_all: 60_000, ...DAYS }, "target.demo_mood": { per_month: 7 },
+    };
+    await db.batch(Object.entries(targets).map(([key, valueJson]) => approved(key, `About ${key}.`, { ownerId: "owner", valueJson })) as never);
+    const before = await brain(), shown = await beside();
+    expect(shown.map(({ id, goal }) => [id, goal])).toEqual([["leads", 700], ["qualified_leads", 45], ["deals_created_value", 90_000_050], ["won_revenue", 40_000_000], ["sessions", 60_000]]);
+    expect(shown.every(({ value }) => value !== null && value > 0)).toBe(true);
+    const { body: file } = await call("exportBrain");
+    expect((await preview(file)).facts.map(({ state, note }) => [state, note])).toEqual(Object.keys(targets).map(() => ["same", null]));
+    await wipe();
+    expect(await beside()).toEqual([]);
+    const done = await call("importBrain", { body: choose(await preview(file), true) });
+    expect(done.body).toEqual({ facts: 7, approved: 7, documents: 6 });
+    expect(await brain()).toEqual(before);
+    expect(await beside()).toEqual(shown);
+  });
+
+  test("a file from before targets had a length still comes in, and counts for each month", async () => {
+    await loadSample(env, { timeZone: "America/New_York" }, new Date("2027-02-15T15:00:00Z"));
+    await db.delete(facts);
+    // Word for word as 0.1.1 wrote it.
+    const old = "---\nkey: target.qualified_leads\ntype: target\nstatus: approved\nreview_by: 2027-06-01\nvalue:\n  per_month: 45\n---\nWe aim for 45 qualified leads each month.\n";
+    expect(writeFact({ key: "target.qualified_leads", type: "target", status: "approved", owner: null, reviewBy: "2027-06-01", value: { per_month: 45 }, statement: "We aim for 45 qualified leads each month.", audience: "public", sayLine: null, confirmedOn: null })).toBe(old);
+    const seen = await preview(await zipOf({ "facts/target.qualified_leads.md": old }));
+    expect(seen.facts).toMatchObject([{ state: "new", note: null, asksApproval: true }]);
+    expect((await call("importBrain", { body: choose(seen, true) })).body).toMatchObject({ facts: 1, approved: 1 });
+    expect(await readTargets({ db, workspace: (await db.select().from(workspace))[0]!, now: new Date("2027-02-15T15:00:00Z") })).toMatchObject([{ id: "qualified_leads", goal: 45, period: { from: "2027-02-01", to: "2027-02-28" } }]);
+  });
+
+  test("a bad target in a file is refused, and one that no number goes with is marked, as in the form", async () => {
+    const ends = (from: string, to: string) => ["in_all: 140", `from: ${from}`, `to: ${to}`];
+    const seen = await preview(await zipOf({
+      "facts/backwards.md": targetFile("target.leads", ends("2027-03-31", "2027-01-01")), "facts/no-such-day.md": targetFile("target.leads", ends("2027-02-30", "2027-03-31")),
+      "facts/unit.md": targetFile("target.leads", ["cents_per_month: 4500"]), "facts/money.md": targetFile("target.won_revenue", ["per_month: 45"]), "facts/other-days.md": targetFile("target.leads_2027_01_01_to_2027_03_31", ends("2027-01-01", "2027-02-28")),
+      "facts/mood.md": targetFile("target.demo_mood", ["per_month: 7"]), "facts/level.md": targetFile("target.open_pipeline", ["cents_per_month: 700"]).replace("status", "owner: Nobody Here\nstatus"),
+    }));
+    const said = (path: string) => { const { state, note } = seen.facts.find((one) => one.path === `facts/${path}.md`)!; return `${state}: ${note}`; };
+    expect(said("backwards")).toMatch(/^refused: .*last day that isn't before/);
+    expect(said("no-such-day")).toMatch(/^refused: .*first day/);
+    expect(said("unit")).toMatch(/^refused: .*not an amount of money/);
+    expect(said("money")).toMatch(/^refused: .*amount of money/);
+    expect(said("other-days")).toMatch(/^refused: .*says how long it is for/);
+    expect(said("mood")).toMatch(/^new: No number goes by this name\./);
+    expect(said("level")).toMatch(/^new: Nobody here has the name of its owner.* can't show a target/);
+    // Someone who skips the preview gets no further.
+    const bad = { key: "target.leads", type: "target" as const, statement: "We aim high.", value: { cents_per_month: 4500 }, ownerId: null, reviewBy: null, audience: "public" as const, sayLine: null, seen: null, approve: true };
+    expect((await call("importBrain", { body: { facts: [bad], documents: [] } })).code).not.toBe("ok");
+    expect(await all("select count(*) n from facts where key = 'target.leads'")).toEqual([{ n: 0 }]);
   });
 
   test("a brain full of nasty text comes back the same", async () => {

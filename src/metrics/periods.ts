@@ -1,6 +1,7 @@
 // Days, weeks and quarters as the workspace counts them.
 import { addDays, daysBetween, dayRange, instantOf, localDay, weekStart } from "../core/dates.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
+import { quarterStart } from "./target-rules.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
 defineErrors({
@@ -29,10 +30,7 @@ export function presetPeriod(ctx: Clock, preset: Preset): Period {
   if (preset === "this_week") return { from: addDays(last, 7), to: day };
   if (preset === "last_week") return weekFrom(last);
   if (preset === "last_4_weeks") return { from: addDays(last, -21), to: addDays(last, 6) };
-  const month = Number(day.slice(5, 7));
-  const back = (month - ctx.workspace.fiscalYearStartMonth + 12) % 3;
-  const start = new Date(Date.UTC(Number(day.slice(0, 4)), month - 1 - back, 1));
-  return { from: start.toISOString().slice(0, 10), to: day };
+  return { from: quarterStart(day, ctx.workspace.fiscalYearStartMonth), to: day };
 }
 
 /** Refuses a period that makes no sense, before any query runs. */

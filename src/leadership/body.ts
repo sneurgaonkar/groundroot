@@ -4,6 +4,7 @@
 // read again, so an old summary stays as it was.
 import { z } from "zod";
 import type { summarySection } from "../core/api/leadership.ts";
+import { targetView } from "../core/api/targets.ts";
 import type { Packet } from "../ai/verify.ts";
 
 export const MODULE = "leadership-summary";
@@ -29,6 +30,8 @@ export const summaryBody = z.object({
   sections: z.object({ stands: z.string(), moved: z.string(), working: z.string(), next: z.string(), needed: z.string() }),
   /** The table: each number and the one before it, by their IDs in the packet. */
   numbers: z.array(z.object({ report: z.string(), title: z.string(), value: z.string(), before: z.string().nullable(), say: z.string() })),
+  /** As they stood at the end of the period. Summaries from before there were any have none. */
+  targets: z.array(targetView).default([]),
   packet: z.object({ facts: z.record(z.string(), fact) }),
   notes: z.array(z.string()),
   written: z.enum(["ai", "template"]), writtenCode: z.string().nullable(),

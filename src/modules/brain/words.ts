@@ -3,10 +3,11 @@ import type { FactValue } from "../../brain/values.ts";
 import { checkValue } from "../../brain/values.ts";
 import { formatExact } from "../../metrics/format.ts";
 import { type Plan, planShape } from "../../metrics/price.ts";
+import { goalOf, readTargetKey } from "../../metrics/target-rules.ts";
 import type { Body } from "./output.ts";
 import { STATE_NAMES } from "../../brain/playbook.ts";
 import type { IconName } from "../../web/icons.tsx";
-import { day, dollars, number, words } from "../../web/format.ts";
+import { day, days, dollars, number, words } from "../../web/format.ts";
 
 export type Fact = Body["facts"][number];
 export type FactType = Fact["type"];
@@ -16,7 +17,7 @@ export const TYPES: Record<FactType, { title: string; hint: string }> = {
   ideal_customer: { title: "Best customers", hint: "Who it's for" }, persona: { title: "People you sell to", hint: "Who decides, and what they care about" },
   positioning: { title: "Positioning", hint: "Why choose you" }, price: { title: "Prices", hint: "What it costs" },
   competitor: { title: "Competitors", hint: "Who else is considered" }, proof: { title: "Proof", hint: "Results you can stand behind" },
-  definition: { title: "How we count", hint: "What a lead or a won deal is" }, target: { title: "Targets", hint: "What you aim for each month" }, tone: { title: "How we write", hint: "Words to use and avoid" },
+  definition: { title: "How we count", hint: "What a lead or a won deal is" }, target: { title: "Targets", hint: "What you aim for in a month, a quarter or other days" }, tone: { title: "How we write", hint: "Words to use and avoid" },
   feature: { title: "Features", hint: "What each part does, and whether it's live" }, buyer_question: { title: "Buyer questions", hint: "What buyers ask, and the line to say" },
   message_rule: { title: "Message rules", hint: "Your story, and words to use or avoid" },
 };
@@ -29,7 +30,12 @@ export const TYPE_ORDER = Object.keys(TYPES) as FactType[];
 export const DEFINITIONS: Record<string, string> = {
   "definition.lead": "New lead", "definition.qualified_lead": "Qualified lead", "definition.won": "Won deal", "definition.lost": "Lost deal", "definition.brand_search_terms": "Brand search words",
 };
-export const nameOf = (key: string): string => DEFINITIONS[key] ?? words(key.slice(key.indexOf(".") + 1));
+export const nameOf = (key: string): string => DEFINITIONS[key] ?? (key.startsWith("target.") ? targetName(key) : words(key.slice(key.indexOf(".") + 1)));
+/** "Qualified leads, each quarter". The end of its name says how long a target is for. */
+function targetName(key: string): string {
+  const { name, length, days: own } = readTargetKey(key);
+  return `${words(name)}${length === "quarter" ? ", each quarter" : own ? `, ${days(own)}` : ""}`;
+}
 export const keyFrom = (type: string, name: string): string => `${type}.${name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60)}`;
 
 /** Details whose plain name doesn't say enough. */
@@ -53,6 +59,8 @@ export function detailsOf(key: string, value: FactValue | null, currency = "USD"
   if (value === null) return [];
   const plan = key.startsWith("price.") ? planShape.safeParse(value).data : undefined;
   if (plan) return planDetails(plan, currency);
+  const goal = key.startsWith("target.") ? goalOf(value) : null;
+  if (goal) return [{ label: goal.length === "month" ? "Target for each month" : goal.length === "quarter" ? "Target for each quarter" : `Target for ${days(goal.days!)}`, text: goal.unit === "money" ? formatExact(goal.amount, currency) : number(goal.amount) }];
   if (key === "definition.lead") return [{ label: "Imported contacts", text: value.leave_out === "imports" ? "Left out" : "Counted" }];
   return Object.entries(value).filter(([name]) => name !== "crm_field").map(([name, item]) => {
     const cents = /^cents(_|$)/.test(name) && typeof item === "number";

@@ -99,7 +99,7 @@ export async function viewReview(db: Db, workspace: Workspace, role: Role, revie
   const { findings } = await findingsOf(db, review, workspace.timeZone, { mask: same, names: true, wrongToo: canEdit, mayRead: (quote) => canEdit || workspace.readersSeeTranscripts || quote.approvedForUse });
   return {
     id: review.id, status: review.status, version: body.version, week: { ...body.week, label: weekLabel(body.week) }, sample: body.sample,
-    madeAt: review.createdAt.toISOString(), approvedAt: review.approvedAt?.toISOString() ?? null, notes: body.notes, summary: textOf(body.summary, body, same), findings,
+    madeAt: review.createdAt.toISOString(), approvedAt: review.approvedAt?.toISOString() ?? null, notes: body.notes, summary: textOf(body.summary, body, same), targets: body.targets, findings,
     work: canEdit ? await workOf(db, workspace, review, now) : null,
   };
 }
@@ -144,7 +144,7 @@ export async function viewShared(db: Db, workspace: Workspace, review: Loaded, l
   const { findings } = await findingsOf(db, review, workspace.timeZone, { mask, names: link.showNames, wrongToo: false, mayRead: (quote) => quote.approvedForUse });
   return {
     workspaceName: workspace.name, week: weekLabel(body.week), approvedOn: localDay(review.approvedAt!, workspace.timeZone), expiresAt: link.expiresAt.toISOString(), namesHidden: !link.showNames,
-    notes: body.notes.map(mask), summary: textOf(body.summary, body, mask),
+    notes: body.notes.map(mask), summary: textOf(body.summary, body, mask), targets: body.targets,
     findings: findings.map(({ id: _, ...finding }) => ({ ...finding, reasons: finding.reasons.map((reason, i) => ({ ...reason, id: String(i + 1), verdict: null })) })),
   };
 }

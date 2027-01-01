@@ -20,6 +20,7 @@ import { opsApi } from "./api/ops.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
+import { targetView } from "./api/targets.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
 import { columnName, TABLE_KINDS, tableName } from "../connectors/warehouse/names.ts";
@@ -151,7 +152,7 @@ export const standoutsView = z.object({
   state: z.enum(["found", "none", "nothing"]), say: z.string(), held: z.array(z.string()),
   found: z.array(z.object({ id: metricId, title: z.string(), state: z.enum(["above", "below"]), say: z.string(), short: z.string().optional(), where: z.string().nullable() })).max(3),
 });
-export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), standouts: standoutsView, bridge: bridgeView.nullable() });
+export const numbersBoard = z.object({ period: periodView, cards: z.array(numberCard), standouts: standoutsView, bridge: bridgeView.nullable(), /** The approved goal of each number that has one, today, whatever days the page shows. */ targets: z.array(targetView) });
 export const presetName = z.enum(["this_week", "last_week", "last_4_weeks", "quarter_to_date"]);
 export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pushed"]);
 export const rowsView = z.object({

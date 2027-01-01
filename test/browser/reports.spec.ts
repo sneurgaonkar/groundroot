@@ -230,3 +230,22 @@ for (const [name, path, answers] of [
     await looksRight(page, `report-${name}`, true);
   });
 }
+
+test("Funnel and Pipeline show the targets for their numbers, and how much of the time has passed", async ({ page, api }) => {
+  const server = await api({ session: { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "brain", title: "Brain" }] }, subPage: reportPage(FUNNEL) });
+  await page.goto("/m/reports/funnel");
+  const goals = page.locator(".goals");
+  await expect(goals.getByRole("listitem").first()).toContainText("Jan 1, 2027 to Mar 31, 2027: 372 so far, 62% of the goal of 600, with 70% of the quarter gone.");
+  await expect(page.getByText("contacts and deals, where the steps below count companies")).toBeVisible();
+  await expect(goals.getByRole("link")).toHaveAttribute("href", "/m/brain?fact=target.leads_quarter");
+  server.now({ session, subPage: reportPage(PIPELINE) });
+  await page.goto("/m/reports/pipeline");
+  await expect(goals).toContainText("$198,000 so far, 132% of the goal of $150,000");
+  await expect(goals.getByRole("link")).toHaveCount(0);
+  // A bar past its goal stays inside the page.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  server.now({ subPage: reportPage({ ...PIPELINE, report: { ...PIPELINE.report, targets: [] } }) });
+  await page.goto("/m/reports/pipeline");
+  await expect(page.locator(".report-main")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Targets" })).toHaveCount(0);
+});
