@@ -87,14 +87,22 @@ function guestsOf(entry: Entry, me: string, own: ReadonlySet<string>): string[] 
   return [...new Set([...coming, ...(entry.ORGANIZER ?? [])].flatMap((guest) => addressOf(guest) ?? []))].filter((email) => email !== me && email.length <= 254 && !own.has(domainOf(email)));
 }
 
-type Options = { from: Date; to: Date; /** The workspace's zone, for times that name none. */ zone: string; /** The address of whoever uploads it. */ me: string; own: ReadonlySet<string> };
-export function readCalendar(text: string, { from, to, zone, me, own }: Options): { records: MeetingRecord[]; skipped: Skipped[] } {
+type Options = { from: Date; to: Date; /** For times that name none. null: then nobody knows, and they are left out. */ zone: string | null; /** The address of whoever uploads it. */ me: string; own: ReadonlySet<string> };
+type Found = { records: MeetingRecord[]; skipped: Skipped[]; /** All that the file holds, near or not. */ entries: number; /** Whether any of them names a guest. */ saysWho: boolean; /** How many near ones name nobody. */ nameless: number };
+/** For a file that someone chose: says why when nothing in it can be used. */
+export function readCalendar(text: string, options: Options): Pick<Found, "records" | "skipped"> {
+  const { records, skipped, nameless } = readMeetings(text, options);
+  if (records.length === 0) throw new AppError(nameless > 0 ? "ics_no_guests" : "ics_none_near");
+  return { records, skipped };
+}
+
+export function readMeetings(text: string, { from, to, zone, me, own }: Options): Found {
   const { events, zones } = readParts(text);
   const records: MeetingRecord[] = [];
   const skipped: Skipped[] = [];
   const found = new Map<string | undefined, ToInstant | null>();
   const zoneFor = (name: string | undefined) => {
-    if (!found.has(name)) found.set(name, zoneOf(name, zones, zone));
+    if (!found.has(name)) found.set(name, name === undefined && zone === null ? null : zoneOf(name, zones, zone ?? "UTC"));
     return found.get(name)!;
   };
   /** The real moments in a property. null for one that can't be read, and nothing for whole days. */
@@ -117,6 +125,8 @@ export function readCalendar(text: string, { from, to, zone, me, own }: Options)
     const toInstant = zoneFor(starts?.params.TZID);
     const uid = entry.UID?.[0]?.value.trim();
     if (!start || !uid || uid.length > 1000) return skip("Its ID or start time is missing or can't be read.");
+    // Only if it is near: a calendar that is read each night would name an old one each night.
+    if (!start.isInstant && !toInstant && !entry.RRULE && !entry.RDATE && (start.time < from.getTime() - 86_400_000 || start.time > to.getTime() + 86_400_000)) return;
     if (!start.isInstant && !toInstant) return skip("The file doesn't explain its time zone.");
     const real: ToInstant = start.isInstant ? (wall) => wall : toInstant!;
 
@@ -141,6 +151,5 @@ export function readCalendar(text: string, { from, to, zone, me, own }: Options)
       records.push({ externalId: first ? `${uid}|${new Date(first).toISOString()}` : uid, title, startsAt: new Date(time).toISOString(), guests });
     }
   });
-  if (records.length === 0) throw new AppError(nameless > 0 ? "ics_no_guests" : "ics_none_near");
-  return { records, skipped };
+  return { records, skipped, entries: events.length, saysWho: events.some((entry) => entry.ATTENDEE), nameless };
 }

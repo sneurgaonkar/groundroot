@@ -20,6 +20,7 @@ import { savePage } from "../../sync/save.ts";
 import { EXAMPLES, missingText } from "../../sync/words.ts";
 import { ownDomainsOf } from "../../core/domains.ts";
 import { openSettings } from "../settings.ts";
+import { isCalendar } from "../types.ts";
 import { findSource, saveSource } from "../switch.ts";
 import { readCalendar } from "./read.ts";
 
@@ -45,7 +46,7 @@ const uploadCalendar = route({
   handler: async ({ env, db, request, actor, params, ipHash }) => {
     await takeTry(db, `upload:${actor.id}`, 20);
     const source = await findSource(db, params.id);
-    if (source.kind !== "google_calendar") throw new AppError("upload_wrong_kind");
+    if (!isCalendar(source.kind)) throw new AppError("upload_wrong_kind");
     const text = await readText(request.body);
     const now = new Date();
     const { timeZone } = await getWorkspace(db);

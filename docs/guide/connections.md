@@ -58,6 +58,7 @@ It is read again every night.
 | Email results | Delivered, clicks, replies and unsubscribes of your emails | File |
 | Fireflies, Fathom | Call transcripts | Key |
 | Google Calendar | Meetings with people outside your company | Key or calendar file |
+| Outlook calendar | The same as Google Calendar | Link or calendar file |
 | Slack | Nothing. It gets notes about problems | Address |
 | Microsoft Teams | The same as Slack | Address |
 | Slack channels | Sentences about your product, from channels you pick | Key |

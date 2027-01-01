@@ -46,7 +46,7 @@ test("with only the sample, no tool counts as connected and the page says where 
   await page.goto(PATH);
   await expect(page.getByText("The numbers on other pages come from the sample company")).toBeVisible();
   await expect(page.getByRole("region", { name: "Connected", exact: true })).toHaveCount(0);
-  await expect(page.locator(".offer")).toHaveCount(20);
+  await expect(page.locator(".offer")).toHaveCount(21);
 });
 
 test("tools in use come first, and the others after a line that says so", async ({ page, api }) => {
@@ -94,7 +94,7 @@ test("a tool is found by its name or by what it brings, and nothing found says w
   await search.fill("zzz");
   await expect(page.getByText("No tool here matches “zzz”.")).toBeVisible();
   await search.fill("");
-  await expect(found).toHaveCount(19);
+  await expect(found).toHaveCount(20);
 });
 
 test("a link to one tool leads to its name", async ({ page, api }) => {
@@ -733,6 +733,25 @@ test("Teams: says how to make the workflow, and connects with its link", async (
   await expect(dialog(page)).toContainText("stops sending notes at once and forgets the address");
 });
 
+test("Outlook calendar: says how to publish it, what to do without guests, and replaces the link", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage(), connect: new Refusal(409, "outlook_no_guests", "The calendar doesn't say who is invited to anything, so no meeting can be matched to a company.", "Then use a calendar file instead.") });
+  await page.goto(PATH);
+  await tool(page, "Outlook calendar").getByRole("button", { name: "Connect: Outlook calendar" }).click();
+  await expect(dialog(page)).toContainText("Can view all details");
+  await dialog(page).getByLabel("ICS link of the calendar", { exact: true }).fill("made-up-link another-link");
+  await dialog(page).getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("who is invited");
+  server.now({ connect: { next: "syncing", id: "src-outlook" }, module: connectionsPage({ outlook_calendar: connection("outlook_calendar") }) });
+  await dialog(page).getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("Outlook calendar is connected and loading.")).toBeVisible();
+  expect(server.last("connect").body).toEqual({ kind: "outlook_calendar", route: "direct", key: "made-up-link another-link" });
+  await manage(page, "Outlook calendar");
+  await expect(page.getByRole("button", { name: "Replace the link: Outlook calendar" })).toBeVisible();
+  await page.getByRole("button", { name: "Use a file instead: Outlook calendar" }).click();
+  await dialog(page).getByLabel("Calendar file").setInputFiles({ name: "work.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR") });
+  await expect(dialog(page)).toContainText("Groundroot forgets the link. Meetings then change only when");
+});
+
 test("an editor sees everything and can change nothing", async ({ page, api }) => {
   await api({ session: EDITOR, module: connectionsPage({ hubspot: connection("hubspot"), slack: connection("slack", { state: "needs_choice" }) }) });
   await page.goto(PATH);
@@ -803,6 +822,7 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
   ["sharing a key", { module: connectionsPage({}, { shared: "Google Analytics" }) }, click("Connect: Google Search Console")],
   ["letting it in", { module: connectionsPage({ google_analytics: connection("google_analytics", { state: "needs_choice" }) }), connectionChoices: NO_SITES }, async (page) => { await click("Pick the website")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); }],
   ["Slack address", {}, async (page) => { await page.getByRole("button", { name: "Connect: Slack", exact: true }).click(); }],
+  ["Outlook link", {}, async (page) => { await click("Connect: Outlook calendar")(page); await dialog(page).getByText("name who is invited").click(); }],
   ["Teams address", {}, async (page) => { await click("Connect: Microsoft Teams")(page); await dialog(page).getByText("no note is in the channel").click(); }],
   ["Slack and Teams connected", { module: connectionsPage({ slack: connection("slack", { lastOkAt: null }), teams: connection("teams", { lastOkAt: null, state: "needs_attention", problem: { what: "Teams no longer accepts notes at this address.", next: "In Teams, open Workflows and see if the workflow is still there." } }) }) }, async (page) => { await manage(page, "Microsoft Teams"); }],
   ["choosing", { module: connectionsPage({ search_console: connection("search_console", { state: "needs_choice", choice: "old.harborlane.example" }) }), connectionChoices: SITES, suggestNames: { names: ["harborlane", "harbor lane"], note: null } }, async (page) => { await click("Pick the website")(page); await dialog(page).getByRole("radio").first().check(); await expect(dialog(page).getByText("Suggested from your website.")).toBeVisible(); }],

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { OUTLOOK_LINK, TEAMS_ADDRESS } from "../connectors/test-helpers.ts";
 import { RECIPES } from "../recipes/index.ts";
 import { writeRecipe } from "../recipes/format.ts";
 import { namesIn, scan } from "./scan.ts";
@@ -10,6 +11,7 @@ const KEYS: [string, string][] = [
   ["-----BEGIN RSA PRIV" + "ATE KEY-----", "a private key"], ["AKIA" + "ABCDEFGHIJKLMNOP", "an AWS key"], ["gh" + `p_${A}${A}`, "a GitHub key"], ["github" + `_pat_${A}${A}`, "a GitHub key"],
   ["xox" + `b-123456789012-${A}`, "a Slack key"], ["https://hooks.slack" + ".com/services/T0/B0/x", "a Slack key"], ["AI" + `za${A}${A}`, "a Google key"], ["sk" + `_live_${A}`, "a Stripe key"],
   ["pat" + "-na1-0a1b2c3d-1111-2222-3333-444455556666", "a HubSpot key"], ["3M" + `VG9${A}${A}`, "a Salesforce key"], ["gr" + `k_${A}`, "a Groundroot key"], ["s" + `k-proj-${A}`, "a key or password"], ["ey" + `J${A}.ey` + `J${A}.${A}`, "a sign-in token"],
+  [TEAMS_ADDRESS, "the address of a Teams workflow"], [OUTLOOK_LINK, "the link of a published calendar"],
 ];
 
 test("a planted key of each kind is found, wherever it stands", () => {

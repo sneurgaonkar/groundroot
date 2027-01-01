@@ -8,6 +8,7 @@ import { bytes, plural } from "../../web/format.ts";
 import { Button, LateNote, Load } from "../../web/parts.tsx";
 import { useLoad } from "../../web/use.ts";
 import { Shares, keyHelp, LetIn, Out, Step, type Next } from "./connect.tsx";
+import { secretWord } from "./words.ts";
 import type { ToolShown } from "./output.ts";
 
 type CalendarsProps = { tool: ToolShown; id: string; go: (next: Next) => Promise<void>; onClose: () => void };
@@ -87,7 +88,7 @@ export function CalendarFile({ tool, refresh, onClose }: { tool: ToolShown; refr
           <p id={`${id}-hint`} className="hint">Its name ends in .ics. Groundroot reads titles, times and who is invited, from the last week to the next two. It leaves out private and all-day entries, and doesn't keep the file.</p>
           {file && <p role="status">Ready: <strong>{file.name}</strong>, {bytes(file.size)}</p>}
         </div>
-        {tool.connection?.route === "direct" && tool.connection.state !== "disconnected" && <LateNote title="This replaces the connection with a key.">Groundroot forgets the key and the list of calendars. Meetings then change only when you upload a newer file.</LateNote>}
+        {tool.connection?.route === "direct" && tool.connection.state !== "disconnected" && <LateNote title={`This replaces the connection with a ${secretWord(tool)}.`}>Groundroot forgets the {secretWord(tool)}{tool.choice && " and the list of calendars"}. Meetings then change only when you upload a newer file.</LateNote>}
       </Form>
       <Shares tool={tool} route="csv" />
       <div>

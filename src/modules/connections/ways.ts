@@ -1,6 +1,7 @@
 // How each way of connecting is described, step by step. The names of menus and
 // buttons are the tools' own, from their official guides (December 2026).
 import type { ToolKind } from "../../connectors/index.ts";
+import { isCalendar } from "../../connectors/types.ts";
 import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/notice.ts";
 import type { Connection, KeyHelp, ToolShown } from "./output.ts";
 
@@ -9,7 +10,7 @@ type Help = Omit<KeyHelp, "shared" | "copy" | "address" | "clientId"> & { how: s
 
 export const fileWay = (kind: ToolKind): Way => ({
   route: "csv", title: "Use a file", needsKey: null,
-  how: kind === "google_calendar" ? "You save your calendar as a file and upload it. Meetings change when you upload a newer one." : "You save your records as a file and upload it. The numbers change when you upload a newer one.",
+  how: isCalendar(kind) ? "You save your calendar as a file and upload it. Meetings change when you upload a newer one." : "You save your records as a file and upload it. The numbers change when you upload a newer one.",
 });
 
 const CLOUD = "https://console.cloud.google.com";
@@ -265,6 +266,25 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
     ],
     links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
     trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
+  },
+  // https://learn.microsoft.com/en-us/exchange/sharing/publish-subscribe-calendars
+  outlook_calendar: {
+    label: "ICS link of the calendar", heading: "Publish a calendar in Outlook, then paste its link", submit: "Connect", isFile: false, letIn: null,
+    how: "Outlook can publish a calendar at a secret link. Groundroot reads that link every night and again at 5:30 PM. It can change nothing in Outlook.",
+    steps: [
+      "Open Outlook on the web. Each person does this for their own calendar, if they agree to it.",
+      "Open Settings, then Calendar, then Shared calendars.",
+      "Under Publish a calendar, pick the calendar and “Can view all details”, and press Publish. With less detail, nobody can see who is invited.",
+      "Copy the ICS link, not the HTML link, and paste it below. Treat it like a password.",
+      "For several people, paste all of their links with a space between them. To add someone later, paste all of them again.",
+    ],
+    links: [{ title: "Open Outlook on the web", url: "https://outlook.office.com/calendar/" }, { title: "Read Microsoft's guide", url: "https://support.microsoft.com/en-us/outlook/introduction-to-publishing-internet-calendars" }],
+    trouble: [
+      { title: "It says that the calendar doesn't name who is invited", text: "Check that it is published with “Can view all details”. Since spring 2026, people report that Microsoft leaves guests out of published calendars all the same. We can't change that. Classic Outlook for Windows can save a calendar as a file instead: close this and press Use a file instead.", links: [{ title: "See the question at Microsoft", url: "https://learn.microsoft.com/en-us/answers/questions/5927937" }] },
+      { title: "I can't find “Publish a calendar”, or the level of detail", text: "An admin decides whether people may publish calendars, and with how much detail. Ask one to allow it in the sharing policy of Exchange, or use a calendar file.", links: [{ title: "Read Microsoft's guide for admins", url: "https://learn.microsoft.com/en-us/exchange/sharing/publish-subscribe-calendars" }] },
+      { title: "How soon does a moved meeting show up?", text: "By the next morning. Groundroot reads the link twice a day. Microsoft doesn't say how quickly it updates a published calendar, so now and then it can take a day longer.", links: [] },
+      { title: "How do we stop it?", text: "Unpublish the calendar in the same settings. The link then stops working for everyone. Publishing again makes a new one.", links: [] },
+    ],
   },
   // https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook
   teams: {

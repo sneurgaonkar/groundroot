@@ -10,6 +10,7 @@ import { z } from "zod";
 import { COPIED, COPY_LABEL, COPY_NOTE, COPY_PLACES, DATASET, fieldsOf, HISTORY_DAYS } from "../copy-out/tables.ts";
 import { AppError } from "../core/errors.ts";
 import { CHANNEL_ID, CHANNEL_NOTICE } from "./slack-channels/notice.ts";
+import { PUBLISHED } from "./outlook/link.ts";
 import { isSigned, teamsCard, WORKFLOW } from "./teams/card.ts";
 import { MOST_BYTES } from "./warehouse/limits.ts";
 
@@ -56,6 +57,8 @@ const ALLOWED = {
   ],
   /** Only the list of events of one calendar. */
   google_calendar: [["GET", /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/[^/]{1,300}\/events$/]],
+  /** One published calendar. The long code in its address is the key. */
+  outlook_calendar: PUBLISHED.map((form): Rule => ["GET", form]),
   /** Only questions about one account, and the list of accounts. Changes go to other addresses there, which all end in ":mutate" or the like. */
   google_ads: [
     ["GET", /^https:\/\/googleads\.googleapis\.com\/v26\/customers:listAccessibleCustomers$/],
@@ -174,7 +177,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

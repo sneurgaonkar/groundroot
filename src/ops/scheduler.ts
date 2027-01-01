@@ -19,7 +19,7 @@ import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { retireOldConnections } from "../connectors/index.ts";
 import { dropOldFiles } from "../learn/files.ts";
 import { modules } from "../modules/index.gen.ts";
-import { handleDeadRuns, syncActivity, syncAll, syncSignups } from "../sync/index.ts";
+import { handleDeadRuns, syncActivity, syncAll, syncCalendars, syncSignups } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
@@ -75,7 +75,7 @@ export const coreJobs: Job[] = [
   { name: "start_copy", schedule: { at: "06:30" }, tables: ["sources", "jobs"], run: ({ env, db, now }) => copyAgain(env, db, now) },
   { name: "morning_briefs", schedule: { at: "06:15" }, tables: BRIEF_TABLES, run: morningBriefs },
   // Half an hour before the evening's briefs, so that they know today's new meetings.
-  { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncAll(env, db, now, "google_calendar") },
+  { name: "sync_calendars", schedule: { at: "17:30" }, tables: SYNC, run: ({ env, db, now }) => syncCalendars(env, db, now) },
   // Every few hours while people work. The nights read it too, together with the records it belongs to.
   ...(["07:10", "11:10", "15:10", "19:10"] as const).map((at): Job => ({ name: `sync_activity_${at.slice(0, 2)}`, schedule: { at }, tables: SYNC, run: async ({ env, db, now }) => { await Promise.all([syncActivity(env, db, now), syncSignups(env, db, now)]); } })),
   // After new calls were read. Ask searches by meaning too, so it goes on when the Voices page is off.

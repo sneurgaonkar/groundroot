@@ -4,7 +4,8 @@
 // rules are in code and their numbers in an approved fact. It says nothing at
 // all unless the CRM tells us about emails, calls and meetings, because what we
 // can't see could have happened anyway.
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { CALENDAR_KINDS } from "../connectors/index.ts";
 import { isSyncLate } from "../connectors/late.ts";
 import { addBusinessDays, addDays, daysBetween, instantOf, localDay } from "../core/dates.ts";
 import { domainOf, FREE_MAIL } from "../core/domains.ts";
@@ -237,7 +238,7 @@ function together(found: readonly Found[], zone: string): Followup[] {
 /** Does the CRM tell us enough to say that nobody answered? The list and the time to a first answer both ask this. */
 export async function knowsAnswers(ctx: MetricsContext): Promise<{ knowledge: Knowledge }> {
   const { db, now } = ctx;
-  const connected = db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
+  const connected = db.select().from(sources).where(and(inArray(sources.kind, [...CALENDAR_KINDS]), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
   // The next meeting can also stand in a calendar.
   const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
   const [calendars, knowledge] = await Promise.all([connected, readKnowledge(ctx, wanted)]);

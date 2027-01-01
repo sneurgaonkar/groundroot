@@ -12,7 +12,7 @@ test("every way to connect says what is read and who sees it", () => {
       // The tool itself, and no company in between.
       expect(names).toHaveLength(route === "direct" ? 2 : 1);
       // A key keeps working at the tool after a disconnect here, and the owner has to know.
-      if (route === "direct") expect(note.wider).toMatch(/To end .* for good, also (delete|remove) /);
+      if (route === "direct") expect(note.wider).toMatch(/To end .* for good, also (delete|remove|unpublish) /);
     }
   }
 });

@@ -15,7 +15,7 @@ import { Channels } from "./channels.tsx";
 import { CalendarFile, Calendars } from "./calendars.tsx";
 import { Upload } from "./upload.tsx";
 import { Icon } from "../../web/icons.tsx";
-import { bringsData, chatOf, isAsked, isUploadedCalls, picksWhat, readsSheets, trailOf, withArticle } from "./words.ts";
+import { bringsData, chatOf, isAsked, isUploadedCalls, picksWhat, readsCalendar, readsSheets, trailOf, withArticle } from "./words.ts";
 
 export type Start = { step: "paste" | "choose" | "sheet" | "file" };
 export type Next = Returns<"connect">;
@@ -43,7 +43,7 @@ export function Connect({ tool, start, onClose, refresh, wait }: Props) {
       {at.step === "choose" && (tool.choice!.what === "tables" ? <Tables tool={tool} id={id} go={go} onClose={onClose} /> : tool.choice!.what === "steps" ? <SignupSteps id={id} go={go} onClose={onClose} /> : tool.choice!.what === "channels" ? <Channels id={id} go={go} onClose={onClose} /> : tool.choice!.what === "calendars" ? <Calendars tool={tool} id={id} go={go} onClose={onClose} /> : <Choose tool={tool} id={id} go={go} onClose={onClose} />)}
       {at.step === "sheet" && <Sheet tool={tool} id={id} go={go} onClose={onClose} />}
       {at.step === "paste" && <Paste tool={tool} go={go} onClose={onClose} />}
-      {at.step === "file" && (tool.kind === "google_calendar" ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
+      {at.step === "file" && (readsCalendar(tool) ? <CalendarFile tool={tool} refresh={refresh} onClose={onClose} /> : <Upload tool={tool} refresh={refresh} wait={wait} onClose={onClose} />)}
       </OnTrail>
     </Dialog>
   );

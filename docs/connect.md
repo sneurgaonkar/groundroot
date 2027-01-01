@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, Microsoft Teams, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
+| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
 | **A file** (HubSpot, Salesforce, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -242,7 +242,38 @@ Google's own guide is [Share your calendar with someone](https://support.google.
 
 ### Use a calendar file
 
-Press **Use a file instead** beside Google Calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
+Press **Use a file instead** beside Google Calendar or Outlook calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
+
+## Outlook calendar
+
+**Brings and leaves out:** the same as [Google Calendar](#google-calendar).
+**Shares:** nothing new. Microsoft sends the whole published calendar, and Groundroot drops descriptions and places while it reads.
+
+> **Check this first.** Groundroot matches a meeting to a company by its guests. Since spring 2026, people [report](https://learn.microsoft.com/en-us/answers/questions/5927937) that Microsoft leaves guests out of published calendars. When you connect, Groundroot says so at once if your calendar names nobody. Then use [a calendar file](#use-a-calendar-file).
+
+1. Open [Outlook on the web](https://outlook.office.com/calendar/). Each person does this for their own calendar, if they agree to it.
+2. Open **Settings**, **Calendar**, **Shared calendars**.
+3. Under **Publish a calendar**, pick the calendar and **Can view all details**, and press **Publish**.
+4. Copy the **ICS** link, not the HTML link.
+5. In Groundroot, press **Connect** beside Outlook calendar and paste it. For several people, paste all of their links with a space between them, 20 at most.
+
+Microsoft's own guide is [Publish and subscribe to calendars](https://learn.microsoft.com/en-us/exchange/sharing/publish-subscribe-calendars).
+
+- **Treat the link like a password.** Whoever has it can read the calendar, descriptions included, without signing in. Groundroot encrypts it and never shows it again. **To stop,** unpublish the calendar in the same settings.
+- **To add or take out a person,** press **Manage**, then **Replace the link**, and paste all the links again.
+- **A meeting that moves** has moved here by the next morning. Groundroot reads the links at night and at 5:30 PM. Microsoft doesn't say how quickly it updates them, so now and then it can take a day longer.
+- **Repeating meetings** follow their changes: times that were canceled go, and one that moved shows its new time.
+- **No "Publish a calendar" there?** An admin has turned it off, or allows less detail. They can change it in the sharing policy of Exchange.
+- **A meeting whose time zone Microsoft doesn't explain** is left out and named, never guessed.
+- Nobody has tried this with a real Outlook yet, only with made-up calendars in the same form.
+
+### If a link isn't enough
+
+A company that may not publish calendars, or whose links name no guests, needs an app that its Microsoft admin registers. **Groundroot can't use one yet.** This is what it would take:
+
+- An app registration in Microsoft Entra, with its tenant ID, client ID and a secret or certificate. A secret runs out, after 24 months at most, so someone has to renew it.
+- The right to read calendars, `Calendars.Read`, limited to named mailboxes with [role-based access for applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) in Exchange Online. Granted in Entra as well, it would open every mailbox in the company, because the two add up.
+- Two more addresses on Groundroot's list: `login.microsoftonline.com` for a token, and `graph.microsoft.com` to read one person's [calendar view](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview), asked for titles, times and guests only.
 
 ## Fireflies
 
@@ -468,6 +499,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
 - **Slack notes:** your Slack app, Incoming Webhooks.
+- **Outlook calendar:** each person unpublishes their calendar in Outlook, under Shared calendars.
 - **Microsoft Teams:** the workflow, in Teams under Workflows.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
@@ -497,6 +529,8 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | None of the calendars is shared any more | Someone stopped sharing, or only shares free and busy times. Follow [Share a calendar](#share-a-calendar) again |
 | Some calls were left out | The note under the tool names them, and says why. A call that failed is tried again. One without a transcript yet is looked at again for five days |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
+| Outlook no longer shows a calendar at this link | The calendar was unpublished, or published again, which makes a new link. Copy the ICS link again |
+| The calendar doesn't say who is invited | It is published with too little detail, or Microsoft [leaves guests out](#outlook-calendar). What was there stays until it can be read again |
 | Teams no longer accepts notes | The workflow was deleted, turned off, or is open only to people who are signed in. Look at it in Teams under **Workflows**, or make a new one, and connect again |
 | Teams is connected, and no note arrives | The workflow took it and couldn't post it. Its latest runs in Teams say why |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |

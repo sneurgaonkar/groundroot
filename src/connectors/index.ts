@@ -22,6 +22,7 @@ import { kindOf, openSettings, routeOf, sealSettings } from "./settings.ts";
 import { getWorkspace } from "../core/settings.ts";
 import { savedRules } from "../signups/shape.ts";
 import { pickerFor } from "../current/pick.ts";
+import { outlookConnector, tidyCalendarLinks } from "./outlook/index.ts";
 import { channelsConnector, tidySlackToken } from "./slack-channels/index.ts";
 import { posthogConnector } from "./posthog/index.ts";
 import { tidyPosthogKey } from "./posthog/key.ts";
@@ -40,7 +41,7 @@ export { recordLink } from "./hubspot/links.ts";
 export { connectedChat, postNote, wasTaken } from "./notes.ts";
 export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 export { ACTIVITY_WORDS, TOOLS } from "./tools.ts";
-export { ACTIVITY_KINDS, ANSWER_KINDS, isAnswerKind, TEXT_KINDS, textFlag, type TextKind } from "./types.ts";
+export { ACTIVITY_KINDS, ANSWER_KINDS, CALENDAR_KINDS, isAnswerKind, TEXT_KINDS, textFlag, type TextKind } from "./types.ts";
 export { askProvider, MOST_SEARCHES, MOST_TOKENS_OUT, STOPS_ASKING, type Said } from "./answers/index.ts";
 export type { AnswerKind, Connector, SourceRow, ToolKind } from "./types.ts";
 
@@ -70,6 +71,7 @@ function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionS
   if (kind === "fathom") return fathomConnector(settings);
   if (isAnswerKind(kind)) return answersConnector(kind, settings);
   if (kind === "slack") return slackConnector(settings);
+  if (kind === "outlook_calendar") return outlookConnector(settings);
   if (kind === "teams") return teamsConnector(settings);
   if (kind === "slack_channels") return channelsConnector(settings, () => pickerFor(db));
   if (kind === "posthog") return posthogConnector(settings, async () => { const { signupRulesJson, timeZone } = await getWorkspace(db); return { rules: savedRules(signupRulesJson), zone: timeZone }; });
@@ -82,7 +84,7 @@ const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "goog
 const GOOGLE_KEYS: readonly ToolKind[] = [...GOOGLE, ...Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind)];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string, address?: string, clientId?: string): string =>
-  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "teams" ? tidyTeamsAddress(pasted) : kind === "outlook_calendar" ? tidyCalendarLinks(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "salesforce" ? tidySalesforceKey(pasted, address, clientId) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
 /** The same file from Google, whose address also has to name the project that pays. */
 function tidyWarehouseKey(pasted: string): string {
   const key = tidyGoogleKey(pasted);

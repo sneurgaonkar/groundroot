@@ -124,6 +124,12 @@ export const TOOLS: Record<ToolKind, Tool> = {
     // An .ics file has a fixed form, so there are no columns to match. See ics/routes.ts.
     uploads: [{ object: "meetings", title: "Calendar", columns: [] }],
   },
+  outlook_calendar: {
+    kind: "outlook_calendar", title: "Outlook calendar", description: "Who your team meets, and when, if your team uses Outlook.",
+    brings: "Meetings with people from outside, matched to your companies, and a short brief the evening before.",
+    routes: ["direct", "csv"], objects: ["meetings"], choice: null,
+    uploads: [{ object: "meetings", title: "Calendar", columns: [] }],
+  },
   google_ads: {
     kind: "google_ads", title: "Google Ads", description: "What you spend on Google Ads, and what Google says it brought.",
     brings: "Spend, clicks and conversions by campaign, keyword, search term and landing page, one total a day.",

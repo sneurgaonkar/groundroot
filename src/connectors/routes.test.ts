@@ -11,7 +11,7 @@ import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
 import { buildConnectionRoutes, type ConnectionHelpers } from "./routes.ts";
 import { openSettings, RETIRED_KEY_KIND, RETIRED_ROUTE, sealSettings } from "./settings.ts";
-import { answerWith, GOOGLE_EMAIL, googleFile, json, oldSource, SLACK_ADDRESS, TEAMS_ADDRESS } from "./test-helpers.ts";
+import { answerWith, GOOGLE_EMAIL, googleFile, json, oldSource, OUTLOOK_LINK, SLACK_ADDRESS, TEAMS_ADDRESS } from "./test-helpers.ts";
 import { TryAgain, type Choice, type ConnectionSettings, type SourceRow, type Status } from "./types.ts";
 
 const ORIGIN = "https://hub.example";
@@ -233,7 +233,7 @@ test("a key that sees nothing yet is kept, so that the owner can let it in and l
 });
 
 test("a wrong file or address is refused before anything is sent, and the answer never repeats it", async () => {
-  for (const [kind, text, code] of [["google_analytics", '{"type":"authorized_user","note":"planted"}', "google_key_form"], ["search_console", "planted", "google_key_form"], ["slack", "https://hooks.slack.com.planted.example/services/T0/B0/x", "slack_address_form"], ["teams", "https://x.environment.api.powerplatform.com.planted.example/workflows/1", "teams_address_form"]] as const) {
+  for (const [kind, text, code] of [["google_analytics", '{"type":"authorized_user","note":"planted"}', "google_key_form"], ["search_console", "planted", "google_key_form"], ["slack", "https://hooks.slack.com.planted.example/services/T0/B0/x", "slack_address_form"], ["teams", "https://x.environment.api.powerplatform.com.planted.example/workflows/1", "teams_address_form"], ["outlook_calendar", "https://outlook.office365.com.planted.example/owa/calendar/x/y/calendar.ics", "outlook_link_form"]] as const) {
     const { body } = await connect(kind, "direct", text);
     expect(body.error.code).toBe(code);
     expect(JSON.stringify(body)).not.toContain("planted");
@@ -287,6 +287,15 @@ test("Teams: the same, and its address never comes back", async () => {
   expect((await only()).settings).toEqual({ key: TEAMS_ADDRESS });
   expect(await shown("teams")).toMatchObject({ state: "connected", choice: null, email: null });
   expect(JSON.stringify(await shown("teams"))).not.toMatch(/powerplatform|sig=/);
+});
+
+test("Outlook: starts loading once its links work, and they never come back", async () => {
+  const second = OUTLOOK_LINK.replaceAll("2c", "4d");
+  expect((await connect("outlook_calendar", "direct", `${OUTLOOK_LINK}\n${second}`)).body.next).toBe("syncing");
+  expect((await only()).settings).toEqual({ key: `${OUTLOOK_LINK} ${second}` });
+  const seen = await shown("outlook_calendar");
+  expect(seen).toMatchObject({ choice: null, email: null });
+  expect(JSON.stringify(seen)).not.toMatch(/owa|calendar\.ics/);
 });
 
 test("Google's own reasons reach the page in words", async () => {

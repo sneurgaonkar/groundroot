@@ -4,7 +4,7 @@ import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, 
 import type { z } from "zod";
 import { NO_WRITES, routeOf, type SourceRow } from "../connectors/index.ts";
 import { readsSheet, syncs, TOOLS } from "../connectors/tools.ts";
-import { type ObjectName, type ToolKind } from "../connectors/types.ts";
+import { isCalendar, type ObjectName, type ToolKind } from "../connectors/types.ts";
 import type { syncView } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -80,6 +80,8 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
 
 /** Starts a sync for every tool that syncs by itself. One that can't start doesn't stop the others. `only` picks one kind of tool. */
 export const syncAll = (env: Env, db: Db, now: Date, only?: ToolKind): Promise<void> => startEach(env, db, now, (source) => !only || source.kind === only);
+/** In the early evening too, so that the briefs for tomorrow know what moved today. */
+export const syncCalendars = (env: Env, db: Db, now: Date): Promise<void> => startEach(env, db, now, (source) => isCalendar(source.kind));
 /** Signups come in every few hours too. PostHog is asked for all of them again, which is two questions for a small product. */
 export const syncSignups = (env: Env, db: Db, now: Date): Promise<void> => syncAll(env, db, now, "posthog");
 /** The same during the day, for the activity that an owner picked. */

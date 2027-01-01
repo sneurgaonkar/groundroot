@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readCalendar } from "./read.ts";
+import { readCalendar, readMeetings } from "./read.ts";
 
 const NEAR = { from: new Date("2027-02-22T00:00:00Z"), to: new Date("2027-03-16T00:00:00Z"), zone: "America/New_York", me: "maya@harborlane.example", own: new Set(["harborlane.example"]) };
 const GUEST = "ATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@larkhollow.example";
@@ -57,6 +57,16 @@ test("understands a time zone that Outlook names in its own way and explains in 
   const zone = ["BEGIN:VTIMEZONE", "TZID:Customized Zone", "BEGIN:STANDARD", "DTSTART:16011104T020000", "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11", "TZOFFSETFROM:-0600", "TZOFFSETTO:-0700", "END:STANDARD", "BEGIN:DAYLIGHT", "DTSTART:16010311T020000", "RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3", "TZOFFSETFROM:-0700", "TZOFFSETTO:-0600", "END:DAYLIGHT", "END:VTIMEZONE"];
   // The clocks change on March 14.
   expect(times(...zone, ...event("before", ";TZID=Customized Zone:20270312T090000"), ...event("after", ";TZID=Customized Zone:20270315T090000"))).toEqual(["2027-03-12T16:00", "2027-03-15T15:00"]);
+});
+
+test("a calendar that is read each night says what is in it, and never names an old entry it can't place", () => {
+  const all = (...lines: string[]) => readMeetings(file(...lines), { ...NEAR, zone: null });
+  const found = all(...event("old", ";TZID=Customized Time Zone:20250302T100000"), ...event("near", ";TZID=Customized Time Zone:20270302T100000"), ...event("floating", ":20270302T100000"), ...event("sure", ":20270302T150000Z"));
+  // Without a zone nobody knows when it is, so it is left out and not guessed.
+  expect(found.records.map((one) => one.externalId)).toEqual(["sure"]);
+  expect(found.skipped.map((one) => one.ref)).toEqual(["Entry 2", "Entry 3"]);
+  expect(all()).toEqual({ records: [], skipped: [], entries: 0, saysWho: false, nameless: 0 });
+  expect(all("BEGIN:VEVENT", "UID:x", "SUMMARY:Busy", "DTSTART:20270302T150000Z", "END:VEVENT")).toMatchObject({ records: [], entries: 1, saysWho: false });
 });
 
 test("a file that can't help says why", () => {
