@@ -1,9 +1,9 @@
 // Every page in its four states: loading, empty, error, and late or partial.
 import { NO_KEYS } from "./assistant-answers.ts";
 import { NO_NUMBERS } from "./board.ts";
-import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, withAsk, withNumbers, YOUR_DATA } from "./mock.ts";
+import { type Answers, askPage, EMPTY_HOME, expect, homePage, NEVER, numbersPage, OWNER, READER, reviewModule, REFUSED, test, VISITOR, TOKEN, BACKUPS, ALERT, EVENTS, HEALTH, withAsk, withNumbers, YOUR_DATA } from "./mock.ts";
 
-const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, stored: [], aiSpendUsd: 0, jobs: [], sources: [], errors: [] };
+const EMPTY_HEALTH = { ok: true, version: "0.0.1", databaseBytes: null, databaseLimitBytes: 1e10, stored: [], aiSpendUsd: 0, jobs: [], sources: [], errors: [], place: { region: null, answerMs: 0, isFarFromYou: false } };
 const noSample = { ...OWNER, sampleLoaded: false };
 
 const pages: { path: string; title: string; key: keyof Answers; answers: Answers; empty: string; next?: { role: "link" | "button"; name: string } }[] = [
@@ -74,6 +74,31 @@ test("one failing part doesn't take the rest of the page with it", async ({ page
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page.getByText("48 MB of 10 GB used")).toBeVisible();
   await expect(page.getByText("Late", { exact: true })).toBeVisible();
+});
+
+test("Health says where the data is, and why pages may be slow", async ({ page, api }) => {
+  const server = await api();
+  await page.goto("/health");
+  await expect(page.getByText("Your main database is in this region: North America, west. The app waited 4 ms for its last answer.")).toBeVisible();
+  await expect(page.getByText(/pages may open more slowly for you|pages open slowly/)).toHaveCount(0);
+  server.now({ health: { ...HEALTH, place: { region: "weur", answerMs: 140, isFarFromYou: true } } });
+  await page.reload();
+  await expect(page.getByText("You seem to be far from there, so pages may open more slowly for you than for people nearby.")).toBeVisible();
+  await expect(page.getByText(/That's long, so pages open slowly\./)).toBeVisible();
+  server.now({ health: { ...HEALTH, place: { region: null, answerMs: 0, isFarFromYou: false } } });
+  await page.reload();
+  await expect(page.getByText("Cloudflare doesn't say right now where your database is. The app waited less than 1 ms for its last answer.")).toBeVisible();
+});
+
+test("the first page tells an owner where the data is, while moving is still easy", async ({ page, api }) => {
+  const server = await api({ session: noSample });
+  await page.goto("/welcome");
+  await expect(page.getByText(/Your data is kept in this region: North America, west\./)).toBeVisible();
+  await expect(page.getByRole("link", { name: "move it (opens a new tab)" })).toHaveAttribute("href", /runbook\.md#move-the-data-to-another-region$/);
+  server.now({ health: { ...HEALTH, place: { ...HEALTH.place, region: null } } });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Load the sample company" })).toBeVisible();
+  await expect(page.getByText(/kept in this region/)).toHaveCount(0);
 });
 
 test("what is on screen stays, with a note, when refreshing it fails", async ({ page, api }) => {

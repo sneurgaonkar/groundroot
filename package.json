@@ -15,6 +15,9 @@
       },
       "ENCRYPTION_SECRET": {
         "description": "Make up a password of **at least 32 characters** and save it in your password manager. It protects saved keys and backups. Nobody can recover it."
+      },
+      "TEAM_REGION": {
+        "description": "Where does most of your team work? Your data is then kept near them, so that pages open quickly. Type one of these: **North America, west**, **North America, east**, **Western Europe**, **Eastern Europe**, **Asia**, **Australia and New Zealand** or **Not sure**. In South America, North America, east is the nearest. In Africa, it's Western Europe. In the Middle East, it's Eastern Europe. This is only about speed. It's no promise that data stays in a country."
       }
     }
   },

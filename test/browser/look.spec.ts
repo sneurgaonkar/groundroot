@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
-import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
+import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 import { dark } from "./looks.ts";
 
 const alerts = { alerts: [ALERT] };
@@ -76,6 +76,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["everything deleted", "/your-data", { deleteEverything: { left: ["HubSpot", "Slack"], copy: null } }, async (page) => { await page.getByLabel("Type Harbor Lane Software to confirm").fill("Harbor Lane Software"); await page.getByRole("textbox", { name: "Your password" }).fill("tangerine bicycle parade"); await page.getByRole("textbox", { name: "Code" }).fill("123456"); await page.getByRole("button", { name: "Delete everything" }).click(); await page.getByRole("heading", { name: "Your data is being deleted" }).waitFor(); }],
   ["activity log", "/activity"],
   ["health", "/health", { alerts }],
+  ["health, far from the database", "/health", { health: { ...HEALTH, place: { region: "oc", answerMs: 140, isFarFromYou: true } } }],
   ["runs", "/runs"],
   ["help", "/help"],
   ["a help page with tables", "/help/what-it-is"],

@@ -46,7 +46,7 @@ Try these in order:
 2. **Ask another owner.** They open **Settings**, then **People**, and choose **Reset two-step sign-in** next to your name. You're signed out everywhere, and your password alone lets you in again. Every owner sees a note about it for a week. If you're an owner or editor, you set it up again right away.
 3. **You're the only owner, and the codes are gone too.** Groundroot itself has no way back, on purpose: a way around the second step would also be open to a thief. But whoever can sign in to your Cloudflare account can turn it off for one person. You still need your password.
 
-For the third way, open **Storage & databases, D1** in Cloudflare, choose the database named after your Worker, and open its **Console**. Don't choose the one whose name ends in `-search`. Replace the address in all four lines with your own, in small letters, and run them:
+For the third way, open **Storage & databases, D1** in Cloudflare, choose the database named after your Worker, and open its **Console**. Don't choose the one with `-search` in its name. If there are two others, open your Worker, then **Bindings**, to see which one is `DB`. Replace the address in all four lines with your own, in small letters, and run them:
 
 ```sql
 DELETE FROM two_factor WHERE user_id IN (SELECT id FROM user WHERE email = 'you@company.example');
@@ -103,12 +103,42 @@ If they turn up again later, a tool has a new record with another email, or a ne
 
 Setup says that this Groundroot is still being deleted. It takes a few minutes, and up to half an hour if a step failed, because it starts again by itself. If it still says so after an hour, open your Worker in Cloudflare and look at **Workflows**.
 
+## Pages are slow
+
+An owner opens **Settings**, then **Health**, and looks at **Where your data is**.
+
+- **The answer took long** (60 ms or more, and it stays like that when you reload): the app runs far from its database. Run the install line or the last build again. It looks where the database is and puts the app beside it. If someone set `placement` in `wrangler.jsonc`, that one stays, so check that first.
+- **You are far from there:** only you, or your whole team? If it's the whole team, think about moving the data.
+
+## Move the data to another region
+
+A database can't change its region. So you make new ones in the right region and restore a backup there. **This hasn't been rehearsed on a live account yet.** Your old databases stay as they are until you delete them, so you can go back at any point.
+
+If this Groundroot is new and holds nothing you want to keep, leave out steps 1, 2 and 6, and set it up again.
+
+1. Tell everyone to stop working in Groundroot for now. What is added after step 2 isn't in the new one.
+2. Open **Settings**, press **Back up now**, and download the backup when it's done. Have your `ENCRYPTION_SECRET` and `SETUP_CODE` ready.
+3. In a terminal, in the folder with the code (`.groundroot/app` in your home folder, or your copy from GitHub), make two databases. Use the code of your region: `wnam` and `enam` for North America west and east, `weur` and `eeur` for Western and Eastern Europe, `apac` for Asia, `oc` for Australia and New Zealand. If your Worker has another name, use that in place of `groundroot`.
+
+   ```sh
+   npx wrangler login
+   npx wrangler d1 create groundroot-db-moved --location=weur --update-config=false
+   npx wrangler d1 create groundroot-search-moved --location=weur --update-config=false
+   ```
+
+4. Each command prints a `database_id`. In `wrangler.jsonc`, at the top and not under `staging`, put the two IDs at `DB` and `SEARCH`. Keep a note of the old ones.
+5. Run `npm run deploy`. With the Deploy button, commit the change on GitHub instead, and Cloudflare runs it. The log says in which region your data is now. The app opens as a new, empty one.
+6. Open it and [restore the backup](restore.md#restore-a-backup-into-a-new-install). Read there what doesn't come back by itself, such as automations and keys for AI assistants.
+7. Look around for a few days. Then delete the two old databases in Cloudflare, under **D1**. Check the IDs first. Cloudflare can bring a deleted one back for 7 days. From then on, never go back to a version from before the move: it looks for the old ones.
+
+To go back before step 7, put the old IDs back and deploy again. With the install line, later upgrades stay with the databases that the running version uses, so there is nothing to keep in `wrangler.jsonc`.
+
 ## I want to stop using Groundroot
 
 1. Make an export under **Settings, Your data** and download it, if you want a copy.
 2. On the same page, choose **Delete everything**. The last page names the tools whose key still works. [Delete each key](connect.md#disconnect-and-delete) where you made it.
 3. In Cloudflare, open **Workers & Pages**, choose your Worker, then **Settings**, and delete it.
-4. Under **D1**, delete both databases. One has your Worker's name, and the other ends in `-search`. Cloudflare can bring them back for 7 days.
+4. Under **D1**, delete both databases. One has your Worker's name, and the other has `-search` in its name. If the data was ever moved to another region, there are up to four. Cloudflare can bring them back for 7 days.
 5. Under **R2**, delete the bucket that ends in `-files`. Under **Queues**, delete the two that end in `-jobs` and `-jobs-failed`.
 6. Delete your copy on GitHub, and the values you saved in your password manager.
 

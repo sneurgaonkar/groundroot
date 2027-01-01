@@ -200,6 +200,21 @@ test("health shows the owner jobs, sources, errors, size and this month's AI spe
   });
 });
 
+/** The database, saying where it is as it does on Cloudflare. */
+const kept = (served_by_region: string) => ({ ...env, DB: new Proxy(env.DB, { get: (real, key) => {
+  if (key === "batch") return async (list: D1PreparedStatement[]) => (await real.batch(list)).map((one) => ({ ...one, meta: { ...one.meta, served_by_region, served_by_primary: true } }));
+  const value = Reflect.get(real, key) as unknown;
+  return typeof value === "function" ? value.bind(real) : value;
+} }) });
+
+test("health says where the database is, and only what Cloudflare told it", async () => {
+  await addWorkspace();
+  const here = healthView.parse((await call("GET", "/api/health", "owner")).body).place;
+  expect(here).toMatchObject({ region: null, isFarFromYou: false });
+  expect(here.answerMs).toBeLessThan(1_000);
+  expect(healthView.parse((await call("GET", "/api/health", "owner", undefined, kept("WEUR"))).body).place).toMatchObject({ region: "weur", isFarFromYou: false });
+});
+
 test("the audit log pages newest first without skipping or repeating rows that share a time", async () => {
   await db.insert(user).values({ id: "u1", name: "Leo Park", email: "leo@quillmere.example" });
   // 130 rows in only three different milliseconds.

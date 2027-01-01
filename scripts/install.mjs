@@ -13,6 +13,7 @@ import { addressState, cleanHost, isApp, isDocs, isOnCloudflare } from "./addres
 import { readConfig } from "./config.mjs";
 import { deploy, DeployError, explain, runCommand } from "./deploy.mjs";
 import { deployDocs } from "./docs.mjs";
+import { CHOICES, QUESTION, readChoice, readRegion } from "./regions.mjs";
 import { checkNode } from "./setup.mjs";
 
 const FREE = "free";
@@ -23,12 +24,16 @@ export function readOptions(args) {
     const [name, value] = [args[i], args[i + 1]];
     if (name === "--yes") options.yes = true;
     else if (name === "--no-docs") options.docs = null;
-    else if (["--domain", "--docs"].includes(name) && value && !value.startsWith("--")) {
+    else if (name === "--region" && value && !value.startsWith("--")) {
+      options.region = readRegion(value);
+      if (options.region === undefined) throw new DeployError(`The installer doesn't know the region "${value}". Use one of these, in quotes: ${CHOICES.join(" / ")}.`);
+      i++;
+    } else if (["--domain", "--docs"].includes(name) && value && !value.startsWith("--")) {
       const host = value === FREE ? FREE : cleanHost(value);
       if (!host) throw new DeployError(`"${value}" isn't an address we can use. Type it like groundroot.example.com, or "free" for one from Cloudflare.`);
       options[name.slice(2)] = host;
       i++;
-    } else throw new DeployError(`The installer doesn't know "${name}". It knows --yes, --domain, --docs and --no-docs. --domain and --docs need an address, or "free".`);
+    } else throw new DeployError(`The installer doesn't know "${name}". It knows --yes, --region, --domain, --docs and --no-docs. --domain and --docs need an address, or "free".`);
   }
   return options;
 }
@@ -100,11 +105,23 @@ export async function install({ root, home, options = { yes: false }, env, run, 
   if (listed.code !== 0 && !isNew) throw new DeployError(`We couldn't see whether Groundroot is already there, so we stopped. Nothing changed.\n${explain(listed.output)}`);
   const databases = await wrangler("d1", "list", "--json");
   if (databases.code !== 0) throw new DeployError(`We couldn't look for earlier databases, so we stopped. Nothing changed.\n${explain(databases.output)}`);
-  const hasData = json(databases.stdout)?.some(({ name }) => name === config.d1_databases[0].database_name) ?? false;
+  // One that was moved to another region has a longer name.
+  const main = config.d1_databases[0].database_name;
+  const hasData = json(databases.stdout)?.some(({ name }) => name === main || name.startsWith(`${main}-`)) ?? false;
   if (!isNew && !hasData) throw new DeployError(`There is a Worker named ${config.name} in ${account.name}, and it isn't a Groundroot: it has no database. It may be an empty one from a try that failed, or something of yours. Look at it in Cloudflare. If you don't need it, delete it there, then run this again. Nothing was changed.`);
   if (!isNew && !(await yes(`Groundroot is already in ${account.name}. Upgrade it? Your data stays.`, true))) { say("Nothing was changed."); return null; }
 
   // --- Where ---
+  // Before the database is made: later it can't be changed.
+  let region = options.region ?? null;
+  if (hasData && options.region) say("The database is there already, so it stays in its region. docs/runbook.md says how to move it.");
+  if (!hasData && options.region === undefined && !options.yes) {
+    for (;;) {
+      region = readChoice(await ask(`${QUESTION}\nType a number, or press Enter if you're not sure: `));
+      if (region !== undefined) break;
+      say("That isn't one of the numbers.");
+    }
+  }
   /** Asks until there is an address we may use. Answers the host, or null for the free one. */
   async function pick({ given, before, question, isOurs }) {
     // Ours since an earlier run, even if it doesn't answer right now.
@@ -153,7 +170,7 @@ export async function install({ root, home, options = { yes: false }, env, run, 
 
   // --- Online ---
   const tools = { root, run, fetch, resolver, sleep, say };
-  const { url, version, checked } = await parts.deploy({ ...tools, secrets: keys, domain: app.host, mayReplace: app.mayReplace });
+  const { url, version, checked } = await parts.deploy({ ...tools, secrets: keys, region, domain: app.host, mayReplace: app.mayReplace });
   if (saved?.domain && !app.host) say(`The app still answers at ${saved.domain} too. To stop that, open the Worker in Cloudflare, then Settings, Domains & Routes.`);
   const keep = (docsChoice) => { writeFileSync(`${choicesFile}.new`, JSON.stringify({ account: account.id, domain: app.host, ...(docsChoice !== undefined && { docs: docsChoice }) }, null, 2)); renameSync(`${choicesFile}.new`, choicesFile); };
   keep(docs ? before : null);

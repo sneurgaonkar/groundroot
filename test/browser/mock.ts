@@ -142,7 +142,7 @@ export const RUNS: Returns<"runs"> = {
   late: null,
 };
 export const HEALTH: Returns<"health"> = {
-  ok: true, version: "0.0.1", databaseBytes: 48_300_000, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 3.4,
+  ok: true, version: "0.0.1", databaseBytes: 48_300_000, databaseLimitBytes: 10_000_000_000, aiSpendUsd: 3.4, place: { region: "wnam", answerMs: 4, isFarFromYou: false },
   stored: [{ kind: "companies", rows: 412 }, { kind: "leads", rows: 903 }, { kind: "deals", rows: 160 }, { kind: "calls", rows: 120 }, { kind: "meetings", rows: 20 }, { kind: "campaigns", rows: 6 }],
   jobs: [
     { name: "backup.weekly", lastOkAt: at("2027-02-28", "09:00"), lastErrorCode: null, failuresInARow: 0 },

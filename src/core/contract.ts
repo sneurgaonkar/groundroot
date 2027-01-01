@@ -23,6 +23,7 @@ import { signalsApi } from "./api/signals.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
 import { columnName, TABLE_KINDS, tableName } from "../connectors/warehouse/names.ts";
+import { REGION_CODES } from "./regions.ts";
 import { newSignupRules, signupRules } from "../signups/shape.ts";
 
 export { answerPart, answerSource, answerView, askedView, chatRow, readyQuestion, turnView } from "./api/ask.ts";
@@ -39,6 +40,8 @@ export const linkView = z.object({ url: z.string(), expiresAt: instant });
 export const auditView = z.object({ id, happenedAt: instant, actorName: z.string().nullable(), action: z.string(), targetKind: z.string().nullable(), targetId: z.string().nullable(), result: z.enum(["ok", "refused", "failed"]) });
 export const alertView = z.object({ id, kind: z.string(), subject: z.string(), what: z.string(), next: z.string(), openedAt: instant });
 export const backupView = z.object({ key: z.string(), createdAt: instant, bytes: z.number() });
+/** Where the main database is, as Cloudflare says with its answers. Null if it doesn't say. */
+const region = z.enum(REGION_CODES).nullable();
 export const healthView = z.object({
   ok: z.boolean(), version: z.string(), databaseBytes: z.number().nullable(), databaseLimitBytes: z.number(),
   /** Plain row counts, not metrics: those come from src/metrics. Kinds with no rows are left out. */
@@ -47,6 +50,8 @@ export const healthView = z.object({
   sources: z.array(z.object({ id, label: z.string(), kind: z.string(), status: z.string(), lastOkAt: instant.nullable(), /** For a tool with daily numbers. */ newestDay: z.iso.date().nullable(), late: z.boolean() })),
   errors: z.array(z.object({ code: z.string(), route: z.string(), version: z.string(), times: z.number(), lastSeen: instant })),
   aiSpendUsd: z.number(),
+  /** `answerMs` is how long the app waited for one small answer. `isFarFromYou` is about the person who looks, and isn't kept. */
+  place: z.object({ region, answerMs: z.number(), isFarFromYou: z.boolean() }),
 });
 export const sampleView = z.object({ loaded: z.boolean(), counts: z.record(z.string(), z.number()) });
 /** What a module's page gets. `page` is there when it isn't the module's own page. `body` has the shape the module's output.ts allows. */

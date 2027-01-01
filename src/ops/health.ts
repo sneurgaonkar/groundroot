@@ -7,10 +7,11 @@ import { API } from "../core/contract.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { route } from "../core/http.ts";
 import { log } from "../core/log.ts";
+import { isFarFrom, regionOf } from "../core/regions.ts";
 import { VERSION } from "../core/version.ts";
 import type { Db } from "../db/index.ts";
 import { aiRuns, alerts, appErrors, calls, campaigns, companies, deals, jobs, leads, meetings, sources, workspace } from "../db/schema.ts";
-import { DATABASE_LIMIT_BYTES, databaseBytes } from "./alerts.ts";
+import { askDatabase, DATABASE_LIMIT_BYTES } from "./alerts.ts";
 
 const LAST_MIGRATION = `${journal.entries.at(-1)!.tag}.sql`;
 
@@ -51,13 +52,15 @@ const healthz = route({
 
 const health = route({
   ...API.health,
-  handler: async ({ db }) => {
+  handler: async ({ db, request }) => {
     const now = new Date();
-    const [current] = await db.select().from(workspace).limit(1);
+    // Two small questions in one trip, so the time is that of the way there and back.
+    const [[current], meta] = await Promise.all([db.select().from(workspace).limit(1), askDatabase(db)]);
+    const answerMs = Date.now() - now.getTime();
+    const region = regionOf(meta);
     const zone = current?.timeZone ?? "UTC";
     const monthStart = instantOf(`${localDay(now, zone).slice(0, 7)}-01`, "00:00", zone);
-    const [bytes, healthy, [open, jobRows, sourceRows, errorRows, [spend]], stored, days] = await Promise.all([
-      databaseBytes(db),
+    const [healthy, [open, jobRows, sourceRows, errorRows, [spend]], stored, days] = await Promise.all([
       isHealthy(db),
       db.batch([
         db.select({ id: alerts.id }).from(alerts).where(isNull(alerts.closedAt)).limit(1),
@@ -73,13 +76,14 @@ const health = route({
     return {
       ok: healthy && open.length === 0,
       version: VERSION,
-      databaseBytes: bytes,
+      databaseBytes: meta.size_after,
       databaseLimitBytes: DATABASE_LIMIT_BYTES,
       stored,
       jobs: jobRows.map((job) => ({ name: job.name, lastOkAt: job.lastOkAt?.toISOString() ?? null, lastErrorCode: job.lastErrorCode, failuresInARow: job.failuresInARow })),
       sources: sourceRows.filter((source) => source.route === "sample" || syncs(source.kind)).map((source) => ({ id: source.id, label: source.label, kind: source.kind, status: source.status, lastOkAt: source.lastOkAt?.toISOString() ?? null, newestDay: days.get(source.id)?.day ?? null, late: isLate(source, now, days) })),
       errors: errorRows.map((error) => ({ code: error.code, route: error.route, version: error.version, times: error.times, lastSeen: error.lastSeen.toISOString() })),
       aiSpendUsd: spend?.usd ?? 0, // since the first of this month, in the workspace's time zone
+      place: { region, answerMs, isFarFromYou: isFarFrom(region, request.cf as IncomingRequestCfProperties | undefined) },
     };
   },
 });

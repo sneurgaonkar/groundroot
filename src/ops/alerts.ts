@@ -173,10 +173,9 @@ function wordsFor(alert: { kind: string; subject: string }, names: Map<string, s
   return { subject, what: words.what(subject), next: words.next };
 }
 
-/** D1 reports the size with every answer. */
-export async function databaseBytes(db: Db): Promise<number> {
-  return (await db.run(sql`select 1`)).meta.size_after;
-}
+/** D1 reports its size and place with every answer. */
+export const askDatabase = async (db: Db) => (await db.run(sql`select 1`)).meta;
+export const databaseBytes = async (db: Db): Promise<number> => (await askDatabase(db)).size_after;
 
 const listAlerts = route({
   ...API.alerts,
