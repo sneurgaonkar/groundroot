@@ -570,7 +570,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 
 ### Environments, tests and deploys
 
-- **Four places:** a laptop, a Preview per pull request, staging, and production. Only made-up data exists outside production. For the maintainer, "production" is the public demo. For everyone else, it's their own install.
+- **Four places:** a laptop, a Preview per pull request, staging, and production. Only made-up data exists outside production. The maintainer builds Groundroot and doesn't run a company on it, so there is no production of our own for now. Staging is where we test. A public demo may come later. For everyone else, it's their own install.
 - **Each has its own D1, R2, queue, keys and connection account.** Cloudflare's settings for these aren't shared between environments, so CI MUST fail if two environments name the same database.
 - **On every pull request:** type check, unit tests in Cloudflare's local runtime, migration test, browser tests, accessibility checks, connector and AI checks against recorded answers, license check, secret, dependency and code scans, and a dry-run deploy. None of these needs a secret, so they run the same for a stranger's fork. Checks against live tools and live AI run on `dev`, after the merge. GitHub gives [code and secret scanning](https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security) to public repos for free.
 - **Unfinished work** sits behind a module switch that is off, so `dev` can go to `main` at any time.
@@ -592,7 +592,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 2. When checks pass, merge. `dev` deploys to staging by itself, and a short live test runs there.
 3. At the end of a phase, or for any smaller release, open a pull request from `dev` to `main`. It lists what changed, the staging results and the release notes.
 4. The maintainer reads it and merges. That merge is the approval. An AI assistant never merges into `main`.
-5. `main` deploys to production and a live test runs. If it passes, that exact commit gets a version tag. The first release is `v0.1.0`. Every version before `v1.0.0` is an alpha, and its release page says so. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
+5. That exact commit gets a version tag. If there is a production of our own, it deploys there first, and a live test has to pass. The first release is `v0.1.0`. Every version before `v1.0.0` is an alpha, and its release page says so. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
 
 **How the branches stay safe**
 

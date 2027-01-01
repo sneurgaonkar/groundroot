@@ -1,7 +1,9 @@
 name: Deploy production
 
-# Runs only after a merge to `main`, and only in the source repo. When the live
-# test passes, that exact commit gets the version's tag and a release page.
+# Runs only after a merge to `main`, and only in the source repo. That exact
+# commit gets the version's tag and a release page. With a production of our
+# own, only after its live test passed. Without one, staging and the checks
+# before the merge are the test.
 on:
   push:
     branches: [main]
@@ -25,6 +27,8 @@ jobs:
     outputs:
       # Set by the last step, so it's empty when anything was skipped or failed.
       live: ${{ steps.done.outputs.live }}
+      # "true" only if there are no production keys at all.
+      none: ${{ steps.keys.outputs.none }}
     steps:
       - name: Check that production is set up
         id: keys
@@ -34,9 +38,13 @@ jobs:
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$CLOUDFLARE_API_TOKEN" ] || [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error title=Production is half set up::One of CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID is missing, so nothing was deployed or released. Add it under Settings, Environments, production, or remove the other one to release without a production."
+            exit 1
           else
-            message="Production is not set up yet, so NOTHING WAS DEPLOYED. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings, Environments, production."
-            echo "::notice title=Not set up yet::$message"
+            echo "none=true" >> "$GITHUB_OUTPUT"
+            message="There is no production of our own, so NOTHING WAS DEPLOYED. The release goes on. To have one, add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings, Environments, production."
+            echo "::notice title=No production::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,7 +105,7 @@ jobs:
   release:
     name: tag the release
     needs: deploy
-    if: needs.deploy.outputs.live == 'true'
+    if: needs.deploy.outputs.live == 'true' || needs.deploy.outputs.none == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
