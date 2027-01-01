@@ -6,6 +6,8 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 The first release, and an alpha. Look around with the made-up company, or use a test account. **Don't put real customer data in it yet:** an outside security test and a few companies trying it out come first. Things can still change between versions. New here? Read [what Groundroot is](https://github.com/sneurgaonkar/groundroot/blob/main/docs/guide/what-it-is.md) and [your first hour](https://github.com/sneurgaonkar/groundroot/blob/main/docs/guide/get-started.md).
 
+- Install with one line in a terminal. It signs you in to Cloudflare, asks for an address, makes the secret keys and puts Groundroot online. Run it again to upgrade. It never deletes data, and takes an address that is in use only if you say so.
+- The docs as a website of their own, for example on docs.example.com. The installer offers it, and it holds nothing about your company.
 - Set up the Brain from your website. Type its address, add your help docs or files, and Groundroot reads them, looks at what others say about you and your competitors, and drafts facts with their sources. You approve them part by part: Overview, Product, Features, FAQ, Sales enablement, Competitors, Go-to-market and How we count.
 - Help, at the top of every page. It opens the page about what you are looking at: what it is good for, the steps, and what it does not do. Sixteen short pages, the same ones as in docs/guide.
 - Documents and drafts show tables as tables.

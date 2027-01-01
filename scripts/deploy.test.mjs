@@ -317,6 +317,31 @@ test("the index fits what the app's model gives", () => {
   assert.equal(Number(/dimensions: (\d+)/.exec(text)[1]), VECTORS.dimensions);
 });
 
+test("an address of their own is connected, and one in use is never taken over", async (t) => {
+  const missing = async () => { throw Object.assign(new Error("no"), { code: "ENOTFOUND" }); };
+  const resolver = (taken) => ({ resolve4: taken ? async () => ["192.0.2.1"] : missing, resolve6: missing, resolveCname: missing });
+  const domain = "groundroot.example.com", routes = [{ pattern: domain, custom_domain: true }];
+  const shop = (fetch) => async (address) => (String(address).startsWith(`https://${domain}`) ? new Response("A shop") : fetch(address));
+  const live = async () => Response.json({ ok: true, version: "0.0.2" });
+
+  const free = world(t, { installed: false });
+  assert.equal((await free.start({ domain, resolver: resolver(false) })).url, `https://${domain}`);
+  assert.deepEqual(free.state.configs.at(-1).routes, routes);
+
+  const first = world(t, { installed: false });
+  await assert.rejects(first.start({ domain, resolver: resolver(true), fetch: shop(live) }), /so we stopped\. Nothing changed/);
+  assert.ok(!first.ran("migrations apply") && !first.ran("wrangler deploy "));
+
+  // An upgrade may be what repairs the app behind that address, so it goes on and leaves the addresses alone.
+  const upgrade = world(t);
+  assert.equal((await upgrade.start({ domain, resolver: resolver(true), fetch: shop(live) })).url, URL_LIVE);
+  assert.ok(upgrade.state.configs.every((config) => config.routes === undefined));
+
+  const said = world(t, { installed: false });
+  await said.start({ domain, mayReplace: true, resolver: resolver(true) });
+  assert.deepEqual(said.state.configs.at(-1).routes, routes);
+});
+
 test("only staging says where it runs, because only its database has a known place", () => {
   const config = readConfig(new URL("../wrangler.jsonc", import.meta.url));
   assert.deepEqual(config.env.staging.placement, { region: "aws:us-west-2" });

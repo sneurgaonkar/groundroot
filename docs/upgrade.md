@@ -4,6 +4,16 @@ You choose when to upgrade. Nothing updates by itself.
 
 ## Get a new version
 
+**If you installed with the command,** run the same line again. It fetches the newest release and keeps your data, keys and addresses:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sneurgaonkar/groundroot/main/install.sh | bash
+```
+
+The page [what's new](../CHANGELOG.md) says what changed. "What happens when you merge" below is then what happens when you run it.
+
+**If you installed with the Deploy button:**
+
 1. Once a week, your copy on GitHub looks for a newer release. To look now, open **Actions, Update Groundroot, Run workflow**.
 2. If there is one, you get a pull request named "Update Groundroot to v...". If GitHub doesn't allow that, you get an issue with a link instead. [Install](install.md) says which setting to change.
 3. Read the notes in it. They say what's new and whether you need to do anything.

@@ -53,4 +53,13 @@ jobs:
           # Sent to Cloudflare only when the Worker doesn't have them yet.
           SETUP_CODE: ${{ secrets.SETUP_CODE }}
           ENCRYPTION_SECRET: ${{ secrets.ENCRYPTION_SECRET }}
+          # Optional, under Settings, Environments, Variables: addresses of our own.
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
         run: npm run deploy -- --env staging --smoke
+      - name: Put the docs online
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DOCS_DOMAIN: ${{ vars.DOCS_DOMAIN }}
+        run: npm run docs -- --deploy --env staging
