@@ -1,0 +1,84 @@
+// The only door to the numbers.
+import { AppError } from "../core/errors.ts";
+import { withCopyNote } from "./board.ts";
+import { loadDefinitions } from "./definitions.ts";
+import { checkPeriod, daysIn, lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
+import { prepare, readAll, readWithBridge, type Setup } from "./read.ts";
+import { rowsBehind, rowsBehindBridge } from "./rows.ts";
+import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
+import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, type MetricsContext, type MetricValue, type Period, type RowPage, type WeekPoint } from "./types.ts";
+
+export * from "./types.ts";
+export { formatValue } from "./format.ts";
+export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
+export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
+export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
+export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
+export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
+export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
+export { settingChanges, type SettingChange } from "./settings.ts";
+export { buildReport, feeding, REPORT_VERSION, reportRows, REPORTS, reportsWith, type Report, type ReportId } from "./reports/index.ts";
+export { NO_CHANNEL } from "./read.ts";
+export { type Action } from "./content/rules.ts";
+export { type Judged as JudgedArticle } from "./content/articles.ts";
+export { readArticles, wordsOfVerdict } from "./reports/content.ts";
+export { membersOf, readGroup, readGroups, resultFor, sitesFor, type Group, type GroupDetail } from "./groups/read.ts";
+export { readSearchGaps, type SearchGap } from "./reports/search.ts";
+export { readRule } from "./groups/rule.ts";
+export { USUAL_WEEKS } from "./usual.ts";
+export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
+export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";
+export { LEAST_PEOPLE, readOwnActivity, readTeamActivity, type OwnActivity, type TeamActivity } from "./team-activity.ts";
+export { readHeard, type Heard } from "./heard.ts";
+export { type PartMove, type Standout, type Standouts } from "./standouts.ts";
+
+/** Do leads and deals come from the sample company alone? With one real tool, only what isn't marked as sample counts. */
+export async function isSampleOnly(ctx: MetricsContext): Promise<boolean> {
+  const used = Object.values((await prepare(ctx, ["leads", "open_pipeline"])).sources);
+  return used.length > 0 && used.every((source) => source.route === "sample");
+}
+
+/** Any days up to today, two years at most. */
+export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {
+  checkPeriod(ctx, period);
+  const setup = await prepare(ctx, [id]);
+  return withSavedCopy(ctx, setup, (await readAll(ctx, setup, [id], [period])).get(id)![0]!);
+}
+async function withSavedCopy(ctx: MetricsContext, setup: Setup, number: MetricValue): Promise<MetricValue> {
+  const { definition: { id }, period } = number;
+  return daysIn(period) === 7 ? withCopyNote(number, savedWeek(await savedWeeks(ctx, setup, [id], [period.from]), period.from, id)) : number;
+}
+
+/** The last `weeks` whole weeks, oldest first. All are counted by today's definition. */
+export async function readWeeks(ctx: MetricsContext, id: MetricId, weeks: number): Promise<WeekPoint[]> {
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 104) throw new AppError("period_not_usable");
+  const setup = await prepare(ctx, [id]);
+  const starts = weeksUpTo(lastWeekStart(ctx), weeks).map((week) => week.from);
+  const saved = await savedWeeks(ctx, setup, [id], starts);
+  const missing = unsaved(saved, [id], starts);
+  const live = (await readAll(ctx, setup, [id], missing.map(weekFrom))).get(id)!;
+  return starts.map((start) => weekPoint(setup, saved, id, start, live[missing.indexOf(start)]));
+}
+
+/** `part` is the label of one of the number's parts. */
+export async function readRows(ctx: MetricsContext, id: MetricId, period: Period, page?: { part?: string; after?: string }): Promise<RowPage> {
+  return rowsBehind(ctx, id, checkPeriod(ctx, period), page);
+}
+
+/** The bridge, with the open pipeline it ends at. Both come from one read, because the history of deals is the slow part. */
+export async function readPipeline(ctx: MetricsContext, period: Period): Promise<{ bridge: Bridge; open: MetricValue }> {
+  checkPeriod(ctx, period);
+  const setup = await prepare(ctx, ["open_pipeline"]);
+  const { numbers, bridge } = await readWithBridge(ctx, setup, ["open_pipeline"], [period]);
+  if (!bridge) throw new AppError("no_deals_yet");
+  return { bridge, open: await withSavedCopy(ctx, setup, numbers.get("open_pipeline")![0]!) };
+}
+export const readBridge = async (ctx: MetricsContext, period: Period): Promise<Bridge> => (await readPipeline(ctx, period)).bridge;
+export async function readBridgeRows(ctx: MetricsContext, part: BridgePart | "pushed", period: Period, page?: { after?: string }): Promise<RowPage> {
+  return rowsBehindBridge(ctx, part, checkPeriod(ctx, period), page?.after);
+}
+
+export async function definitions(ctx: Pick<MetricsContext, "db">): Promise<Definition[]> {
+  const { all } = await loadDefinitions(ctx);
+  return METRICS.map((id) => all[id].definition);
+}

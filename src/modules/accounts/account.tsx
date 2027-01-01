@@ -1,0 +1,164 @@
+// One company: what is coming up, its deals, what it said, and what happened.
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import type { Returns } from "../../core/contract.ts";
+import { day, number, plural, when } from "../../web/format.ts";
+import { Icon, type IconName } from "../../web/icons.tsx";
+import { Button, Load, Section, Tag } from "../../web/parts.tsx";
+import { useSignedIn } from "../../web/session.tsx";
+import { useLoad } from "../../web/use.ts";
+import { Initial } from "./initial.tsx";
+import type { Body } from "./output.ts";
+import { CalendarNote } from "./Screen.tsx";
+import { dayOfMeeting, longDay, nearDay } from "./words.ts";
+
+type View = Returns<"account">;
+const FIRST_QUOTES = 3;
+const FIRST_DAYS = 8;
+const HAPPENED: Record<View["timeline"][number]["kind"], IconName> = { deal: "deal", call: "calls", meeting: "calendar", lead: "lead" };
+const FIT = { yes: ["good", "Yes"], no: ["bad", "No"], unknown: ["plain", "Unknown"] } as const;
+
+export function Account({ id, calendar }: { id: string; calendar: Body["calendar"] }) {
+  const account = useLoad("account", { params: { id } });
+  return (
+    <div className="account">
+      <p><Link className="back" to="/m/accounts"><Icon name="back" size={16} />All accounts</Link></p>
+      <Load from={account} name="this company" rows={8}>{(data) => <Page view={data} calendar={calendar} />}</Load>
+    </div>
+  );
+}
+
+function Page({ view, calendar }: { view: View; calendar: Body["calendar"] }) {
+  const { workspace, person, modules } = useSignedIn();
+  const { hash } = useLocation();
+  const wanted = decodeURIComponent(hash.slice(1));
+  // A link from a brief or an answer points at one deal, quote or entry.
+  useEffect(() => {
+    const target = wanted && document.getElementById(wanted);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+  }, [wanted]);
+  const briefed = person.role !== "reader";
+  const [next] = view.meetings;
+  const toBrief = (startsAt: string) => `/m/accounts?day=${dayOfMeeting(startsAt, workspace.timeZone)}`;
+  const brain = modules.some((module) => module.name === "brain" && module.enabled);
+  const at = (one: string) => ({ id: one, tabIndex: -1, className: one === wanted ? "marked" : undefined });
+  const open = view.deals.filter((deal) => deal.isOpen);
+  const facts = ([["Website", view.domain], ["Segment", view.segment], ["Staff", view.employees]] as const).filter(([, value]) => value);
+  return (
+    <>
+      <div {...at("company")} className={wanted === "company" ? "masthead marked" : "masthead"}>
+        <Initial of={view.name} large />
+        <div className="masthead-text">
+          <h2>{view.name}</h2>
+          {view.domain && <p className="muted">{view.domain}</p>}
+        </div>
+        {next && briefed && <div className="actions"><Link className="button main" to={toBrief(next.startsAt)}>Open the brief for {nearDay(dayOfMeeting(next.startsAt, workspace.timeZone), workspace.timeZone)}</Link></div>}
+      </div>
+      {view.meetings.length === 0 && <CalendarNote state={calendar} />}
+      <div className="columns">
+        <div>
+          {view.meetings.length > 0 && (
+            <Section title="Coming up">
+              <ul className="rows">{view.meetings.map((meeting) => <li key={meeting.id} {...at(`meeting-${meeting.id}`)}><span className="tile small"><Icon name="calendar" size={16} /></span><div className="row-main"><span className="row-title">{when(meeting.startsAt, workspace.timeZone)}</span><span className="muted">{meeting.title ?? "A meeting"}</span></div></li>)}</ul>
+            </Section>
+          )}
+          <Section title="Deals" note={open.length > 0 ? undefined : "None is open."}>
+            {view.deals.length === 0 ? <p className="muted">Your CRM has no deals with this company.</p> : (
+              <ul className="rows">
+                {view.deals.map((deal) => (
+                  <li key={deal.id} {...at(`deal-${deal.id}`)}>
+                    <div className="row-main"><span className="row-title">{deal.name}</span>{deal.day && <span className="muted">{deal.isOpen ? "Planned to close" : "Closed"} {day(deal.day)}</span>}</div>
+                    <div className="row-aside"><Tag tone={deal.isOpen ? "strong" : "plain"}>{deal.stage}</Tag>{deal.value ? <strong className="amount">{deal.value}</strong> : "No value"}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+          {view.promises.length > 0 && (
+            <Section title="Promises from calls" note="Picked out of what was said, by either side. We can't tell whether one was kept.">
+              <Quotes items={view.promises} at={at} all />
+            </Section>
+          )}
+          <Section title="What they said">
+            <Quotes items={view.quotes} at={at} all={view.quotes.slice(FIRST_QUOTES).some((quote) => `quote-${quote.id}` === wanted)} />
+            {view.quotes.length === 0 && <p className="muted">{view.quotesHidden ? "There are quotes, but your role sees only the ones marked safe to use. An owner can let readers see calls, in Settings." : "Nothing yet. Quotes come from calls whose recording was agreed to."}</p>}
+          </Section>
+          <Section title="What happened" note="Deal changes, calls, meetings and leads, newest first.">
+            <Timeline view={view} at={at} wanted={wanted} />
+          </Section>
+        </div>
+        <div>
+          <Section title="Details">
+            {facts.length > 0 ? <dl className="key-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl> : <p className="muted">Your CRM has no more details.</p>}
+            <div {...at("people")}>
+              {view.people.names === null || view.people.names.length === 0 ? <p>{plural(view.people.count, "contact")} in your CRM.</p> : (
+                <details className="more" open={wanted === "people" || undefined}>
+                  <summary>{plural(view.people.count, "contact")} in your CRM</summary>
+                  <ul className="contacts">{view.people.names.map((name) => <li key={name}>{name}</li>)}</ul>
+                  {view.people.count > view.people.names.length && <p className="muted">The first {number(view.people.names.length)} are shown. The rest are in your CRM.</p>}
+                </details>
+              )}
+            </div>
+          </Section>
+          <Section title="Your ideal customer" note="Checked against your approved facts, one by one. It's no score.">
+            {view.fit.length === 0 ? <p className="muted">No fact says who your ideal customer is yet. {brain && <Link to="/m/brain">Add one in Brain</Link>}</p> : (
+              <ul className="fit">
+                {view.fit.map((one) => (
+                  <li key={one.key}>
+                    <Tag tone={FIT[one.answer][0]}>{FIT[one.answer][1]}</Tag>
+                    <p>{brain ? <Link to={`/m/brain?${new URLSearchParams({ fact: one.key })}`}>{one.statement}</Link> : one.statement}</p>
+                    <p className="muted">{one.why}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+type At = (id: string) => { id: string; tabIndex: number; className: string | undefined };
+
+function Quotes({ items, at, all }: { items: View["quotes"]; at: At; all: boolean }) {
+  const [open, setOpen] = useState(all);
+  const more = items.length - FIRST_QUOTES;
+  return (
+    <>
+      <ul className="said-list">
+        {(open ? items : items.slice(0, FIRST_QUOTES)).map((quote) => (
+          <li key={quote.id} {...at(`quote-${quote.id}`)}>
+            <blockquote><q>{quote.text}</q></blockquote>
+            <p className="muted">{[quote.callTitle, quote.saidOn && day(quote.saidOn), quote.topic && quote.topic !== "promise" && `about: ${quote.topic}`].filter(Boolean).join(", ")}</p>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && !all && <div><Button kind="quiet" expanded={open} onClick={() => setOpen(!open)}>{open ? "Show fewer" : `Show ${more} more`}</Button></div>}
+    </>
+  );
+}
+
+function Timeline({ view: { timeline, older }, at, wanted }: { view: View; at: At; wanted: string }) {
+  const days = [...new Set(timeline.map((entry) => entry.day))];
+  const linked = timeline.findIndex((entry) => `entry-${entry.id}` === wanted);
+  const [open, setOpen] = useState(linked >= 0 && days.indexOf(timeline[linked]!.day) >= FIRST_DAYS);
+  if (timeline.length === 0) return <p className="muted">Nothing yet.</p>;
+  const more = days.length - FIRST_DAYS;
+  return (
+    <>
+      <ol className="timeline">
+        {(open ? days : days.slice(0, FIRST_DAYS)).map((one): ReactNode => (
+          <li key={one}>
+            <h3>{longDay(one)}</h3>
+            <ul>{timeline.filter((entry) => entry.day === one).map((entry) => <li key={entry.id} {...at(`entry-${entry.id}`)}><span className="tile small"><Icon name={HAPPENED[entry.kind]} size={15} /></span><p>{entry.title}{entry.detail && <span className="muted"> {entry.detail}</span>}</p></li>)}</ul>
+          </li>
+        ))}
+      </ol>
+      {more > 0 && <div><Button kind="quiet" expanded={open} onClick={() => setOpen(!open)}>{open ? "Show fewer days" : `Show ${plural(more, "more day", "more days")}`}</Button></div>}
+      {older && open && <p className="muted">Older entries are in your CRM.</p>}
+    </>
+  );
+}

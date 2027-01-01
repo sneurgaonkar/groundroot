@@ -15,7 +15,7 @@ body:
     id: sign-in
     attributes:
       label: "How does sign-in work?"
-      description: "For example: a sign-in button, a key you paste, or a file export."
+      description: "For example: a key you paste, or a file export. We use no connection platform."
     validations:
       required: true
   - type: input

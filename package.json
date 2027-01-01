@@ -1,0 +1,73 @@
+{
+  "name": "groundroot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An open-source home for a go-to-market team's numbers, knowledge and customer conversations.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_CODE": {
+        "description": "Make up a code of **at least 12 characters**. You type it once, to create the first account. It keeps strangers from doing that before you."
+      },
+      "ENCRYPTION_SECRET": {
+        "description": "Make up a password of **at least 32 characters** and save it in your password manager. It protects saved keys and backups. Nobody can recover it."
+      }
+    }
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "types": "npm run generate && wrangler types --include-env true > /dev/null",
+    "typecheck": "npm run types && tsc",
+    "build:web": "vite build",
+    "test:unit": "npm run generate && vitest run",
+    "test:repo": "node --test scripts/*.test.mjs && node scripts/check-repo.mjs",
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run generate && npm run build:web",
+    "evals": "npm run generate && vitest run --config evals/vitest.config.ts",
+    "evals:live": "npm run evals -- --mode live",
+    "test:browser": "playwright test --trace off",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "notices": "node scripts/check-licenses.mjs --write",
+    "load": "node --experimental-transform-types --disable-warning=ExperimentalWarning test/load/run.ts",
+    "db:generate": "drizzle-kit generate",
+    "test": "npm run typecheck && npm run test:repo && npm run check:licenses && npm run test:unit && npm run test:browser",
+    "deploy": "node scripts/deploy.mjs",
+    "docs": "node scripts/docs.mjs",
+    "put-online": "node scripts/install.mjs"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.32",
+    "better-auth": "1.7.32",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
+    "lucide-react": "1.92.0",
+    "papaparse": "5.7.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/papaparse": "5.5.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "drizzle-kit": "0.31.11",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
+  }
+}

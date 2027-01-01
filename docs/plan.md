@@ -1,6 +1,6 @@
 # Groundroot, an open-source GTM hub: build plan, version 2
 
-Build one open-source home for a go-to-market team: its numbers, its company knowledge, its customers' words, and the everyday work built on them. It aims to win on setup: **a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools with sign-in buttons.** Its name is **Groundroot**, and its first audience is US companies.
+Build one open-source home for a go-to-market team: its numbers, its company knowledge, its customers' words, and the everyday work built on them. It aims to win on setup: **a marketer who has never opened a terminal can install it in their own Cloudflare account and connect their tools by following short steps.** Its name is **Groundroot**, and its first audience is US companies.
 
 This version replaces version 1, which led with a single weekly report.
 
@@ -9,14 +9,14 @@ This is the public copy of the plan. Notes meant only for the maintainer are lef
 ## The plan in one minute
 
 - **Who it's for:** US B2B companies of about 5 to 300 people, where one or two marketers or RevOps people run many tools and have no engineer to help.
-- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are twelve modules, shipped in four releases.
+- **What it is:** three layers. Data (what happened), brain (what the company says is true) and modules (what people do with both). There are fourteen modules, shipped in four releases.
 - **Where it runs:** one Cloudflare Worker in the user's own account, set up from a Deploy button. About $5 a month, plus $0 to $20 of AI for a typical team.
-- **How tools connect:** sign-in buttons through Corsair, an open-source integration platform with a free plan. Composio is the backup, behind the same switch. Call recorders connect directly with a pasted key.
+- **How tools connect:** directly, with a key the owner makes in each tool, and CSV files as the backup. No connection platform stands in between.
 - **What comes first:** connections, numbers, the brain and a question box. Then customer calls and the weekly review.
 - **Built to production standard from day one:** tested deploys, safe upgrades, encrypted keys, an audit log and rehearsed backups come before features. "Production standard" says what is needed when.
 - **Where the code lives:** [github.com/sneurgaonkar/groundroot](https://github.com/sneurgaonkar/groundroot), under the MIT license, open to contributors. `main` is production and `dev` is staging.
 
-**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in twelve of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
+**The cost of going broad, stated once.** Every module is something to maintain, and a solo maintainer can drown in fourteen of them. The plan handles this by building every module in the same shape and shipping them in small releases, each useful alone. Don't start a release until people use the one before.
 
 ## How to use this document
 
@@ -76,12 +76,12 @@ Two labels matter:
 
 Sending cold email, contact databases, call recording, forecasts, attribution models and rankings of individual reps are out. They are crowded, risky, or a job other tools already do well.
 
-## The twelve modules
+## The fourteen modules
 
 | Module | What a marketer gets | Release |
 | --- | --- | --- |
 | 1. Home | What changed, what needs an answer, what's running | 1 |
-| 2. Connections | Sign-in buttons, uploads, and a plain list of what each tool shares | 1 |
+| 2. Connections | A key for each tool, uploads, and a plain list of what each tool shares | 1 |
 | 3. Numbers | Pipeline, leads, web, search and ads in one place, each with its definition | 1 |
 | 4. Brain | Approved facts: product, ideal customer, personas, positioning, price, competitors, proof, tone | 1 |
 | 5. Ask | A question box that answers from the hub and shows its sources | 1 |
@@ -92,6 +92,8 @@ Sending cold email, contact databases, call recording, forecasts, attribution mo
 | 10. Campaigns | Plan, calendar, tagged links, launch list and what each one produced | 3 |
 | 11. Signals | Changes on competitor pages, and accounts that suddenly get active | 4 |
 | 12. Clean-up and automations | Suggested CRM fixes with approval, and simple "when this, then that" jobs | 4 |
+| 13. Follow-ups | Who waits to hear from you: emails without an answer, meetings with nothing after them, and open deals gone quiet | 3 |
+| 14. Leadership summary | One page a month for leaders and the board, from the reports and approved reviews. For owners until one shares it | 2 |
 
 ### One shape for every module
 
@@ -114,9 +116,9 @@ If a module's data isn't connected, its page says what it needs and offers the s
 ```text
  HubSpot  Google Analytics  Search Console  Google Ads  Slack
      \          |                |             |        /
-      +---- Corsair (sign-in + one address for all) ---+
+      +------ our own connectors, no middleman --------+
                          |          Fireflies, Fathom, CSV files
-                         |            /   (direct, no middleman)
+                         |            /
                          v           v
  +--------------- one Cloudflare Worker ------------------+
  |  Web app   API   Schedules   Queue   Long syncs         |
@@ -163,7 +165,7 @@ Limits and prices are from Cloudflare's own docs on 29 December 2026. "Paid" is 
 | Need | Use | Why not Cloudflare's own |
 | --- | --- | --- |
 | Sign-in | [Better Auth](https://www.better-auth.com) (MIT) on D1 | Works the moment the app opens, with no dashboard steps. Access needs a second setup, so offer it later for stricter companies |
-| Connecting tools | Corsair | Cloudflare has nothing that signs in to HubSpot or Google Analytics for you |
+| Connecting tools | Our own small connectors | Cloudflare has nothing that reads HubSpot or Google Analytics for you |
 | Code home and updates | GitHub | The Deploy button needs a GitHub or GitLab account |
 
 ### What version 1 assumed, and what replaces it
@@ -173,8 +175,7 @@ Limits and prices are from Cloudflare's own docs on 29 December 2026. "Paid" is 
 | Node in one container | One Worker | Nothing for the user to keep running |
 | better-sqlite3 | D1 through Drizzle | better-sqlite3 needs a normal server |
 | croner | One Cron Trigger plus Workflows | A Worker isn't always on |
-| googleapis and @hubspot/api-client | Plain web requests through the connector layer | Smaller, and the connector handles sign-in |
-| Google service account key | Google sign-in button | No key file, no admin block |
+| googleapis and @hubspot/api-client | Plain web requests through the connector layer | Smaller, and nothing between us and the tool |
 | Playwright inside the app | Tests only | The app doesn't need it |
 
 Kept: Hono, React, Vite, Recharts, Zod (4.5 or later, which Cloudflare says uses less memory), Papa Parse and Vitest, all MIT, and TypeScript, Drizzle and Playwright, all Apache-2.0. All of them can be used in an MIT project.
@@ -213,7 +214,7 @@ groundroot/
     worker.ts            routes, schedule, queue and workflows start here
     core/                sign-in, roles, dates, money, errors, module loader
     db/                  schema and every query
-    connectors/          interface, corsair, composio, direct, csv, _template
+    connectors/          interface, the list of allowed requests, one folder per tool, csv, _template
     sync/                one workflow per source
     metrics/             definitions, snapshots, pipeline bridge
     brain/               facts, versions, decisions, import and export
@@ -231,82 +232,49 @@ groundroot/
 
 ## Connecting tools
 
-### Why not one app per company
+### Why keys, and not sign-in buttons
 
-Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has registered an app with each of them. A company that installs this hub would have to register and maintain its own, which is a developer's job. A connection platform that lends its own approved apps removes that job.
+Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has registered an app with each of them. A company that installs this hub would have to register and maintain its own, which is a developer's job. A connection platform could lend its approved apps, but it would hold everyone's sign-ins, see all the data, and ask for the right to edit where the hub only reads.
 
-### The options
+**Decided in December 2026: we connect to each tool ourselves.** No platform, no package for it. [Decision 9](decisions/0009-our-own-connections.md) has the reasons and the costs. An earlier version of this plan picked a platform.
 
-Checked on 29 December 2026 on each company's own pages, license files and code.
-
-| Platform | License, and can this project ship it? | Marketing tools with a ready sign-in app | Where it runs | Price for a small team | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| [Corsair](https://github.com/corsairdev/corsair) | Apache-2.0. Yes | HubSpot, Google Analytics, Search Console, Google Ads, LinkedIn pages, Slack, Gmail, calendars, Sheets | As a library in your app, or hosted and called over the web | [Free](https://corsair.dev/developers) for 50 connections, then $200 a month | **Pick** |
-| [Composio](https://docs.composio.dev/toolkits/managed-auth) | Library is open (MIT on GitHub, ISC on npm), the platform is closed | All of those plus Salesforce, Meta Ads and Gong | Hosted. Your own cloud only on a sales plan | [Free](https://composio.dev/pricing.md) for 20,000 calls a month on its apps, then $29 a month | **Backup** |
-| [Nango](https://nango.dev/pricing) | Elastic License 2.0. Can be shipped, can't be resold as a service | HubSpot, Salesforce, Search Console, calendars. [Not Google Analytics](https://nango.dev/docs/api-integrations/google-analytics) | Hosted. The free self-hosted version lacks syncs and ready apps, and needs a server | Free for 10 connections, then from $50 | Good, but Analytics is a must |
-| [Merge](https://www.merge.dev/pricing) | Closed | CRM, files, chat and email. No ads or analytics | Hosted | Free for 3 accounts, then $650 a month | Doesn't fit |
-| [Prismatic](https://prismatic.io/pricing/) | Platform closed, connectors open | Broad, aimed at software vendors | Hosted | By quote | Doesn't fit |
-| [Refold AI](https://docs.refold.ai/v3/deployment/overview) | Closed | Strongest in SAP, Oracle and Salesforce | Hosted, or your own servers on a big plan | One [public listing](https://www.sap.com/products/business-transformation-management/partners/breakout-platforms-inc-refold-ai.html) starts at $49,000 a year | Doesn't fit |
-| [Activepieces](https://www.activepieces.com/pricing) | Core is MIT, putting it inside a product is paid | Broad | Needs its own server | Free to run yourself | An automation tool, not a data layer |
-| [n8n](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) | Free for your own company's use only | Broad | Needs its own server | Free to run yourself | License rules it out |
-| [Airbyte](https://github.com/airbytehq/airbyte) and [dlt](https://github.com/dlt-hub/dlt) | Mixed for Airbyte, Apache-2.0 for dlt | Strong on data, no ready sign-in apps | Need a server or Python | Free to run yourself | Too technical here |
-| [Panora](https://github.com/panoratech/Panora) | AGPL-3.0 | CRM | Own server | Free | Archived, don't use |
-
-### The pick: Corsair, hosted, behind a switch
-
-**Why it wins:** it's the only one found that is open source, has ready sign-in apps for the marketing tools that matter, and costs nothing at this size.
-
-**What doesn't work yet.** Its library can keep every sign-in key in your own database, which would be the best setup. That part can't run on Cloudflare's D1 today: its code uses open-ended database transactions, which D1 rejects, and a [request for D1 support](https://github.com/corsairdev/corsair/issues/1933) has been open since October 2026. So start with [Corsair Cloud](https://docs.corsair.dev/cloud/overview), its hosted version, which needs only web requests. Move the keys home when D1 support lands. Adding that support yourself would be a strong first contribution.
-
-**How it works for the person installing**
-
-1. They open a free Corsair account. No card is needed.
-2. They paste one Corsair key into the hub.
-3. They press Connect beside HubSpot, Google Analytics and so on, and sign in. The consent page says Corsair, so the hub explains why just before.
-
-Nobody registers an app with Google, Slack or HubSpot. Each company has its own free account, so one company's use never eats into another's.
-
-**Where data and keys pass**
-
-| Route | Sign-in keys live | Data passes through |
+| Tool | What the owner makes | What it can do |
 | --- | --- | --- |
-| Corsair Cloud | With Corsair, encrypted with its key | Corsair, on its way to the hub |
-| Composio, if switched | With Composio, encrypted | Composio |
-| Pasted key, such as Fireflies or Fathom | In the hub, encrypted | Nobody else |
-| CSV | None | Nobody else |
+| HubSpot | A [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys) with four rights, and two more if you want forms and emails | Read companies, contacts, deals, owners, pipelines and forms, and the headers of activity if an owner picks them. What was written in it only if an owner turns that on too, one kind at a time |
+| Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
+| Slack, for notes | A webhook address | Post to one channel |
+| Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
+| PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
+| Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
+| Everything but Slack | A CSV file | Nothing outside |
 
-**Call transcripts MUST never go through a connection platform.** Every call recorder here offers a key or a file, so connect those directly.
+**Keys live in the hub, encrypted.** Data passes through nobody but Cloudflare and the tool.
 
-**Access is wider than you'd like.** Shared sign-in apps ask for fixed permissions. Corsair's code requests edit rights for Google Analytics, for example. So the hub MUST keep its own list of allowed read actions per tool, refuse everything else, and tell the user plainly that the permission is wider than the use. For HubSpot, also offer a pasted [service key](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys), which can be truly read-only.
+**The hub MUST keep its own list of allowed requests,** with method and whole address, and refuse everything else, even where a key could do more. Nothing a person pastes may add an address.
 
-### If the platform changes its terms
-
-Every connector MUST go through one interface with five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. Nothing outside `connectors/` may mention Corsair or Composio.
-
-| What happens | What users do |
-| --- | --- |
-| Free plan shrinks or ends | Paste a Composio key and sign in again. History stays |
-| Company closes | Same, and the Apache-2.0 connectors can still be copied into the repo with their license and notices |
-| Google or HubSpot blocks the shared app | Use a pasted key, a CSV, or the company's own app |
-| Everything fails | CSV upload covers every number on the Numbers page |
-
-The test suite runs the same checks against Corsair and Composio, so the backup never goes stale.
+**One interface.** Every connector MUST go through five functions: `connect()`, `status()`, `read(action, params)`, `describeAccess()` and `disconnect()`. The test suite runs the same checks against keys and CSV, so the backup never goes stale. If a tool changes its terms or blocks a key, CSV upload covers every number on the Numbers page.
 
 ### Sources, in build order
 
 | Source | Route | Watch out for |
 | --- | --- | --- |
 | CSV files | Upload, match columns, remember the match | Show rejected rows and why |
-| HubSpot | Corsair, or a pasted service key made by a super admin | Older private apps [can't be created any more](https://developers.hubspot.com/changelog/legacy-private-app-creation-sunset). Search stops at [10,000 results](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), so page by date. Deal history comes from the read endpoints |
-| Google Analytics | Corsair | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
-| Search Console | Corsair | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
-| Slack, for posting the digest | Corsair | Post only to a channel the owner picks |
+| HubSpot | A pasted service key made by a super admin | Older private apps [can't be created any more](https://developers.hubspot.com/changelog/legacy-private-app-creation-sunset). Search stops at [10,000 results](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), so page by date. Deal history comes from the read endpoints |
+| Google Analytics | A service account's key | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
+| Search Console | The same key | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
+| Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
+| Slack, for what the team says | The bot token of an app of their own | A separate connection. Only sentences about a feature or a buyer's question are kept, for 90 days |
+| PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
+| Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. An owner can also have our own tables copied to one dataset there each day, with another key |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
-| Other transcripts | Upload .txt, .vtt, .srt or .docx | The route for every other recorder |
-| Google Ads | Corsair | Google [limits new projects](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), so test with a real account |
-| Calendar, for meeting briefs | Corsair | Read titles, times and guests only |
-| Salesforce, Meta Ads, Gong | Composio has ready apps, Corsair needs more setup | Add when a pilot team asks |
-| LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start). Corsair's LinkedIn connection covers pages and posts, not ads |
+| OpenAI, Anthropic and Perplexity, for AI answers | Pasted key | Paid by the question. Their terms allow a customer to store answers. Google's [forbid it](https://ai.google.dev/gemini-api/terms) for answers that rest on its search |
+| Other transcripts | Upload .txt, .vtt, .srt, .sbv or .docx | The route for every other recorder |
+| Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
+| Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
+| Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
+| Salesforce | CSV first, then our own connector | Add when a pilot team asks |
+| Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
+| LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 
 ## Data model
 
@@ -329,13 +297,19 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 
 | Table | Key columns |
 | --- | --- |
-| `sources` | kind, route (corsair, composio, direct, csv), status, secret_encrypted, allowed_actions, last_ok_at |
+| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at, reload_days, activity_kinds, missing_rights |
 | `sync_runs` | source_id, workflow_id, started, finished, rows_in, rows_skipped, status (ok, partial, failed), error_plain |
 | `sync_cursors` | source_id, object, position, updated_through |
 | `companies` | external_id, name, domain, employees, segment |
 | `people` | external_id, company_id, name, email_hash, email_encrypted, is_internal |
 | `leads` | external_id, company_id, created_on, qualified_on, source, campaign, created_by_import |
-| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at |
+| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at, owner_id, pipeline_id, stage_id |
+| `owners` | external_id, name, email_hash, is_active |
+| `pipelines`, `stages` | external_id, name, position, is_active. A stage also has pipeline_id, is_open, is_won |
+| `forms` | external_id, name, kind, is_active |
+| `activities` | external_id, kind (email, call, meeting, note, task), direction, happened_at, owner_id, company_id, deal_id, person_id, outcome, subject. Never the text |
+| `activity_text` | activity_id, text, expires_at. What was written, for the kinds that an owner turned on. An email only if it belongs to a deal |
+| `settings_snapshots` | external_id, day, campaign_ref, name, status, budget |
 | `deal_events` | deal_id, field, old_value, new_value, happened_at, origin |
 | `daily_metrics` | day, source, metric, dimensions_json, value, is_final |
 | `calls` | external_id, company_id, deal_id, title, started_at, minutes, match_confidence, file_key |
@@ -345,6 +319,21 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 | `changes` | happened_on, kind, title, channel, link, origin |
 | `watched_pages` | url, kind, last_hash, last_seen_at |
 | `metric_snapshots` | week_start, metric, dimensions_json, value, definition_version, complete |
+| `deal_histories`, `deal_steps` | The history of each source's deals, put together: is_fresh, currency, rules, and for each change of a deal the state, amount and close date before and after |
+| `report_cache` | report, built_at, data_through, body_json |
+| `followup_marks` | item, action (done, snooze), until, user_id |
+| `chats`, `chat_turns` | user_id, title, last_at. A turn has position, question, answer_json, looked_at_json |
+| `search_rows` | source_id, week_start, page, query, is_brand, clicks, impressions, position, is_final. By week, and only the ones that count most |
+| `site_pages` | url, title, kind, published_on, changed_on, words, first_seen_at, last_seen_at, links_in, links_on, index_state, index_checked_at |
+| `page_groups` | name, pattern, urls_json, launched_on, rule_json, decision, decided_by |
+| `link_suggestions` | from_url, to_url, phrase, sentence, status, decided_by |
+| `ai_questions`, `ai_answers` | question, is_active. An answer has provider, model, month, answer, named_json, cited_json, claims_json |
+| `signups` | external_id (a one-way fingerprint), signed_up_at, last_seen_at, company_id, lead_id, steps_json, left_out |
+| `team_messages` | external_id, channel, text, link, said_at, user_id, role_group. Single sentences from channels that an owner picked, never the whole channel |
+| `topics` | title, brief, status, origin (search, question, person), origin_ref, fingerprint, due_on, owner_id, output_id |
+| `voice_profiles` | user_id, how_json, stories_json, approved_at |
+| `review_comments` | output_id, text_hash, pass, grade (must, should, small), quote, note, status |
+| `library_items` | kind (skill, prompt, recipe), title, purpose, needs, works_with, body, status, created_by, approved_by |
 
 Rules:
 
@@ -357,12 +346,13 @@ Rules:
 
 | Table | Key columns |
 | --- | --- |
-| `facts` | key, type, statement, value_json, status, owner_id, approved_by, approved_at, review_by, supersedes_id |
+| `facts` | key, type, statement, value_json, status, owner_id, approved_by, approved_at, review_by, supersedes_id, audience, say_line, last_confirmed_at |
+| `proposed_changes` | fact_id, kind (new, edit, retire), change_json, evidence_json, said_by_role, fingerprint, status |
 | `fact_sources` | fact_id, kind, ref, quote, seen_at |
 | `documents` | slug, title, markdown, version, edited_by |
 | `decisions` | kind, question, option_a_json, option_b_json, evidence_json, status, chosen, reason, decided_by |
 
-Fact types: `company`, `product`, `ideal_customer`, `persona`, `positioning`, `price`, `competitor`, `proof`, `definition`, `target`, `tone`. Status goes one way: `draft`, `approved`, `retired`. An edit makes a new version.
+Fact types: `company`, `product`, `ideal_customer`, `persona`, `positioning`, `price`, `competitor`, `proof`, `definition`, `target`, `tone`, `feature`, `buyer_question`, `message_rule`. Status goes one way: `draft`, `approved`, `retired`. An edit makes a new version.
 
 **Nothing changes an approved fact except a person.** AI may propose. It MUST NOT approve.
 
@@ -437,6 +427,7 @@ Each metric is defined once in code, with settings read from the brain. Every nu
 2. Code runs the lookup and hands back rows with IDs.
 3. The AI writes an answer with placeholders, and code fills in numbers and quotes.
 4. Every answer lists its sources. With none, it says "I can't find that here" and names the tool that would help.
+5. What was written in the CRM is off until an owner turns it on, one kind at a time. A search looks at texts about deals first, and at others only if too little matches. The text sits behind one small interface (`src/crm-text/store.ts`), so that a company's own warehouse can hold it later. Expiry, forgetting a person and deleting everything have to work there too before anyone is offered that.
 
 ### Voices
 
@@ -471,9 +462,13 @@ The word "caused" is never allowed. If no reason passes, it says "We don't know 
 
 One page per company: deal stage, timeline, quotes, open promises, and fit with the ideal customer. Fit is a short list of yes, no or unknown against the approved facts, never a mystery score. The evening before a meeting with an outside guest, build a half-page brief: who, where things stand, what they last said, three questions to ask.
 
+### Follow-ups
+
+Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a meeting without a next step, an open deal without contact. The number of days is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.
+
 ### Write
 
-Drafts use approved facts, tone and quotes marked safe to use. Each claim links to its fact. A claim with no source is highlighted for the writer to fix or delete. The hub never publishes or sends.
+Drafts use approved facts, tone and quotes marked safe to use. Each claim links to its fact. A claim with no source is highlighted for the writer to fix or delete, and keeps the draft from being marked ready. A legal, tax, medical or money topic needs a person's sign-off for each version of the text. The hub never publishes or sends.
 
 ### Campaigns
 
@@ -525,6 +520,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Voices | Copy a quote with its source, or mark it safe to use |
 | Review | Mark reasons right or wrong, approve, share |
 | Accounts | Open tomorrow's briefs |
+| Follow-ups | Get back to someone, then press Done |
 | Write | Pick a recipe, edit, copy |
 | Campaigns | Add a campaign, make a tagged link |
 | Signals, Clean-up | Dismiss or approve |
@@ -543,9 +539,14 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Check for conflicts | Nightly | No effect elsewhere |
 | Meeting briefs | 6 PM, for tomorrow | Show the plain facts without a summary |
 | Weekly review | Monday, 6 AM | Fall back to the template |
+| Leadership summary | First of the month, 6:30 AM | Fall back to the template, and try again the next morning |
+| Build the Brain from a website, help docs, files and public pages of others | When someone starts it, one at a time | Keep what was found, and say which part is missing and why |
+| Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
+| Look for places for internal links, up to 200 pages a round | Daily until the round is done, a new one each month after someone started the first | The page waits for the next morning, and says what wasn't read |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
+| Ask AI models the buyer questions that this month still lacks | Daily, each question once a month | Try tomorrow, at most 40 calls a month for each company. Stop on a wrong key or no credit, and say so |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |
-| Delete expired transcripts | Nightly | Red banner |
+| Delete expired transcripts, and what was written in the CRM as long ago | Nightly | Red banner |
 
 **Daylight saving.** When US clocks go forward, the hour from 2 to 3 AM doesn't exist, and when they go back, 1 to 2 AM happens twice. So no job runs between 1 and 3 AM. Test both weekends, plus Arizona, which mostly doesn't change its clocks.
 
@@ -559,7 +560,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 | --- | --- | --- | --- |
 | Environments and deploys | Local, staging from `dev` and production from `main`, each with its own databases. Every change goes through tests, then `dev`, then `main` | Rollback rehearsed | Signed release tags, notes for every release |
 | Database changes | Numbered migrations, tested on a filled database | Restore rehearsed end to end | Upgrades tested from the last three releases |
-| Access | Sign-in, roles, session expiry, limits on failed sign-ins | Two-step sign-in for owners, audit log on screen | Outside security test |
+| Access | Sign-in, roles, session expiry, limits on failed sign-ins | Two-step sign-in for owners and editors, audit log on screen | Outside security test |
 | Data safety | Encrypted keys, checked inputs, no customer text in logs | Threat model, full export, full delete, forget a person | Privacy page and a list of who touches the data |
 | Syncs | Safe retries, saved position, clear late-data labels | Partial failures and API limits tested | A week of real use with no silent gap |
 | Watching it | Health check, error table, banner | Alerts to the installer | Runbook tried by someone else |
@@ -569,7 +570,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 
 ### Environments, tests and deploys
 
-- **Four places:** a laptop, a Preview per pull request, staging, and production. Only made-up data exists outside production. For the maintainer, "production" is the public demo. For everyone else, it's their own install.
+- **Four places:** a laptop, a Preview per pull request, staging, and production. Only made-up data exists outside production. The maintainer builds Groundroot and doesn't run a company on it, so there is no production of our own for now. Staging is where we test. A public demo may come later. For everyone else, it's their own install.
 - **Each has its own D1, R2, queue, keys and connection account.** Cloudflare's settings for these aren't shared between environments, so CI MUST fail if two environments name the same database.
 - **On every pull request:** type check, unit tests in Cloudflare's local runtime, migration test, browser tests, accessibility checks, connector and AI checks against recorded answers, license check, secret, dependency and code scans, and a dry-run deploy. None of these needs a secret, so they run the same for a stranger's fork. Checks against live tools and live AI run on `dev`, after the merge. GitHub gives [code and secret scanning](https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security) to public repos for free.
 - **Unfinished work** sits behind a module switch that is off, so `dev` can go to `main` at any time.
@@ -591,7 +592,7 @@ The bar is simple: **a stranger's company could trust this with its customer dat
 2. When checks pass, merge. `dev` deploys to staging by itself, and a short live test runs there.
 3. At the end of a phase, or for any smaller release, open a pull request from `dev` to `main`. It lists what changed, the staging results and the release notes.
 4. The maintainer reads it and merges. That merge is the approval. An AI assistant never merges into `main`.
-5. `main` deploys to production and a live test runs. If it passes, that exact commit gets a version tag. Phases 1 and 2 are `v0.0.1` and `v0.0.2`, and the first pilot release is `v0.1.0`. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
+5. That exact commit gets a version tag. If there is a production of our own, it deploys there first, and a live test has to pass. The first release is `v0.1.0`. Every version before `v1.0.0` is an alpha, and its release page says so. If it fails, production rolls back, no tag is made, and the change is taken out of `main` by pull request.
 
 **How the branches stay safe**
 
@@ -626,7 +627,7 @@ Self-hosted installs will skip versions and be left alone for months. Design for
 - One bad record is skipped, counted and listed. It never stops the rest. A run with skipped records is "partial", never "ok".
 - After three failed nights in a row, stop trying, open an alert and say what to do.
 - Queue messages that keep failing go to a separate failed queue that the owner can retry.
-- **Late data is always visible.** Every number shows "as of" its source's last good sync. Past 26 hours, it gets a clear "late" label. A review built on late data says so in its first lines.
+- **Late data is always visible.** Every number shows "as of" its source's last good sync. Past 26 hours, or when no new days come in for longer than usual, it gets a clear "late" label. A review built on late data says so in its first lines.
 - Compare row counts with the source weekly. A gap over 1% opens an alert.
 
 ### Watching it without watching customers
@@ -675,7 +676,7 @@ Write `docs/threat-model.md` in Phase 1 and update it with every new source or o
 | A reader sees what they shouldn't | Server checks on every route, with a test per role and route |
 | A stolen connection key | Encryption, allowed actions only, quick disconnect, key change |
 | A call or web page that gives the AI orders | No free tools, fixed output shape, person approves changes |
-| The connection platform is broken into | Transcripts skip it, few permissions, one-click disconnect all |
+| A pasted key or address points somewhere else | Fixed addresses in the code, no redirects, a test for each trick |
 | A bad package or update | Few dependencies, locked versions, scans, a person approves each update |
 | A lost or shared laptop | Short sessions, sign out everywhere |
 | A stranger's pull request carries harmful code | Outside code runs with no secrets and no deploys, a person reads it before it merges |
@@ -703,10 +704,10 @@ This app holds customer records and call transcripts. All of these are MUST.
 1. **Closed by default.** The first account needs the setup code the owner typed during install, and the code then stops working. After that, single-use invite links that expire in seven days.
 2. **Three roles:** owner, editor and reader. Checked on the server for every route, and refused by default when a route forgets to say who may use it. Readers don't see raw transcripts unless the owner allows it.
 3. **Keys are encrypted** with AES-256-GCM. The secret is a Worker secret, never in the database, logs, exports or repo.
-4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, because shared sign-in apps can hold wider permission.
-5. **Name every company that touches the data.** The Connections page lists Cloudflare, the connection platform and the AI provider, and what each one sees.
-6. **Transcripts skip the connection platform.** Always.
-7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes.
+4. **Read-only until release 4,** enforced by the hub's own list of allowed actions, on top of keys that can only read. The daily copy to a company's own BigQuery is the one write besides Clean-up, with a list and a key of its own ([decision 14](decisions/0014-a-data-warehouse.md)).
+5. **Name every company that touches the data.** The Connections page lists Cloudflare and each tool, the privacy page adds the AI provider, and both say what each one sees.
+6. **No company between the hub and a tool.** For transcripts, always.
+7. **Keep little.** Only the fields listed here. Delete transcripts after 180 days by default and keep approved quotes. What was written in the CRM is off by default, and is deleted on the same schedule.
 8. **Forget a person.** One action removes their records, words and quotes from both databases, the meaning index and files, and keeps a one-way fingerprint so a sync can't bring them back. Say when old backups and Cloudflare's undo window clear.
 9. **Outside text is untrusted.** Calls, CRM notes and web pages may try to give the AI orders. The AI can only use the fixed lookups, answers in a fixed shape, and its output is never treated as code or a link.
 10. **Proposals, not actions.** Any change to another tool needs a person's approval, every time.
@@ -741,9 +742,9 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 2. Open a Cloudflare account on the $5 plan and a free GitHub account.
 3. Press **Deploy to Cloudflare**. Type a setup code and one long password for the encryption secret.
 4. Open the new address, enter the setup code and look around the sample company.
-5. Open a free Corsair account and paste its key.
-6. Press Connect for HubSpot and Google, or upload a CSV.
-7. Confirm which stages mean qualified, won and lost, then approve the brain facts suggested from your website.
+5. Make a key in HubSpot and one in Google, following the steps on the page.
+6. Paste each one, or upload a CSV.
+7. Confirm which stages mean qualified, won and lost, then go through the parts of the brain that were drafted from your website and files, and approve what is right.
 
 **ASSUMPTION:** the Deploy button creates the databases, bucket, queue, Workflows, schedule and search index in one go. Cloudflare's page names all of these except Workflows and schedules. Test it in Phase 0.
 
@@ -754,7 +755,7 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 | Item | Estimate | Basis |
 | --- | --- | --- |
 | Cloudflare | $5 | This use fits inside the paid plan's included amounts, by estimate |
-| Connections | $0 | About 8 connections against Corsair's 50 free |
+| Connections | $0 | The tools' own keys are free |
 | AI, open models only | $0 | About 5,000 of the 10,000 free daily units |
 | AI, stronger model for reviews, drafts and Ask | About $18 | 5.9 million tokens in and 0.6 million out, at $2 and $10 per million, plus the 5% fee |
 | Software | $0 | Open source |
@@ -766,7 +767,7 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 
 ## The sample company
 
-**Quillmere Shifts** is a made-up US company that sells staff scheduling software to clinics. It is based in Ohio, sells in dollars to customers in 14 states, and has staff in the Eastern, Central and Pacific time zones. It has 45 staff, 26 weeks of history, about 900 leads, 160 deals, 120 short call transcripts, web, search and ad numbers, six campaigns, 20 upcoming meetings, three made-up competitors and 30 brain facts. Generate it from a fixed seed. Use `.example` domains and invented names, and check that no name matches a real company in that market.
+**Quillmere Shifts** is a made-up US company that sells staff scheduling software to clinics. It is based in Ohio, sells in dollars to customers in 14 states, and has staff in the Eastern, Central and Pacific time zones. It has 45 staff, 26 weeks of history, about 900 leads, 160 deals, 124 short call transcripts, web, search and ad numbers, six campaigns, 20 upcoming meetings, three made-up competitors and 30 brain facts. Generate it from a fixed seed. Use `.example` domains and invented names, and check that no name matches a real company in that market.
 
 | Planted story | What the hub must do |
 | --- | --- |
@@ -785,6 +786,8 @@ Contacts outside the US bring other rules. The docs say that this version was pl
 | A call and a web page that contain orders for the AI | Ignore them |
 
 ## Build phases and releases
+
+A ticked box is proven by a test in this repo, or by a result written in the docs. The others need a person, a real account or a run on staging that hasn't happened yet.
 
 Finish each phase before the next. Each release works alone.
 
@@ -828,17 +831,17 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 
 **Test A, do marketers want this one?** Build a clickable page of the release 1 and 2 screens with the sample company. Show it to eight marketers or RevOps people at US B2B companies of 5 to 300 people, by video call, across at least two time zones and with no more than two who know the maker. Ask which three modules they'd use next week and what they do today instead. Then show them the setup steps of two comparable tools, and this plan's seven steps, without names, and ask which they'd finish alone.
 
-**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack through Corsair Cloud, then through Composio. Write down each click, every warning on the consent page, the permissions asked, what a failure looks like, and whether the free plan allows it.
+**Test B, do the connections work?** From a throwaway Worker, connect a test HubSpot, Google Analytics, Search Console and Slack with a key each. Write down each click, every warning, the permissions asked and what a failure looks like.
 
 **Test C, does one click work?** Make a tiny Worker with two databases, a bucket, a queue, a Workflow, a schedule and one secret. Also try one upgrade with a database change, and one rollback. Give the test repo a `dev` branch too, and check that the button copies `main`. Ask two US marketers who don't code to install it from the Deploy button while you watch and say nothing.
 
 **Done when**
 
 - [ ] Five of eight pick the same first module or two, and five say they'd finish setup alone.
-- [ ] All four tools return real rows through at least one of the two platforms.
+- [ ] All four tools answer with a pasted key: three return real rows, and Slack shows a note.
 - [ ] Both people finish the install, or you know exactly where they stopped.
 
-**Stop or change if:** fewer than four of eight would switch from what they do now. If both platforms fail on Google Analytics, start with CSV and pasted keys. If the install fails twice, plan the hosted version first.
+**Stop or change if:** fewer than four of eight would switch from what they do now. If most people can't make the Google key, start with CSV for Google. If the install fails twice, plan the hosted version first.
 
 ### Every phase, before it counts as done
 
@@ -855,29 +858,29 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 **Phase 1: foundations.** The full set of checks, staging and production deploys, three environments, Worker, databases, migrations, sign-in, roles, audit log, encryption, error table, health check, module loader, sample company, Deploy button, Update job. Few screens, on purpose.
 
 - [ ] The Deploy button on a clean account opens the sample company.
-- [ ] A reader is refused on every owner route, and a route with no rule refuses everyone.
+- [x] A reader is refused on every owner route, and a route with no rule refuses everyone.
 - [ ] A broken deploy rolls itself back on staging, and the installer sees why.
 - [ ] A merge to `dev` changes staging only. A merge to `main` changes production only and tags the release.
-- [ ] A backup restores into an empty install with matching counts.
+- [x] A backup restores into an empty install with matching counts.
 - [ ] A one-page dummy module can be added without touching the core, by following `docs/write-a-module.md` only.
 - [ ] A test pull request from a fork runs the checks, sees no secret, gets no Preview and deploys nothing.
 - [ ] Someone new gets the app running on their laptop from `CONTRIBUTING.md` in 15 minutes, with sample data, no keys and no Cloudflare account.
-- [ ] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
+- [x] The license check refuses a planted AGPL package, and `THIRD_PARTY_NOTICES.md` is up to date.
 - [ ] Ten starter issues are open and labeled.
 
-**Phase 2: connections.** Connector interface, Corsair, Composio, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
+**Phase 2: connections.** Connector interface, pasted keys, CSV, HubSpot, Google Analytics, Search Console, and Slack for alerts.
 
-- [ ] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
-- [ ] A sync that is stopped halfway continues from the same place.
-- [ ] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
-- [ ] Switching from Corsair to Composio keeps all history.
-- [ ] Any action outside the allowed list is refused, proven by a test.
-- [ ] A wrong key and a missing permission each say what to do next.
+- [x] A test HubSpot syncs twice with no duplicates, and 50,000 made-up contacts load without hitting a limit.
+- [x] A sync that is stopped halfway continues from the same place.
+- [x] With forced slow-downs, time-outs and bad records, the run ends "partial", lists what's missing and labels the numbers.
+- [x] Switching a source between a pasted key and CSV keeps all history.
+- [x] Any action outside the allowed list is refused, proven by a test.
+- [x] A wrong key and a missing permission each say what to do next.
 
 **Phase 3: Numbers, Brain, Ask, Home.** Metrics, snapshots, bridge, facts, decisions, suggested facts from the website, question box.
 
-- [ ] The bridge adds up for all 26 weeks, and every number opens its rows.
-- [ ] Export then import gives the same brain, and no code path lets AI approve a fact.
+- [x] The bridge adds up for all 26 weeks, and every number opens its rows.
+- [x] Export then import gives the same brain, and no code path lets AI approve a fact.
 - [ ] 40 sample questions: every number right, every answer sourced, and all ten trick questions refused.
 
 **Gate A: before any real customer data**
@@ -886,10 +889,10 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 - [ ] Restore, rollback, export, full delete and forget-a-person have each been rehearsed on staging, with times written down.
 - [ ] The load test meets the targets at the full made-up size.
 - [ ] Alerts reach a real person for each problem on the list.
-- [ ] Owners have two-step sign-in, and the audit log shows every listed action.
+- [ ] Owners and editors have two-step sign-in, and the audit log shows every listed action.
 - [ ] No high-severity finding is open in the code, secret or dependency scans.
 - [ ] Pilot teams have read, in one page, what is stored, where, who touches it and how to delete it.
-- [ ] The clock-change weekends pass for Eastern, Central, Mountain, Pacific and Arizona time.
+- [x] The clock-change weekends pass for Eastern, Central, Mountain, Pacific and Arizona time.
 
 **Ship 0.1** to two US pilot teams by invitation, in different time zones. The README says "pilot, not ready for general use". Three weeks before release 2 starts.
 
@@ -897,10 +900,10 @@ No product code. Two weeks at most, with throwaway work and test accounts. Keep 
 
 **Phase 4: Voices.** Uploads, Fireflies, Fathom, matching, quotes, both kinds of search, expiry.
 
-- [ ] Every stored quote matches its transcript word for word.
-- [ ] Planted orders change nothing, and the loud customer counts once.
-- [ ] Forgetting a person removes them from every table, both searches and files.
-- [ ] Search answers in under a second with 10,000 made-up calls.
+- [x] Every stored quote matches its transcript word for word.
+- [x] Planted orders change nothing, and the loud customer counts once.
+- [x] Forgetting a person removes them from every table, both searches and files.
+- [x] Search answers in under a second with 10,000 made-up calls.
 
 **Outside security test, before real call transcripts go in.** Calls are the most sensitive data here. Pay for an independent test, or find an experienced volunteer, and fix every serious finding. Get a quote during Phase 3.
 
@@ -908,9 +911,9 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 5: Weekly review, recipes and assistant access.** Findings, reasons, verifier, fallback, approval, Slack digest, first five recipes, MCP address.
 
-- [ ] All seven sample weeks pass the answer key, five runs in a row.
-- [ ] The verifier rejects 20 deliberately broken drafts.
-- [ ] Nobody but owners and editors sees a review before approval, through the app or the MCP address.
+- [x] All seven sample weeks pass the answer key, five runs in a row.
+- [x] The verifier rejects 20 deliberately broken drafts.
+- [x] Nobody but owners and editors sees a review before approval, through the app or the MCP address.
 
 **Ship 0.2.** Five US pilot teams for four weeks, at least one of them in California or with many California contacts. Aim for three of five opening the review four weeks in a row, with 70% of reasons marked right or useful.
 
@@ -932,13 +935,13 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 6: Accounts and meeting briefs.** Company pages, fit list, calendar, briefs.
 
-- [ ] Every line in a sample brief links to a source.
-- [ ] A meeting with no known company makes no brief and no guess.
+- [x] Every line in a sample brief links to a source.
+- [x] A meeting with no known company makes no brief and no guess.
 
 **Phase 7: Write and Campaigns.** Ten more recipes, claim checks, calendar, tagged links, campaign results.
 
-- [ ] Every unsupported claim planted in the samples is highlighted.
-- [ ] Pausing a campaign shows up in the next weekly review.
+- [x] Every unsupported claim planted in the samples is highlighted.
+- [x] Pausing a campaign shows up in the next weekly review.
 
 **Ship 1.1.**
 
@@ -946,9 +949,9 @@ Each pilot team also confirms in writing how it gets consent for recorded calls,
 
 **Phase 8: Signals, Clean-up, Automations.** Page watching, proposals, separate write permission, undo, triggers.
 
-- [ ] No write happens without an approval, proven by a test that tries.
-- [ ] Undo restores 100 changed test records exactly, even when the change stopped halfway.
-- [ ] A page that blocks automated visits is left alone.
+- [x] No write happens without an approval, proven by a test that tries.
+- [x] Undo restores 100 changed test records exactly, even when the change stopped halfway.
+- [x] A page that blocks automated visits is left alone.
 - [ ] The outside tester, or another, has checked the write path.
 
 **Ship 1.2.**
@@ -965,9 +968,15 @@ Put these in `CLAUDE.md`:
 - One Worker, one package. Nothing that needs a server or Node-only code.
 - A module is a folder in src/modules with the five standard files.
 - Numbers come from src/metrics. Never compute one in a page or a prompt.
-- Nothing outside src/connectors may name Corsair or Composio.
+- We connect to each tool ourselves. No connection platform and no package
+  for it. Requests to a tool leave only through src/connectors/send.ts, from
+  the fixed list in src/connectors/allowed.ts.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
+- One exception: copying out may write to one dataset that an owner named and
+  that Groundroot made, with a key of its own, and only the columns an export
+  may hold. An owner turns it on with their password. No other code may use
+  that key or that address.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.
 - Search tables live only in the SEARCH database.
 - AI output goes through a Zod schema and the verifier.
@@ -1020,12 +1029,12 @@ The `LICENSE` file is already in the repo. Leave it as it is.
 
 **Notices.** A script writes `THIRD_PARTY_NOTICES.md` with the name, license and copyright text of every package that ships. CI fails if it's out of date. MIT, ISC and BSD ask for this too, not only Apache.
 
-**Apache-2.0 parts, such as Corsair's library.** They can ship inside an MIT project, but [their own terms stay](https://www.apache.org/licenses/LICENSE-2.0). Calling Corsair Cloud over the web ships none of its code, so nothing is owed. If its package or a copied connector goes in:
+**Apache-2.0 parts.** They can ship inside an MIT project, but [their own terms stay](https://www.apache.org/licenses/LICENSE-2.0). If a copied file or a package under it goes in:
 
 1. Include a copy of the Apache license.
-2. Keep its copyright and other notices, and its NOTICE file if it has one. The npm package had only a LICENSE on 30 December 2026.
+2. Keep its copyright and other notices, and its NOTICE file if it has one.
 3. Say in each changed file that you changed it.
-4. Don't call that file MIT. Keep copied connectors in one folder with their license beside them.
+4. Don't call that file MIT. Keep copied files in one folder with their license beside them.
 
 ## Welcoming contributors
 
@@ -1084,7 +1093,7 @@ Core parts such as sign-in, encryption, the database shape and the verifier need
 4. Run `npm run dev` and open the address it prints. Sign in with the test accounts shown in the terminal, one per role.
 5. Run `npm test` before you push.
 
-It MUST work with no Cloudflare account, no Corsair account and no AI key. Parts that can't run on a laptop, such as AI and meaning search, use recorded answers.
+It MUST work with no Cloudflare account, no keys of any tool and no AI key. Parts that can't run on a laptop, such as AI and meaning search, use recorded answers.
 
 **Issue forms**
 
@@ -1102,11 +1111,10 @@ It MUST work with no Cloudflare account, no Corsair account and no AI key. Parts
 3. Recipe: competitor comparison (`no code`).
 4. CSV match for LinkedIn Ads exports.
 5. CSV match for Salesforce opportunity exports.
-6. CSV match for Meta Ads exports.
-7. Read `.srt` transcripts, with ten made-up test files.
-8. Plain wording for the 20 most common error messages (`no code`).
-9. A table view behind one chart, for screen readers.
-10. Install guide: try it, time it and fix every step that confused you (`no code`).
+6. Read `.srt` transcripts, with ten made-up test files.
+7. Plain wording for the 20 most common error messages (`no code`).
+8. A table view behind one chart, for screen readers.
+9. Install guide: try it, time it and fix every step that confused you (`no code`).
 
 Keep at least five open. When someone comments that they'd like one, assign it to them for two weeks, then free it.
 
@@ -1259,10 +1267,9 @@ A pull request from a fork is code from someone you don't know, and it asks to r
 ## What wasn't checked
 
 - GitHub's branch rules were read about, not tried. Test the "only the maintainer merges into `main`" setting with a second account.
-- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages, and the connection platforms' coverage from their docs and code.
-- Whether Corsair's free plan covers the hosted version for a product like this, and whether Google shows a warning on its shared sign-in apps.
+- Nothing was installed, deployed or signed in to. Every limit and price comes from public pages.
+- How often Google refuses a new service account, and how many companies block its keys.
 - Whether the Deploy button sets up Workflows and schedules in one go, and which branch it copies.
-- Whether Composio's terms suit an open-source product whose users each bring their own account. One line in them limits commercial use, so ask before relying on it.
 - Demand. Only Phase 0 and the pilots can show it.
 - What an outside security test costs, and how long the phases take one person.
 - Which US privacy and recording rules apply to any one company. That's a question for its own lawyer.

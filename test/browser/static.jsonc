@@ -1,0 +1,8 @@
+{
+  // Only the built screens, served by Cloudflare's own local server, so that
+  // src/web/public/_headers applies as it does in production.
+  "name": "groundroot-screens",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "assets": { "directory": "../../dist/web", "not_found_handling": "single-page-application" }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "home",
+  "title": "Home",
+  "description": "What stands out, what waits for you and what changed.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 0
+}

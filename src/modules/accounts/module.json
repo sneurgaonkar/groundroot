@@ -1,0 +1,11 @@
+{
+  "name": "accounts",
+  "title": "Accounts",
+  "description": "What you know about each company, and a half-page brief before each meeting.",
+  "release": 3,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["companies"],
+  "enabledByDefault": true,
+  "order": 10,
+  "menu": { "group": "customers", "note": "Companies and briefs" }
+}

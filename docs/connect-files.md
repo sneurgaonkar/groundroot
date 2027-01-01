@@ -1,0 +1,76 @@
+# Use a file instead of a connection
+
+HubSpot, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take only a file. Use one if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+
+## Upload a file
+
+1. Open **Connections**, find the tool, and choose to use a file.
+2. Pick the kind of record, such as Contacts, and choose your file.
+3. Check the match. Groundroot shows your columns and a few rows, and guesses which column is which. Correct what's wrong. It remembers your choices for next time.
+4. Press **Import**. The rows load in the background, and you can leave the page.
+5. Look at the list of rejected rows. It gives each row's number, the column and the reason.
+
+For a CRM, import companies first, then contacts, then deals. Contacts and deals point to companies.
+
+To add newer data, upload a new file the same way. A record that is already there is updated, not doubled. A record that isn't in the new file stays.
+
+## What to export
+
+**HubSpot.** Open the list of companies, contacts or deals, show all records, and press Export. Choose CSV and all properties, with associations. HubSpot often sends a zip: open it and upload the .csv file inside. HubSpot's own column names are matched for you. Record IDs are the same as in a connection, so you can change between the two and keep your history. Don't open the file in Excel first, because Excel shortens long IDs.
+
+**Another CRM.** Export each kind of record with its record ID and the date it was created. The ID is required, because it tells Groundroot that a row is a record it already knows. An email address won't do, because people change theirs.
+
+**Salesforce.** Upload it at **Another CRM**. You need two reports, one of accounts and one of opportunities. In **Reports**, press **New Report**, pick the type, and add these columns:
+
+- Accounts: Account ID, Account Name, Website, Employees, Industry.
+- Opportunities: Opportunity ID, Opportunity Name, Account ID, Opportunity Owner, Stage, Amount, Close Date, Created Date, Lead Source, Closed, Won. If your company uses several currencies, add Opportunity Currency.
+
+Set the filters so that the report shows all records and all dates, and run it. Then open the menu beside **Edit**, press **Export**, choose **Details Only** and the format .csv. Salesforce explains [exporting](https://help.salesforce.com/s/articleView?id=sf.reports_export.htm&type=5). The headings are matched for you. Without the opportunity ID, the import stops, because a second upload would double every deal. Always export from a report: other Salesforce tools write [the same IDs with three more letters](https://help.salesforce.com/s/articleView?id=000385066&type=1), and Groundroot would take those for other records.
+
+**Google Analytics.** In Explore, make a free-form table with Date and Session default channel group as rows, and Sessions and Key events as values. Press Export data and choose CSV.
+
+**Google Search Console.** Open Performance, choose the dates, and press Export, then Download CSV. Open the zip and upload the file with the dates.
+
+**Meta Ads.** In Ads Manager, open **Campaigns** and pick the dates, at most 37 months. Press **Breakdown**, **By time**, **Day**, so that each day has a row of its own. Then press **Export** and choose CSV. Under **Ad spend**, press **Upload a file**, and at **Platform** choose **The whole file is from Meta Ads**. The headings that Meta writes are matched for you. A row that covers more than one day is turned down, because all of its spend would land on one day. The line with the totals of all campaigns is left out. "Results" isn't matched, because Meta fills it with whatever each campaign aims for, such as clicks. Choose the column **Leads** in Ads Manager if you want Meta's own number beside yours. Meta explains [exporting](https://www.facebook.com/business/help/205067636197240) and [the headings](https://www.facebook.com/business/help/393890194130036).
+
+**LinkedIn Ads.** In Campaign Manager, open your ad account and press **Advertise**. Pick the dates and press **Export**. Choose **Ad set performance**, and at **Time breakdown** choose **Daily**. Under **Ad spend**, press **Upload a file**, and at **Platform** choose **The whole file is from LinkedIn Ads**. The lines about the report above the table can stay. LinkedIn counts its days in UTC, and the file keeps those days. A report by month or for all days at once is turned down, because all of its spend would land on one day. LinkedIn explains [exporting](https://www.linkedin.com/help/lms/answer/a441785/export-reports-in-campaign-manager).
+
+**Links and rankings.** Tools such as Ahrefs, Semrush or Moz can export both. Search Console can export links too: open Links, then the pages under External links, and press Export. For links, pick **Links to your pages** and upload a file with one row for each page of yours: its address and how many other websites link to it. For rankings, pick **Rankings** and upload a file with the page, the search and its place. A date, clicks and views are used if they are there. Without a date, the file counts for the last whole week. Upload one a week, and the reports can say what moved. A new file with links replaces the numbers of the pages in it. Rows with an email or a long number in the search are rejected.
+
+**Ad spend.** Export one row per day and campaign, with the cost. Exports from Google Ads and LinkedIn have no column that names the platform. At **Platform**, choose **The whole file is from…** and pick it, or choose Other and type a name. Groundroot fills it in next time, so check it when you upload a file from another platform. If one file holds several platforms, choose the column that names them. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
+
+**Signups from another product tool.** One row for each person: an ID, when they signed up, and if you have them the email, when they did each setup step, when they first really used the product, and when they were last there. Connect it at **Another product tool**, then press **Set the steps** to name them and to say who doesn't count. If you change who doesn't count, that goes for the people in your newest file. Upload older files again if they should follow. While PostHog is connected, its events decide the steps.
+If the export has the campaign's status and budget, add them too. A report by day shows what they are on the day you made it, so Groundroot notes them for the day of the upload, unless the report's newest day is more than eight days old. From one upload to the next, it sees which campaign was paused, started or given another budget, and the weekly review can name that. Upload at least once a week, or the review can't tell when it happened.
+
+If Google Ads is connected with a key too, its spend comes from there. The file goes on bringing the other platforms, and nothing counts twice.
+
+### Why Meta Ads has no key
+
+We looked for a key that a company can make for its own ad account, without an app that Meta has to review. As of December 2026 there isn't one we could rely on:
+
+- An app that hasn't been reviewed may read your own ad account, but Meta [calls that access](https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/authorization) heavily limited and "for development only", not for running advertisers.
+- A system user's token doesn't get around it. It needs [an app of your own business](https://developers.facebook.com/docs/business-management-apis/system-users/overview) that has gone through Meta's review and business verification.
+- [Not every business has system users](https://www.facebook.com/business/help/503306463479099).
+
+So Meta Ads comes in as a file. If Meta changes this, a connection like the others can follow.
+
+## What a file must look like
+
+| Part | What works |
+| --- | --- |
+| File | CSV with commas, semicolons or tabs. Not an Excel workbook, zip or PDF |
+| Size | Up to 90 MB, 100,000 rows and 1,000 columns. Split a larger file by date, and import the parts one after the other |
+| First row | The column names. A few lines about the report above them are fine |
+| Dates | 2027-03-01, 3/1/2027 or Mar 1, 2027, with or without a time. The month comes first. A date without a zone is read in your workspace's time zone |
+| Amounts | 12400, 12,400.00 or $12,400.00. Without a currency, it is your workspace's |
+| Yes or no | Yes, No, True, False, 1 or 0 |
+
+If a file has dates with the day first, such as 25/12/2026, or amounts such as 12.400,00, Groundroot imports nothing and tells you what to change. Guessing would put wrong numbers on your pages.
+
+## Good to know
+
+- **Several rows for one day add up.** An ads export often has one row per ad. Groundroot keeps one number per day, platform and campaign, so it adds those rows together. Lines of totals are left out.
+- **The same record twice in one file counts once.** The last row wins.
+- **Deals that are won or lost.** The Won and Closed columns decide. Without them, Groundroot reads the stage, such as "Closed won".
+- **Deal history starts with your first file.** A file shows how a deal is today. Groundroot notes what changed from one upload to the next.
+- **Columns you don't match are deleted** once the import is done. See [what is stored](privacy.md).

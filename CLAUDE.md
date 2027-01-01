@@ -5,9 +5,15 @@
 - One Worker, one package. Nothing that needs a server or Node-only code.
 - A module is a folder in src/modules with the five standard files.
 - Numbers come from src/metrics. Never compute one in a page or a prompt.
-- Nothing outside src/connectors may name Corsair or Composio.
+- We connect to each tool ourselves. No connection platform and no package
+  for it. Requests to a tool leave only through src/connectors/send.ts, from
+  the fixed list in src/connectors/allowed.ts.
 - Connectors only read. Writes exist only in the clean-up module, behind
   an approval.
+- One exception: copying out may write to one dataset that an owner named and
+  that Groundroot made, with a key of its own, and only the columns an export
+  may hold. An owner turns it on with their password. No other code may use
+  that key or that address.
 - D1: use batch() for writes that belong together. No BEGIN or COMMIT.
 - Search tables live only in the SEARCH database.
 - AI output goes through a Zod schema and the verifier.

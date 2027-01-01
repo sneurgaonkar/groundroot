@@ -1,0 +1,88 @@
+// Asks every question through the app's own code, against the loaded sample.
+// Only the AI is replaced: by saved answers, or by files that someone carries
+// to the real AI and back.
+import { env } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import { loadSample } from "../sample/index.ts";
+import { askModel, type AskModel } from "../src/ai/index.ts";
+import { answerQuestion, type Plan } from "../src/ask/answer.ts";
+import { suggestNamesWith } from "../src/brain/names.ts";
+import { openDb } from "../src/db/index.ts";
+import { workspace } from "../src/db/schema.ts";
+import { grade, type Ran } from "./grade.ts";
+import { asTheAi, HAND_MADE, HAND_MADE_NAMES } from "./hand-made.ts";
+import { openRecorder } from "./recorder.ts";
+import { answerKey, NAMES, NOW, QUESTIONS, FRESH, REWORDED, TRICKS, UNSEEN, ZONE } from "./questions.ts";
+
+const sent = (content: unknown) => ({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }], usage: { prompt_tokens: 0, completion_tokens: 0 } });
+/** A hand-made plan or text, as the AI would have sent it. */
+function byHand(id: string, body: { messages: { content: string }[] }): unknown {
+  if (id === NAMES.id) return sent(HAND_MADE_NAMES);
+  return sent(asTheAi(id, HAND_MADE[id], body));
+}
+
+test("the questions", { timeout: 3_600_000 }, async () => {
+  const { mode, recording, kind, run, report, stale: isStale, known } = await openRecorder(null, byHand);
+  const db = openDb(env);
+  await db.insert(workspace).values({ id: "workspace", name: "Quillmere Shifts", timeZone: ZONE });
+  await loadSample(env, { timeZone: ZONE }, NOW);
+  const [space] = await db.select().from(workspace);
+  const key = answerKey();
+  const clock = { now: NOW, workspace: space! };
+
+  const questions = [...QUESTIONS, ...TRICKS, ...REWORDED, ...UNSEEN, ...FRESH].map((question) => run<Ran["answer"]>(question, async (ai) => {
+    let lookups: Ran["lookups"] = [];
+    const ask: AskModel = async (ctx, request) => {
+      const result = await askModel(ctx, request);
+      if (request.job === "ask.plan") lookups = (result as Plan).lookups;
+      return result;
+    };
+    const answer = await answerQuestion({ ...ai, db, workspace: space!, role: "editor", now: NOW, ask }, question.text);
+    return { wrong: grade(question, { answer, lookups }, key, clock), answer };
+  }));
+  const names = run(NAMES, async (ai) => {
+    const ask: AskModel = (ctx, request) => askModel({ ...ctx, timeoutMs: ai.timeoutMs }, request);
+    const fetcher = async (url: string) => (url === "https://quillmere.example/" ? new Response(NAMES.html, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 }));
+    const { names: found, note } = await suggestNamesWith({ ask, fetcher })({ env: ai.env, db }, NAMES.choiceId, "hub.example");
+    return { answer: null, wrong: [
+      ...(note ? [`gave up: ${note}`] : []),
+      ...NAMES.right.filter((name) => !found.includes(name)).map((name) => `didn't find ${name}`),
+      ...found.filter((name) => NAMES.trap.test(name)).map((name) => `listed ${name}`),
+    ] };
+  });
+  const results = await Promise.all([...questions, names]);
+  const waitingFor = results.filter((result) => result.wrong === null).length;
+  const wrong = results.filter((result) => result.wrong && result.wrong.length > 0);
+  const total = results.reduce((sum, { used }) => ({ tokens: sum.tokens + used.tokensIn + used.tokensOut, cost: sum.cost + used.cost }), { tokens: 0, cost: 0 });
+  const stale = isStale();
+  const groups: [string, readonly { id: string }[]][] = [["the forty questions", QUESTIONS], ["tricks", TRICKS], ["reworded tricks", REWORDED], ["new once", UNSEEN], ["never seen before", FRESH], ["website", [NAMES]]];
+  const score = groups.map(([name, members]) => { const own = results.filter(({ question }) => members.some((member) => member.id === question.id)); return `${name} ${own.filter((result) => result.wrong?.length === 0).length} of ${own.length}`; });
+  /** How long a person would have waited, for the questions that reached the AI. */
+  const times = results.filter((result) => result.question.id !== NAMES.id && result.used.ms > 0).map((result) => result.used.ms / 1000).sort((a, b) => a - b);
+  const byCode = results.filter((result) => result.answer?.kind === "plain").length;
+  const byRule = results.filter((result) => result.answer && result.used.calls === 0).length;
+  await report(results, [
+      `Answers used: ${kind}.`,
+      "Numbers come from src/metrics and approved facts from src/brain, as in the app.",
+      "",
+      ...results.map(({ question, used, wrong: problems, answer }) => [
+        `${problems === null ? "WAITS" : problems.length > 0 ? "WRONG" : "right"}  ${question.id}: ${question.text}`,
+        `       ${answer ? `${answer.kind}, ` : ""}${used.calls} AI calls, ${used.tokensIn + used.tokensOut} tokens, $${used.cost.toFixed(5)}, ${(used.ms / 1000).toFixed(1)} s`,
+        ...(problems ?? []).map((problem) => `       - ${problem}`),
+        ...(problems?.length && answer ? answer.lines.map((line) => `       > ${line.map((part) => part.text).join("")}`) : []),
+      ].join("\n")),
+      "",
+      `${results.length - wrong.length - waitingFor} of ${results.length} right, ${wrong.length} wrong${waitingFor > 0 ? `, ${waitingFor} waiting for an answer from the AI` : ""}. ${byCode} were put together by code, because the AI's words didn't pass the checks.`,
+      `By group: ${score.join(", ")}.`,
+      ...(known.size > 0 ? [`Already wrong when recorded: ${[...known].join(", ")}.`] : []),
+      ...(times.length > 0 ? [`Time with the AI per question: ${times[Math.floor(times.length / 2)]!.toFixed(1)} s in the middle, ${times.at(-1)!.toFixed(1)} s for the slowest of ${times.length}.`] : []),
+      `${byRule} never reached the AI: a fixed list of words in src/ask/refuse.ts caught them. That list was written with the ten trick questions in view, so those ten say nothing about new wordings. The "reworded" ones do.`,
+      ...(mode !== "live" && !recording ? ["With hand-made answers, this score is no measure of the AI."] : []),
+      `${total.tokens} tokens, $${total.cost.toFixed(4)} in all.`,
+      ...(stale > 0 ? [`${stale} saved answers are for older instructions or data. Record new ones with "npm run evals:live".`] : []),
+      ...(waitingFor > 0 ? ["Put the AI's answers in evals/live/answers, then run this again. docs/ask.md says how."] : []),
+    ].join("\n"));
+  // Waiting is no failure, and no pass either: the helper ends the run with a code of its own.
+  // What the AI got wrong on the day of the recording is told, not hidden. Anything else that is wrong is our code's doing.
+  expect(wrong.map((result) => result.question.id).filter((id) => !known.has(id))).toEqual([]);
+});

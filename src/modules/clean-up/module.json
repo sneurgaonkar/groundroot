@@ -1,0 +1,15 @@
+{
+  "name": "clean-up",
+  "title": "Clean-up",
+  "description": "Tidy the records in your CRM, and let small things happen by themselves.",
+  "release": 4,
+  "roles": ["owner", "editor"],
+  "needs": ["deals"],
+  "enabledByDefault": true,
+  "order": 900,
+  "menu": { "group": "setup", "note": "Fixes and automations" },
+  "actions": [
+    { "title": "Look for deals to clean up", "button": "Look again now", "words": "CRM, HubSpot, tidy, stale", "min_role": "editor" },
+    { "title": "Add an automation", "words": "rule, when, notify, Slack", "min_role": "editor" }
+  ]
+}

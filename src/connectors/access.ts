@@ -1,0 +1,122 @@
+// What Groundroot reads, what the key would allow beyond that, and who the
+// data passes through. The owner reads this before connecting anything.
+import type { AccessNote, RouteName, ToolKind } from "./types.ts";
+
+type Direct = { company: string; reads: string[]; wider: string; sees?: string };
+const DIRECT: Partial<Record<ToolKind, Direct>> = {
+  hubspot: {
+    company: "HubSpot",
+    reads: [
+      "Companies: name, website domain, number of employees and industry",
+      "Contacts: name, email, company, created date, qualified date, source and campaign",
+      "Deals: name, company, owner, pipeline, stage, amount, dates, source, and earlier values of stage, owner, amount and close date",
+      "Names of your pipelines, stages, forms and deal owners. An owner's email is kept only as a one-way fingerprint",
+      "Only if an owner of Groundroot picks it: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended",
+      "Only if an owner turns it on for a kind: what was written in notes, meetings, calls and emails. Emails only if they belong to a deal. It is kept as long as call transcripts are",
+    ],
+    wider: "Only what you tick when you make the key. The box for emails shows the text of all of them, and Groundroot asks for that only if an owner turns it on, and only for emails that belong to a deal. The box for forms would also allow changes to them, which Groundroot never makes. To end the access for good, also delete the key in HubSpot.",
+  },
+  google_analytics: {
+    company: "Google",
+    reads: ["Visits and key actions per day and channel. Totals only, nothing about single visitors", "The names of your properties, so that you can pick one"],
+    wider: "Whoever has the key can see every property that you let the service account into. As a Viewer it can change nothing. To end the access for good, also delete the key in Google Cloud.",
+  },
+  search_console: {
+    company: "Google",
+    reads: ["Clicks and views in Google search, per day, and per week for the pages and searches that count most", "Searches that hold an email address or a long number are never kept. Google itself holds back the rarest ones", "Whether Google has your pages in its index", "The list of your websites, so that you can pick one"],
+    wider: "Whoever has the key can see every website that you let the service account into. As a Restricted user it can change nothing. To end the access for good, also delete the key in Google Cloud.",
+  },
+  google_calendar: {
+    company: "Google",
+    reads: [
+      "Meetings with someone from outside, from the last 7 days to the next 14: the title, the start time and who is invited",
+      "Guests are kept as one-way fingerprints, never as addresses. The title is kept only if we know the company",
+      "Never read: descriptions, attachments, links and places. Left out: private, all-day, canceled and declined events, and meetings only among your team",
+    ],
+    wider: "Whoever has the key can see every calendar that is shared with the service account, descriptions included. It can change nothing. Each person can stop sharing in their own calendar settings at any time. To end the access for good, also delete the key in Google Cloud.",
+  },
+  google_ads: {
+    company: "Google",
+    reads: [
+      "Spend, clicks and conversions per day and campaign, and each campaign's status and budget. Totals only, nothing about single people",
+      "The same for the 25 keywords, search terms and landing pages with the most spend. The others are one row a day. A search with an email or a long number in it, or an address with an email, is never kept by name",
+      "The names of the ad accounts that let the service account in, so that you can pick one",
+    ],
+    wider: "Whoever has the key can see every ad account that you let the service account into. With the access level Read only it can change nothing, so pick that one: Google has no key that can only read. To end the access for good, also delete the key in Google Cloud.",
+  },
+  fireflies: {
+    company: "Fireflies",
+    reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],
+    wider: "A key sees what its owner sees in Fireflies. The key of a team admin also sees the team's calls. An older kind of key can also change things there, so make one that may only read meetings if your account offers that. To end the access for good, also delete the key in Fireflies.",
+  },
+  fathom: {
+    company: "Fathom",
+    reads: ["Calls: title, time, length, the guests' names and email addresses, and the transcript. Only calls with someone from outside your company are kept"],
+    wider: "A key sees the calls that its owner recorded, and the ones shared with them or their team. To end the access for good, also delete the key in Fathom.",
+  },
+  slack: {
+    company: "Slack",
+    reads: ["Nothing. It only posts its own notes, to the one channel you pick in Slack"],
+    wider: "Whoever has the address can post to that one channel, and nothing else. To end that for good, also remove the webhook in your Slack app.",
+    sees: "The notes. They never name a person.",
+  },
+  slack_channels: {
+    company: "Slack",
+    reads: [
+      "Messages in the channels you pick, from the moment their notice is posted. Kept: single sentences that name one of your features or competitors, or a buyer's question, with the channel, the time and a link",
+      "The author's email, to see whether they have an account here. Kept is only that account, or a one-way fingerprint",
+      "Never read: direct messages, group messages, channels you didn't pick, replies in threads, files, and channels shared with another company. Left out: what guests and programs write",
+      "It posts one thing: a fixed notice in each channel, when you press the button",
+    ],
+    wider: "Whoever has the token can read every channel that the app was invited to, and post there. It can't read direct messages. To end the access for good, also delete the app in Slack.",
+    sees: "It has the messages already. It sees that Groundroot asks for them, and gets the notices.",
+  },
+  bigquery: {
+    company: "Google",
+    reads: [
+      "The columns you match, in the tables on your list, each night. Contacts' emails are encrypted here, as with any CRM",
+      "The names of the columns of a table you are about to allow",
+      "Never read: any other table. Groundroot refuses it itself, before a request leaves. Nothing is ever written there",
+    ],
+    wider: "Whoever has the key can read every table that you give the service account a role on, so give it one only on the tables you want here. It can change nothing. Google may charge you for each question, and one that would go through more than 10 GB is refused. To end the access for good, also delete the key in Google Cloud.",
+  },
+  posthog: {
+    company: "PostHog",
+    reads: [
+      "For each person who signed up: when they signed up, when they first did each step you name, and when they first and last really used the product",
+      "Their ID and email, to find their company and contact and to leave out your team. Kept are only one-way fingerprints",
+      "The names of your events, so that you can pick, and how many people PostHog itself counts",
+      "Only if you turn on daily totals: how often each event happened on each day, and how many different people did it. Just those two numbers, and never who",
+      "Never read: what one person did beyond that, what else an event holds, session recordings, and charts you saved",
+    ],
+    wider: "Whoever has the key can ask PostHog anything about the project you allow, but can change nothing. To end the access for good, also delete the key in PostHog.",
+  },
+  openai: {
+    company: "OpenAI",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The names of its models, so that you can pick one"],
+    wider: "Whoever has the key can use OpenAI's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in your OpenAI account.",
+    sees: "The questions on your list, word for word, and which model you picked. Nothing about your company or your data is sent with them. Groundroot asks it not to store them.",
+  },
+  anthropic: {
+    company: "Anthropic",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The names of its models, so that you can pick one"],
+    wider: "Whoever has the key can use Anthropic's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in the Claude Console.",
+    sees: "The questions on your list, word for word, and which model you picked. Nothing about your company or your data is sent with them.",
+  },
+  perplexity: {
+    company: "Perplexity",
+    reads: ["The model's answers to the questions on your list, once a month, and the pages it cites", "The list of its models, only to see that the key works"],
+    wider: "Whoever has the key can use Perplexity's models at your cost. Set a monthly limit in your account there. To end the access for good, also delete the key in your Perplexity account.",
+    sees: "The questions on your list, word for word. Nothing about your company or your data is sent with them. Groundroot asks it not to store them.",
+  },
+};
+
+export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
+  const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
+  const direct = DIRECT[kind];
+  if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
+  if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
+  if (kind === "other_product") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
+  if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
+  return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
+}

@@ -1,0 +1,123 @@
+name: Deploy production
+
+# Runs only after a merge to `main`, and only in the source repo. That exact
+# commit gets the version's tag and a release page. With a production of our
+# own, only after its live test passed. Without one, staging and the checks
+# before the merge are the test.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One at a time, and never stopped halfway through a database change.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy to production
+    if: github.repository == 'sneurgaonkar/groundroot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+    outputs:
+      # Set by the last step, so it's empty when anything was skipped or failed.
+      live: ${{ steps.done.outputs.live }}
+      # "true" only if there are no production keys at all.
+      none: ${{ steps.keys.outputs.none }}
+    steps:
+      - name: Check that production is set up
+        id: keys
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$CLOUDFLARE_API_TOKEN" ] || [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error title=Production is half set up::One of CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID is missing, so nothing was deployed or released. Add it under Settings, Environments, production, or remove the other one to release without a production."
+            exit 1
+          else
+            echo "none=true" >> "$GITHUB_OUTPUT"
+            message="There is no production of our own, so NOTHING WAS DEPLOYED. The release goes on. To have one, add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings, Environments, production."
+            echo "::notice title=No production::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+      - name: Check that this version isn't out yet
+        if: steps.keys.outputs.ready == 'true'
+        run: node scripts/release.mjs --check
+      - run: npm ci
+        if: steps.keys.outputs.ready == 'true'
+      - name: Deploy, check it live, and go back if it isn't healthy
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Sent to Cloudflare only when the Worker doesn't have them yet.
+          SETUP_CODE: ${{ secrets.SETUP_CODE }}
+          ENCRYPTION_SECRET: ${{ secrets.ENCRYPTION_SECRET }}
+          # Optional, under Settings, Environments, Variables: addresses of our own.
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: npm run deploy -- --smoke
+      - name: Say that the live test passed
+        id: done
+        if: steps.keys.outputs.ready == 'true'
+        run: echo "live=true" >> "$GITHUB_OUTPUT"
+
+  # Separate, so that trouble with the docs never holds back a release of the app.
+  docs:
+    name: put the docs online
+    needs: deploy
+    if: needs.deploy.outputs.live == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Put the docs online
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DOCS_DOMAIN: ${{ vars.DOCS_DOMAIN }}
+        run: npm run docs -- --deploy
+
+  # Separate, so that the job that may write to the repo never sees a Cloudflare key.
+  release:
+    name: tag the release
+    needs: deploy
+    if: needs.deploy.outputs.live == 'true' || needs.deploy.outputs.none == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Tag this commit and publish the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs

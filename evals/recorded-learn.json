@@ -1,0 +1,162 @@
+{
+ "recordedOn": "2027-01-01",
+ "wrong": [],
+ "answers": {
+  "setup": [
+   {
+    "hash": "f133d9ac428201768ce1f354",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"facts\": [{\"type\": \"company\", \"name\": \"Founding location and year\", \"statement\": \"Quillmere Shifts started in Columbus, Ohio, in 2021.\", \"quote\": \"We started in Columbus, Ohio, in 2021\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"company\", \"name\": \"Clinic customer count\", \"statement\": \"120 clinics use Quillmere Shifts today.\", \"quote\": \"120 clinics use us today\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"product\", \"name\": \"Product category\", \"statement\": \"Quillmere Shifts sells shift scheduling software for outpatient clinics.\", \"quote\": \"Shift scheduling software for outpatient clinics\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"ideal_customer\", \"name\": \"Target clinics\", \"statement\": \"Quillmere Shifts is for outpatient clinics.\", \"quote\": \"fills open shifts at outpatient clinics without a single phone call\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"positioning\", \"name\": \"Phone-free shift filling\", \"statement\": \"Quillmere Shifts fills open shifts without a single phone call.\", \"quote\": \"without a single phone call\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"persona\", \"name\": \"Clinic manager workload\", \"statement\": \"Clinic managers with 10 to 200 staff spend their mornings on the phone.\", \"quote\": \"Clinic managers with 10 to 200 staff spend their mornings on the phone\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"proof\", \"name\": \"Customer result\", \"statement\": \"A practice manager at Larkhollow Family Clinic reports that filling one shift went from calling eleven people to four minutes.\", \"quote\": \"We used to call eleven people to fill one shift. Now it takes four minutes.\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"price\", \"name\": \"Standard plan price\", \"statement\": \"The Standard plan costs $9 per person per month, billed yearly.\", \"quote\": \"The Standard plan is $9 per person per month, billed yearly.\", \"page\": 2, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"price\", \"name\": \"Group plan price\", \"statement\": \"The Group plan costs $14 per person per month and adds more than one site.\", \"quote\": \"The Group plan is $14 per person per month and adds more than one site.\", \"page\": 2, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"buyer_question\", \"name\": \"Contract cancellation\", \"statement\": \"There is no contract, and customers can cancel at the end of any month.\", \"quote\": \"No. You can cancel at the end of any month.\", \"page\": 2, \"question\": \"Is there a contract?\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"buyer_question\", \"name\": \"Manager charges\", \"statement\": \"Managers are always free.\", \"quote\": \"No, managers are always free.\", \"page\": 2, \"question\": \"Do you charge for managers?\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Shift swaps\", \"statement\": \"Shift swaps let nurses trade shifts by text message, and a manager approves each trade.\", \"quote\": \"nurses trade shifts by text message, and a manager approves each trade\", \"page\": 3, \"question\": \"\", \"part\": \"Shift swaps\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Smart offers\", \"statement\": \"Smart offers send each open shift to the people with the right license first.\", \"quote\": \"each open shift goes to the people with the right license first\", \"page\": 3, \"question\": \"\", \"part\": \"Smart offers\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Time off\", \"statement\": \"Time off lets staff ask for days off in the app, and the schedule changes by itself.\", \"quote\": \"staff ask for days off in the app, and the schedule changes by itself\", \"page\": 3, \"question\": \"\", \"part\": \"Time off\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Patient data storage\", \"statement\": \"Quillmere Shifts never stores patient data.\", \"quote\": \"We never store patient data.\", \"page\": 5, \"question\": \"\", \"part\": \"Security\", \"company\": \"\"}, {\"type\": \"proof\", \"name\": \"SOC 2 audit\", \"statement\": \"Quillmere Shifts' yearly SOC 2 Type II audit was last finished in May 2026.\", \"quote\": \"Our yearly SOC 2 Type II audit was last finished in May 2026.\", \"page\": 5, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"competitor\", \"name\": \"Brindlecrew contract comparison\", \"statement\": \"Unlike Brindlecrew, Quillmere Shifts lets customers leave at the end of any month.\", \"quote\": \"Brindlecrew needs a two-year contract. We let you leave at the end of any month.\", \"page\": 4, \"question\": \"\", \"part\": \"\", \"company\": \"Brindlecrew\"}, {\"type\": \"competitor\", \"name\": \"Brindlecrew license comparison\", \"statement\": \"Unlike Brindlecrew's one big calendar, Quillmere Shifts checks each person's license before offering a shift.\", \"quote\": \"Brindlecrew shows one big calendar. We also check each person's license before we offer a shift.\", \"page\": 4, \"question\": \"\", \"part\": \"\", \"company\": \"Brindlecrew\"}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 1026,
+      "completion_tokens": 8074,
+      "total_tokens": 9100
+     }
+    },
+    "ms": 48712
+   },
+   {
+    "hash": "4381ddd28f32d00377cd121e",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"facts\": [{\"type\": \"buyer_question\", \"name\": \"Adding staff\", \"statement\": \"\", \"quote\": \"How do I add my staff?\\nUpload a spreadsheet with names and phone numbers, or add people one by one.\", \"page\": 2, \"question\": \"How do I add my staff?\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Staff import\", \"statement\": \"\", \"quote\": \"Upload a spreadsheet with names and phone numbers, or add people one by one.\", \"page\": 2, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"proof\", \"name\": \"Staff import time\", \"statement\": \"\", \"quote\": \"Most clinics are done in an hour.\", \"page\": 2, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"buyer_question\", \"name\": \"Text languages\", \"statement\": \"\", \"quote\": \"Which languages do texts come in?\\nTexts come in English and Spanish. Each person picks their own language.\", \"page\": 3, \"question\": \"Which languages do texts come in?\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"feature\", \"name\": \"Text language choice\", \"statement\": \"\", \"quote\": \"Texts come in English and Spanish. Each person picks their own language.\", \"page\": 3, \"question\": \"\", \"part\": \"\", \"company\": \"\"}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 761,
+      "completion_tokens": 3907,
+      "total_tokens": 4668
+     }
+    },
+    "ms": 23941
+   },
+   {
+    "hash": "8cb6b12433274c942262efa5",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"facts\": [{\"type\": \"ideal_customer\", \"name\": \"multi-site phone-based clinics\", \"statement\": \"The company wins when a clinic has more than one site and fills shifts by phone.\", \"quote\": \"We win when a clinic has more than one site and fills shifts by phone.\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"positioning\", \"name\": \"annual hospital planning limitation\", \"statement\": \"The company loses when a hospital wants to plan a whole year at once.\", \"quote\": \"We lose when a hospital wants to plan a whole year at once.\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}, {\"type\": \"proof\", \"name\": \"best reference\", \"statement\": \"The company has a best reference.\", \"quote\": \"is our best reference\", \"page\": 1, \"question\": \"\", \"part\": \"\", \"company\": \"\"}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 740,
+      "completion_tokens": 3537,
+      "total_tokens": 4277
+     }
+    },
+    "ms": 22536
+   },
+   {
+    "hash": "8aaea51d217cc2497892b8eb",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"name\": \"Quillmere Shifts\", \"category\": \"clinic shift scheduling software\"}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 378,
+      "completion_tokens": 142,
+      "total_tokens": 520
+     }
+    },
+    "ms": 1596
+   },
+   {
+    "hash": "76530d197e365f80b5cc38f9",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"facts\": [{\"type\": \"proof\", \"name\": \"Quillmere Shifts\", \"statement\": \"Quillmere Shifts has 4.7 of 5 stars from 212 reviews.\", \"quote\": \"Quillmere Shifts has 4.7 of 5 stars from 212 reviews.\", \"page\": 2}, {\"type\": \"proof\", \"name\": \"Quillmere Shifts\", \"statement\": \"Quillmere Shifts is the fastest way to fill an open shift.\", \"quote\": \"Quillmere Shifts is the fastest way to fill an open shift.\", \"page\": 3}], \"competitors\": [{\"name\": \"Brindlecrew\", \"statement\": \"Brindlecrew is the best known name, with a large calendar that many clinics like.\", \"quote\": \"Brindlecrew is the best known name, with a large calendar that many clinics like.\", \"page\": 3}, {\"name\": \"Tallowrota\", \"statement\": \"Tallowrota is a shift planner for hospitals and clinics, and plans a whole year at once.\", \"quote\": \"Tallowrota is a shift planner for hospitals and clinics, and plans a whole year at once.\", \"page\": 3}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 540,
+      "completion_tokens": 1453,
+      "total_tokens": 1993
+     }
+    },
+    "ms": 9435
+   },
+   {
+    "hash": "6a1051cb718a4b2411d721dd",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"statement\": {\"text\": \"staff scheduling for clinics and dentists\", \"quote\": \"staff scheduling for clinics and dentists\", \"page\": 1}, \"good_at\": [{\"text\": \"the calendar of Brindlecrew is easy to read at a glance\", \"quote\": \"the calendar of Brindlecrew is easy to read at a glance\", \"page\": 2}], \"stops\": [{\"text\": \"Brindlecrew raised its price twice in one year\", \"quote\": \"Brindlecrew raised its price twice in one year\", \"page\": 2}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 375,
+      "completion_tokens": 903,
+      "total_tokens": 1278
+     }
+    },
+    "ms": 6008
+   },
+   {
+    "hash": "ebcdd87e1874f37a424a20c0",
+    "result": {
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"statement\": {\"text\": \"Tallowrota is a shift planner for hospitals with many wards.\", \"quote\": \"Tallowrota is a shift planner for hospitals with many wards.\", \"page\": 1}, \"good_at\": [{\"text\": \"Tallowrota plans twelve months in one go.\", \"quote\": \"Tallowrota plans twelve months in one go.\", \"page\": 1}], \"stops\": [{\"text\": \"Many reviewers say that Tallowrota has no mobile app for nurses.\", \"quote\": \"Many reviewers say that Tallowrota has no mobile app for nurses.\", \"page\": 2}]}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 369,
+      "completion_tokens": 517,
+      "total_tokens": 886
+     }
+    },
+    "ms": 3112
+   }
+  ]
+ }
+}

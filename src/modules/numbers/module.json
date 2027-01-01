@@ -1,0 +1,10 @@
+{
+  "name": "numbers",
+  "title": "Numbers",
+  "description": "Look up one number: leads, pipeline, visits or spend, with its weeks and the rows behind it.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 10
+}

@@ -1,0 +1,29 @@
+{
+  "name": "write",
+  "title": "Write",
+  "description": "First drafts from your approved facts and cleared quotes. It never publishes or sends.",
+  "release": 3,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["facts"],
+  "enabledByDefault": true,
+  "order": 200,
+  "menu": { "group": "work", "note": "Drafts from your facts" },
+  "pages": [
+    { "name": "topics", "title": "Topics", "section": "What to write", "min_role": "editor", "reads": ["search_rows", "facts"], "description": "What to write about next, from the searches that almost find you and the questions buyers ask." },
+    { "name": "voice", "title": "Your voice", "section": "How you write", "description": "How you write, and the stories that may be told in your name. Only you can change or approve it." },
+    { "name": "library", "title": "Library", "section": "Shared with the team", "description": "AI skills, prompts and recipes that your team shares. An owner approves each one, and anyone can copy it." },
+    { "name": "links", "title": "Internal links", "section": "Your website", "description": "Places on your own pages where a link to another of your pages would help, with the words that are already there.", "needs": [] }
+  ],
+  "actions": [
+    { "title": "Write a cold email", "button": "Cold email", "words": "draft, outreach, new", "min_role": "editor" },
+    { "title": "Write a follow-up after a call", "button": "Follow-up after a call", "words": "draft, email, new", "min_role": "editor" },
+    { "title": "Write a LinkedIn post", "button": "LinkedIn post", "words": "draft, social, new", "min_role": "editor" },
+    { "title": "Write a battlecard", "button": "Battlecard", "words": "draft, competitor, sales, new", "min_role": "editor" },
+    { "title": "Write a landing page", "button": "Landing page", "words": "draft, website, new", "min_role": "editor" },
+    { "title": "Write a newsletter", "button": "Newsletter", "words": "draft, email, new", "min_role": "editor" },
+    { "title": "Write a blog post outline", "button": "Blog post outline", "words": "draft, article, seo, new", "min_role": "editor" },
+    { "title": "Add your own recipe", "words": "template, prompt", "min_role": "owner" },
+    { "title": "Add a topic", "page": "topics", "words": "idea, plan, content calendar", "min_role": "editor" },
+    { "title": "Add a file to the library", "button": "Add a file", "page": "library", "words": "upload, prompt, skill", "min_role": "editor" }
+  ]
+}

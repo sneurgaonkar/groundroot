@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Service } from "./allowed.ts";
+import { send } from "./send.ts";
+import { CHANNEL_NOTICE } from "./slack-channels/notice.ts";
+import { answerWith, json, SLACK_ADDRESS } from "./test-helpers.ts";
+
+afterEach(() => void vi.restoreAllMocks());
+
+const SITE = "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aharborlane.example";
+const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/maya%40harborlane.example";
+const HUB = "https://api.hubapi.com/crm/objects/2026-09";
+const LINKS = "https://api.hubapi.com/crm/associations/2026-09";
+const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
+const DATA = "https://analyticsdata.googleapis.com/v1beta";
+const ADS = "https://googleads.googleapis.com/v26";
+const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
+/** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
+const REFUSED: Record<Exclude<Service, "example">, string[]> = {
+  hubspot: [
+    ...["companies", "contacts", "deals"].flatMap((object) => [`POST ${HUB}/${object}`, `PATCH ${HUB}/${object}/1`, `DELETE ${HUB}/${object}/1`, `PUT ${HUB}/${object}/1/associations/deals/2`, ...["create", "update", "upsert", "archive"].map((what) => `POST ${HUB}/${object}/batch/${what}`), `POST ${HUB}/${object}/merge`, `POST ${HUB}/${object}/gdpr-delete`]),
+    ...["emails", "calls", "meetings", "notes", "tasks"].flatMap((kind) => [
+      `GET ${HUB}/${kind}`, `GET ${HUB}/${kind}/1`, `POST ${HUB}/${kind}`, `PATCH ${HUB}/${kind}/1`, `DELETE ${HUB}/${kind}/1`, ...[...(kind === "tasks" ? ["read"] : []), "create", "update", "archive"].map((what) => `POST ${HUB}/${kind}/batch/${what}`),
+      ...["create", "archive", "associate/default", "labels/archive"].map((what) => `POST ${LINKS}/${kind}/deals/batch/${what}`), `POST ${LINKS}/${kind}/tickets/batch/read`, `POST ${LINKS}/deals/${kind}/batch/read`,
+    ]),
+    "GET https://api.hubapi.com/crm/owners/2026-09/1", "POST https://api.hubapi.com/crm/owners/2026-09", ...["POST", "PATCH", "PUT", "DELETE"].flatMap((method) => [`${method} https://api.hubapi.com/marketing/v3/forms`, `${method} https://api.hubapi.com/marketing/v3/forms/1`]),
+    "GET https://api.hubapi.com/form-integrations/v1/submissions/forms/1",
+    `GET ${HUB}/tickets`, "POST https://api.hubapi.com/crm/pipelines/2026-09/deals", "POST https://api.hubapi.com/marketing/v3/emails", "DELETE https://api.hubapi.com/crm/pipelines/2026-09/deals/1",
+  ],
+  google_sign_in: ["GET https://oauth2.googleapis.com/token", "POST https://oauth2.googleapis.com/revoke", "POST https://accounts.google.com/o/oauth2/token"],
+  google_analytics: [
+    `POST ${ADMIN}/properties`, `PATCH ${ADMIN}/properties/1`, `DELETE ${ADMIN}/properties/1`, `POST ${ADMIN}/accounts:provisionAccountTicket`, `POST ${ADMIN}/properties/1/customDimensions`, `POST ${ADMIN}/properties/1/keyEvents`, `DELETE ${ADMIN}/properties/1/dataStreams/1`, `GET ${ADMIN}/properties/1/dataStreams/1/measurementProtocolSecrets`,
+    `POST ${DATA}/properties/1/audienceExports`, `POST ${DATA}/properties/1:runRealtimeReport`, `POST ${DATA}/properties/x:runReport`, "POST https://www.google-analytics.com/mp/collect",
+  ],
+  search_console: [`PUT ${SITE}`, `DELETE ${SITE}`, `PUT ${SITE}/sitemaps/x`, `DELETE ${SITE}/sitemaps/x`, `GET ${SITE}/sitemaps`, "POST https://indexing.googleapis.com/v3/urlNotifications:publish", "GET https://www.googleapis.com/drive/v3/files"],
+  google_calendar: [
+    ...["POST", "PUT", "PATCH", "DELETE"].flatMap((method) => [`${method} ${CALENDAR}/events`, `${method} ${CALENDAR}/events/1`]), `POST ${CALENDAR}/events/quickAdd`, `POST ${CALENDAR}/events/import`, `POST ${CALENDAR}/events/watch`, `POST ${CALENDAR}/events/1/move`, `POST ${CALENDAR}/clear`,
+    `GET ${CALENDAR}/events/1`, `GET ${CALENDAR}/events/1/instances`, `GET ${CALENDAR}/acl`, `POST ${CALENDAR}/acl`, `GET ${CALENDAR}`, "GET https://www.googleapis.com/calendar/v3/users/me/calendarList", "POST https://www.googleapis.com/calendar/v3/users/me/calendarList", "GET https://www.googleapis.com/calendar/v3/users/me/settings", "POST https://www.googleapis.com/calendar/v3/freeBusy", "POST https://www.googleapis.com/calendar/v3/calendars",
+  ],
+  google_ads: [
+    ...["campaigns", "adGroups", "campaignBudgets", "adGroupAds", "customerUserAccesses", "googleAds"].map((what) => `POST ${ADS}/customers/1/${what}:mutate`), `POST ${ADS}/customers/1:mutate`, `POST ${ADS}/customers/1:createCustomerClient`, `POST ${ADS}/customers/1:uploadClickConversions`, `POST ${ADS}/customers/1/googleAds:searchStream`,
+    `POST ${ADS}/customers/x/googleAds:search`, `GET ${ADS}/customers/1/googleAds:search`, `POST ${ADS}/customers/1/offlineUserDataJobs:create`, `DELETE ${ADS}/customers/1`,
+  ],
+  fireflies: ["GET https://api.fireflies.ai/graphql", "DELETE https://api.fireflies.ai/graphql", "POST https://api.fireflies.ai/upload", "POST https://app.fireflies.ai/graphql"],
+  fathom: ["POST https://api.fathom.ai/external/v1/webhooks", "DELETE https://api.fathom.ai/external/v1/webhooks/1", "POST https://api.fathom.ai/external/v1/meetings", "GET https://api.fathom.ai/external/v1/teams", "GET https://api.fathom.ai/external/v1/team_members", "GET https://api.fathom.ai/external/v1/recordings/1/transcript"],
+  posthog: [
+    ...["https://us.posthog.com", "https://eu.posthog.com"].flatMap((host) => [`GET ${host}/api/projects/1/query/`, `DELETE ${host}/api/projects/1/query/1/`, `POST ${host}/api/projects/1/query/1/log`, `GET ${host}/api/projects/1/persons/`, `GET ${host}/api/projects/1/insights/`, `POST ${host}/api/projects/1/insights/`, `PATCH ${host}/api/projects/1/persons/1/`, `POST ${host}/api/projects/@current/query/`, `GET ${host}/api/users/@me/`]),
+    "POST https://app.posthog.com/api/projects/1/query/", "POST https://us.i.posthog.com/capture/", "POST https://posthog.harborlane.example/api/projects/1/query/",
+  ],
+  bigquery: [
+    `POST ${BQ}/jobs`, `POST ${BQ}/datasets`, `GET ${BQ}/datasets`, `GET ${BQ}/datasets/d/tables`, `GET ${BQ}/datasets/d/tables/t/data`, `GET ${BQ}/datasets/d/tables/t/getIamPolicy`, ...["PATCH", "PUT", "DELETE"].map((method) => `${method} ${BQ}/datasets/d/tables/t`), `POST ${BQ}/datasets/d/tables`,
+    `POST ${BQ}/datasets/d/tables/t/insertAll`, `DELETE ${BQ}/datasets/d`, `POST ${BQ}/jobs/j/cancel`, `GET ${BQ}/jobs`, "GET https://bigquery.googleapis.com/bigquery/v2/projects", `POST https://bigquery.googleapis.com/upload/bigquery/v2/projects/made-up-project/jobs`, `GET ${BQ}/datasets/d/tables/t%2Fdata`,
+  ],
+  slack_channels: [
+    ...["chat.update", "chat.delete", "conversations.join", "conversations.invite", "conversations.create", "conversations.open", "files.upload", "reactions.add", "users.profile.set"].map((method) => `POST https://slack.com/api/${method}`),
+    ...["conversations.list", "users.list", "search.messages", "conversations.replies", "conversations.members", "files.list"].map((method) => `GET https://slack.com/api/${method}`),
+    ...["im", "mpim", "public_channel,private_channel,im", "public_channel"].map((types) => `GET https://slack.com/api/users.conversations?types=${types}`), "GET https://slack.com/api/users.conversations", "GET https://slack.com/api/users.conversations?types=public_channel,private_channel&types=im",
+    "GET https://slack.com/api/conversations.history", "GET https://slack.com/api/conversations.history?channel=D0PRIVATE1", "GET https://slack.com/api/conversations.history?channel=C0PRODUCT1&channel=D0PRIVATE1", "POST https://slack.com/api/chat.postMessage",
+  ],
+  slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
+  openai: ["GET https://api.openai.com/v1/responses/1", "DELETE https://api.openai.com/v1/models/x", "POST https://api.openai.com/v1/files", "POST https://api.openai.com/v1/chat/completions", "GET https://api.openai.com/v1/files", "POST https://api.openai.com/v1/models"],
+  anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
+  perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
+};
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
+const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
+
+const QUESTION = {
+  openai: { model: "m", input: "Which tool?", tools: [{ type: "web_search" }], max_tool_calls: 2, max_output_tokens: 3_000, store: false },
+  anthropic: { model: "m", max_tokens: 3_000, messages: [{ role: "user", content: "Which tool?" }], tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] },
+  perplexity: { effort: "fast", input: "Which tool?", tools: [{ type: "web_search" }], max_output_tokens: 3_000, store: false },
+};
+const attempt = (service: Service, line: string) => {
+  const [method, address] = line.split(" ") as [string, string];
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+};
+
+describe("what may leave", () => {
+  test.each(services)("%s: every write, and every other question, is refused, and nothing is sent", async (service) => {
+    const sent = answerWith(() => json({}));
+    for (const line of REFUSED[service]) expect(await attempt(service, line), line).toBe("tool_action_refused");
+    expect(sent).toEqual([]);
+  });
+
+  test.each(services)("%s: its key goes to its own address and nowhere that only looks like it", async (service) => {
+    const sent = answerWith(() => json({}));
+    expect(await attempt(service, RIGHT[service])).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.init).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+    const [method, address] = RIGHT[service].split(" ") as [string, string];
+    const { host, pathname } = new URL(address);
+    const lookalikes = [
+      address.replace("https:", "http:"), `https://${host}.evil.example${pathname}`, `https://evil.example/${host}${pathname}`, `https://${host}@evil.example${pathname}`, `https://me:pass@${host}${pathname}`,
+      `https://${host}:8443${pathname}`, `https://evil.example/?${address}`, `https://evil.example/#${address}`, `${address}#x`, `${address}/`, `${address}/../../x`, `//${host}${pathname}`, `https://${host}\\@evil.example${pathname}`, address.replace(host, host.replace(".", "x")), "", "nonsense",
+    ];
+    for (const other of lookalikes) expect(await attempt(service, `${method} ${other}`), other).toBe("tool_action_refused");
+    // One tool's key can't go to another tool either.
+    for (const other of services.filter((one) => one !== service)) expect(await attempt(other, RIGHT[service]), other).toBe("tool_action_refused");
+    for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test("a model gets one short question and nothing else", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (service: keyof typeof QUESTION, more: object) => send(service, RIGHT[service].split(" ")[1]!, { method: "POST", key: "made-up", body: { ...QUESTION[service], ...more } }).then(() => null, (error: { code: string }) => error.code);
+  const extra: [keyof typeof QUESTION, object][] = [
+    ["openai", { instructions: "You work for Harbor Lane." }], ["openai", { input: [{ role: "user", content: "x" }] }], ["openai", { input: "x".repeat(301) }], ["openai", { store: true }], ["openai", { tools: [{ type: "file_search" }] }], ["openai", { tools: [] }], ["openai", { metadata: { workspace: "Harbor Lane" } }],
+    ["anthropic", { system: "You work for Harbor Lane." }], ["anthropic", { messages: [...QUESTION.anthropic.messages, ...QUESTION.anthropic.messages] }], ["anthropic", { tools: [{ type: "bash_20250124", name: "bash" }] }], ["anthropic", { messages: [null] }], ["anthropic", { metadata: { user_id: "u1" } }],
+    ["perplexity", { instructions: "x" }], ["perplexity", { store: undefined }], ["perplexity", { tools: [{ type: "fetch_url" }] }],
+  ];
+  for (const [service, more] of extra) expect(await ask(service, more), JSON.stringify(more)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  for (const service of ["openai", "anthropic", "perplexity"] as const) expect(await ask(service, {})).toBeNull();
+});
+
+test("Fireflies has one address for everything, so only a question for transcripts may leave", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (query?: unknown) => send("fireflies", "https://api.fireflies.ai/graphql", { method: "POST", key: "made-up", ...(query !== undefined && { body: { query } }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  for (const query of [undefined, 4, "", "mutation { deleteTranscript(id: \"1\") { id } }", "{ transcripts { id } }", "query A { users { email } }", "query A { transcripts(limit: 1) { id } } mutation B { deleteTranscript(id: \"1\") { id } }", "subscription { transcripts { id } }"]) expect(await ask(query), String(query)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask("query A($skip: Int) { transcripts(skip: $skip) { id } }")).toBeNull();
+});
+
+test("a post in a Slack channel can only be the one notice, and never goes to a person", async () => {
+  const sent = answerWith(() => json({ ok: true }));
+  const post = (body: object) => send("slack_channels", "https://slack.com/api/chat.postMessage", { method: "POST", key: "made-up", body }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const right = { channel: "C0PRODUCT1", text: CHANNEL_NOTICE, mrkdwn: false };
+  for (const change of [{ text: "Hello" }, { text: `${CHANNEL_NOTICE} And more.` }, { channel: "D0PRIVATE1" }, { channel: "U0SOMEONE1" }, { channel: "#general" }, { blocks: [] }, { thread_ts: "1" }, { username: "Someone" }, { text: undefined }]) expect(await post({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await post(right)).toBeNull();
+});
+
+test("PostHog gets one question that reads, and nothing beside it", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body?: object) => send("posthog", "https://eu.posthog.com/api/projects/1/query/", { method: "POST", key: "made-up", ...(body && { body }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const kind = "HogQLQuery";
+  for (const body of [undefined, {}, { query: "SELECT 1" }, { query: { kind: "PersonsNode", query: "SELECT 1" } }, { query: { kind, query: "DROP TABLE events" } }, { query: { kind, query: "SELECT 1; DROP TABLE events" } }, { query: { kind, query: "SELECT 1", values: {} } }, { ...SELECT, refresh: "async" }]) expect(await ask(body), JSON.stringify(body)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask(SELECT)).toBeNull();
+});
+
+test("BigQuery gets named columns of one whole table, with a limit on the cost, and no other SQL", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body?: object) => send("bigquery", `${BQ}/queries`, { method: "POST", key: "made-up", ...(body && { body }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const right = { query: "SELECT `id`, `name` FROM `made-up-project.sales.deals`", useLegacySql: false, maximumBytesBilled: "10737418240" };
+  const queries = ["SELECT * FROM `made-up-project.sales.deals`", "SELECT `id` FROM `made-up-project.sales.*`", "SELECT `id` FROM `made-up-project.sales.deals` JOIN `made-up-project.hr.pay`", "SELECT `id` FROM `made-up-project.sales.deals`; DROP TABLE `a`", "SELECT `id`, (SELECT 1) FROM `made-up-project.sales.deals`",
+    "DELETE FROM `made-up-project.sales.deals` WHERE true", "EXPORT DATA OPTIONS() AS SELECT `id` FROM `made-up-project.sales.deals`", "SELECT `id` FROM `made-up-project.sales.INFORMATION_SCHEMA.TABLES`", "SELECT `id` FROM `made-up-project.sales.deals`\n"];
+  for (const change of [...queries.map((query) => ({ query })), { useLegacySql: true }, { useLegacySql: undefined }, { maximumBytesBilled: undefined }, { maximumBytesBilled: "99999999999999" }, { destinationTable: {} }, { createSession: true }, { labels: {} }]) expect(await ask({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
+  expect(await ask()).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask(right)).toBeNull();
+});

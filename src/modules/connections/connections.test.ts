@@ -1,0 +1,101 @@
+import { env } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import { sealSettings, TOOLS } from "../../connectors/index.ts";
+import { openDb } from "../../db/index.ts";
+import { jobs, sources, syncRuns } from "../../db/schema.ts";
+import { job } from "./job.ts";
+import { output } from "./output.ts";
+
+const db = openDb(env);
+const NOW = new Date("2027-03-01T15:00:00Z");
+const read = async () => output.parse(await job.read({ db, env, now: NOW, workspace: null as never, role: "editor" }));
+const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: "HubSpot", status: "connected" as const, allowedActions: [], createdAt: new Date(0), ...more });
+
+test("a new install lists every tool, how to connect it, and nothing as connected", async () => {
+  await db.insert(sources).values(source("smp_source", "sample", { route: "sample" }));
+  const { tools } = await read();
+  // Uploaded calls are nothing to connect. They show here once there are some.
+  expect(tools.map((tool) => tool.kind)).toEqual(Object.keys(TOOLS).filter((kind) => kind !== "call_files"));
+  expect(tools.every((tool) => tool.connection === null)).toBe(true);
+  expect(tools[0]!.routes.map((way) => way.route)).toEqual(["direct", "csv"]);
+  // The steps ask for reading and nothing else.
+  const scopes = tools[0]!.routes[0]!.needsKey!.steps.join(" ").match(/crm\.[\w.]+\w/g)!;
+  expect(scopes).toHaveLength(4);
+  expect(scopes.every((scope) => scope.endsWith(".read"))).toBe(true);
+});
+
+test("uploaded calls show once there are some, so that they can be deleted", async () => {
+  await db.insert(sources).values(source("s1", "call_files", { route: "csv" }));
+  expect((await read()).tools.find((tool) => tool.kind === "call_files")).toMatchObject({ routes: [], uploads: [], connection: { state: "connected", late: false } });
+});
+
+test("a stopped tool says why, how late it is and what is missing, and never shows its key", async () => {
+  const late = new Date(NOW.getTime() - 27 * 60 * 60_000);
+  await db.insert(sources).values(source("s1", "hubspot", { status: "needs_attention", lastOkAt: late, secretEncrypted: await sealSettings(env, "s1", { key: "very-secret" }) }));
+  await db.insert(jobs).values({ id: "j", name: "sync:s1", lastErrorCode: "no_access" });
+  await db.insert(syncRuns).values([
+    { id: "r1", sourceId: "s1", started: new Date(1), status: "ok" },
+    { id: "r2", sourceId: "s1", started: new Date(2), finished: new Date(3), status: "partial", rowsIn: 40, rowsSkipped: 2, errorPlain: "Deals didn't come in." },
+  ]);
+  const page = await read();
+  expect(page.tools[0]!.connection).toMatchObject({
+    state: "needs_attention", late: true, problem: { what: "Your role doesn't allow that." }, sync: { id: "r2", status: "partial", missing: "Deals didn't come in.", rowsSkipped: 2 },
+  });
+  expect(JSON.stringify(page)).not.toContain("very-secret");
+});
+
+test("a key with fewer rights: what is missing because of it, and which boxes to tick", async () => {
+  const shown = async () => (await read()).tools[0]!.connection!;
+  await db.insert(sources).values(source("s1", "hubspot", { missingRights: ["owners", "activity_email", "something_newer"], activityKinds: ["email", "call"] }));
+  const { state, problem, missing, activity } = await shown();
+  expect([state, problem]).toEqual(["connected", null]);
+  expect(missing).toMatchObject({ stillWorks: expect.stringContaining("Companies, contacts and deals come in"), what: ["Owners. Your deals show no owner.", "Emails. You picked them, but none come in."] });
+  expect(missing!.steps[1]).toContain("tick crm.objects.owners.read and sales-email-read. Then");
+  expect(activity!.filter((one) => one.chosen).map((one) => one.label)).toEqual(["Emails", "Calls"]);
+  // A file has no key, so none of this is said about it.
+  await db.update(sources).set({ route: "csv" });
+  expect(await shown()).toMatchObject({ missing: null, activity: null });
+  await db.update(sources).set({ route: "direct", missingRights: null, activityKinds: null });
+  expect(await shown()).toMatchObject({ missing: null, activity: expect.arrayContaining([{ kind: "note", label: "Notes", chosen: false, text: false }, { kind: "task", label: "Tasks", chosen: false, text: null }]) });
+  // The records come in, and only what was written in them doesn't.
+  await db.update(sources).set({ missingRights: ["text_note", "text_email"], activityKinds: ["note", "note_text", "email", "email_text", "call"] });
+  const texts = await shown();
+  expect(texts.missing!.what).toEqual(["What was written in notes. The notes themselves come in.", "What was written in emails. The emails themselves come in."]);
+  expect(texts.missing!.steps[1]).toContain("tick crm.objects.contacts.read and sales-email-read. Then");
+  expect(texts.activity!.map((one) => [one.kind, one.text])).toEqual([["email", true], ["call", false], ["meeting", false], ["note", true], ["task", null]]);
+});
+
+test("every way with a key says what to do in steps, and links only to the tools' own pages", async () => {
+  for (const { kind, title, routes } of (await read()).tools) {
+    const help = routes.find((way) => way.route === "direct")?.needsKey;
+    expect(Boolean(help), kind).toBe(TOOLS[kind].routes.includes("direct"));
+    if (!help) continue;
+    expect(help.steps.length, kind).toBeGreaterThan(2);
+    for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
+      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
+    }
+    // What Google adds later, each tool explains with its own name.
+    if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
+  }
+});
+
+test("the second Google tool offers the first one's key, while that one works", async () => {
+  const offered = async () => (await read()).tools.find((tool) => tool.kind === "search_console")!.routes[0]!.needsKey!.shared?.tool ?? null;
+  expect(await offered()).toBeNull();
+  await db.insert(sources).values(source("s1", "google_analytics"));
+  expect(await offered()).toBe("Google Analytics");
+  await db.update(sources).set({ status: "disconnected" });
+  expect(await offered()).toBeNull();
+});
+
+test("Slack says that its notes have stopped, and never shows an old channel or its address", async () => {
+  await db.insert(sources).values(source("s1", "slack", { status: "needs_attention", secretEncrypted: await sealSettings(env, "s1", { key: "very-secret", choice: { id: "C1", label: "#growth" } }) }));
+  const shown = (await read()).tools.find((tool) => tool.kind === "slack")!.connection;
+  expect(shown).toMatchObject({ state: "needs_attention", choice: null, problem: { what: expect.stringContaining("Slack") } });
+  expect(JSON.stringify(shown)).not.toContain("very-secret");
+});
+
+test("Slack is never late", async () => {
+  await db.insert(sources).values(source("s1", "slack"));
+  expect((await read()).tools.find((tool) => tool.kind === "slack")!.connection).toMatchObject({ late: false });
+});

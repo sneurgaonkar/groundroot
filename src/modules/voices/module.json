@@ -1,0 +1,14 @@
+{
+  "name": "voices",
+  "title": "Voices",
+  "description": "What customers say on calls, in their own words. We count companies, so one talkative customer is one voice.",
+  "release": 1,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "enabledByDefault": true,
+  "order": 40,
+  "menu": { "group": "customers", "note": "What customers say" },
+  "actions": [
+    { "title": "Upload transcripts", "words": "calls, recordings, add", "min_role": "editor" }
+  ]
+}

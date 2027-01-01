@@ -1,0 +1,264 @@
+// What each tool is, how it can be connected and what it brings. Plain facts
+// only: nothing here talks to the outside. The wording is what the owner reads.
+import type { ActivityKind, ObjectName, RouteName, TableObject, ToolKind } from "./types.ts";
+
+export type Column = { name: string; label: string; help: string; required: boolean; /** Headings other tools use for it, lower case. */ also: readonly string[]; /** What to do if no column holds it, behind "Pick the column that holds this." */ ifMissing?: string; /** Set if one answer may stand for the whole file: the answers to offer. */ perFile?: readonly string[] };
+export type Upload = { object: TableObject; title: string; columns: readonly Column[] };
+export type Tool = {
+  kind: ToolKind;
+  title: string;
+  description: string;
+  /** What appears in Groundroot once it is connected. */
+  brings: string;
+  /** Best first. */
+  routes: readonly RouteName[];
+  /** What a sync reads, in this order. Contacts and deals point to companies, and deals to stages and owners, so those come first. */
+  objects: readonly ObjectName[];
+  /** What the owner picks once the key works. Uploads never ask. */
+  choice: { title: string; help: string; asksBrandWords: boolean; what: "website" | "account" | "calendars" | "channels" | "steps" | "tables" | "model" } | null;
+  uploads: readonly Upload[];
+  /**
+   * For daily numbers: how many days before today the newest day normally is. late.ts judges by it. Left out: a gap
+   * says nothing. An ad platform sends no row while every campaign is paused, so it may only have one if its connector adds zeros.
+   */
+  daysBehind?: number;
+  /** It can also tell when someone wrote, called or met, if an owner picks that. */
+  activity?: true;
+};
+
+const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
+const need = (name: string, label: string, help: string, also: string[] = []): Column => column(name, label, help, also, true);
+
+const noId = (inSalesforce: string) => `If your file has none, add it where you export and upload the new file, or a second upload would double everything. In a Salesforce report, press Edit, add the column ${inSalesforce}, and export again.`;
+const CRM_UPLOADS: readonly Upload[] = [
+  { object: "companies", title: "Companies", columns: [
+    { ...need("externalId", "Record ID", "The company's ID in your CRM. It lets a second upload update the same company.", ["record id", "company id", "id", "account id"]), ifMissing: noId("Account ID") },
+    need("name", "Company name", "", ["company name", "name", "account name", "company"]),
+    column("domain", "Website domain", "Such as harborlane.example. It links calls and meetings to the company.", ["company domain name", "domain", "website", "website url"]),
+    column("employees", "Number of employees", "", ["number of employees", "employees"]),
+    column("segment", "Segment", "However you group companies, such as Small or Enterprise.", ["segment", "industry", "type"]),
+  ] },
+  { object: "contacts", title: "Contacts", columns: [
+    { ...need("externalId", "Record ID", "The contact's ID in your CRM.", ["record id", "contact id", "id", "lead id"]), ifMissing: noId("Contact ID") },
+    column("name", "Full name", "", ["name", "full name"]),
+    column("firstName", "First name", "Use this and Last name if there is no full name.", ["first name"]),
+    column("lastName", "Last name", "", ["last name"]),
+    column("email", "Email", "", ["email", "email address"]),
+    column("companyExternalId", "Company record ID", "The ID of the contact's company in the companies file.", ["associated company ids (primary)", "associated company ids", "primary associated company id", "company id", "account id", "associated company id"]),
+    need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
+    column("qualifiedAt", "Qualified on", "The day sales accepted the contact.", ["became a sales qualified lead date", "date entered \"sales qualified lead (lifecycle stage pipeline)\"", "qualified date", "qualified on"]),
+    column("source", "Source", "Where the contact came from, such as LinkedIn.", ["original source", "original traffic source", "lead source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social contact, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
+    column("campaign", "Campaign", "", ["campaign", "first touch converting campaign"]),
+    column("createdByImport", "Added by an import", "Yes or no. Imported contacts don't count as new leads.", ["imported", "record source"]),
+  ] },
+  { object: "deals", title: "Deals", columns: [
+    { ...need("externalId", "Record ID", "The deal's ID in your CRM.", ["record id", "deal id", "id", "opportunity id"]), ifMissing: noId("Opportunity ID") },
+    need("name", "Deal name", "", ["deal name", "name", "opportunity name"]),
+    column("companyExternalId", "Company record ID", "The ID of the deal's company in the companies file.", ["associated company ids (primary)", "associated company ids", "primary associated company id", "company id", "account id", "associated company id"]),
+    column("ownerRef", "Owner", "Who works on the deal.", ["deal owner", "owner", "opportunity owner"]),
+    need("stage", "Stage", "", ["deal stage", "stage"]),
+    column("amount", "Amount", "Such as 12400 or $12,400.00.", ["amount", "value"]),
+    column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "deal currency code", "amount currency", "opportunity currency"]),
+    need("createdAt", "Created on", "", ["create date", "created date", "created at", "created on", "created"]),
+    column("closeDate", "Close date", "The expected or actual close date.", ["close date"]),
+    column("source", "Source", "", ["original source type", "original traffic source", "lead source", "deal source", "source"]),
+    column("sourceDetail", "Source detail", "The network of a paid social deal, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
+    column("isWon", "Won", "Yes or no. Left out, it is read from the stage, such as Closed won.", ["is closed won", "is won", "won"]),
+    column("isClosed", "Closed", "Yes or no. Left out, it is read from the stage.", ["is deal closed?", "is closed", "closed"]),
+  ] },
+];
+
+const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
+
+const STEPS: Tool["choice"] = { title: "Your steps, and who doesn't count", help: "Say what a signup and real use are, name the setup steps in between, and leave out your own team and testers.", asksBrandWords: false, what: "steps" };
+
+const ANSWERS = "Once a month, its answers to your buyers' questions: who is named, which pages it cites, and what it says about you. Nothing is asked until an owner has seen the likely cost and switched it on.";
+const MODEL: Tool["choice"] = { title: "Which model?", help: "These are the models your key can use, newest first. Pick one that is made for text and can search the web. Small ones cost much less, and large ones are closer to what people pay for.", asksBrandWords: false, what: "model" };
+
+export const TOOLS: Record<ToolKind, Tool> = {
+  hubspot: {
+    kind: "hubspot", title: "HubSpot", description: "Your CRM: companies, contacts and deals.",
+    brings: "Leads, qualified leads, pipeline, won revenue and the history of every deal.",
+    routes: ["direct", "csv"], objects: ["pipelines", "owners", "companies", "contacts", "deals", "forms"], choice: null, uploads: CRM_UPLOADS, activity: true,
+  },
+  google_analytics: {
+    kind: "google_analytics", title: "Google Analytics", description: "Visits to your website, and what people did there.",
+    brings: "Visits and key actions by channel, one total a day.",
+    routes: ["direct", "csv"], objects: ["days"], daysBehind: 2, // yesterday can take another day: https://support.google.com/analytics/answer/11198161
+    choice: { title: "Which website?", help: "Pick the Google Analytics property for your main website.", asksBrandWords: false, what: "website" },
+    uploads: [{ object: "days", title: "Daily visits", columns: [
+      DAY, need("channel", "Channel", "Such as Organic search or Email.", ["session default channel group", "session primary channel group (default channel group)", "default channel group", "channel"]),
+      need("sessions", "Visits", "", ["sessions", "visits"]), column("keyEvents", "Key actions", "", ["key events", "conversions"]),
+    ] }],
+  },
+  search_console: {
+    kind: "search_console", title: "Google Search Console", description: "How people find you in Google search.",
+    brings: "Search clicks and views, the pages and searches they came from, and which of your pages Google knows.",
+    routes: ["direct", "csv"], objects: ["days", "searches"], daysBehind: 3, // https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data
+    choice: { title: "Which website?", help: "Pick your main website. Then check the names that people search for when they already know you, such as your company and products.", asksBrandWords: true, what: "website" },
+    uploads: [{ object: "days", title: "Daily searches", columns: [
+      DAY, need("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
+      column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as not split.", ["brand", "branded"]),
+    ] }],
+  },
+  google_calendar: {
+    kind: "google_calendar", title: "Google Calendar", description: "Who your team meets, and when.",
+    brings: "Meetings with people from outside, matched to your companies, and a short brief the evening before.",
+    routes: ["direct", "csv"], objects: ["meetings"],
+    choice: { title: "Whose calendars?", help: "Each person shares their own calendar with the address below. Then you add their calendar here.", asksBrandWords: false, what: "calendars" },
+    // An .ics file has a fixed form, so there are no columns to match. See ics/routes.ts.
+    uploads: [{ object: "meetings", title: "Calendar", columns: [] }],
+  },
+  google_ads: {
+    kind: "google_ads", title: "Google Ads", description: "What you spend on Google Ads, and what Google says it brought.",
+    brings: "Spend, clicks and conversions by campaign, keyword, search term and landing page, one total a day.",
+    // No daysBehind: no row comes while every campaign is paused, and that is nothing to worry about.
+    routes: ["direct"], objects: ["days"],
+    choice: { title: "Which ad account?", help: "Pick the account your ads run in. Its numbers then come from here, and the ones for Google Ads in a file are left out.", asksBrandWords: false, what: "account" },
+    uploads: [],
+  },
+  ad_spend: {
+    kind: "ad_spend", title: "Ad spend", description: "What you spend on ads, from any ad platform.",
+    brings: "Spend, clicks and leads by platform and campaign.",
+    routes: ["csv"], objects: ["days"], choice: null,
+    uploads: [{ object: "days", title: "Daily ad spend", columns: [
+      DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
+      need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
+      column("lastDay", "Last day of the row", "Only Meta Ads has it. A row that covers more than one day is turned away.", ["reporting ends"]),
+      column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]), column("clicks", "Clicks", "", ["clicks", "link clicks", "clicks (all)"]),
+      column("leads", "Leads the platform counts", "Such as Conversions in Google Ads, or Leads in Meta Ads. It is shown beside the leads in your CRM, and never added to them.", ["leads", "conversions"]),
+      column("status", "Campaign status", "Such as Enabled or Paused. It tells the weekly review when a campaign was switched on or off.", ["campaign status", "campaign state", "campaign delivery", "status"]),
+      column("budget", "Campaign budget", "Such as 300 or $300.00. It tells the weekly review when a budget changed.", ["campaign budget", "campaign daily budget", "budget", "daily budget"]),
+    ] }],
+  },
+  other_crm: {
+    kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file, such as Salesforce.",
+    brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
+    routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+  },
+  seo_files: {
+    kind: "seo_files", title: "Links and rankings", description: "What an SEO tool knows about your website, from a file.",
+    brings: "How many other websites link to each of your pages, and your places in search if Search Console isn't connected.",
+    routes: ["csv"], objects: ["searches", "links"], choice: null,
+    uploads: [
+      { object: "links", title: "Links to your pages", columns: [
+        need("page", "Page", "The full address of your page.", ["target page", "target url", "target", "page", "url", "page url", "top linked pages"]),
+        need("sites", "Websites that link to it", "How many different websites, not how many links.", ["linking sites", "referring domains", "domains", "ref. domains", "linking domains", "linking root domains"]),
+      ] },
+      { object: "searches", title: "Rankings", columns: [
+        column("day", "Day or week", "Left out, the file counts for the last whole week.", ["date", "day", "week"]),
+        column("page", "Page", "The full address of your page. The file needs a page, a search or both.", ["page", "url", "landing page", "address", "top pages", "ranking url", "current url"]),
+        column("query", "Search", "What people type in.", ["query", "keyword", "search", "search term", "top queries"]),
+        need("position", "Place in the results", "Such as 4 or 11.5.", ["position", "average position", "avg. position", "rank", "current position", "avg position"]),
+        column("clicks", "Clicks", "", ["clicks"]), column("impressions", "Views in search", "", ["impressions"]),
+        column("brand", "Search with your name in it", "Yes or no. Left out, the row counts as one without.", ["brand", "branded"]),
+      ] },
+    ],
+  },
+  fireflies: {
+    kind: "fireflies", title: "Fireflies", description: "Transcripts of the calls that Fireflies records.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
+  fathom: {
+    kind: "fathom", title: "Fathom", description: "Transcripts of the calls that Fathom records.",
+    brings: "What customers say on calls, in their own words.",
+    routes: ["direct"], objects: ["calls"], choice: null, uploads: [],
+  },
+  // It holds what people upload on the Voices page. Connections shows it only once there is something, so that it can be deleted.
+  call_files: {
+    kind: "call_files", title: "Uploaded calls", description: "Transcript files that your team uploaded on the Voices page.",
+    brings: "What customers say on calls, in their own words.",
+    routes: [], objects: [], choice: null, uploads: [],
+  },
+  slack: {
+    kind: "slack", title: "Slack", description: "Where Groundroot tells you that something needs a look.",
+    brings: "A note when a sync fails or a backup is missed, and one when it is fixed.",
+    routes: ["direct"], objects: [], choice: null, uploads: [],
+  },
+  slack_channels: {
+    kind: "slack_channels", title: "Slack channels", description: "What your team says about the product in channels you pick.",
+    brings: "Single sentences about your features and buyers' questions, for the nightly look at what may have changed in the Brain.",
+    routes: ["direct"], objects: ["messages"],
+    choice: { title: "Which channels?", help: "Pick the channels where your team talks about the product or about customers. Only channels that you invited the app to are listed.", asksBrandWords: false, what: "channels" },
+    uploads: [],
+  },
+  posthog: {
+    kind: "posthog", title: "PostHog", description: "Who signs up for your product, how far they get, and what is used.",
+    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back. If you want, also how often each event happens on each day.",
+    routes: ["direct"], objects: ["signups", "events"], choice: STEPS, uploads: [], daysBehind: 1,
+  },
+  other_product: {
+    kind: "other_product", title: "Another product tool", description: "Signups from any other tool that can save them as a file.",
+    brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back.",
+    routes: ["csv"], objects: ["signups"], choice: STEPS,
+    uploads: [{ object: "signups", title: "Signups", columns: [
+      need("externalId", "Person ID", "The person's ID in your product. It lets a newer file update the same person.", ["person id", "user id", "distinct id", "distinct_id", "user_id", "id", "account id"]),
+      column("email", "Email", "It finds their company and contact, and leaves out your own team. Only a one-way fingerprint is kept.", ["email", "email address"]),
+      need("signedUpAt", "Signed up on", "", ["signed up on", "signed up at", "sign up date", "signup date", "created at", "created", "created on"]),
+      ...Array.from({ length: 6 }, (_, i) => column(`s${i + 1}`, `Setup step ${i + 1} on`, i === 0 ? "The day they first did your first setup step. Leave out the ones you don't have." : "", [`step ${i + 1}`])),
+      column("use", "First real use on", "The day they first got real use out of the product.", ["first use", "first used", "activated at", "activated on"]),
+      column("lastSeenAt", "Last used on", "The last day they used the product.", ["last seen", "last seen at", "last active", "last used"]),
+    ] }],
+  },
+  bigquery: {
+    kind: "bigquery", title: "Google BigQuery", description: "A few tables of your own data warehouse. You don't need one to use Groundroot.",
+    brings: "Companies, contacts and deals, read each night from the tables that you allow.",
+    // The columns of a table are matched like those of a file, but no file can be uploaded here.
+    routes: ["direct"], objects: ["companies", "contacts", "deals"], uploads: CRM_UPLOADS,
+    choice: { title: "Which tables?", help: "Only the tables you name here can be read. Everything else in your warehouse is refused.", asksBrandWords: false, what: "tables" },
+  },
+  openai: {
+    kind: "openai", title: "OpenAI", description: "The company behind ChatGPT. Its model is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: MODEL, uploads: [],
+  },
+  anthropic: {
+    kind: "anthropic", title: "Anthropic", description: "The company behind Claude. Its model is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: MODEL, uploads: [],
+  },
+  perplexity: {
+    kind: "perplexity", title: "Perplexity", description: "An assistant that answers from the web. It is asked what your buyers ask.",
+    brings: ANSWERS, routes: ["direct"], objects: [], choice: null, uploads: [],
+  },
+};
+
+export const ACTIVITY_WORDS: Record<ActivityKind, string> = { email: "Emails", call: "Calls", meeting: "Meetings", note: "Notes", task: "Tasks" };
+
+/** False for Slack, uploaded calls and AI models: nothing is copied from them. */
+export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
+
+/**
+ * The daily numbers, with the same names from every route. `sessions` and
+ * `key_events` have the dimension `channel`. `search_clicks` and
+ * `search_impressions` have `brand`: "yes", "no" or "unknown". `ad_spend` is in
+ * minor units (cents) and has `campaign` and `currency`. `ad_clicks` and
+ * `ad_leads`, which is what the platform itself counts as a lead, have `campaign`.
+ *
+ * The next ones split the same visits another way, so they have names of their
+ * own and are never added to `sessions`: `page_sessions` and `page_key_events`
+ * have `page`, `device_sessions` has `device`. The same goes for ads: `ad_keyword_*` has
+ * `keyword`, `ad_term_*` has `search` and `ad_page_*` has `page`, and they are
+ * never added to `ad_spend`, `ad_clicks` or `ad_leads`. `visitors_7_days` and
+ * `visitors_28_days` count different people over the days that end on that day.
+ * They are never added up over days. `signups_28_days` is a product tool's own
+ * count of new people over the 28 days that end on that day. `event_count` says how
+ * often each `event` of a product happened, and `event_people` how many different
+ * people did it on that day, which can't be added up over days either.
+ *
+ * `ai_sessions` and `ai_key_events` are the visits of the channel "AI
+ * assistants" by `assistant`, and `ai_page_sessions` and `ai_page_key_events`
+ * by `page`. Every day on which that channel stands on its own has a row of
+ * `ai_sessions`, even if it is zero. Before the first one, those visits are
+ * still in the channel the analytics tool gave them.
+ */
+export const DAY_METRICS = [
+  "sessions", "key_events", "search_clicks", "search_impressions", "ad_spend", "ad_clicks", "ad_leads",
+  "page_sessions", "page_key_events", "device_sessions", "visitors_7_days", "visitors_28_days",
+  "ad_keyword_spend", "ad_keyword_clicks", "ad_keyword_leads", "ad_term_spend", "ad_term_clicks", "ad_term_leads", "ad_page_spend", "ad_page_clicks", "ad_page_leads",
+  "ai_sessions", "ai_key_events", "ai_page_sessions", "ai_page_key_events", "event_count", "event_people",
+] as const;
+/** The part of a day that belongs to none of the named pages or devices. */
+export const REST = "All others";
+
+export { CHANNELS, type Channel } from "./channel-names.ts";

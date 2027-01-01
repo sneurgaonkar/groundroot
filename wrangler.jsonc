@@ -1,0 +1,64 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The top level is what the Deploy button installs. The maintainer's staging
+  // copy is under "env" and shares nothing with it.
+  "name": "groundroot",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "npm run generate" },
+  "assets": {
+    "directory": "dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "groundroot-db", "database_id": "00000000-0000-0000-0000-000000000001", "migrations_dir": "migrations" },
+    { "binding": "SEARCH", "database_name": "groundroot-search", "database_id": "00000000-0000-0000-0000-000000000002", "migrations_dir": "migrations-search" }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "groundroot-files" }],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "groundroot-jobs" }],
+    "consumers": [{ "queue": "groundroot-jobs", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "groundroot-jobs-failed" }]
+  },
+  "workflows": [
+    { "binding": "BACKUP", "name": "groundroot-backup", "class_name": "BackupWorkflow" },
+    { "binding": "SYNC", "name": "groundroot-sync", "class_name": "SyncWorkflow" }
+  ],
+  // Cloudflare's clock is UTC. The scheduler ticks often and checks local time itself.
+  // Used by Ask. It runs only on Cloudflare's own models, and local runs leave it out.
+  "ai": { "binding": "AI" },
+  // Search by meaning in calls. It holds numbers and IDs, no text. The deploy
+  // makes the index, or leaves this part out if it isn't allowed to.
+  "vectorize": [{ "binding": "VECTORS", "index_name": "groundroot-voices" }],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // Invocation logs hold full addresses, so only our own log lines are kept.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "env": {
+    "staging": {
+      "name": "groundroot-staging",
+      // Runs staging next to its database, which is in Western North America.
+      // Only here: the database of another install can be anywhere, and a wrong place makes it slower.
+      "placement": { "region": "aws:us-west-2" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "groundroot-staging-db", "database_id": "00000000-0000-0000-0000-000000000003", "migrations_dir": "migrations" },
+        { "binding": "SEARCH", "database_name": "groundroot-staging-search", "database_id": "00000000-0000-0000-0000-000000000004", "migrations_dir": "migrations-search" }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "groundroot-staging-files" }],
+      "queues": {
+        "producers": [{ "binding": "JOBS", "queue": "groundroot-staging-jobs" }],
+        "consumers": [{ "queue": "groundroot-staging-jobs", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "groundroot-staging-jobs-failed" }]
+      },
+      "workflows": [
+        { "binding": "BACKUP", "name": "groundroot-staging-backup", "class_name": "BackupWorkflow" },
+        { "binding": "SYNC", "name": "groundroot-staging-sync", "class_name": "SyncWorkflow" }
+      ],
+      "ai": { "binding": "AI" },
+      "vectorize": [{ "binding": "VECTORS", "index_name": "groundroot-staging-voices" }]
+    }
+  }
+}

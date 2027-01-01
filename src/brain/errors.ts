@@ -1,0 +1,27 @@
+import { defineErrors } from "../core/errors.ts";
+
+defineErrors({
+  fact_changed: { status: 409, what: "Someone else changed this fact while you had it open.", next: "Your text is still here. Compare it with the newest version, then save again if yours should replace it." },
+  fact_exists: { status: 409, what: "There is already a fact or a draft with this name.", next: "Edit that one, or choose another name." },
+  fact_value: { status: 400, what: "A detail of this fact can't be used.", next: "Check the marked fields and try again." },
+  fact_not_draft: { status: 409, what: "This draft was already approved or set aside.", next: "Reload the page to see where it stands." },
+  feature_owner: { status: 409, what: "Only an owner of this workspace, or the person who keeps this feature right today, can name someone else for it. Nothing was approved.", next: "Leave the person as it is, or save it as a draft and ask one of them to approve it." },
+  feature_live: { status: 409, what: "Only the person named as this feature's owner can say that it's Live. Nothing was approved.", next: "Save it as a draft for them, or choose another state." },
+  approve_twice: { status: 409, what: "Two of these drafts are about the same fact, so nothing was approved.", next: "Approve the one that is right, set the other aside, then approve the rest." },
+  approve_web: { status: 409, what: "Some of these drafts come from other companies' websites, so nothing was approved.", next: "Read those and approve them one by one. The rest can be approved together." },
+  approval_stale: { status: 409, what: "The approved version changed after you opened this page, so nothing was approved.", next: "Reload the page and compare the two again." },
+  person_unknown: { status: 409, what: "The owner you chose isn't in this workspace any more.", next: "Choose someone else as the owner." },
+  change_closed: { status: 409, what: "Someone has already decided about this suggestion, or it is gone.", next: "Reload the page to see what is still open." },
+  decision_closed: { status: 409, what: "This question has already been answered.", next: "Reload the page to see what is still open." },
+  decision_stale: { status: 409, what: "A fact in this question has changed since it was asked, so nothing was done.", next: "Reload the page and look at the fact as it is now." },
+  document_changed: { status: 409, what: "Someone else saved this document while you had it open.", next: "Your text is still here. Copy it, open the newest version, and bring over what you need." },
+  document_exists: { status: 409, what: "There is already a document at this address.", next: "Edit that one, or choose another title." },
+  import_empty: { status: 400, what: "There are no Markdown files in this file.", next: "Choose the .zip that a brain export gave you, or one .md file from it." },
+  import_unreadable: { status: 400, what: "We couldn't open this file.", next: "Choose a .zip or .md file. If it's a .zip, make it again and try once more." },
+  import_too_large: { status: 413, what: "This file holds too much for one import.", next: "Split it: up to 1,000 facts, 200 documents and 10 MB at a time." },
+  import_stale: { status: 409, what: "The brain has changed since this preview, or this import already went through. Nothing was saved now.", next: "Choose the file again to see what is still different." },
+  website_address: { status: 400, what: "We can't read that address.", next: "Enter the address of a public website that starts with https, such as https://quillmere.example." },
+  website_robots: { status: 409, what: "This website asks programs not to read it, so we didn't.", next: "Copy the facts in by hand, or ask whoever runs the website to allow \"Groundroot\" in its robots.txt." },
+  website_unreachable: { status: 503, what: "We couldn't read any page of that website.", next: "Check that the address opens in your browser, then try again." },
+  website_no_text: { status: 409, what: "We opened the website but found almost no text on it.", next: "Some websites build their pages in the browser, which we can't read. Try another page of it, or add the facts by hand." },
+});

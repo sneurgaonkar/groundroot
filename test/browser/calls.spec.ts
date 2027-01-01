@@ -1,0 +1,260 @@
+// The calls panel and the part of Settings about calls: states, flows, and how
+// they look and read. Nothing was read yet, so the panel is all there is on the Voices page.
+import AxeBuilder from "@axe-core/playwright";
+import type { Locator, Page } from "@playwright/test";
+import { CALLS, DETAIL, ITEMS, PREVIEW, VOICES_PAGE, withVoices } from "./calls-answers.ts";
+import { type Answers, CALLS_STATE, EDITOR, expect, NEVER, READER, Refusal, REFUSED, test } from "./mock.ts";
+import { dark } from "./looks.ts";
+
+const dialog = (page: Page) => page.getByRole("dialog");
+const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
+const answers = (more: Answers = {}): Answers => ({ session: withVoices(), module: VOICES_PAGE, ...CALLS, ...more });
+type Start = (more?: Answers) => ReturnType<Parameters<Parameters<typeof test>[2]>[0]["api"]>;
+const opener = (page: Page, api: Start): Start => async (more) => {
+  const server = await api(answers(more));
+  await page.goto("/m/voices");
+  return server;
+};
+const NO_CONSENT = { callsState: { ...CALLS_STATE, consent: null, stored: 0, questions: 0 }, calls: { calls: [], before: null } };
+const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("Maya Ortiz: Hello.\nBram Tallowell: Hi.") });
+const choose = async (page: Page, ...names: string[]) => { await press(page, "Upload transcripts"); await dialog(page).getByLabel("Transcripts to upload").setInputFiles(names.map(file)); await press(dialog(page), "Continue"); };
+
+test.describe("consent", () => {
+  test("an owner confirms two things before anything can come in", async ({ page, api }) => {
+    const server = await opener(page, api)(NO_CONSENT);
+    await expect(page.getByRole("heading", { name: "Before the first transcript" })).toBeVisible();
+    for (const state of ["California", "Florida", "Illinois", "Pennsylvania", "Washington"]) await expect(page.getByText(state)).toBeVisible();
+    await expect(page.getByText(/patient data/).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upload transcripts" })).toHaveCount(0);
+    await page.getByLabel(/We tell everyone/).check();
+    await press(page, "Confirm");
+    await expect(page.getByText("Tick this to go on.")).toHaveCount(1);
+    expect(server.sent.some(({ key }) => key === "confirmConsent")).toBe(false);
+    await page.getByLabel(/We keep out every call/).check();
+    server.now({ callsState: { ...CALLS_STATE, stored: 0, questions: 0 } });
+    await press(page, "Confirm");
+    await expect(page.getByRole("button", { name: "Upload transcripts" })).toBeVisible();
+    await expect(page.getByText("No calls yet")).toBeVisible();
+    expect(server.last("confirmConsent").body).toEqual({ everyoneAgrees: true, noPatients: true });
+  });
+  test("nobody else can", async ({ page, api }) => {
+    await opener(page, api)({ ...NO_CONSENT, session: withVoices(EDITOR) });
+    await expect(page.getByText("An owner has to confirm first")).toBeVisible();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+  });
+});
+
+test("loading, an error with a way out, and a refresh that failed", async ({ page, api }) => {
+  const server = await opener(page, api)({ callsState: NEVER });
+  await expect(page.getByText("Loading your calls")).toBeAttached();
+  server.now({ callsState: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ callsState: CALLS_STATE });
+  await press(page, "Try again");
+  await expect(page.getByText("Fennimore, first call")).toBeVisible();
+  await press(page, "Pick the deal: Shift planning with Larkhollow");
+  await dialog(page).getByLabel(/Larkhollow, 40 seats/).check();
+  server.now({ calls: REFUSED });
+  await press(dialog(page), "Save");
+  await expect(page.getByText("This may be out of date.").first()).toBeVisible();
+  await expect(page.getByText("Fennimore, first call")).toBeVisible();
+});
+
+test("a reader sees that calls took place, and nothing to change", async ({ page, api }) => {
+  await opener(page, api)({ session: withVoices(READER), callDetail: { ...DETAIL, transcript: null } });
+  await expect(page.getByRole("heading", { name: "Which deal was this about?" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload transcripts" })).toHaveCount(0);
+  await press(page, "Open: Shift planning with Larkhollow");
+  await expect(dialog(page)).toContainText("Only owners and editors can read what was said.");
+  await expect(dialog(page).getByRole("button", { name: "Delete this call" })).toHaveCount(0);
+});
+
+test.describe("uploading", () => {
+  test("each file is shown before it is saved, one after the other", async ({ page, api }) => {
+    const server = await opener(page, api)({
+      previewCall: ({ body }) => { const { name } = body as { name: string }; return name === "two.txt" ? { ...PREVIEW, already: true } : name === "three.txt" ? new Refusal(400, "call_no_speakers", "We can't see who is speaking in this file.", "Each part needs the speaker's name.") : PREVIEW; },
+      saveCall: { id: "k5", added: true, asks: true },
+    });
+    await press(page, "Upload transcripts");
+    await press(dialog(page), "Continue");
+    await expect(dialog(page).getByRole("alert")).toContainText("No file is chosen yet.");
+    await dialog(page).getByLabel("Transcripts to upload").setInputFiles(["one.txt", "two.txt", "three.txt"].map(file));
+    await press(dialog(page), "Continue");
+    await expect(dialog(page).getByRole("heading", { name: "Check file 1 of 3" })).toBeVisible();
+    await expect(dialog(page).getByLabel("Title")).toHaveValue("Shift planning, Larkhollow Clinic");
+    await expect(dialog(page).getByLabel("Day of the call")).toHaveValue("2027-02-26");
+    await expect(dialog(page).getByRole("radio", { name: /Larkhollow Clinic/ })).toBeChecked();
+    await expect(dialog(page).getByRole("checkbox", { name: "Bram Tallowell" })).toBeChecked();
+    await expect(dialog(page).getByRole("checkbox", { name: "Maya Ortiz" })).not.toBeChecked();
+    await press(dialog(page), "Save this call");
+    await expect(dialog(page)).toContainText("This transcript is here already");
+    expect(server.last("saveCall").body).toEqual({ name: "one.txt", content: Buffer.from("Maya Ortiz: Hello.\nBram Tallowell: Hi.").toString("base64"), title: "Shift planning, Larkhollow Clinic", day: "2027-02-26", companyId: "c1", customers: ["Bram Tallowell"] });
+    await press(dialog(page), "Next file");
+    await expect(dialog(page).getByRole("alert")).toContainText("We can't see who is speaking in this file.");
+    await press(dialog(page), "Leave it out");
+    for (const line of ["1 call saved.", "1 file was here already.", "1 file left out.", "For 1 call, more than one deal fits."]) await expect(dialog(page)).toContainText(line);
+    await press(dialog(page), "Close");
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test("nothing is guessed: a missing day, two likely companies and unknown speakers wait for the person", async ({ page, api }) => {
+    const server = await opener(page, api)({ previewCall: { ...PREVIEW, day: null, companies: [...PREVIEW.companies, { id: "c3", name: "Lark & Co", why: "Its name is in the file" }], speakers: PREVIEW.speakers.map((one) => ({ ...one, customer: null })) } });
+    await choose(page, "one.txt");
+    await press(dialog(page), "Save this call");
+    await expect(dialog(page).getByText("Pick the day of the call.")).toBeVisible();
+    await dialog(page).getByLabel("Day of the call").fill("2027-02-25");
+    await press(dialog(page), "Save this call");
+    await expect(dialog(page).getByRole("alert")).toContainText("No company is picked yet.");
+    await dialog(page).getByRole("searchbox", { name: "Find another company" }).fill("fenn");
+    await page.keyboard.press("Enter"); // searches, and doesn't send the form
+    await expect(dialog(page).getByText("One company found.")).toBeVisible();
+    await dialog(page).getByRole("radio", { name: "Fennimore" }).check();
+    await press(dialog(page), "Save this call");
+    await expect(dialog(page).getByRole("alert")).toContainText("No customer is picked yet.");
+    await dialog(page).getByRole("checkbox", { name: "Bram Tallowell" }).check();
+    await press(dialog(page), "Save this call");
+    await expect(dialog(page)).toContainText("1 call saved.");
+    expect(server.last("findCompanies").body).toEqual({ search: "fenn" });
+    expect(server.last("saveCall").body).toMatchObject({ day: "2027-02-25", companyId: "c2", customers: ["Bram Tallowell"] });
+  });
+
+  test("a file that is too large never leaves the computer", async ({ page, api }) => {
+    const server = await opener(page, api)();
+    await press(page, "Upload transcripts");
+    await dialog(page).getByLabel("Transcripts to upload").setInputFiles({ ...file("big.txt"), buffer: Buffer.alloc(5_000_001, "a") });
+    await press(dialog(page), "Continue");
+    await expect(dialog(page).getByRole("alert")).toContainText("This file is too large");
+    expect(server.sent.some(({ key }) => key === "previewCall")).toBe(false);
+  });
+});
+
+test("a long list of calls starts short, and a button shows the rest before it asks for older ones", async ({ page, api }) => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...ITEMS[2]!, id: `m${i}`, title: `Call number ${i + 1}` }));
+  await opener(page, api)({ callsState: { ...CALLS_STATE, questions: 0 }, calls: { calls: many, before: "1|m11" } });
+  await expect(page.getByText(/^Call number/)).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Show older calls" })).toHaveCount(0);
+  await press(page, "Show more calls");
+  await expect(page.getByText(/^Call number/)).toHaveCount(12);
+  await expect(page.getByRole("button", { name: "Show older calls" })).toBeVisible();
+});
+
+test("which deal: a person picks, by keyboard too", async ({ page, api }) => {
+  const server = await opener(page, api)();
+  await page.getByRole("button", { name: "Pick the deal: Shift planning with Larkhollow" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page).getByRole("radio", { name: /Larkhollow, second site/ })).toBeVisible();
+  await expect(dialog(page).getByRole("radio", { name: /Larkhollow, 2025/ })).toBeHidden();
+  await press(dialog(page), "Save");
+  await expect(dialog(page).getByRole("alert")).toContainText("No deal is picked yet.");
+  await dialog(page).getByRole("radio", { name: /Larkhollow, 40 seats/ }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(dialog(page).getByRole("radio", { name: /Larkhollow, second site/ })).toBeChecked();
+  server.now({ callsState: { ...CALLS_STATE, questions: 0 } });
+  await press(dialog(page), "Save");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Which deal was this about?" })).toHaveCount(0);
+  expect(server.last("matchCall")).toMatchObject({ params: { id: "k1" }, body: { companyId: "c1", dealId: "d2" } });
+});
+
+test("a call: its words, older ones, other customers, and deleting it with a second question", async ({ page, api }) => {
+  const server = await opener(page, api)();
+  await press(page, "Show older calls");
+  await expect(page.getByText("An older call")).toBeVisible();
+  await press(page, "Open: Shift planning with Larkhollow");
+  await expect(dialog(page)).toContainText("We use a spreadsheet, and it takes two days a week.");
+  await expect(dialog(page)).toContainText("1:06");
+  await press(dialog(page), "Show more");
+  await expect(dialog(page)).toContainText("What would change?");
+  await press(dialog(page), "Change who the customers are");
+  await dialog(page).getByRole("checkbox", { name: /Maya Ortiz/ }).check();
+  await press(dialog(page), "Save");
+  await expect(dialog(page).getByRole("button", { name: "Delete this call" })).toBeVisible();
+  expect(server.last("setCustomers").body).toEqual({ customers: ["p1", "Maya Ortiz"] });
+  await press(dialog(page), "Delete this call");
+  expect(server.sent.some(({ key }) => key === "deleteCall")).toBe(false);
+  await expect(dialog(page)).toContainText("This can't be undone.");
+  await press(dialog(page), "Cancel");
+  await press(dialog(page), "Delete this call");
+  server.now({ calls: { calls: ITEMS.slice(1), before: null }, callsState: { ...CALLS_STATE, questions: 0 } });
+  await press(dialog(page), "Delete the call");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText("Shift planning with Larkhollow")).toHaveCount(0);
+  expect(server.last("deleteCall").params).toEqual({ id: "k1" });
+});
+
+test.describe("in Settings", () => {
+  const calls = (page: Page) => page.getByRole("region", { name: "Calls" });
+  test("fewer days ask first when they delete something tonight", async ({ page, api }) => {
+    const server = await api({ ...CALLS, olderCalls: { calls: 12 } });
+    await page.goto("/settings#calls");
+    const field = calls(page).getByLabel("Delete transcripts after this many days");
+    await field.fill("3");
+    await press(calls(page), "Save days");
+    await expect(calls(page).getByText("Enter 7 days or more.")).toBeVisible();
+    await field.fill("60");
+    await press(calls(page), "Save days");
+    await expect(dialog(page).getByRole("heading", { name: "Delete 12 transcripts tonight?" })).toBeVisible();
+    expect(server.sent.some(({ key }) => key === "keepCalls")).toBe(false);
+    await press(dialog(page), "Keep 60 days and delete");
+    await expect(dialog(page)).toHaveCount(0);
+    expect(server.last("keepCalls").body).toEqual({ days: 60 });
+    await field.fill("365");
+    await press(calls(page), "Save days");
+    await expect.poll(() => server.last("keepCalls").body).toEqual({ days: 365 });
+  });
+  test("consent can be withdrawn, and says what happens to what is there", async ({ page, api }) => {
+    const server = await api(CALLS);
+    await page.goto("/settings");
+    await expect(calls(page)).toContainText("Maya Ortiz confirmed on Feb 1, 2027");
+    await press(calls(page), "Withdraw this");
+    await expect(dialog(page)).toContainText("Calls that are here already stay until their time is over.");
+    server.now({ callsState: { ...CALLS_STATE, consent: null } });
+    await press(dialog(page), "Withdraw it");
+    await expect(calls(page)).toContainText("No transcript comes in until you confirm this.");
+    expect(server.last("withdrawConsent")).toBeTruthy();
+  });
+});
+
+type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
+const looks: [name: string, more: Answers, open: (page: Page) => Promise<unknown>][] = [
+  ["calls", {}, (page) => page.getByText("Fennimore, first call").waitFor()],
+  ["calls-consent", NO_CONSENT, async (page) => { await press(page, "Confirm"); await page.getByText("Tick this to go on.").first().waitFor(); }],
+  ["calls-upload", {}, async (page) => { await press(page, "Upload transcripts"); }],
+  ["calls-check", {}, async (page) => { await choose(page, "one.txt"); await dialog(page).getByLabel("Title").waitFor(); }],
+  ["calls-match", {}, async (page) => { await press(page, "Pick the deal: Shift planning with Larkhollow"); await dialog(page).locator("summary").click(); }],
+  ["calls-one", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await dialog(page).getByText("We use a spreadsheet").waitFor(); }],
+  ["calls-customers", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await press(dialog(page), "Change who the customers are"); }],
+  ["calls-delete", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await press(dialog(page), "Delete this call"); }],
+];
+for (const [name, more, open] of looks) {
+  test(`looks and reads right: ${name}`, async ({ page, api }) => {
+    await opener(page, api)(more);
+    await open(page);
+    const shoot = async (how: string) => {
+      const { violations } = await new AxeBuilder({ page: page as unknown as AxePage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+      expect(violations.map((item) => `${how}: ${item.id} ${item.nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${how}.png`, fullPage: ["calls", "calls-consent"].includes(name) });
+    };
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await shoot("light");
+    await dark(page);
+    await shoot("dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shoot("phone");
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      const wide = [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".scroll, .hidden, svg"));
+      return document.documentElement.scrollWidth > width ? ["the whole page"] : wide.map((element) => `${element.tagName}.${element.className}`);
+    })).toEqual([]);
+  });
+}
+
+test("a call that was left out says so in the list", async ({ page, api }) => {
+  await api(answers({ calls: { calls: [{ ...ITEMS[0]!, transcript: "read", asks: null, leftOut: "one_speaker" }], before: null } }));
+  await page.goto("/m/voices");
+  const row = page.locator("li", { hasText: "Shift planning with Larkhollow" }).last();
+  await expect(row.locator(".tag")).toHaveText("Left out");
+  await expect(row).toContainText("Its transcript doesn't tell the speakers apart.");
+});

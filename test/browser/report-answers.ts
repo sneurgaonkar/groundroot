@@ -1,0 +1,168 @@
+// Made-up reports for the screens.
+import type { Returns } from "../../src/core/contract.ts";
+import type { Body } from "../../src/modules/reports/output.ts";
+import { homeModule, OWNER } from "./mock.ts";
+
+export type Saved = Omit<Extract<Body, { report: object }>, "page">;
+type Opens = Saved["report"]["numbers"][number]["opens"];
+const period = { from: "2027-02-01", to: "2027-02-28" }, before = { from: "2027-01-04", to: "2027-01-31" };
+const opens = (show: string, part: string | null = null): Opens => ({ show, part, ...period });
+const number = (id: string, title: string, value: number, earlier: number, more: Partial<Saved["report"]["numbers"][number]> = {}): Saved["report"]["numbers"][number] =>
+  ({ id, title, unit: "count", currency: null, value, before: earlier, state: "usual", say: "Close to the usual 6,350.", late: false, complete: true, sample: false, notes: [], opens: opens(id), ...more });
+const row = (label: string, values: (number | null)[], links: (Opens | null)[]) => ({ label, values, opens: links });
+
+export const WEBSITE: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    report: "website", period, before, currency: "USD", asOf: "2027-03-01T08:10:00.000Z",
+    main: "Key actions: 96, which is 41 (30%) below the usual 137 for this many days.",
+    numbers: [
+      number("visitors", "Visitors", 6_412, 6_208), number("sessions", "Visits", 9_840, 9_655, { say: "Close to the usual 2,410 a week. This is 2,460 a week." }),
+      number("key_events", "Key actions", 96, 134, { state: "below", say: "Below the usual 34.25 a week. This is 24 a week." }),
+    ],
+    trend: { title: "Visitors", note: "Visitors in each week. Someone who comes in two weeks counts in both.", unit: "count", currency: null, usual: null, points: ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"].map((weekStart, i) => ({ weekStart, value: 1_900 + i * 40, complete: true })) },
+    standouts: { state: "found", say: "The other 2 numbers are close to usual.", held: [], found: [{ id: "key_events", title: "Key actions", state: "below", say: "96, which is 41 (30%) below the usual 137 for this many days.", where: "Most of the difference is in LinkedIn: 33 fewer than usual. The rest together: 8 fewer." }] },
+    tables: [
+      { id: "channels", title: "Channels", note: "Where visits came from.", rowTitle: "Channel", bars: true, columns: [{ title: "Visits", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "Key actions", unit: "count" }],
+        rows: [row("Organic search", [5_120, 4_990, 41], [opens("sessions", "Organic search"), null, opens("key_events", "Organic search")]), row("LinkedIn", [1_930, 1_990, 22], [opens("sessions", "LinkedIn"), null, opens("key_events", "LinkedIn")]), row("Email", [2_790, 2_675, 0], [opens("sessions", "Email"), null, null])] },
+      { id: "pages", title: "Landing pages", note: "The page a visit started on.", rowTitle: "Page", bars: true, columns: [{ title: "Visits", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "Key actions", unit: "count" }],
+        rows: [row("/", [6_000, 5_800, 50], [opens("page_sessions", "/"), null, opens("page_key_events", "/")]), row("/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site", [3_000, null, 40], [opens("page_sessions", "/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site"), null, null]), row("All other pages", [840, 3_855, 6], [null, null, null])] },
+      { id: "devices", title: "Devices", note: null, rowTitle: "Device", bars: true, columns: [{ title: "Visits", unit: "count" }, { title: "28 days before", unit: "count" }], rows: [row("Computer", [6_002, 5_901], [opens("device_sessions", "Computer"), null]), row("Phone", [3_838, 3_754], [opens("device_sessions", "Phone"), null])] },
+    ],
+    notes: [],
+  },
+};
+const money = { unit: "money" as const, currency: "USD" };
+export const PIPELINE: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "pipeline", main: "Nothing is out of the ordinary. Open pipeline: $1,180,000 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("open_pipeline", "Open pipeline", 118_000_000, 116_500_000, { ...money, say: "Close to the usual $1,170,000." }), number("won_revenue", "Won revenue", 4_800_000, 5_200_000, { ...money, say: "Close to the usual $12,000 a week." }), number("win_rate", "Win rate", 0.31, 0.29, { unit: "rate", say: "Close to the usual 30%." })],
+    standouts: { state: "none", say: "Nothing is out of the ordinary. All 3 numbers we could compare are close to the usual level.", held: [], found: [] },
+    tables: [
+      { id: "stages", title: "Open deals by stage", note: "As they stood at the end of Feb 28, 2027.", rowTitle: "Stage", bars: true, columns: [{ title: "Value", unit: "money" }, { title: "Deals", unit: "count" }, { title: "Middle time in stage", unit: "days" }], rows: [row("Single clinics: Demo", [70_000_000, 21, 12.5], [opens("stage_open", "stage_1"), null, null]), row("Clinic groups: Demo", [48_000_000, 9, 1], [opens("stage_open", "stage_2"), null, null])] },
+      { id: "movement", title: "How open pipeline moved", note: null, rowTitle: "What happened", bars: false, columns: [{ title: "These 28 days", unit: "money" }, { title: "28 days before", unit: "money" }], rows: [{ ...row("Open at the start", [116_500_000, 112_000_000], [null, null]), total: true }, row("Plus new deals", [8_000_000, 9_000_000], [opens("bridge_new"), null]), row("Less won", [4_800_000, 5_200_000], [opens("bridge_won"), null]), { ...row("Open at the end", [118_000_000, 116_500_000], [opens("open_pipeline"), null]), total: true }] },
+    ],
+  },
+};
+const AD_COLUMNS = [{ title: "Spend", ...money }, { title: "Clicks", unit: "count" as const }, { title: "Leads", unit: "count" as const }, { title: "Cost per lead", ...money }, { title: "Leads the platform counts", unit: "count" as const }].map(({ title, unit }) => ({ title, unit }));
+const ads = (label: string, values: (number | null)[], part: string) => row(label, values, ["paid_spend", "paid_clicks", "paid_people", null, "paid_platform_leads"].map((show) => (show ? opens(show, part) : null)));
+export const PAID: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "paid", main: "Nothing is out of the ordinary. Leads from ads: 31 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("paid_people", "Leads from ads", 31, 29), number("paid_cost", "Cost per lead", 29_032, 30_100, money), number("paid_spend", "Ad spend", 900_000, 873_000, money), number("paid_clicks", "Ad clicks", 1_420, 1_390), number("paid_platform_leads", "Leads the platforms count", 37, 35)],
+    standouts: PIPELINE.report.standouts, notes: ["Spend in EUR is left out, because amounts in different currencies can't be added up."],
+    tables: [
+      { id: "platforms", title: "Platforms", note: "Leads are people in your CRM. The last column is what each platform counts itself, and it differs: a platform counts each form again, on the day of the click, and also people who only saw an ad.", rowTitle: "Platform", bars: true, columns: AD_COLUMNS, rows: [ads("LinkedIn Ads", [600_000, 610, 18, 33_333, 21], "platform:LinkedIn"), ads("Google Ads", [300_000, 810, 13, 23_077, 16], "platform:Google Ads")] },
+      { id: "terms", title: "Search terms", note: "In Google Ads.", rowTitle: "What people typed", bars: true, columns: AD_COLUMNS.filter((_, i) => i !== 2 && i !== 3), rows: [row("clinic scheduling software for more than one site", [120_000, 300, 4], [opens("ad_term_spend", "clinic scheduling software for more than one site"), null, null]), row("All others", [180_000, 510, 12], [null, null, null])] },
+    ],
+  },
+};
+export const FUNNEL: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "funnel", main: "Nothing is out of the ordinary. Became a lead: 29 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("funnel_lead", "Became a lead", 29, 31), number("funnel_qualified", "Were qualified", 21, 19), number("funnel_deal", "Got a deal", 20, 20), number("funnel_won", "Became a customer", 6, 7)],
+    standouts: PIPELINE.report.standouts, notes: ["12 new contacts in these 28 days have no company in the CRM, so they aren't counted here."],
+    tables: [{ id: "drop", title: "Where companies stop", note: "Companies that became a lead since Jan 1, 2027.", rowTitle: "Step", bars: true, columns: [{ title: "Companies", unit: "count" }, { title: "Of all of them", unit: "rate" }, { title: "Of the step before", unit: "rate" }], rows: [row("Became a lead", [60, 1, null], [opens("funnel_lead"), null, null]), row("Were qualified", [38, 0.63, 0.63], [null, null, null])] }],
+  },
+};
+export const SIGNUPS: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "signups", main: "Nothing is out of the ordinary. Signups: 58 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("signups", "Signups", 58, 52), number("signups_set_up", "Finished setting up", 21, 19), number("signups_used", "First real use", 17, 18)],
+    standouts: PIPELINE.report.standouts, notes: ["Charts that you saved in PostHog aren't read. A chart there with other events, filters or days can show another number."],
+    tables: [
+      { id: "steps", title: "How far they got", note: "Everyone who signed up in these 28 days, and what they have done so far.", rowTitle: "Step", bars: true, columns: [{ title: "People", unit: "count" }, { title: "Of all of them", unit: "rate" }], rows: ([["Signed up", 58, "signed_up"], ["Added staff", 31, "s1"], ["First real use", 15, "use"], ["Came back later", 9, "back"]] as const).map(([name, n, part]) => row(name, [n, n / 58], [opens("signups_reached", part), null])) },
+      { id: "stuck", title: "Who is stuck", note: "People who signed up at least 7 days ago, and haven't really used the product yet.", rowTitle: "The last thing they did", bars: true, columns: [{ title: "People", unit: "count" }, { title: "Average time since they signed up", unit: "days" }], rows: [row("Signed up", [22, 19], [opens("signups_stuck", "signed_up"), null])] },
+      { id: "left_out", title: "From PostHog's number to this one", note: "An owner sets who doesn't count, under Connections.", rowTitle: "Signups in these 28 days", bars: false, columns: [{ title: "People", unit: "count" }], rows: [{ ...row("PostHog counts", [66], [null]), total: true }, row("Your own team, by the email domain of an owner here", [-5], [null]), row("Testers on your list", [-3], [null]), { ...row("Counted here", [58], [null]), total: true }] },
+      { id: "crm", title: "In your CRM", note: "Found by email in HubSpot, as a one-way fingerprint. HubSpot is late: it last sent data on Feb 20, 2027. So this part can be too low. The rest of the page isn't affected.", rowTitle: "Signups in these 28 days", bars: true, columns: [{ title: "People", unit: "count" }], rows: [row("A contact there", [24], [null]), row("Not there, or without an email", [34], [null])] },
+    ],
+  },
+};
+export const EVENTS: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "events", main: "Nothing is out of the ordinary. Events: 18,420 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("event_count", "Events", 18_420, 17_900)], standouts: PIPELINE.report.standouts, notes: ["Only totals are kept, so nobody can see here who did something. Your own team and testers are in them."],
+    tables: [{ id: "events", title: "Every event", note: "Names are as your product sends them.", rowTitle: "Event", bars: true, columns: [{ title: "Times", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "People on an average day", unit: "place" }], rows: [
+      row("$pageview", [12_300, 11_950, 84.2], [opens("event_count", "$pageview"), null, null]), row("rota_shared", [310, 280, 9.5], [opens("event_count", "rota_shared"), null, null]), row("shift_swapped", [0, 44, 0], [null, null, null]), row("All others", [5_810, 5_626, null], [null, null, null]),
+    ] }],
+  },
+};
+const PLAN = "https://quillmere.example/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site";
+export const SEARCH: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "search", main: 'Nothing is out of the ordinary. Other search clicks: 2,960 in the four weeks up to Feb 28, 2027. The nearest win: "clinic staff shortage" is at place 12.6 and was seen 1,120 times.',
+    numbers: [number("non_brand_clicks", "Other search clicks", 2_960, 2_910), number("brand_clicks", "Search clicks with your name", 1_720, 1_690)],
+    standouts: { state: "none", say: "Nothing is out of the ordinary. Both numbers are close to the usual level.", held: [], found: [] },
+    tables: [
+      { id: "moved_pages", title: "Pages that won or lost clicks", note: "Only what moved by more than chance can explain. The largest change comes first.", rowTitle: "Page", bars: false,
+        columns: [{ title: "Change", unit: "change" }, { title: "Clicks", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "Place", unit: "place" }, { title: "Place before", unit: "place" }],
+        rows: [row("/guides/on-call-schedules", [92, 180, 88, 4.9, 4.9], [null, opens("found_clicks", `${PLAN} `), null, null, null]), row("/guides/holiday-coverage", [-28, 12, 40, 6.4, 6.5], [null, null, null, null, null])] },
+      { id: "competing", title: "Pages that compete for the same search", note: "No two of your pages share a search.", rowTitle: "Search", bars: false, columns: [{ title: "Pages", unit: "count" }], rows: [] },
+      { id: "next_page", title: "Just below the first page", note: "On the second page of results, where few people look.", rowTitle: "Search", bars: true, columns: [{ title: "Seen", unit: "count" }, { title: "Clicks", unit: "count" }, { title: "Place", unit: "place" }],
+        rows: [{ ...row("clinic staff shortage", [1_120, 12, 12.6], [opens("found_views", "x clinic staff shortage"), null, null]), note: "/guides/how-to-plan-shifts-in-a-clinic-with-more-than-one-site" }] },
+    ],
+    notes: ["Google doesn't name rare searches, so the lists add up to less than all clicks."],
+  },
+};
+export const CONTENT: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "content", period: { from: "2026-12-07", to: "2027-02-28" }, before: { from: "2026-09-14", to: "2026-12-06" }, main: "2 of your 3 articles need work: 1 to refresh and 1 to remove.",
+    numbers: [number("article_clicks", "Clicks on articles", 6_100, 6_400), number("article_views", "Views of articles", 160_000, 158_000)], standouts: { state: "none", say: "Both numbers are close to the usual level.", held: [], found: [] },
+    tables: (["Refresh", "Remove", "Keep"] as const).map((title, i) => ({
+      id: title.toLowerCase(), title: `${title}: 1`, note: "What to do with these.", rowTitle: "Article", bars: false,
+      columns: [{ title: "Clicks", unit: "count" as const }, { title: "84 days before", unit: "count" as const }, { title: "Seen", unit: "count" as const }, { title: "Place", unit: "place" as const }, { title: "Websites that link", unit: "count" as const }],
+      rows: [{ ...row(["How to plan shifts in a clinic with more than one site", "Welcome to our blog", "Overtime rules for nurses"][i]!, [[72, 192, 5_040, 7.2, 11], [0, 0, 12, 71, 0], [264, 262, 18_000, 4.6, null]][i]!, [null, null, null, null, null]), link: i === 0 ? PLAN : `https://quillmere.example/guides/${i}`,
+        note: ["Clicks from Google fell from 192 to 72 in 12 weeks. It was last changed on Apr 6, 2025. Bring it up to date.", "Nobody came from Google in 24 weeks. No other website links to it either, so nothing is lost.", "It does its work: 264 clicks in 12 weeks, next to 262 before."][i]! }],
+    })),
+    notes: ["Rules in code pick what to do with each article, and the same numbers always give the same answer."],
+  },
+};
+const since = "Visits from AI assistants are counted on their own from the week of Feb 1, 2027. Earlier ones are still in the channel that Google Analytics gave them, mostly Referral, and aren't in this report.";
+export const ASSISTANTS: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "assistants", main: "Nothing to compare yet. Visits from AI assistants: 212 in the four weeks up to Feb 28, 2027.",
+    numbers: [number("ai_sessions", "Visits from AI assistants", 212, 0, { before: null, state: "too_short", say: "Too early to compare.", notes: [since] }), number("ai_key_events", "Key actions from AI assistants", 9, 0, { before: null, state: "too_short", say: "Too early to compare." })],
+    standouts: { state: "nothing", say: "There is nothing to compare with yet.", held: [], found: [] }, notes: [since],
+    tables: [{ id: "assistants", title: "Which assistant", note: "The website a visit came from.", rowTitle: "Assistant", bars: true, columns: [{ title: "Visits", unit: "count" }, { title: "28 days before", unit: "count" }, { title: "Key actions", unit: "count" }], rows: [row("ChatGPT", [160, null, 7], [opens("ai_sessions", "ChatGPT"), null, opens("ai_key_events", "ChatGPT")]), row("Perplexity", [52, null, 2], [opens("ai_sessions", "Perplexity"), null, null])] }],
+  },
+};
+export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
+
+const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("assistants", "AI assistants", "Marketing", "Which AI assistants sent visits, where they started and what they led to."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), sub("events", "Product events", "Marketing", "How often each event of your product happened."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
+const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
+export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
+export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {
+  const name = saved.report.report;
+  return { module: reportsModule, page: reportsModule.pages.find((one) => one.name === name)!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: name, ...saved }, ...more } as Returns<"subPage">;
+};
+type Groups = Extract<Body, { page: "groups" }>;
+const QUEUE = "Last night, 500 pages were checked and 120 pages still wait. Google allows 2,000 checks a day for a website. Groundroot sends at most 500, for all groups together. At that pace it takes about 1 more night.";
+export const GROUP: NonNullable<Groups["group"]> = {
+  id: "g1", name: "Pages for each specialty", sample: false, launchedOn: "2027-01-18", covers: "Addresses that start with /for/", mayDecide: true,
+  main: "The rule isn't met. 11 of 18 pages are in Google's index.", decision: null,
+  rule: { decideOn: "2027-02-18", state: "not_met", fixedOn: "2027-02-18", checks: [{ id: "indexed", title: "At least 70% of the pages are in Google's index", now: "11 of 18", state: "not_met" }, { id: "clicks", title: "At least 40 clicks from Google in 4 weeks", now: "49", state: "met" }] },
+  numbers: { pages: 18, checked: 18, indexed: 11, clicks: 94, views: 2_310, visits: null },
+  states: [{ id: "indexed", title: "In the index", text: "They can show up in search.", count: 11 }, { id: "seen", title: "Read, but left out", text: "Google read them and didn't keep them. Often they are too much alike, or say too little.", count: 7 }],
+  waves: [{ week: "2027-01-18", pages: 6, checked: 6, indexed: 5, first: { pages: 6, seen: 5 / 6, clicks: 0.83, views: 10 }, clicks: 60, views: 1_300 }, { week: "2027-02-22", pages: 6, checked: 6, indexed: 2, first: null, clicks: 0, views: 0 }],
+  usual: { pages: 5, seen: 1, clicks: 2.4, views: 160 },
+  pages: [{ url: "https://quillmere.example/for/sleep-clinics", title: "Scheduling for sleep clinics", on: "2027-01-18", state: "Read, but left out", clicks: 0, views: 0 }, { url: "https://quillmere.example/for/dental-clinics", title: "Scheduling for dental clinics", on: "2027-01-18", state: "In the index", clicks: 13, views: 230 }], more: 16,
+  notes: ["Visits are only counted on days when a page was among the 25 where most visits start."],
+};
+export const groupsPage = (group: Groups["group"] = null, more: Partial<Groups> = {}): Returns<"subPage"> => ({
+  module: reportsModule, page: reportsModule.pages.find((one) => one.name === "groups")!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false,
+  body: { page: "groups", groups: [{ id: "g1", name: GROUP.name, sample: false, launchedOn: GROUP.launchedOn, main: GROUP.main, decision: null }], queue: QUEUE, group, ...more },
+});
+export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, SEARCH, CONTENT, PIPELINE, FUNNEL].map(({ report: { report, main, period } }) => ({ report, main, period })) } };
+export const BEHIND: Returns<"reportRows"> = {
+  number: { id: "sessions", title: "Visits", unit: "count", text: "Visits to your website, as your analytics tool counts them.", version: 1, factKey: null }, period, currency: "USD", total: 29, next: "2027-02-27~m2",
+  rows: [{ id: "m1", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-28", value: 61 }, { id: "m2", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-27", value: 58 }],
+};

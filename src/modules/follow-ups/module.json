@@ -1,0 +1,27 @@
+{
+  "name": "follow-ups",
+  "title": "Follow-ups",
+  "description": "Which customers wait to hear from you: emails without an answer, meetings with nothing after them, and open deals gone quiet.",
+  "release": 3,
+  "roles": ["owner", "editor", "reader"],
+  "needs": ["deals"],
+  "reads": ["meetings"],
+  "enabledByDefault": true,
+  "order": 11,
+  "menu": { "group": "customers", "note": "Who waits to hear from you" },
+  "pages": [
+    {
+      "name": "activity",
+      "title": "Your activity",
+      "section": "Look back",
+      "description": "Your own emails, calls, meetings and won deals, week by week. Nobody else sees them."
+    },
+    {
+      "name": "setup",
+      "title": "Who is who",
+      "section": "Set up",
+      "description": "Which person here is which owner in the CRM, and after how many days something counts as a follow-up.",
+      "min_role": "owner"
+    }
+  ]
+}

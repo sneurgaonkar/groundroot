@@ -1,0 +1,286 @@
+// How each way of connecting is described, step by step. The names of menus and
+// buttons are the tools' own, from their official guides (December 2026).
+import type { ToolKind } from "../../connectors/index.ts";
+import { MANIFEST_LINK, MANIFEST_TEXT } from "../../connectors/slack-channels/notice.ts";
+import type { Connection, KeyHelp, ToolShown } from "./output.ts";
+
+type Way = Omit<ToolShown["routes"][number], "access">;
+type Help = Omit<KeyHelp, "shared" | "copy" | "address"> & { how: string; copy?: KeyHelp["copy"]; address?: KeyHelp["address"]; /** To use the key of another Google tool here. */ sharing?: Omit<NonNullable<KeyHelp["shared"]>, "tool"> };
+
+export const fileWay = (kind: ToolKind): Way => ({
+  route: "csv", title: "Use a file", needsKey: null,
+  how: kind === "google_calendar" ? "You save your calendar as a file and upload it. Meetings change when you upload a newer one." : "You save your records as a file and upload it. The numbers change when you upload a newer one.",
+});
+
+const CLOUD = "https://console.cloud.google.com";
+const api = (title: string, name: string) => ({ title: `Turn on the ${title}`, url: `${CLOUD}/apis/library/${name}.googleapis.com` });
+const ACCOUNTS = { title: "Open service accounts", url: `${CLOUD}/iam-admin/serviceaccounts` };
+
+function google(tool: string, apis: ReturnType<typeof api>[], names: string, letIn: KeyHelp["letIn"], refusal: string, wayAround: KeyHelp["trouble"] = []): Help {
+  const turnOn = `Turn on ${names} with the ${apis.length > 1 ? "links" : "link"} below: check that your project is picked at the top, then press Enable.`;
+  return {
+    label: "Text of the key file", heading: "Make a key for a Google service account", submit: "Connect", isFile: true,
+    how: `A service account is a Google account for a program. It can see nothing until you let it into ${tool}, and Groundroot only ever asks to read.`,
+    steps: [
+      "Open service accounts with the first link below, and sign in. If Google asks for a project, pick one or create one named Groundroot.",
+      turnOn,
+      "Back under Service accounts, press Create service account. Name it Groundroot, press Create and continue, leave the optional parts empty, and press Done.",
+      "Click the email address of the new account and open Keys. Press Add key, then Create new key. Keep JSON, and press Create. Google downloads a file.",
+      `Choose that file here. Groundroot then shows you which address to let into ${tool}.`,
+    ],
+    links: [ACCOUNTS, ...apis],
+    letIn,
+    trouble: [
+      {
+        title: "Google says “Service account key creation is disabled”",
+        text: "Google blocks new keys by default in organizations made since May 2024. You can use a project that belongs to no organization, such as one you create with a personal Google account. Or someone with the role Organization Policy Administrator can allow it for this one project: open Organization policies, pick the project, open “Disable service account key creation”, press Manage policy, choose Override parent's policy, add a rule with Enforcement set to Off, and press Set policy. Once you have the key, they can turn it on again.",
+        links: [{ title: "Open organization policies", url: `${CLOUD}/iam-admin/orgpolicies` }, { title: "Read Google's guide", url: "https://docs.cloud.google.com/iam/docs/troubleshoot-org-policies" }],
+      },
+      {
+        title: `${tool} doesn't accept the address`,
+        text: `${refusal} Google has refused many new service accounts this way since spring 2026. Check the address first. Then keep the same account and try again after a few hours, and after that once a day. The key of an older service account usually works at once.`,
+        links: [],
+      },
+      ...wayAround,
+      { title: "Nothing helps", text: "Close this and use a file instead. You can change to a key at any time, and what you uploaded stays.", links: [] },
+    ],
+    sharing: { steps: [turnOn.replace("your project", "the project of that key"), `Use the key. Groundroot then shows you which address to let into ${tool}.`], links: apis },
+  };
+}
+
+type MissingRight = { what: string; box: string };
+/** By what a sync writes in sources.missing_rights. */
+const HUBSPOT_RIGHTS: Record<string, MissingRight> = {
+  owners: { what: "Owners. Your deals show no owner.", box: "crm.objects.owners.read" },
+  forms: { what: "Forms. Groundroot doesn't know the names of your forms.", box: "forms" },
+  activity_email: { what: "Emails. You picked them, but none come in.", box: "sales-email-read" },
+  ...Object.fromEntries(["call", "meeting", "note", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "crm.objects.contacts.read" }])),
+  text_email: { what: "What was written in emails. The emails themselves come in.", box: "sales-email-read" },
+  ...Object.fromEntries(["call", "meeting", "note"].map((kind) => [`text_${kind}`, { what: `What was written in ${kind}s. The ${kind}s themselves come in.`, box: "crm.objects.contacts.read" }])),
+};
+export function missingHelp(kind: ToolKind, rights: readonly string[]): Connection["missing"] {
+  const found = kind === "hubspot" ? rights.flatMap((right) => (Object.hasOwn(HUBSPOT_RIGHTS, right) ? [HUBSPOT_RIGHTS[right]!] : [])) : [];
+  if (found.length === 0) return null;
+  const boxes = [...new Set(found.map(({ box }) => box))];
+  return {
+    stillWorks: "Companies, contacts and deals come in as usual. These don't:", what: found.map(({ what }) => what),
+    steps: [
+      "In HubSpot, open Development, then Keys and Service keys. Click the name of your key, and press Edit.",
+      `Press Add new scope and tick ${boxes.length > 1 ? `${boxes.slice(0, -1).join(", ")} and ${boxes.at(-1)}` : boxes[0]}. Then press Update.`,
+      "Come back here and press Sync now.",
+    ],
+  };
+}
+
+const KEYS: Partial<Record<ToolKind, Help>> = {
+  hubspot: {
+    label: "HubSpot service key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null, trouble: [],
+    how: "You make a key in HubSpot that can only read, and paste it here. The data comes straight to Groundroot.",
+    steps: [
+      "In HubSpot, open Development. You need to be a super admin, or have the “Developer tools access” permission.",
+      "Open Keys, then Service keys, and press Create service key. Name it Groundroot.",
+      "Press Add new scope and tick these four: crm.objects.companies.read, crm.objects.contacts.read, crm.objects.deals.read and crm.objects.owners.read. Then press Update.",
+      "If you want the names of your forms too, also tick forms. HubSpot has only this one box for them, which would allow changes as well. Groundroot only reads them.",
+      "Press Create and confirm. Open the key, press Show, then Copy, and paste it below.",
+    ],
+    links: [{ title: "See the steps with pictures at HubSpot", url: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys" }],
+  },
+  google_analytics: google(
+    "Google Analytics",
+    [api("Google Analytics Admin API", "analyticsadmin"), api("Google Analytics Data API", "analyticsdata")],
+    "the Google Analytics Admin API and the Google Analytics Data API",
+    {
+      steps: [
+        "In Google Analytics, open Admin, and under Property open Access Management. You need the Administrator role.",
+        "Press +, then Add users, and paste the address above.",
+        "Untick “Notify new users by email”, keep the role Viewer, and press Add.",
+      ],
+      links: [{ title: "Open Google Analytics", url: "https://analytics.google.com/" }, { title: "Read Google's guide", url: "https://support.google.com/analytics/answer/9305788" }],
+    },
+    "It may say “This email doesn't match a Google Account”.",
+    [{
+      title: "I don't want to wait: add it through Google's own page",
+      text: "This worked in December 2026 for an address that the form had just refused. In Google Analytics, open Admin, Property, Property details, and copy the Property ID, which is only digits. Then open Google's page below and find “Try this method”. As parent, enter properties/ and your Property ID, such as properties/123456789. As request body, enter {\"user\": \"the address above\", \"roles\": [\"predefinedRoles/viewer\"]} with the real address in it. Press Execute, sign in as an Administrator of your Analytics, and allow it. 200 means that it worked: come back and press Look again. You can then take the permission back in your Google account. It was Google's page that got it, never Groundroot.",
+      links: [{ title: "Open Google's page for adding an address", url: "https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create" }, { title: "Take the permission back", url: "https://myaccount.google.com/connections" }],
+    }],
+  ),
+  search_console: google(
+    "Search Console",
+    [api("Google Search Console API", "searchconsole")],
+    "the Google Search Console API",
+    {
+      steps: [
+        "In Search Console, pick your website, then open Settings and Users and permissions. You need to be an owner of the website there.",
+        "Press Add user, and paste the address above.",
+        "Choose the permission Restricted, and press Add.",
+      ],
+      links: [{ title: "Open users and permissions", url: "https://search.google.com/search-console/users" }, { title: "Read Google's guide", url: "https://support.google.com/webmasters/answer/7687615" }],
+    },
+    "It may say “Failed to add user: email not found”.",
+  ),
+  google_calendar: google(
+    "Google Calendar",
+    [api("Google Calendar API", "calendar-json")],
+    "the Google Calendar API",
+    {
+      steps: [
+        "On a computer, each person opens Google Calendar. Under My calendars, point to your own calendar, press the three dots, and open Settings and sharing.",
+        "Under Share with specific people or groups, press Add people and groups, and paste the address above.",
+        "Choose the permission See event details, which can only read, and press Send.",
+      ],
+      links: [{ title: "Open Google Calendar", url: "https://calendar.google.com/" }, { title: "Read Google's guide", url: "https://support.google.com/calendar/answer/37082" }],
+    },
+    "It may say that the address isn't valid, or not send the invitation.",
+    [{
+      title: "Google only offers to share free and busy times",
+      text: "In most companies, an admin has to allow sharing with an address from outside, and Google counts the service account as outside. A Google Workspace admin opens Apps, Google Workspace, Calendar, then Sharing settings. Under the external sharing options for primary calendars, they choose “Share all information, but outsiders cannot change calendars”. It can take up to a day. This lets people share. It shares nobody's calendar by itself.",
+      links: [{ title: "Read Google's guide for admins", url: "https://knowledge.workspace.google.com/admin/calendar/set-google-calendar-sharing-options" }],
+    }, {
+      title: "Meetings come in without their guests",
+      text: "Then whoever set up the meeting has switched off “See guest list” for it, so Groundroot can't tell which company it is with. It leaves such a meeting out and guesses nothing.",
+      links: [],
+    }],
+  ),
+  // https://developers.google.com/google-ads/api/docs/oauth/service-accounts and https://developers.google.com/google-ads/api/docs/api-policy/access-levels
+  google_ads: google(
+    "Google Ads",
+    [api("Google Ads API", "googleads")],
+    "the Google Ads API",
+    {
+      steps: [
+        "First, your Google Cloud project needs access to real ad accounts. Open the overview of the Google Ads API with the link below and check that your project is picked at the top. Press Upgrade access level, then Apply for access. The first level, Explorer, is enough. Google usually gives it at once.",
+        "In Google Ads, open the account your ads run in, not a manager account. Open Admin, then Access and security. You need admin access.",
+        "Press +, paste the address above, choose the access level Read only, and press Add account. In some accounts a second admin has to confirm it.",
+      ],
+      links: [{ title: "Open the overview of the Google Ads API", url: `${CLOUD}/google/ads-apis/overview` }, { title: "Open Google Ads", url: "https://ads.google.com/" }, { title: "Read Google's guide", url: "https://developers.google.com/google-ads/api/docs/oauth/service-accounts" }],
+    },
+    "It may say that the email address isn't valid.",
+    [{
+      title: "Google doesn't give my project access",
+      text: "Then it looks at your request first. You can use a file under Ad spend for as long as that takes. Your numbers stay when you change to the key.",
+      links: [{ title: "Read about the levels of access", url: "https://developers.google.com/google-ads/api/docs/api-policy/access-levels" }],
+    }],
+  ),
+  // https://guide.fireflies.ai/articles/3737786777-fireflies-api-overview-get-api-key and https://docs.fireflies.ai/fundamentals/authorization
+  fireflies: {
+    label: "Fireflies API key", heading: "Copy your key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads finished transcripts every night, starting with the last 26 weeks. It never records or joins a call.",
+    steps: [
+      "Sign in to Fireflies as the person whose calls you want. The key of a team admin also sees the team's calls.",
+      "Open Integrations, then Fireflies API, and press Get API Key. It is also in Settings, under Developer settings.",
+      "Copy your API key. If you are offered a key with chosen rights, one that may only read meetings is enough.",
+      "Paste it below.",
+    ],
+    links: [{ title: "Open Fireflies", url: "https://app.fireflies.ai/login" }, { title: "Read Fireflies' guide", url: "https://guide.fireflies.ai/articles/3737786777-fireflies-api-overview-get-api-key" }],
+    trouble: [{ title: "I'm on the free plan", text: "It works. Fireflies answers a limited number of requests a day, so a long history may take a few nights. Each night goes on where the last one stopped.", links: [{ title: "See Fireflies' limits", url: "https://docs.fireflies.ai/fundamentals/limits" }] }],
+  },
+  // https://developers.fathom.ai/quickstart and https://developers.fathom.ai/faq
+  fathom: {
+    label: "Fathom API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot reads finished transcripts every night, starting with the last 26 weeks. It never records or joins a call.",
+    steps: [
+      "Sign in to Fathom as the person whose calls you want. The key sees the calls they recorded, and the ones shared with them or their team.",
+      "Open User Settings and find API Access.",
+      "Make a new key, copy it, and paste it below.",
+    ],
+    links: [{ title: "Open API Access in Fathom", url: "https://fathom.video/customize#api-access-header" }, { title: "Read Fathom's guide", url: "https://developers.fathom.ai/quickstart" }],
+    trouble: [{ title: "Some of our calls are missing", text: "A key sees only what its owner sees. In Fathom, share the calls of your team with that person, or connect with the key of someone who can see them all.", links: [] }],
+  },
+  slack: {
+    label: "Slack webhook address", heading: "Make an address for one channel, then paste it", submit: "Connect and send a first note", isFile: false, letIn: null,
+    how: "Slack gives you an address that can only post, and only to one channel. Groundroot sends its notes there and can read nothing in Slack.",
+    steps: [
+      "Open Slack's app page with the link below and press Create New App. Choose Pick features and press Continue. Name the app Groundroot, choose your workspace, press Continue until you can review it, then press Create.",
+      "In the app's menu, open Incoming Webhooks and switch Activate Incoming Webhooks on.",
+      "Press Add New Webhook to Workspace, pick the channel for the notes, and allow it. For a private channel, you have to be in it yourself.",
+      "Under Webhook URLs for Your Workspace, copy the new address and paste it below. Treat it like a password.",
+    ],
+    links: [{ title: "Open Slack's app page", url: "https://api.slack.com/apps?new_app=1" }, { title: "Read Slack's guide", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }],
+    trouble: [{ title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the address.", links: [] }],
+  },
+  // https://docs.cloud.google.com/bigquery/docs/access-control
+  bigquery: {
+    label: "Text of the key file", heading: "Make a service account that can read a few tables", submit: "Connect", isFile: true,
+    how: "This is a job for whoever looks after your warehouse. You make a service account of its own, and let it read only the tables that Groundroot should have.",
+    steps: [
+      "Open service accounts with the first link below, and pick the project that should pay for the questions.",
+      "Turn on the BigQuery API there, if it isn't on yet.",
+      "Press Create service account and name it Groundroot. Give it one role on the project: BigQuery Job User. It may then ask questions, and still sees no data.",
+      "Click the email address of the new account and open Keys. Press Add key, then Create new key. Keep JSON, and press Create. Google downloads a file.",
+      "Choose that file here. Next, you name the tables.",
+    ],
+    links: [ACCOUNTS, api("BigQuery API", "bigquery")],
+    letIn: {
+      steps: ["In BigQuery, open the table, press Share, then Manage permissions and Add principal. Paste the address above.", "Give it the role BigQuery Data Viewer. Do that for each table, and never for the whole project or dataset."],
+      links: [{ title: "Open BigQuery", url: `${CLOUD}/bigquery` }, { title: "Read Google's guide", url: "https://docs.cloud.google.com/bigquery/docs/control-access-to-resources-iam" }],
+    },
+    trouble: [
+      { title: "We use Snowflake, Databricks or another warehouse", text: "Only Google BigQuery works so far. From another one, save companies, contacts and deals as files, and upload them at Another CRM.", links: [] },
+      { title: "Our data looks different", text: "Make a table with one row for each company, contact or deal, and columns for what Groundroot asks. Keep each record's ID the same from night to night, because it tells Groundroot which one a row is about.", links: [] },
+    ],
+  },
+  // https://posthog.com/docs/api and https://posthog.com/docs/api/personal-api-keys
+  posthog: {
+    label: "Personal API key", heading: "Make a key that can only ask, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a personal key in PostHog that may only ask questions about one project. Groundroot asks who signed up and when they did the steps you name, every few hours. If you want, also how often each event happened, without who did it.",
+    steps: [
+      "In PostHog, open Settings, then Personal API keys, and press Create personal API key. Name it Groundroot.",
+      "Under scopes, set Query to Read, and leave everything else at No access.",
+      "Limit the key to the one project of your product, if PostHog offers that.",
+      "Create the key and copy it. It starts with phx_, and PostHog shows it only once. Paste it below.",
+      "Open your project in PostHog, and copy its address from the browser.",
+    ],
+    address: { label: "Address of your project in PostHog", hint: "Such as https://us.posthog.com/project/12345 or https://eu.posthog.com/project/12345." },
+    links: [{ title: "Open personal API keys in PostHog", url: "https://app.posthog.com/settings/user-api-keys" }, { title: "Read PostHog's guide", url: "https://posthog.com/docs/api" }],
+    trouble: [
+      { title: "My company runs its own PostHog", text: "Groundroot only sends requests to a fixed list of addresses, and your own server isn't on it. Save the people who signed up as a file, and upload it under Another product tool.", links: [] },
+      { title: "PostHog asks for more than a key", text: "The key belongs to the person who makes it, and stops when they leave. So make it with an account that stays.", links: [] },
+    ],
+  },
+  // https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
+  slack_channels: {
+    label: "Bot User OAuth Token", heading: "Make a Slack app of your own, then paste its token", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a small app in your own Slack. It can read only the channels you invite it to, and it has no right to read direct messages. Your notes from Groundroot, if you get any, stay as they are.",
+    steps: [
+      "Open the first link below. Slack opens with the app already described. Choose your workspace, press Next, and check the list of rights. Then press Create.",
+      "In the app's menu, open Install App, press Install to Workspace, and allow it.",
+      "Copy the Bot User OAuth Token. It starts with xoxb-. Paste it below, and treat it like a password.",
+      "In Slack, open each channel you want to pick and type /invite @Groundroot.",
+    ],
+    links: [{ title: "Make the app in Slack", url: MANIFEST_LINK }, { title: "Read Slack's guide", url: "https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests" }],
+    copy: { label: "The app's description, if you'd rather paste it: in Slack press Create New App, From a manifest, and choose JSON", text: MANIFEST_TEXT },
+    trouble: [
+      { title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the token.", links: [] },
+      { title: "I already have a Groundroot app for notes", text: "Leave it as it is. This one is a second app, so you can delete one without the other.", links: [] },
+    ],
+  },
+  openai: {
+    label: "OpenAI API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks OpenAI's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to the OpenAI platform. It is a different account from ChatGPT, with its own billing.", "Make a project named Groundroot, add credit, and set a monthly limit for the project.", "Under API keys, make a new secret key for that project. If you limit its rights, allow Models and Responses.", "Copy it and paste it below."],
+    links: [{ title: "Open API keys", url: "https://platform.openai.com/api-keys" }, { title: "See what it costs", url: "https://platform.openai.com/docs/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
+  anthropic: {
+    label: "Anthropic API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks Anthropic's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to the Claude Console. It is separate from a Claude subscription, with its own billing.", "Make a workspace named Groundroot, add credit, and set a monthly spend limit for it.", "An admin also has to allow web search in the Console's privacy settings.", "Under API keys, make a key for that workspace, copy it, and paste it below."],
+    links: [{ title: "Open API keys", url: "https://platform.claude.com/settings/keys" }, { title: "See what it costs", url: "https://platform.claude.com/docs/en/about-claude/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
+  perplexity: {
+    label: "Perplexity API key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "Groundroot asks Perplexity's model your buyers' questions once a month, through its paid API. Connecting alone asks nothing: an owner sees the likely cost on the page AI answers and switches it on there.",
+    steps: ["Sign in to Perplexity's API platform and add credit.", "Make an API group named Groundroot, and make a key in it.", "Copy the key and paste it below."],
+    links: [{ title: "Open the API platform", url: "https://console.perplexity.ai" }, { title: "See what it costs", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
+    trouble: [{ title: "Is this the same as asking the app?", text: "Not quite. The API gives the model's own answer after a web search. The app may use another model, and what it knows about the person asking.", links: [] }],
+  },
+};
+
+/** `sharedBy` is the title of another Google tool, if one is connected with a key. */
+export function keyWay(kind: ToolKind, tool: string, sharedBy: string | null = null): Way {
+  const help = KEYS[kind];
+  if (!help) throw new Error(`${kind} can be connected with a key, but ways.ts has no steps for it`);
+  const { how, sharing, ...rest } = help;
+  return { route: "direct", title: `Connect ${tool} with a key`, how, needsKey: { copy: null, address: null, ...rest, shared: sharing && sharedBy ? { tool: sharedBy, ...sharing } : null } };
+}
