@@ -135,7 +135,7 @@ A file is only ever text. Groundroot doesn't run it, doesn't give it to its own 
 
 The quality check has its own test, `npm run evals`. One made-up draft has ten planted problems: code finds seven of them alone, and three need the AI. With the real AI, on December 31, 2026, all ten were found, a clean draft got no more than three comments, and a draft with bad advice about pay asked for a sign-off. In a post in a person's own voice, the AI made up a detail of that person's past. The check marked it, and it can't be signed off.
 
-`npm run evals` checks a draft from each recipe that has a recording, made with the sample company. The event invitation, the partner pitch and the questions page have none yet. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.
+`npm run evals` checks a draft from each recipe that has a recording, made with the sample company. The event invitation, the partner pitch, the questions page, the trade show follow-up, the renewal brief, the lost deal, the referral and the contact who moved have none yet. It also puts ten claims that nobody approved into each draft. The answers come from a recording, `evals/recorded-write.json`.
 
 The recording of December 31, 2026, with the real AI and made-up data:
 

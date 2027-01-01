@@ -6,6 +6,7 @@ Write gives you a first draft built from facts your company approved and quotes 
 
 - Get a cold email, a landing page or a LinkedIn post started in minutes.
 - Give a rep a battlecard for a deal against Tallowrota.
+- Follow up after a trade show, get ready for a renewal, or ask a happy customer for an introduction.
 - Pick your next article from searches where you almost show up.
 - Draft in a founder's voice, with only the stories they approved.
 - Find places on your website where a link to another page would help.
