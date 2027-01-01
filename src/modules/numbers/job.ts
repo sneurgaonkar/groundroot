@@ -1,7 +1,7 @@
 import { presetName } from "../../core/contract.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
-import { checkPeriod, METRICS, presetPeriod, readBoard, type Period } from "../../metrics/index.ts";
+import { checkPeriod, METRICS, presetPeriod, readBoard, readTargets, type Period } from "../../metrics/index.ts";
 import type { Body } from "./output.ts";
 
 type Picked = { period: Period; preset: Body["preset"] };
@@ -26,6 +26,8 @@ export const job = defineJob<Body>({
   async read(ctx) {
     const { db, now, workspace } = ctx;
     const { period, preset } = pickedPeriod(ctx);
-    return { ...await readBoard({ db, now, workspace }, METRICS, period), preset };
+    const clock = { db, now, workspace };
+    const [board, targets] = await Promise.all([readBoard(clock, METRICS, period), readTargets(clock)]);
+    return { ...board, targets, preset };
   },
 });

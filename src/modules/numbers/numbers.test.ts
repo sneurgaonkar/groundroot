@@ -24,6 +24,9 @@ test("the page has every number for last week, and an empty install has none", a
   expect(page.cards.map((card) => card.definition.id)).toEqual([...METRICS]);
   expect(page.cards.every((card) => card.value !== null && card.trend.length === 12)).toBe(true);
   expect(page.bridge).not.toBeNull();
+  // Whoever can open the page sees the goal, whatever days it shows.
+  expect(page.targets).toMatchObject([{ id: "qualified_leads", goal: 45, factKey: "target.qualified_leads" }]);
+  expect((await read({ period: "last_4_weeks" })).targets).toMatchObject([{ goal: 45 }]);
 });
 
 test("the page answers with the period in its address, and with last week if that can't be used", async () => {

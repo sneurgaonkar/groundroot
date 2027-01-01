@@ -40,6 +40,12 @@ With fewer than 20 contacts, nothing about contacts is compared, and the same go
 
 **Between two periods.** The lists of pages and searches in the [Search and Content reports](reports.md) put one period next to the one before. Both can be high or low by luck, and there are hundreds of rows, where a few would look unusual by luck alone. So a row counts as moved only when the change is at least five and at least 20%, and more than three times what luck alone brings: the change divided by the square root of both numbers together is 3 or more.
 
+## Next to your target
+
+If your [Brain](brain.md#targets) has an approved target for a number, it stands beside it: what there is so far, the goal, and how much of the time has passed. For example: "28 so far, 62% of the goal of 45, with 70% of the month gone." It always covers the month, quarter or days that the target is for, up to now, whatever days you picked above.
+
+That is all it says. Groundroot doesn't guess whether you will make it. It says 100% only when the goal is reached. The target of the made-up company never stands next to your own numbers.
+
 ## Searches by week
 
 Numbers by day say how many clicks came from Google. To say which page and which search they came with, Groundroot also keeps search numbers by week, for 26 weeks.

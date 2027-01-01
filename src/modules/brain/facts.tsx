@@ -1,6 +1,7 @@
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { sectionOf, SECTIONS, type SectionId } from "../../brain/sections.ts";
+import { targetFor, whyNotShown } from "../../metrics/target-rules.ts";
 import { call } from "../../web/api.ts";
 import { day, dayOf, plural } from "../../web/format.ts";
 import { Icon } from "../../web/icons.tsx";
@@ -56,6 +57,15 @@ function History({ fact, onClose }: { fact: Fact; onClose: () => void }) {
 
 const without = (value: Fact["value"], name: string): Fact["value"] => value && Object.fromEntries(Object.entries(value).filter(([one]) => one !== name));
 
+/** Says why an approved target shows on no page, and for a draft only whether any number goes with it. */
+function NotShown({ fact }: { fact: Fact }) {
+  const { body } = useBrain();
+  const { fiscalYearStartMonth } = useSignedIn().workspace;
+  const why = whyNotShown(fact, fact.status === "approved" ? body.facts : [fact], body.today, fiscalYearStartMonth);
+  if (!why || (fact.status !== "approved" && why.state !== "uncounted")) return null;
+  return <p className="muted">{why.say}{why.other && <> <Link to={`?fact=${encodeURIComponent(why.other)}`}>See the one that counts</Link></>}</p>;
+}
+
 function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; children?: ReactNode }) {
   const { body } = useBrain();
   const { timeZone } = useSignedIn().workspace;
@@ -70,11 +80,12 @@ function FactCard({ fact, marked, children }: { fact: Fact; marked?: boolean; ch
     <li id={fact.status === "approved" ? `fact-${fact.key}` : undefined} tabIndex={-1} className={`fact${marked ? " marked" : ""}`}>
       <div className="fact-head">
         <h3>{fact.status === "draft" && <span className="muted">{TYPES[fact.type].title}: </span>}{question ?? nameOf(fact.key)}</h3>
-        <div className="tags">{fact.audience === "internal" && <Internal />}{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}</div>
+        <div className="tags">{fact.audience === "internal" && <Internal />}{fact.questioned && <Tag tone="warn">Being questioned</Tag>}{due && <Tag tone="warn">Review due</Tag>}{fact.type === "target" && "problem" in targetFor(fact.key, fact.value) && <Tag tone="warn">Not counted</Tag>}</div>
       </div>
       {fact.statement !== fact.sayLine && <p className="says">{fact.statement}</p>}
       {fact.sayLine && <SayLine line={fact.sayLine} about={nameOf(fact.key)} />}
       <Details of={fact.key} value={question === null ? fact.value : without(fact.value, "question")} />
+      {fact.type === "target" && <NotShown fact={fact} />}
       {about && <p className="muted">{about}</p>}
       <details className="more">
         <summary>Where it comes from</summary>

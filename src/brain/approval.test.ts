@@ -174,6 +174,10 @@ describe("editing and approving", () => {
     ["target.leads", { per_month: 0 }, "above zero"],
     ["target.leads", { per_month: 4.5 }, "whole number"],
     ["target.leads", { per_week: 4 }, "can't count by"],
+    ["target.leads", { cents_per_month: 400 }, "not an amount of money"],
+    ["target.leads_quarter", { per_month: 4 }, "says how long it is for"],
+    ["target.leads", { in_all: 4, from: "2027-03-31", to: "2027-01-01" }, "last day that isn't before"],
+    ["target.leads", { in_all: 4, from: "2027-02-30", to: "2027-03-31" }, "first day"],
   ])("%s refuses %j in plain words", async (key, value, says) => {
     const answer = await call("saveFact", { body: { ...FACT, key, type: key.split(".")[0], value } });
     expect(answer.code).toBe("fact_value");
@@ -182,6 +186,7 @@ describe("editing and approving", () => {
   test.each([
     ["definition.won", { crm_field: "deal_stage", equals: "Closed won" }], ["definition.lead", { crm_field: "createdate", leave_out: "nothing" }],
     ["definition.brand_search_terms", { contains: ["quillmere"] }], ["target.qualified_leads", { per_month: 45 }], ["target.won_revenue", { cents_per_month: 5_000_000 }],
+    ["target.leads_quarter", { per_quarter: 140 }], ["target.leads_2027_01_01_to_2027_03_31", { in_all: 140, from: "2027-01-01", to: "2027-03-31" }], ["target.mood", { per_month: 7 }],
   ])("%s takes %j", async (key, value) => expect((await call("saveFact", { body: { ...FACT, key, type: key.split(".")[0], value } })).code).toBe("ok"));
 });
 

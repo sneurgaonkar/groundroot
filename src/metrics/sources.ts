@@ -142,6 +142,7 @@ export const isLate = (source: Picked, now: Date): boolean => allOf(source).some
 export type Coverage = { /** Is there anything to count at all? */ known: boolean; complete: boolean; notes: string[] };
 
 /** How much of a period a source has brought in so far. */
+export const NOT_OVER = "This period isn't over yet.";
 export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span, without?: string): Coverage {
   const { rows, tool } = WORDS[family];
   if (source?.also) {
@@ -157,7 +158,7 @@ export function coverage(ctx: MetricsContext, family: Family, source: Picked | u
 
   if (source.others.length > 0) notes.push(`${new Intl.ListFormat("en-US").format([source.label, ...source.others])} ${source.others.length === 1 ? "both" : "all"} have ${rows}. This uses ${source.label} only, so that nothing counts twice.`);
   if (source.status === "disconnected") notes.push(`${source.label} is disconnected, so nothing newer comes in.`);
-  if (span.to > ctx.now.getTime()) { complete = false; notes.push("This period isn't over yet."); }
+  if (span.to > ctx.now.getTime()) { complete = false; notes.push(NOT_OVER); }
 
   const sheet = readsSheet(source);
   if ((source.route === "csv" || sheet) && source.lastDay !== null) {

@@ -238,11 +238,74 @@ test("facts that numbers count by have their own forms", async ({ page, api }) =
   await dialog(page).getByLabel("Target for each month").fill("0");
   await press(dialog(page), "Save");
   await expect(dialog(page).getByText("Enter a number above zero.")).toBeVisible();
-  await dialog(page).getByLabel("What the target counts").selectOption("dollars");
-  await dialog(page).getByLabel("Target for each month").fill("1,250.50");
+  await dialog(page).getByLabel("Target for each month").fill("1,200");
   await press(dialog(page), "Save");
   await expect(dialog(page)).toHaveCount(0);
-  expect(last().value).toEqual({ cents_per_month: 125050 });
+  expect(last().value).toEqual({ per_month: 1200 });
+});
+
+test("a target is for a number from the list, and for a month, a quarter or some days", async ({ page, api }) => {
+  const server = await api(answers());
+  await page.goto("/m/brain?fact=target.won_revenue");
+  const last = () => server.last("saveFact").body as { key: string; value: unknown };
+  const form = dialog(page), open = () => press(page, "Add it");
+  await open();
+  await expect(form.getByLabel("Which number it is for")).toHaveValue("won_revenue");
+  await form.getByLabel("The fact, in a sentence").fill("We aim for $150,000 each quarter.");
+  await form.getByLabel("How long it is for").selectOption("quarter");
+  await form.getByLabel("Target for each quarter, in USD").fill("$150,000.50");
+  await press(form, "Save");
+  await expect(said(page)).toContainText("Saved as a draft: Won revenue, each quarter.");
+  expect(last()).toMatchObject({ key: "target.won_revenue_quarter", value: { cents_per_quarter: 15_000_050 } });
+
+  await open();
+  await form.getByLabel("Which number it is for").selectOption("sessions");
+  await form.getByLabel("The fact, in a sentence").fill("We aim for 9,000 visits this spring.");
+  await form.getByLabel("How long it is for").selectOption("days");
+  await form.getByLabel("Target for all of these days").fill("9,000");
+  await press(form, "Save");
+  await expect(form.getByText("Pick a first day.")).toBeVisible();
+  await form.getByLabel("First day").fill("2027-05-31");
+  await form.getByLabel("Last day").fill("2027-03-01");
+  await press(form, "Save");
+  await expect(form.getByText("Pick a last day that isn't before the first one.")).toBeVisible();
+  await form.getByLabel("First day").fill("2027-03-01");
+  await form.getByLabel("Last day").fill("2027-05-31");
+  await press(form, "Save");
+  await expect(form).toHaveCount(0);
+  expect(last()).toMatchObject({ key: "target.sessions_2027_03_01_to_2027_05_31", value: { in_all: 9000, from: "2027-03-01", to: "2027-05-31" } });
+
+  // Something we don't count is saved too, and the form says what that means.
+  await open();
+  await form.getByLabel("Which number it is for").selectOption("other");
+  await expect(form.getByText("Groundroot has no number for it, so this target shows only here in the Brain.")).toBeVisible();
+  await form.getByLabel("Short name").fill("Demo mood");
+  await form.getByLabel("The fact, in a sentence").fill("We aim for 7.");
+  await form.getByLabel("Target for each month").fill("7");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/target-form.png`, fullPage: true });
+  await press(form, "Save");
+  await expect(form).toHaveCount(0);
+  expect(last()).toMatchObject({ key: "target.demo_mood", value: { per_month: 7 } });
+});
+
+test("the Brain says which target counts, and which has no number", async ({ page, api }) => {
+  const quarter = "target.leads_2027_01_01_to_2027_03_31";
+  const facts = [...FACTS, fact(quarter, "We aim for 140 leads this quarter.", { value: { in_all: 140, from: "2027-01-01", to: "2027-03-31" } }), fact("target.demo_mood", "We aim for 7.", { value: { per_month: 7 } })];
+  await api(answers({ ...FULL, facts }));
+  await page.goto("/m/brain?section=counting");
+  const card = (title: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  await expect(card("Demo mood")).toContainText("Not counted");
+  await expect(card("Demo mood")).toContainText("To see it next to a number, add a target and pick the number from the list.");
+  await expect(card("Leads")).toContainText("the one for the longest time counts.");
+  await expect(card("Leads")).not.toContainText("Not counted");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/targets-in-brain.png`, fullPage: true });
+  await card("Leads").getByRole("link", { name: "See the one that counts" }).click();
+  await expect(page).toHaveURL(new RegExp(`fact=${quarter}`));
+  await expect(card("Leads, Jan 1, 2027 to Mar 31, 2027")).not.toContainText("no page shows");
+  // The days are in its name, so they stay.
+  await press(page, "Edit: Leads, Jan 1, 2027 to Mar 31, 2027");
+  await expect(dialog(page).getByText("For other days, add a new one and retire this one.")).toBeVisible();
+  await expect(dialog(page).getByLabel("First day")).toHaveCount(0);
 });
 
 test("when someone else was faster, you see theirs, keep your text, and can save on top", async ({ page, api }) => {

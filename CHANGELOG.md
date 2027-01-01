@@ -13,6 +13,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 - A page starts to load when you point at its link, so it is often there when you click. It doesn't do this when your browser is set to save data, and never for anything that costs AI.
 - Going back to a page shows it at once. What changed meanwhile comes in by itself, and the page says so if that fails. An open tab remembers this only in its own memory, and forgets it when you sign out.
 - Pages open faster. They ask the database more at once, so they wait for it at most 6 times in a row, and no longer up to 19 times. An owner can see these times for each request in the browser's developer tools.
+- Numbers shows your approved target beside its number: how much is there so far, the goal, and how much of the time has passed. In the Brain you now pick the number from a list, and a target that fits no number is marked.
 - Connections shows the logo of each tool.
 - The logo and the menu on the left stay where they are while a page scrolls.
 

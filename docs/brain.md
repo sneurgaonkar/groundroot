@@ -52,7 +52,7 @@ A fact is one sentence, with details that code can read, such as an amount. It h
 It can also have:
 
 - **a line to say**: the words for a buyer. Drafts and answers then use only this line. The sentence itself becomes a note for your team.
-- **"Internal"**: for your team only. An internal fact never reaches a draft, an answer in Ask, your AI assistant or a shared link. Ask only says that there is an internal note. What a lead is and what your targets are can't be internal, because Numbers shows them to everyone.
+- **"Internal"**: for your team only. An internal fact never reaches a draft, an answer in Ask, your AI assistant or a shared link. Ask only says that there is an internal note. What a lead is and what your targets are can't be internal, because everyone who can open Numbers sees them there.
 
 | It is | It means |
 | --- | --- |
@@ -79,8 +79,30 @@ These have their own small forms. Anything that Numbers couldn't follow is refus
 | New lead | Whether imported contacts count |
 | Qualified lead, won deal, lost deal | Only the wording. The stage in the CRM is fixed |
 | Brand search words | Up to 20 words |
-| A target | A whole number or an amount in dollars, for each month |
+| A target | Which number it is for, how long it is for, and how much. See [targets](#targets) |
 | A price by use | A plan with one price for each month or year, what is included, and what extra use costs. See [the price calculator](#the-price-calculator) |
+
+### Targets
+
+An approved target stands beside its number in [Numbers](numbers.md#next-to-your-target), with a link to the fact. When you add one, pick the number from a list, and the name follows from it:
+
+| Number | Name of the target |
+| --- | --- |
+| New leads | `target.leads` |
+| Qualified leads | `target.qualified_leads` |
+| Deals created | `target.deals_created` |
+| Value of new deals | `target.deals_created_value` |
+| Won revenue | `target.won_revenue` |
+| Visits | `target.sessions` |
+| Key actions | `target.key_events` |
+| Search clicks with your name | `target.brand_clicks` |
+| Other search clicks | `target.non_brand_clicks` |
+
+Only numbers that add up over the days can have one. Open pipeline, rates and costs can't, because "so far" means nothing for them.
+
+A target is for **each month**, for **each quarter** of your fiscal year, or **once, between two days**. Its name then ends in `_quarter` or in the two days, such as `target.leads_2027_01_01_to_2027_03_31`, so a number can have several. **The one for the longest time shows,** so a target for the quarter takes the place of those for its months, and two goals never stand side by side. For the same length, one for just those days goes before one that repeats. The Brain says on each of the others why no page shows it.
+
+A target that fits no number is marked "Not counted" in the Brain, where you edit it. You can still keep it, for example for a goal that you count elsewhere.
 
 ## The Playbook
 

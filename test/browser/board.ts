@@ -32,6 +32,7 @@ const search = { complete: false, notes: [searchNote] };
 
 export const BOARD: Board = {
   period,
+  targets: [{ id: "qualified_leads", title: "Qualified leads", factKey: "target.qualified_leads", period: { from: "2027-03-01", to: "2027-03-31" }, label: "March 2027", goal: 45, value: 2, share: 2 / 45, passed: 0.0134, say: "2 so far, 4% of the goal of 45, with 1% of the month gone.", notes: [] }],
   standouts: {
     state: "found", say: "The other 8 numbers are close to usual.", held: ["Search clicks with your name", "Search clicks without your name"],
     found: [
@@ -63,7 +64,7 @@ export const BOARD: Board = {
   },
 };
 export const NO_NUMBERS: Board = {
-  period, bridge: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", found: [], held: [] },
+  period, bridge: null, targets: [], standouts: { state: "nothing", say: "There are no numbers for these days yet.", found: [], held: [] },
   cards: BOARD.cards.map((one) => ({ ...one, value: null, parts: [], asOf: null, complete: false, notes: ["No connected tool brings this yet."], comparison: { state: "unknown", usual: null, say: "Nothing to compare yet." }, trend: one.trend.map((point) => ({ ...point, value: null, complete: false })) })),
 };
 /** Some numbers late, and none of them over yet. */

@@ -10,6 +10,7 @@ import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, 
 
 export * from "./types.ts";
 export { formatValue } from "./format.ts";
+export { readTargets, type Target } from "./targets.ts";
 export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
 export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
 export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
