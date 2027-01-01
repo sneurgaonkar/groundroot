@@ -18,6 +18,7 @@ export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
 export { settingChanges, type SettingChange } from "./settings.ts";
+export { emailsToTest } from "./emails.ts";
 export { buildReport, feeding, REPORT_VERSION, reportRows, REPORTS, reportsWith, type Report, type ReportId } from "./reports/index.ts";
 export { NO_CHANNEL } from "./read.ts";
 export { type Action } from "./content/rules.ts";

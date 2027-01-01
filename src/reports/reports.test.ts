@@ -125,7 +125,7 @@ describe("with the sample company", () => {
 
   test("the search box and Ask find each report by what is on it", async () => {
     const pages = await openPages(db, "reader");
-    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["deals by stage", "pipeline"], ["funnel", "funnel"], ["signups", "signups"], ["pages that compete", "search"], ["articles", "content"], ["ChatGPT", "assistants"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
+    for (const [words, to] of [["landing pages", "website"], ["visitors", "website"], ["devices", "website"], ["cost per lead", "paid"], ["search terms", "paid"], ["unsubscribes", "email"], ["A/B test", "ab"], ["deals by stage", "pipeline"], ["funnel", "funnel"], ["signups", "signups"], ["pages that compete", "search"], ["articles", "content"], ["ChatGPT", "assistants"]] as const) expect(findPages(pages, words)[0]?.to, words).toBe(`/m/reports/${to}`);
     expect(findPages(pages, "Which page shows our visitors by device?", { part: 0.6, most: 1 })[0]?.to).toBe("/m/reports/website");
   });
 

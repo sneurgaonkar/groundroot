@@ -9,7 +9,7 @@
   "showsWith": ["leads", "deals", "daily_metrics", "signups", "search_rows"],
   "enabledByDefault": true,
   "order": 8,
-  "menu": { "group": "main", "note": "Website, ads, content, sales" },
+  "menu": { "group": "main", "note": "Website, ads, email, sales" },
   "pages": [
     {
       "name": "website",
@@ -25,6 +25,22 @@
       "description": "Ad spend, clicks, leads and cost per lead by platform, campaign and week, with keywords, search terms and landing pages.",
       "needs": ["daily_metrics"],
       "reads": ["leads"]
+    },
+    {
+      "name": "email",
+      "title": "Email",
+      "section": "Marketing",
+      "description": "What came of the emails you sent: clicks, replies and unsubscribes by email and week, the leads they brought, and what to look at first.",
+      "needs": ["daily_metrics"],
+      "reads": ["leads", "deals"]
+    },
+    {
+      "name": "ab",
+      "title": "A/B test",
+      "section": "Marketing",
+      "description": "Type in the results of two emails, ads or pages, and see which one won, or how many more people it takes to tell.",
+      "needs": [],
+      "reads": ["daily_metrics"]
     },
     {
       "name": "search",

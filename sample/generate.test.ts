@@ -135,7 +135,8 @@ test("in a Pacific workspace only won revenue and win rate can differ, because o
 test("lead, campaign, form and ad numbers agree with each other", () => {
   const channels = new Map(rows.campaigns.map((campaign) => [campaign.linkTag, campaign.channel]));
   for (const lead of rows.leads) if (lead.campaign) expect(channels.get(lead.campaign)).toBe(lead.source);
-  for (const metric of rows.dailyMetrics) if (metric.dimensionsJson.campaign) expect(channels.has(metric.dimensionsJson.campaign)).toBe(true);
+  // An email has a name of its own, and only some are also a campaign.
+  for (const metric of rows.dailyMetrics) if (metric.dimensionsJson.campaign && !metric.metric.startsWith("email_")) expect(channels.has(metric.dimensionsJson.campaign)).toBe(true);
   for (const week of totals) {
     expect(week.metrics.key_events).toBe(week.metrics.leads - week.leadsByChannel.Events!);
     // Two tools that count the same thing more than 10% apart would open a decision nobody planted.

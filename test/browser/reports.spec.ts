@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { allReports, ASSISTANTS, BEHIND, CONTENT, EVENTS, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
+import { abPage, allReports, ASSISTANTS, BEHIND, CONTENT, EMAIL, EVENTS, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -76,6 +76,64 @@ test("paid media: the platform's own leads beside ours, and a platform opens its
   await expect(page.locator(".card-value")).toHaveCount(1); // the report before it is gone
   await expect(page.locator(".card-value")).toHaveText("18");
   await expect(page.getByText("LinkedIn Ads").first()).toBeVisible();
+});
+
+test("the email report: rates say what they are shares of, one thing to look at first, and a rate opens each email's own", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(EMAIL), reportRows: { ...BEHIND, number: { ...BEHIND.number, id: "email_click_rate", title: "Click rate", unit: "rate", text: "People who clicked a link, as a share of the emails that were delivered." }, total: 2, next: null, rows: [{ id: "1", kind: "day", title: "Monthly newsletter", detail: "Mailchimp, 138 of 3,641", on: "2027-02-25", value: 0.0379 }, { id: "2", kind: "day", title: "Open house", detail: "Mailchimp, 52 of 4,586", on: "2027-02-16", value: 0.0113 }] } });
+  await page.goto("/m/reports/email");
+  const look = page.getByRole("group", { name: "What to look at first" });
+  await expect(look.getByRole("row")).toHaveCount(2); // the names of the columns, and one suggestion
+  await expect(look.getByRole("row").last()).toContainText("52 of 4,586 clicked");
+  await expect(page.getByText("shares of the emails that were delivered, not of those that were sent")).toBeVisible();
+  await expect(page.getByText(/^Opens: 43%/)).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /open/i })).toHaveCount(0);
+  await page.getByRole("link", { name: "Click rate" }).click();
+  await expect(page.getByRole("columnheader", { name: "Rate" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Monthly newsletter/ })).toContainText("3.8%");
+  await expect(page.getByText("One row for each email, with its own rate.")).toBeVisible();
+});
+
+test("an A/B test by keyboard: wrong numbers are marked, then a verdict, and a change takes the old verdict away", async ({ page, api }) => {
+  await api({ session, subPage: abPage([]) });
+  await page.goto("/m/reports/ab");
+  await expect(page.getByLabel("Take A from an email")).toHaveCount(0); // none was uploaded
+  const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await field("Delivered, A").fill("40");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("50");
+  await page.keyboard.press("Enter");
+  await expect(field("Delivered, B")).toHaveAccessibleDescription(/Type a whole number from 1 to 10,000,000/);
+  await expect(field("Clicks, A")).toHaveAccessibleDescription(/can't be more than delivered/);
+  await expect(field("Clicks, A")).toBeFocused();
+  await field("Clicks, A").fill("3");
+  await field("Delivered, B").fill("40");
+  await field("Clicks, B").fill("5");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Too early, about 1,900 more delivered emails needed for each version.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Verdict" })).toBeFocused();
+  await field("Clicks, B").fill("6");
+  await expect(page.getByRole("heading", { name: "Verdict" })).toHaveCount(0);
+});
+
+test("an A/B test takes two uploaded emails, and works for ads and pages with their own words", async ({ page, api }) => {
+  await api({ session, subPage: abPage() });
+  await page.goto("/m/reports/ab");
+  await page.getByLabel("Take A from an email").selectOption({ label: "Open house, short version, Feb 23, 2027" });
+  await page.getByLabel("Take B from an email").selectOption({ label: "Hello from Quillmere, Feb 16, 2027" });
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(page.getByText(/One of these emails has clicks and the other one has replies/)).toBeVisible();
+  await page.getByLabel("Take B from an email").selectOption({ label: "Open house, long version, Feb 23, 2027" });
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(page.getByText("A won.")).toBeVisible();
+  await expect(page.getByText(/about 2 in 1,000 times/)).toBeVisible();
+  await expect(page.getByRole("group", { name: "The two results" }).getByRole("row", { name: /^A/ })).toContainText("8.5%");
+  await page.getByLabel("What did you test?").selectOption("ad");
+  await expect(page.getByLabel("Take A from an email")).toHaveCount(0);
+  for (const [name, value] of [["Clicks, A", "9"], ["Leads, A", "1"], ["Clicks, B", "12,000"], ["Leads, B", "0"]] as const) await page.getByRole("textbox", { name, exact: true }).fill(value);
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(page.getByText("A won.")).toBeVisible();
+  await page.getByLabel("What did you test?").selectOption("page");
+  await expect(page.getByRole("textbox", { name: "Key actions, B" })).toHaveValue("");
 });
 
 test("the search report says what moved, with a sign, and an empty list says so in words", async ({ page, api }) => {
@@ -211,6 +269,8 @@ for (const [name, path, answers] of [
   ["reports", "/m/reports", { module: allReports }],
   ["website", "/m/reports/website", { subPage: reportPage(WEBSITE) }],
   ["paid media", "/m/reports/paid", { subPage: reportPage(PAID) }],
+  ["email", "/m/reports/email", { subPage: reportPage(EMAIL) }],
+  ["A/B test", "/m/reports/ab", { subPage: abPage() }],
   ["search", "/m/reports/search", { subPage: reportPage(SEARCH) }],
   ["content", "/m/reports/content", { subPage: reportPage(CONTENT) }],
   ["groups", "/m/reports/groups", { subPage: groupsPage() }],
@@ -226,8 +286,8 @@ for (const [name, path, answers] of [
   test(`the ${name} page looks right in light, dark and on a phone`, async ({ page, api }) => {
     await api({ session, ...answers });
     await page.goto(path);
-    await expect(page.locator(name === "rows" ? ".detail tbody tr" : name === "reports" ? ".standout" : name === "groups" ? ".rows" : name === "no website" ? ".empty" : ".report-main").first()).toBeVisible();
-    await looksRight(page, `report-${name}`, true);
+    await expect(page.locator(name === "rows" ? ".detail tbody tr" : name === "reports" ? ".standout" : name === "groups" ? ".rows" : name === "A/B test" ? "form" : name === "no website" ? ".empty" : ".report-main").first()).toBeVisible();
+    await looksRight(page, `report-${name.replaceAll("/", "")}`, true);
   });
 }
 

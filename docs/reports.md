@@ -1,6 +1,6 @@
 # The reports
 
-Website, Paid media, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Email if you upload its results, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
 Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
@@ -29,6 +29,45 @@ Needs Google Ads or [a file with your ad spend](connect-files.md#what-to-export)
 **Money in different currencies is never added up.** Only spend in your workspace's currency counts. The page names what it left out, and gives no cost per lead then.
 
 If Google Ads is connected and a file has Google Ads too, only the connection counts for it.
+
+## Email
+
+Needs [a file from your email tool](connect-files.md#what-to-export), and your CRM for the leads. Click rate, leads from email, delivered emails, the share that arrived and the unsubscribe rate. Then each email, each week, and what came of it in the CRM.
+
+**Every rate is a share of the emails that were delivered**, not of those that were sent. A file without a column for delivered needs one for bounced, because delivered is then sent less bounced. With neither, the report shows no rates. "Arrived" is the one exception: it is delivered as a share of sent.
+
+**Opens stay small.** They are one line at the end and never a number of their own. Some mail programs, such as Apple Mail, open emails by themselves, so opens say little about who read one.
+
+**Leads beside an email.** The campaign in the email's links has to have the same name as the email. Spaces, dashes and capitals make no difference. All other leads from email have a line of their own, so the lines add up to the total.
+
+**Days.** Clicks, replies and unsubscribes count on the day the email was sent. Numbers of an email younger than three days are marked as incomplete, because people still click.
+
+### What to look at first
+
+One suggestion, or none. Rules in code pick it, never AI, and the first one that applies wins. It looks at the emails of the last four weeks. "Others" are all your emails of the last 26 weeks.
+
+| Order | Look at | When |
+| --- | --- | --- |
+| 1 | Delivery | Less than 95% of an email to at least 100 people arrived, and at least five didn't |
+| 2 | The list | At least five people marked it as spam, and that is 0.3% or more, the line that [Google sets for senders](https://support.google.com/a/answer/81126). Or at least five unsubscribed, clearly a higher share than of the others |
+| 3 | The message | It arrived and people stayed, but the share who clicked is at least a quarter below the others. If clicks are fine or unknown, the same goes for replies |
+| 4 | The day | The same as 3, but the others sent on that weekday do just as badly, and those on other days do better |
+
+Rules 2 to 4 compare with at least three other emails, and only count what luck would show less than once in 100 times.
+
+## A/B test
+
+Two results in, one verdict out. It works for two emails, two ads or two pages. Type the numbers in, or pick two emails that you uploaded. Nothing you type is saved.
+
+| Verdict | What it means |
+| --- | --- |
+| A won, or B won | If both were the same, luck would show a gap this large less than 5 times in 100 |
+| No difference yet | The test was large enough to find the difference you care about, and there is none |
+| Too early, about 400 more needed | It may still go either way. The number is for each version |
+
+You say which difference would matter to you, such as 30% better. A small one needs many more people. Decide that, and the day you will look, before you start. If you look every day and stop at the first winner, you will find one by luck far more often than 5 times in 100.
+
+**The math.** The verdict is Fisher's exact test, for differences in both directions. It is right for small counts too, where the usual shortcuts aren't. The number of people needed is for finding the difference four times out of five, with the usual formula for two shares and Fleiss's correction. It starts from the share of both versions together, so it is an estimate and is rounded up.
 
 ## Search
 

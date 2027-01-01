@@ -10,6 +10,7 @@ import { deals, numbered, page, readCursor, ROWS_AT_ONCE, rowsBehind } from "../
 import { allOf, pickSources } from "../sources.ts";
 import { METRICS, type BridgePart, type MetricId, type MetricsContext, type Period, type RowPage, type Unit } from "../types.ts";
 import { assistants } from "./assistants.ts";
+import { CRM, email, emailRows, isEmail } from "./email.ts";
 import { companyRows, funnel, funnelSources, STEPS, type Step } from "./funnel.ts";
 import { isPaid, paid, paidRows } from "./paid.ts";
 import { pipeline } from "./pipeline.ts";
@@ -26,9 +27,9 @@ import { isOwn, wordsOf, type OwnId } from "./words.ts";
 export { REPORTS, windows, type Report, type ReportId } from "./shape.ts";
 
 /** Raise it when a report starts to look or count differently, so that no old copy is shown as a new one. */
-export const REPORT_VERSION = 4;
-const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, search, content, assistants, pipeline, funnel, signups, events };
-export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"], events: ["events"] };
+export const REPORT_VERSION = 5;
+const BUILD: Record<ReportId, (ctx: MetricsContext) => Promise<Report>> = { website, paid, email, search, content, assistants, pipeline, funnel, signups, events };
+export const FAMILIES: Record<ReportId, readonly Family[]> = { website: ["visits"], paid: ["leads", "spend"], email: ["emails", "leads", "deals"], search: ["search"], content: ["visits"], assistants: ["visits"], pipeline: ["deals"], funnel: ["leads", "deals"], signups: ["signups", "leads"], events: ["events"] };
 
 export const buildReport = (ctx: MetricsContext, id: ReportId): Promise<Report> => BUILD[id](ctx);
 
@@ -50,13 +51,16 @@ const isSignups = (id: string): id is SignupShow => (SIGNUP_SHOWS as readonly st
 export function reportsWith(show: string): ReportId[] {
   if (isStep(show)) return ["funnel"];
   if (isPaid(show) || show.startsWith("ad_keyword_") || show.startsWith("ad_term_") || show.startsWith("ad_page_")) return ["paid"];
+  if (isEmail(show)) return ["email"];
   if (isSignups(show)) return ["signups"];
   if (show === "event_count") return ["events"];
   if (show === "found_clicks") return ["search", "content"];
   if (show === "found_views") return ["search"];
   if (show.startsWith("article_")) return ["content"];
   if (isOwn(show)) return show === "stage_open" || show.startsWith("bridge_") ? ["pipeline"] : show.startsWith("ai_") ? ["assistants"] : ["website"];
-  return isMetric(show) ? (Object.keys(FAMILIES) as ReportId[]).filter((id) => id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && id !== "events" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))) : [];
+  if (!isMetric(show)) return [];
+  const inEmail = (CRM as readonly string[]).includes(show);
+  return (Object.keys(FAMILIES) as ReportId[]).filter((id) => (id === "email" ? inEmail : id !== "funnel" && id !== "paid" && id !== "signups" && id !== "content" && id !== "events" && FAMILIES[id].some((family) => CATALOG[show].families.includes(family))));
 }
 
 /** What a number in a report means, and the rows behind it. */
@@ -75,6 +79,7 @@ export async function reportRows(ctx: MetricsContext, show: string, period: Peri
 
 async function ownRows(ctx: MetricsContext, show: OwnId, period: Period, { part, after }: { part?: string; after?: string }): Promise<RowPage> {
   if (reportsWith(show).includes("paid")) return paidRows(ctx, show, period, { part, after });
+  if (isEmail(show)) return emailRows(ctx, show, period, { part, after });
   const zone = ctx.workspace.timeZone;
   const nothing: RowPage = { rows: [], total: 0, next: null };
   const size = ROWS_AT_ONCE + 1;

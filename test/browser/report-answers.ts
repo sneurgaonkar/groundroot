@@ -129,6 +129,30 @@ export const CONTENT: Saved = {
   },
 };
 const since = "Visits from AI assistants are counted on their own from the week of Feb 1, 2027. Earlier ones are still in the channel that Google Analytics gave them, mostly Referral, and aren't in this report.";
+const LOGO = "Shift tips: A word about our new logo", TIP = "Shift tips: Start the year with a plan", LETTER = "Monthly newsletter";
+const emailColumns: Saved["report"]["tables"][number]["columns"] = [{ title: "Delivered", unit: "count" }, { title: "Arrived", unit: "rate" }, { title: "Clicked", unit: "count" }, { title: "Click rate", unit: "rate" }, { title: "Replies", unit: "count" }, { title: "Unsubscribed", unit: "rate" }, { title: "Leads", unit: "count" }];
+const mailed = (label: string, note: string, values: (number | null)[]) => ({ ...row(label, values, [opens("email_delivered", label), null, opens("email_clicks", label), null, opens("email_replies", label), null, values[6] ? opens("email_people", label) : null]), note });
+export const EMAIL: Saved = {
+  builtAt: "2027-03-01T08:12:00.000Z", old: false,
+  report: {
+    ...WEBSITE.report, report: "email", main: `Nothing is out of the ordinary. Click rate: 2.8% in the four weeks up to Feb 28, 2027. Look first at the message of "${LOGO}".`,
+    numbers: [
+      number("email_click_rate", "Click rate", 0.0279, 0.0325, { unit: "rate", say: "Close to the usual 3.1%." }), number("email_people", "Leads from email", 12, 9, { say: "Close to the usual 2 a week. This is 3 a week." }),
+      number("email_delivered", "Delivered emails", 12_837, 12_527, { state: "unknown", say: "How many you send is up to you, so it isn't compared." }), number("email_arrived_rate", "Arrived", 0.986, 0.985, { unit: "rate", say: "Close to the usual 99%." }), number("email_unsubscribe_rate", "Unsubscribe rate", 0.002, 0.002, { unit: "rate", say: "Close to the usual 0.2%." }),
+    ],
+    trend: { title: "Click rate", note: "People who clicked, as a share of the emails delivered in each week. A week without an email has none.", unit: "rate", currency: null, usual: 0.031, points: ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"].map((weekStart, i) => ({ weekStart, value: [0.031, null, 0.011, 0.034][i]!, complete: true })) },
+    standouts: { state: "none", say: "Nothing is out of the ordinary. All 4 numbers we could compare are close to the usual level.", held: [], found: [] },
+    tables: [
+      { id: "look", title: "What to look at first", note: "The message. One thing at a time: whether it arrives, then who gets it, then what it says, then the day.", rowTitle: "Email", bars: false, columns: [{ title: "Clicked", unit: "rate" }, { title: "Your other emails", unit: "rate" }],
+        rows: [{ ...row(LOGO, [0.0113, 0.0323], [null, null]), note: "It arrived, and people stayed on the list. 52 of 4,586 clicked. That is fewer than luck explains. Change one thing, such as the first lines or what you ask people to do, and test it against this version." }] },
+      { id: "emails", title: "Email by email", note: "The newest first. Leads are new people in your CRM. They stand beside an email if the campaign in its links has the same name.", rowTitle: "Email", bars: false, columns: emailColumns,
+        rows: [mailed(LETTER, "Feb 25, 2027, Mailchimp", [3_641, 0.987, 138, 0.038, 7, 0.0022, 11]), mailed(TIP, "Feb 23, 2027, Mailchimp", [4_610, 0.987, 143, 0.031, 5, 0.0022, 0]), mailed(LOGO, "Feb 16, 2027, Mailchimp", [4_586, 0.986, 52, 0.0113, 4, 0.002, 0]),
+          { ...row("Leads from other emails", [null, null, null, null, null, null, 1], Array.from({ length: 7 }, () => null)), note: "Sent before these days, or the links name another campaign." }, { ...row("All emails", [12_837, 0.986, 333, 0.0259, 16, 0.0021, 12], [opens("email_delivered"), null, opens("email_clicks"), null, opens("email_replies"), null, opens("email_people")]), total: true }] },
+      { id: "crm", title: "What came of it in your CRM", note: "Everyone and every deal that your CRM puts down to the channel Email, whenever the email was sent.", rowTitle: "Days", bars: false, columns: [{ title: "Leads", unit: "count" }, { title: "Qualified leads", unit: "count" }, { title: "New deals", unit: "count" }, { title: "Won revenue", unit: "money" }], rows: [row("These 28 days", [12, 1, 2, 1_240_000], [opens("email_people"), null, null, null]), row("The 28 days before", [9, 2, 0, 0], [null, null, null, null])] },
+    ],
+    notes: ["Click, reply and unsubscribe rates are shares of the emails that were delivered, not of those that were sent.", "Opens: 43% of delivered emails. It isn't among the numbers, because some mail programs, such as Apple Mail, open emails by themselves. So it says little about who read one."],
+  },
+};
 export const ASSISTANTS: Saved = {
   builtAt: "2027-03-01T08:12:00.000Z", old: false,
   report: {
@@ -141,7 +165,7 @@ export const ASSISTANTS: Saved = {
 export const NO_WEBSITE: Saved = { ...WEBSITE, report: { ...WEBSITE.report, main: "No connected tool has brought visits yet. Connect Google Analytics under Connections.", numbers: WEBSITE.report.numbers.map((one) => ({ ...one, value: null, before: null, state: "unknown", say: "Nothing to compare yet." })), trend: null, tables: [], asOf: null, standouts: { state: "nothing", say: "There are no numbers for these days yet.", held: [], found: [] } } };
 
 const sub = (name: string, title: string, section: string, description: string) => ({ name, title, section, description, needs: ["daily_metrics"], reads: [] as string[], dataReady: true });
-export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("assistants", "AI assistants", "Marketing", "Which AI assistants sent visits, where they started and what they led to."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), sub("events", "Product events", "Marketing", "How often each event of your product happened."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
+export const reportsModule = { ...homeModule, name: "reports", title: "Reports", description: "How your marketing and your sales did in the last weeks, and what to do next.", pages: [sub("website", "Website", "Marketing", "Visitors, channels, landing pages, devices and key actions."), sub("paid", "Paid media", "Marketing", "Ad spend, clicks, leads and cost per lead."), { ...sub("email", "Email", "Marketing", "What came of the emails you sent, and what to look at first."), reads: ["leads", "deals"] }, { ...sub("ab", "A/B test", "Marketing", "Which of two emails, ads or pages won, or how many more people it takes to tell."), needs: [], reads: ["daily_metrics"] }, sub("search", "Search", "Marketing", "Clicks from Google, and what moved."), sub("content", "Content", "Marketing", "One thing to do for every article."), sub("groups", "Page groups", "Marketing", "Pages that were launched together."), sub("assistants", "AI assistants", "Marketing", "Which AI assistants sent visits, where they started and what they led to."), sub("pipeline", "Pipeline", "Sales", "Open deals by stage and source."), sub("funnel", "Funnel", "Sales", "How many companies got to each step."), sub("events", "Product events", "Marketing", "How often each event of your product happened."), { ...sub("signups", "Signups", "Product", "Who signed up, how far they got, and who is stuck."), needs: ["signups"] }] };
 const connections = { ...homeModule, name: "connections", title: "Connections", menu: { group: "setup" as const, note: null } };
 export const withReports = (session: Returns<"session"> = OWNER): Returns<"session"> => ({ ...session, modules: [homeModule, reportsModule, connections] });
 export const reportPage = (saved: Saved, more: Partial<Returns<"subPage">> = {}): Returns<"subPage"> => {
@@ -165,7 +189,12 @@ export const groupsPage = (group: Groups["group"] = null, more: Partial<Groups> 
   module: reportsModule, page: reportsModule.pages.find((one) => one.name === "groups")!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false,
   body: { page: "groups", groups: [{ id: "g1", name: GROUP.name, sample: false, launchedOn: GROUP.launchedOn, main: GROUP.main, decision: null }], queue: QUEUE, group, ...more },
 });
-export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, SEARCH, CONTENT, PIPELINE, FUNNEL].map(({ report: { report, main, period } }) => ({ report, main, period })) } };
+type Tested = Extract<Body, { page: "ab" }>["emails"];
+export const EMAILS_TO_TEST: Tested = [
+  { id: "e1", name: "Open house, short version", day: "2027-02-23", tool: "Mailchimp", delivered: 1_000, did: 85, what: "clicks" }, { id: "e2", name: "Open house, long version", day: "2027-02-23", tool: "Mailchimp", delivered: 1_000, did: 50, what: "clicks" }, { id: "e3", name: "Hello from Quillmere", day: "2027-02-16", tool: "Smartlead", delivered: 380, did: 19, what: "replies" },
+];
+export const abPage = (emails: Tested = EMAILS_TO_TEST): Returns<"subPage"> => ({ module: reportsModule, page: reportsModule.pages.find((one) => one.name === "ab")!, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "ab", emails } });
+export const allReports: Returns<"module"> = { module: reportsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { page: "all", reports: [WEBSITE, PAID, EMAIL, SEARCH, CONTENT, PIPELINE, FUNNEL].map(({ report: { report, main, period } }) => ({ report, main, period })) } };
 export const BEHIND: Returns<"reportRows"> = {
   number: { id: "sessions", title: "Visits", unit: "count", text: "Visits to your website, as your analytics tool counts them.", version: 1, factKey: null }, period, currency: "USD", total: 29, next: "2027-02-27~m2",
   rows: [{ id: "m1", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-28", value: 61 }, { id: "m2", kind: "day", title: "LinkedIn", detail: null, on: "2027-02-27", value: 58 }],

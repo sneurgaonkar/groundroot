@@ -37,6 +37,8 @@ export function Behinds({ first: loaded, more: from, unit }: { first: Loaded<Fou
   const next = pages.at(-1)?.next ?? undefined;
   const more = (after: string) => run(async () => { const page = await from(after); setRest((old) => ({ of: first!, pages: [...(old?.of === first ? old!.pages : []), page] })); });
   const rows = pages.flatMap((page) => page.rows);
+  // A deal has no rate of its own. An email does.
+  const valued = unit !== "rate" || rows[0]?.kind === "day";
   if (!first) return loaded.failure ? <ErrorNote failure={loaded.failure} retry={() => void loaded.reload()} busy={loaded.busy} /> : <p role="status" className="muted">Loading the rows…</p>;
   if (rows.length === 0) return <p className="muted">There are no rows in these days.</p>;
   return (
@@ -44,13 +46,13 @@ export function Behinds({ first: loaded, more: from, unit }: { first: Loaded<Fou
       <p className="muted" role="status">{rows.length < first.total ? `Showing ${number(rows.length)} of ${plural(first.total, "row")}.` : plural(first.total, "row")}</p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Rows">
         <table className="table">
-          <thead><tr><th scope="col">{rows[0]!.kind === "deal" ? "Deal" : ["lead", "company", "signup"].includes(rows[0]!.kind) ? "Company" : "What"}</th><th scope="col">Day</th>{unit !== "rate" && <th scope="col" className="num">{unit === "money" ? "Value" : "Count"}</th>}</tr></thead>
+          <thead><tr><th scope="col">{rows[0]!.kind === "deal" ? "Deal" : ["lead", "company", "signup"].includes(rows[0]!.kind) ? "Company" : "What"}</th><th scope="col">Day</th>{valued && <th scope="col" className="num">{unit === "money" ? "Value" : unit === "rate" ? "Rate" : "Count"}</th>}</tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
                 <td className="wrap">{row.title}{row.detail && <span className="muted under">{row.detail}</span>}</td>
                 <td>{day(row.on)}</td>
-                {unit !== "rate" && <td className="num">{formatValue(row.value, unit, first.currency)}</td>}
+                {valued && <td className="num">{formatValue(row.value, unit, first.currency)}</td>}
               </tr>
             ))}
           </tbody>

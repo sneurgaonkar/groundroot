@@ -351,7 +351,7 @@ test("the menu lists a module's other pages by section while it is open, and the
   await menu.getByRole("link", { name: "Ads", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Ads" })).toBeVisible();
   await expect(page.getByText("About ads.")).toBeVisible();
-  await expect(page.getByText("This page needs daily web, search and ad numbers")).toBeVisible();
+  await expect(page.getByText("This page needs daily web, search, ad and email numbers")).toBeVisible();
   await expect(menu.locator("[aria-current=page]")).toHaveText("Ads");
   await expect(page).toHaveURL("/m/numbers/ads");
 });

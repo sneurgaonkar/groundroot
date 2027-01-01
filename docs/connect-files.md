@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Use one if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -39,6 +39,19 @@ Set the filters so that the report shows all records and all dates, and run it. 
 
 **Ad spend.** Export one row per day and campaign, with the cost. Exports from Google Ads and LinkedIn have no column that names the platform. At **Platform**, choose **The whole file is from…** and pick it, or choose Other and type a name. Groundroot fills it in next time, so check it when you upload a file from another platform. If one file holds several platforms, choose the column that names them. Groundroot also needs the name of the day column: if it isn't matched for you, pick it yourself.
 
+**Email results.** Export the results of the emails you sent, with one row for each email: the day it was sent, its name, and how many people it went to. Add delivered or bounced, because every rate needs one of them. Clicks, replies, unsubscribes, spam marks and opens are used if they are there. Under **Email results**, press **Upload a file**, and at **Email tool** choose **The whole file is from…** and pick yours.
+
+Pick columns that count people, not every click. Groundroot counts each person once for an email. If more people clicked than got the email, that number is left out and the import says so. Export the emails and not the people: a row with an email address as the name of the email is turned down.
+
+| Tool | Are the headings matched for you? |
+| --- | --- |
+| Klaviyo | Yes, by the list in [its help](https://help.klaviyo.com/hc/en-us/articles/360054361092). Rows for text messages are left out |
+| Kit | Yes, by the list in [its help](https://help.kit.com/en/articles/6158293). Its export has no bounces, so there are no rates |
+| ActiveCampaign, Brevo, Campaign Monitor, Constant Contact | Maybe. Their help pages name the numbers, but not the exact headings in the file. Campaign Monitor's "Total clicks" counts every click, so don't pick it |
+| Mailchimp, HubSpot, MailerLite and others | We couldn't confirm the headings. Check each column when you upload the first file |
+
+What isn't matched you pick by hand once, and Groundroot remembers it. We have read those help pages, and haven't tried an export from a real account of any of these tools.
+
 **Signups from another product tool.** One row for each person: an ID, when they signed up, and if you have them the email, when they did each setup step, when they first really used the product, and when they were last there. Connect it at **Another product tool**, then press **Set the steps** to name them and to say who doesn't count. If you change who doesn't count, that goes for the people in your newest file. Upload older files again if they should follow. While PostHog is connected, its events decide the steps.
 If the export has the campaign's status and budget, add them too. A report by day shows what they are on the day you made it, so Groundroot notes them for the day of the upload, unless the report's newest day is more than eight days old. From one upload to the next, it sees which campaign was paused, started or given another budget, and the weekly review can name that. Upload at least once a week, or the review can't tell when it happened.
 
@@ -53,6 +66,10 @@ We looked for a key that a company can make for its own ad account, without an a
 - [Not every business has system users](https://www.facebook.com/business/help/503306463479099).
 
 So Meta Ads comes in as a file. If Meta changes this, a connection like the others can follow.
+
+### Why HubSpot's marketing emails come as a file
+
+Your HubSpot key can read contacts, companies and deals. The results of marketing emails need another right. As of January 2027, HubSpot's [list of rights](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes) has only `marketing-email` for this, and it can send emails too. Groundroot doesn't ask for a right to send. HubSpot's newer technical description also names `marketing.email.read`, which only reads. Before we use it, it has to be a box that a company can tick for its own key, and someone has to try it. The answers also hold the text of your emails, which we don't need.
 
 ## What a file must look like
 

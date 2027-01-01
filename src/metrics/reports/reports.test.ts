@@ -157,7 +157,7 @@ describe("the sample company", () => {
       const report = await buildReport(ctx, id);
       const cells = [...report.numbers.map((one) => ({ value: one.value, opens: one.opens, name: one.id })), ...report.tables.flatMap((one) => one.rows.flatMap((row) => row.values.map((value, i) => ({ value, opens: row.opens[i]!, name: `${one.id} ${row.label} ${i}` }))))];
       for (const { value, opens, name } of cells) {
-        if (!opens || opens.show === "win_rate" || opens.show === "paid_cost") continue; // one number divided by another
+        if (!opens || opens.show === "win_rate" || opens.show === "paid_cost" || /^email_.*_rate$/.test(opens.show)) continue; // one number divided by another
         let total = 0, seen = 0, after: string | undefined;
         do {
           const found = await reportRows(ctx, opens.show, opens, { part: opens.part ?? undefined, after });
