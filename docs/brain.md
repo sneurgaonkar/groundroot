@@ -102,7 +102,7 @@ Only numbers that add up over the days can have one. Open pipeline, rates and co
 
 A target is for **each month**, for **each quarter** of your fiscal year, or **once, between two days**. Its name then ends in `_quarter` or in the two days, such as `target.leads_2027_01_01_to_2027_03_31`, so a number can have several. **The one for the longest time shows,** so a target for the quarter takes the place of those for its months, and two goals never stand side by side. For the same length, one for just those days goes before one that repeats. The Brain says on each of the others why no page shows it.
 
-A target that fits no number is marked "Not counted" in the Brain, where you edit it. You can still keep it, for example for a goal that you count elsewhere.
+A target that fits no number is marked "Not counted" in the Brain, where you edit it. A file that you import says it too, before anything is saved. You can still keep it, for example for a goal that you count elsewhere.
 
 ## The Playbook
 
