@@ -11,7 +11,7 @@ const KEYS: [RegExp, string][] = [
   [/(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20}|github_pat_\w{20})/, "a GitHub key"],
   [/(?<![A-Za-z0-9])xox[a-z]-[\w-]{10}|(?<![A-Za-z0-9])xapp-[\w-]{10}|hooks\.slack\.com\/services\/\w/, "a Slack key"],
   [/environment\.api\.powerplatform\.com(?::443)?\/\S{0,300}[?&]sig=\w/, "the address of a Teams workflow"],
-  [/outlook\.(?:office365|office|live)\.com\/owa\/calendar\/\S{20,400}calendar\.(?:ics|html)/i, "the link of a published calendar"],
+  [/\/owa\/calendar\/\S{20,400}calendar\.(?:ics|html)/i, "the link of a published calendar"],
   [/(?<![A-Za-z0-9])(?:AIza[\w-]{30}|ya29\.[\w-]{10}|GOCSPX-[\w-]{10})/, "a Google key"],
   [/(?<![A-Za-z0-9])(?:[rsp]k_(?:live|test)_\w{10}|whsec_\w{10})/, "a Stripe key"],
   [/(?<![A-Za-z0-9])pat-[a-z]{2,3}\d-[\da-f-]{10}/i, "a HubSpot key"],
