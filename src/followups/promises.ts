@@ -11,6 +11,9 @@ import type { Db } from "../db/index.ts";
 import { followupMarks } from "../db/schema.ts";
 import { PROMISE } from "../voices/topics.ts";
 
+/** What a ticked promise has in `followup_marks`, as the rest of the list does. */
+const DONE = "done";
+
 defineErrors({
   promise_gone: { status: 409, what: "This promise isn't here any more. Its call was deleted or read again.", next: "Reload the page to see the promises there are." },
 });
@@ -29,7 +32,7 @@ export async function markPromise(db: Db, person: Person, quoteId: string, done:
   if (!found) throw new AppError("promise_gone");
   if ((found.done === 1) === done) return;
   await changeIf(db, { no_access: mayEdit(db, person) }, [
-    done ? db.insert(followupMarks).values({ id: newId(), item: found.item, action: "done", userId: person.id, createdAt: now, updatedAt: now }).onConflictDoUpdate({ target: followupMarks.item, set: { action: "done", until: null, userId: person.id, updatedAt: now } })
+    done ? db.insert(followupMarks).values({ id: newId(), item: found.item, action: DONE, userId: person.id, createdAt: now, updatedAt: now }).onConflictDoUpdate({ target: followupMarks.item, set: { action: DONE, until: null, userId: person.id, updatedAt: now } })
       : db.delete(followupMarks).where(inArray(followupMarks.item, [found.item])),
     auditInsert(db, { actorId: person.id, action: done ? "promise.done" : "promise.undo", targetKind: "quote", targetId: quoteId, result: "ok", ipHash: person.ipHash }),
   ]);

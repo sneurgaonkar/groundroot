@@ -113,7 +113,12 @@ describe("what it says", () => {
     const words = "word ".repeat(1_300).trim();
     const more = (from: number, to: number) => db.batch(Array.from({ length: to - from }, (_, i) => db.insert(schema.utterances).values({ id: `long${from + i}`, callId: "k1", position: 100 + from + i, speakerRef: "p1", isCustomer: true, text: words } as never)) as never);
     await more(0, 12);
-    await make({ ask: async (_, { schema: form, material }) => { asked.push({ instruction: "", material }); return form.parseAsync(asked.length === 1 ? GOOD : { summary: [], agreed: [], steps: [], close: null, stage: null }); } });
+    await make({ ask: async (_, { schema: form, material }) => { asked.push({ instruction: "", material }); 
+      if (asked.length === 1) return form.parseAsync(GOOD);
+      const nothing = { summary: [], agreed: [], steps: [], close: null, stage: null };
+      expect((await form.safeParseAsync(nothing)).success).toBe(false);
+      return form.parseAsync(nothing); // The second try says it again, and that is fine.
+    } });
     expect(asked).toHaveLength(2);
     await more(12, 50);
     await expect(make()).rejects.toMatchObject({ code: "call_too_long" });

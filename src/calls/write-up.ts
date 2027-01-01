@@ -85,6 +85,10 @@ function problemsOf(text: string, line: Line): string[] {
     ...verify(text, packet, { grades: ["said"] }).filter(({ code }) => code !== "cause").map(({ why }) => why),
   ];
 }
+// "If you can do that price, we sign" is no "They will sign".
+const CONDITION = /\b(?:if|unless|until|before|once|as long as|provided|depends|assuming|only when)\b/i;
+const BUYS = /\b(?:sign|signs|signed|signing|buy|buys|buying|bought|go ahead|going ahead|move forward|moving forward|renew|renews|renewing)\b/i;
+const CONDITION_LOST = "The line ties this to a condition. Say the condition too, or leave the point out.";
 const NOT_THERE = 'These "words" aren\'t in that line. Copy at least three words in a row from the line that "line" names.';
 
 /** Looks up everything the AI pointed at. What holds goes into `kept`, and the rest into `wrong`, with the reason. */
@@ -99,9 +103,11 @@ export function look(answer: Answer, lines: readonly Numbered[], stages: Stages)
   const points = <T extends Answer["summary"][number], K>(name: string, items: readonly T[], more: (item: T, line: Line) => K) => items.flatMap((item, i) => {
     const found = find([name, i], item);
     if (!found) return [];
-    const [why] = problemsOf(item.text, found.line);
+    const at = whole(found.line.text, found.at);
+    const lost = BUYS.test(item.text) && CONDITION.test(found.line.text.slice(...at)) && !CONDITION.test(item.text);
+    const [why] = [...problemsOf(item.text, found.line), ...(lost ? [CONDITION_LOST] : [])];
     if (why) { wrong.push({ path: [name, i, "text"], why }); return []; }
-    return [{ text: item.text, line: found.line.id, at: whole(found.line.text, found.at), ...more(item, found.line) }];
+    return [{ text: item.text, line: found.line.id, at, ...more(item, found.line) }];
   });
   const closing = answer.close && find(["close"], answer.close);
   const day = closing && place(closing.line.text, answer.close!.when, 1);
@@ -118,10 +124,18 @@ export function look(answer: Answer, lines: readonly Numbered[], stages: Stages)
   return { kept: { ...made, dropped: wrong.length }, wrong };
 }
 
+/** With so many words, something was said. Now and then the AI gives up and returns nothing for such a call. */
+const WORDS_OF_A_TALK = 30;
 /** A slip or two are left out without asking again. More than a quarter, or no summary at all, and the AI gets its one second try. */
-export const checkedWriteUp = (lines: readonly Numbered[], stages: Stages) => writeUpForm.superRefine((answer, check) => {
-  const { kept, wrong } = look(answer, lines, stages);
-  const all = answer.summary.length + answer.agreed.length + answer.steps.length + (answer.close ? 1 : 0) + (answer.stage ? 1 : 0);
-  if (all > 0 && answer.summary.length === 0) check.addIssue({ code: "custom", path: ["summary"], message: "Write at least one sentence." });
-  if (wrong.length * 4 > all || (answer.summary.length > 0 && kept.summary.length === 0)) for (const { path, why } of wrong) check.addIssue({ code: "custom", path, message: why });
-});
+export const checkedWriteUp = (lines: readonly Numbered[], stages: Stages) => {
+  // "Nothing" is asked about once. Said twice, it is the answer.
+  let askedAgain = false;
+  return writeUpForm.superRefine((answer, check) => {
+    const { kept, wrong } = look(answer, lines, stages);
+    const all = answer.summary.length + answer.agreed.length + answer.steps.length + (answer.close ? 1 : 0) + (answer.stage ? 1 : 0);
+    const silent = all === 0 && !askedAgain && lines.reduce((sum, { text }) => sum + wordsIn(text).length, 0) >= WORDS_OF_A_TALK;
+    if (silent) askedAgain = true;
+    if ((all > 0 || silent) && answer.summary.length === 0) check.addIssue({ code: "custom", path: ["summary"], message: "Write at least one sentence." });
+    if (wrong.length * 4 > all || (answer.summary.length > 0 && kept.summary.length === 0)) for (const { path, why } of wrong) check.addIssue({ code: "custom", path, message: why });
+  });
+};

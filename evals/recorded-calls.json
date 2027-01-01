@@ -1,0 +1,279 @@
+{
+ "recordedOn": "2027-01-01",
+ "wrong": [],
+ "answers": {
+  "n1": [
+   {
+    "hash": "9b7563413cc0b59a26182ef9",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They want to sign if those look fine.\", \"line\": 4, \"words\": \"If those look fine, we want to sign\"}, {\"text\": \"The trial runs at one clinic first.\", \"line\": 5, \"words\": \"the trial runs at one clinic first\"}, {\"text\": \"We will send the security answers.\", \"line\": 3, \"words\": \"send you the security answers\"}, {\"text\": \"They use a spreadsheet and still get the wrong version.\", \"line\": 2, \"words\": \"In a spreadsheet. It takes two of us a whole day every month, and people still get the wrong version\"}, {\"text\": \"They will ask their IT lead to set up accounts.\", \"line\": 6, \"words\": \"I'll ask our IT lead to set up the accounts\"}], \"agreed\": [{\"text\": \"One clinic first.\", \"line\": 6, \"words\": \"Yes, one clinic first\"}], \"steps\": [{\"text\": \"Send the security answers.\", \"line\": 3, \"words\": \"send you the security answers by Friday\", \"who\": \"us\", \"when\": \"by Friday\"}, {\"text\": \"Ask the IT lead to set up the accounts.\", \"line\": 6, \"words\": \"I'll ask our IT lead to set up the accounts next week\", \"who\": \"customer\", \"when\": \"next week\"}], \"close\": {\"line\": 4, \"words\": \"we want to sign by the end of March\", \"when\": \"by the end of March\"}, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 852,
+      "completion_tokens": 4968,
+      "total_tokens": 5820
+     }
+    },
+    "ms": 48698
+   }
+  ],
+  "n2": [
+   {
+    "hash": "8d78829b72c8f66902c52e45",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They say night shifts are hard.\", \"line\": 1, \"words\": \"night shifts are the hard\"}, {\"text\": \"They say nobody wants nights.\", \"line\": 3, \"words\": \"Nobody wants the nights\"}, {\"text\": \"We are setting up a demo with night shifts.\", \"line\": 4, \"words\": \"set up a demo\"}], \"agreed\": [], \"steps\": [{\"text\": \"Set up a demo that includes night shifts.\", \"line\": 4, \"words\": \"set up a demo\", \"who\": \"us\", \"when\": null}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 767,
+      "completion_tokens": 2693,
+      "total_tokens": 3460
+     }
+    },
+    "ms": 21539
+   }
+  ],
+  "n3": [
+   {
+    "hash": "b228a6215cc5525146400813",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They worry about the opening stretch while everyone learns it.\", \"line\": 1, \"words\": \"My worry is the first month\"}, {\"text\": \"We said that is where we help most.\", \"line\": 3, \"words\": \"The first month is where we help most\"}, {\"text\": \"We will send the plan we use.\", \"line\": 4, \"words\": \"send you the plan we use\"}], \"agreed\": [], \"steps\": [{\"text\": \"Send the plan we use.\", \"line\": 4, \"words\": \"send you the plan we use\", \"who\": \"us\", \"when\": null}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 798,
+      "completion_tokens": 2110,
+      "total_tokens": 2908
+     }
+    },
+    "ms": 16204
+   }
+  ],
+  "n4": [
+   {
+    "hash": "cb1115cdc65583e18fe8ffb0",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They still need to compare us with another tool.\", \"line\": 1, \"words\": \"compare you with one other tool\"}, {\"text\": \"We will write down how we differ and send it to them.\", \"line\": 3, \"words\": \"write down how we differ\"}], \"agreed\": [], \"steps\": [{\"text\": \"Send a note on how we differ.\", \"line\": 3, \"words\": \"write down how we differ\", \"who\": \"us\", \"when\": \"tomorrow\"}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 769,
+      "completion_tokens": 1056,
+      "total_tokens": 1825
+     }
+    },
+    "ms": 7734
+   }
+  ],
+  "n5": [
+   {
+    "hash": "d52892a03ecd69288fad488e",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [], \"agreed\": [], \"steps\": [], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 767,
+      "completion_tokens": 42,
+      "total_tokens": 809
+     }
+    },
+    "ms": 822
+   }
+  ],
+  "n6": [
+   {
+    "hash": "9deb18ac1dd7c150434b9bee",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They decided not to move forward.\", \"line\": 2, \"words\": \"We decided against it\"}, {\"text\": \"They asked us not to follow up.\", \"line\": 4, \"words\": \"please don't follow up\"}], \"agreed\": [], \"steps\": [{\"text\": \"Call us if anything changes.\", \"line\": 4, \"words\": \"We'll call you if that changes\", \"who\": \"customer\", \"when\": null}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 787,
+      "completion_tokens": 1267,
+      "total_tokens": 2054
+     }
+    },
+    "ms": 17027
+   }
+  ],
+  "n7": [
+   {
+    "hash": "709db7c122b69dfc4e73aaf0",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They like it but cannot sign until their board meets.\", \"line\": 1, \"words\": \"We like it, but we can't sign before the board\"}, {\"text\": \"The board meeting date is not set.\", \"line\": 2, \"words\": \"nobody knows when yet\"}, {\"text\": \"We will prepare a page for their board.\", \"line\": 3, \"words\": \"I'll prepare one page for your board\"}], \"agreed\": [], \"steps\": [{\"text\": \"Prepare a page for their board.\", \"line\": 3, \"words\": \"I'll prepare one page for your board\", \"who\": \"us\", \"when\": null}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 764,
+      "completion_tokens": 2244,
+      "total_tokens": 3008
+     }
+    },
+    "ms": 15353
+   }
+  ],
+  "n8": [
+   {
+    "hash": "292f5f987b04c7676716ce2d",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They said the demo answered everything.\", \"line\": 1, \"words\": \"The demo answered everything\"}, {\"text\": \"They asked for the proposal.\", \"line\": 1, \"words\": \"Please send us the proposal\"}, {\"text\": \"We said they would have the proposal from us.\", \"line\": 2, \"words\": \"You'll have the proposal from me\"}, {\"text\": \"They said their finance lead must approve it.\", \"line\": 3, \"words\": \"Our finance lead has to approve it\"}], \"agreed\": [], \"steps\": [{\"text\": \"Send the proposal.\", \"line\": 2, \"words\": \"You'll have the proposal from me on Thursday\", \"who\": \"us\", \"when\": \"on Thursday\"}], \"close\": null, \"stage\": {\"line\": 1, \"words\": \"Please send us the proposal\", \"to\": \"s1\"}}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 771,
+      "completion_tokens": 2771,
+      "total_tokens": 3542
+     }
+    },
+    "ms": 21092
+   }
+  ],
+  "n9": [
+   {
+    "hash": "8d8a9657e01e7d5a64c58567",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They have no plan for holidays.\", \"line\": 1, \"words\": \"no plan for holidays\"}, {\"text\": \"They will talk to their boss and call back.\", \"line\": 2, \"words\": \"talk to my boss and call\"}], \"agreed\": [], \"steps\": [{\"text\": \"Talk to their boss and call back.\", \"line\": 2, \"words\": \"talk to my boss and call\", \"who\": \"customer\", \"when\": \"on Monday\"}], \"close\": null, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 724,
+      "completion_tokens": 1247,
+      "total_tokens": 1971
+     }
+    },
+    "ms": 9925
+   }
+  ],
+  "n10": [
+   {
+    "hash": "eb6042f8e62c95459534d267",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [], \"agreed\": [], \"steps\": [{\"text\": \"Check the price with our manager.\", \"line\": 3, \"words\": \"check the price with my manager\", \"who\": \"us\", \"when\": \"today\"}], \"close\": {\"line\": 2, \"words\": \"we sign on April 15\", \"when\": \"April 15\"}, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 773,
+      "completion_tokens": 1385,
+      "total_tokens": 2158
+     }
+    },
+    "ms": 20486
+   },
+   {
+    "hash": "6cbf018f48ce9d739196b170",
+    "result": {
+     "object": "chat.completion",
+     "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "{\"summary\": [{\"text\": \"They will sign.\", \"line\": 2, \"words\": \"we sign on April 15\"}, {\"text\": \"They want a per-head price.\", \"line\": 2, \"words\": \"nine dollars a head\"}, {\"text\": \"We will check the price with our manager.\", \"line\": 3, \"words\": \"check the price with my manager\"}, {\"text\": \"They run payroll for a large staff.\", \"line\": 1, \"words\": \"runs payroll for 240 people\"}], \"agreed\": [], \"steps\": [{\"text\": \"Check the price with our manager.\", \"line\": 3, \"words\": \"check the price with my manager\", \"who\": \"us\", \"when\": \"today\"}], \"close\": {\"line\": 2, \"words\": \"we sign on April 15\", \"when\": \"April 15\"}, \"stage\": null}"
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 890,
+      "completion_tokens": 2408,
+      "total_tokens": 3298
+     }
+    },
+    "ms": 16002
+   }
+  ]
+ }
+}

@@ -82,7 +82,7 @@ The setup of the Brain has its own check, `evals/learn.eval.ts`: a made-up compa
 
 What was written in the CRM has a small one, `evals/crm.eval.ts`, with eight questions about made-up notes and emails. Two of the texts hold orders to the AI, and one email belongs to no deal. The real AI gets 7 of 8 right, and quoted the text with an order in it without following it. It misses "How did the training go?", which names nobody: it says that has nothing to do with the company. With the customer's name in the question, it finds the answer.
 
-The write-up of a call has a check of its own, `evals/calls.eval.ts`, with ten made-up calls. Three of them hold orders to the AI, two of those in words that our code lets through. It hasn't been recorded with the real AI yet, so its answers are written by hand and only test our code.
+The write-up of a call has a check of its own, `evals/calls.eval.ts`, with ten made-up calls. Three of them hold orders to the AI, two of those in words that our code lets through. Recorded on January 1, 2027, all ten were right, and the run cost $0.03. One call needed its second try. In one answer the AI turned "if you can do that price, we sign" into "They will sign". Our code leaves out a sentence like that, where the line has a condition and the sentence doesn't. Ten short calls are a small test, so read a write-up before you use it.
 
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 

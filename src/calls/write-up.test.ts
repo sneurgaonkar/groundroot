@@ -53,7 +53,18 @@ test("a point that breaks a rule is left out, and too many of them are asked for
   expect(await taken(slip)).toBe(true);
   expect(read(slip).kept).toMatchObject({ agreed: [], dropped: 1 });
   expect(await taken({ ...GOOD, summary: [] })).toBe(false);
-  expect(await taken({ summary: [], agreed: [], steps: [], close: null, stage: null })).toBe(true);
+});
+
+test("a condition for buying is never lost, and a call that gives nothing is asked about once more", async () => {
+  const line = { id: "u5", n: 5, isCustomer: 1, text: "If you can do that price, we sign in April. We like the demo." };
+  const said = (text: string, words: string) => look(writeUpForm.parse({ ...GOOD, summary: [{ text, line: 5, words }], close: null, steps: [], stage: null }), [line], STAGES).kept.summary.length;
+  expect(said("They will sign.", "we sign in April")).toBe(0);
+  expect(said("They will sign if we can do the price.", "we sign in April")).toBe(1);
+  expect(said("They like the demo.", "We like the demo")).toBe(1);
+  const nothing = { summary: [], agreed: [], steps: [], close: null, stage: null };
+  const long = checkedWriteUp(LINES, STAGES), short = checkedWriteUp([LINES[3]!], STAGES);
+  // Said twice, it is the answer, and no error.
+  expect([(await long.safeParseAsync(nothing)).success, (await long.safeParseAsync(nothing)).success, (await short.safeParseAsync(nothing)).success]).toEqual([false, true, true]);
 });
 
 test("a date has to be in the same line, and a stage has to be one of the deal's own", () => {
