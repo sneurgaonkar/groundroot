@@ -1,4 +1,5 @@
 // The Weekly review: its states, every flow in it, the private page, and how both look and read.
+import { LEADS_GOAL, REVENUE_GOAL, VISITS_GOAL } from "./target-answers.ts";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
@@ -41,7 +42,7 @@ const WORK: NonNullable<Review["work"]> = {
 };
 const DRAFT: Review = {
   id: "r1", status: "draft", version: 1, week: { from: "2027-02-22", to: "2027-02-28", label: "Feb 22 to Feb 28, 2027" }, sample: true, madeAt: "2027-03-01T11:02:00.000Z", approvedAt: null,
-  notes: ["Not final: HubSpot sent its data late."], summary: [t("New leads came in at "), n("21"), t(", "), n("14.5"), t(" below usual.")], findings: [LEADS, PUSHED, KEY], work: WORK,
+  notes: ["Not final: HubSpot sent its data late."], targets: [LEADS_GOAL, REVENUE_GOAL, VISITS_GOAL], summary: [t("New leads came in at "), n("21"), t(", "), n("14.5"), t(" below usual.")], findings: [LEADS, PUSHED, KEY], work: WORK,
 };
 const APPROVED: Review = { ...DRAFT, status: "approved", approvedAt: "2027-03-01T14:00:00.000Z", work: { ...WORK, approvedBy: "Maya Ortiz", slack: { state: "failed", what: "Slack didn't take it. The review is approved all the same.", canSend: true }, links: [{ id: "k1", createdAt: "2027-03-01T14:10:00.000Z", expiresAt: "2027-03-15T14:10:00.000Z", showNames: false }] } };
 const FULL: Body = {
@@ -55,7 +56,7 @@ const MINE = FULL.work!;
 const NONE: Body = { ...FULL, review: null, others: [], work: { ...MINE, questions: [], weeks: MINE.weeks.map((week) => ({ ...week, has: null })) } };
 const FOR_READER: Body = { canEdit: false, isOwner: false, review: { ...APPROVED, work: null }, newest: true, others: [], work: null };
 const SHARED: Returns<"sharedReview"> = {
-  workspaceName: "Harbor Lane Software", week: DRAFT.week.label, approvedOn: "2027-03-01", expiresAt: "2027-03-15T14:10:00.000Z", namesHidden: true, notes: DRAFT.notes, summary: DRAFT.summary,
+  workspaceName: "Harbor Lane Software", week: DRAFT.week.label, approvedOn: "2027-03-01", expiresAt: "2027-03-15T14:10:00.000Z", namesHidden: true, notes: DRAFT.notes, summary: DRAFT.summary, targets: DRAFT.targets,
   findings: [LEADS, { ...PUSHED, splits: [{ ...PUSHED.splits[0]!, rows: [row("Deal 1", "$72,000", null, null), row("Deal 2", "$88,000", null, null)] }], reasons: [{ ...PUSHED.reasons[0]!, quotes: [{ company: "Customer 1", text: "Budgets open in April.", on: "2027-02-04" }] }] }].map(({ id: _, ...finding }) => finding),
 };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
@@ -323,3 +324,14 @@ for (const [name, path, given, act] of looks) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+test("the targets stand in the review, and behind a private link they lead nowhere", async ({ page, api }) => {
+  await api(answers());
+  await page.goto("/m/weekly-review");
+  const goals = page.getByRole("region", { name: "Targets" });
+  await expect(goals.getByRole("listitem").filter({ hasText: "New leads" })).toContainText("372 so far, 62% of the goal of 600, with 70% of the quarter gone.");
+  await expect(goals.getByRole("listitem").filter({ hasText: "Website visits" })).toContainText("We don't know yet how much of it is there.");
+  await page.goto(`/shared#${TOKEN}`);
+  await expect(goals).toContainText("62% of the goal of 600");
+  await expect(goals.getByRole("link")).toHaveCount(0);
+});

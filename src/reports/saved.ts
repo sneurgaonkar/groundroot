@@ -11,9 +11,13 @@ import { facts, reportCache, workspace as workspaces } from "../db/schema.ts";
 import { TOOLS } from "../connectors/tools.ts";
 import type { ToolKind } from "../connectors/types.ts";
 import { keepHistories } from "../metrics/history.ts";
-import { buildReport, feeding, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
+import { buildReport, feeding, readTargets, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
+import type { Targeted } from "../metrics/target-rules.ts";
 import { reasonsFor, withReasons } from "./reasons.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
+
+/** The reports that show targets, and for which numbers. */
+const TARGETS_OF: Partial<Record<ReportId, readonly Targeted[]>> = { funnel: ["leads", "qualified_leads", "deals_created"], pipeline: ["deals_created", "deals_created_value", "won_revenue"] };
 
 /** A new copy this soon would only show the same. */
 export const REST_MS = 2 * 60_000;
@@ -41,8 +45,8 @@ async function savedCopy(ctx: MetricsContext, id: ReportId): Promise<Copy | null
 
 /** For a page: the saved copy, even if it is old, or else counted now. It writes nothing. */
 export async function readReport(ctx: MetricsContext, id: ReportId): Promise<Shown> {
-  const [{ report, ...more }, reasons] = await Promise.all([readPlain(ctx, id), reasonsFor(ctx.db, id)]);
-  return { ...more, report: withReasons(report, reasons) };
+  const [{ report, ...more }, reasons, targets] = await Promise.all([readPlain(ctx, id), reasonsFor(ctx.db, id), readTargets(ctx, TARGETS_OF[id] ?? [])]);
+  return { ...more, report: { ...withReasons(report, reasons), targets } };
 }
 /** The same with code's own sentences only. For a list that shows no more than each report's main point. */
 export async function readPlain(ctx: MetricsContext, id: ReportId): Promise<Shown> {
@@ -65,7 +69,8 @@ async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
 /** Makes a new copy, unless there is a fresh one or someone else is making it. Then it answers with the copy there is, and `made` is false. */
 export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
   const found = await refresh(ctx, id);
-  return { ...found, report: withReasons(found.report, await reasonsFor(ctx.db, id)) };
+  const [reasons, targets] = await Promise.all([reasonsFor(ctx.db, id), readTargets(ctx, TARGETS_OF[id] ?? [])]);
+  return { ...found, report: { ...withReasons(found.report, reasons), targets } };
 }
 async function refresh(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
   const copy = await savedCopy(ctx, id);

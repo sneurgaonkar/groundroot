@@ -6,9 +6,10 @@ import { Form, SelectField } from "../../web/form.tsx";
 import { when } from "../../web/format.ts";
 import { Button, Confirm, Empty, ErrorNote, focusTitle, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
+import { useOpensBrain } from "../../web/targets.tsx";
 import { useAction } from "../../web/use.ts";
 import { EditWords, Judge, RemoveFinding, type Review } from "./edit.tsx";
-import { FindingView, Summary } from "./finding.tsx";
+import { FindingView, ReviewTargets, Summary } from "./finding.tsx";
 import { type Body, output } from "./output.ts";
 import { LinksPart, SLACK_SAID, SlackPart } from "./share.tsx";
 
@@ -117,7 +118,7 @@ const Status = ({ of }: { of: Review["status"] }) => <Tag tone={of === "approved
 type ReadingProps = { body: Body; review: Review; running: boolean; open: (open: Open) => void; done: (message: string) => Promise<void>; go: (id: string) => void };
 function Reading({ body, review, running, open, done, go }: ReadingProps) {
   const { workspace } = useSignedIn();
-  const correct = useAction();
+  const correct = useAction(), brain = useOpensBrain();
   const { work } = review;
   const draft = work && review.status === "draft" ? work : null;
   return (
@@ -149,6 +150,7 @@ function Reading({ body, review, running, open, done, go }: ReadingProps) {
         <Summary notes={review.notes} summary={review.summary} />
         {draft && <div className="actions"><Button kind="quiet" onClick={() => open({ kind: "summary" })}>Edit the summary</Button></div>}
       </div>
+      <ReviewTargets of={review.targets} brain={brain} />
       {review.findings.length > 0 && (
         <ol className="findings">
           {review.findings.map((finding) => (

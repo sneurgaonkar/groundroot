@@ -2,7 +2,7 @@
 // part after # never reaches a server by itself, and leaves the address bar.
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { FindingView, Summary } from "../../modules/weekly-review/finding.tsx";
+import { FindingView, ReviewTargets, Summary } from "../../modules/weekly-review/finding.tsx";
 import { ApiFailure } from "../api.ts";
 import { day, when } from "../format.ts";
 import { ErrorNote, Load, Mark, PageHead } from "../parts.tsx";
@@ -46,6 +46,7 @@ function Opened({ token }: { token: string }) {
           <article className="review">
             <h2 className="hidden">What happened that week</h2>
             <Summary notes={review.notes} summary={review.summary} />
+            <ReviewTargets of={review.targets} brain={false} />
             {review.findings.length > 0 && <ol className="findings">{review.findings.map((finding, i) => <FindingView key={i} finding={finding} />)}</ol>}
             <p className="muted">
               {review.findings.length > 0 && "\"Usual\" is the middle of the eight weeks before. Something that happened at the same time may be a coincidence. "}

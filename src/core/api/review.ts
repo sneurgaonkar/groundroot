@@ -1,5 +1,6 @@
 // The weekly review, its reasons and its private links. Part of the agreement in ../contract.ts.
 import { z } from "zod";
+import { targetView } from "./targets.ts";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
@@ -31,7 +32,7 @@ const editable = z.object({ text: z.string(), tokens: z.array(z.object({ token: 
 export const reviewView = z.object({
   id: z.string(), status: z.enum(["draft", "approved"]), version: z.number(), week: z.object({ from: day, to: day, label: z.string() }), sample: z.boolean(),
   madeAt: instant, approvedAt: instant.nullable(),
-  notes: z.array(z.string()), summary: reviewText, findings: z.array(reviewFinding),
+  notes: z.array(z.string()), summary: reviewText, targets: z.array(targetView), findings: z.array(reviewFinding),
   /** Only for owners and editors. */
   work: z.object({
     rev, written: z.enum(["ai", "template"]), writtenNote: z.string().nullable(), approvedBy: z.string().nullable(),
@@ -46,7 +47,7 @@ export const reviewView = z.object({
 /** What someone without an account sees behind a private link: one approved review and nothing else. */
 export const sharedReview = z.object({
   workspaceName: z.string(), week: z.string(), approvedOn: day, expiresAt: instant, namesHidden: z.boolean(),
-  notes: z.array(z.string()), summary: reviewText, findings: z.array(reviewFinding.omit({ id: true })),
+  notes: z.array(z.string()), summary: reviewText, targets: z.array(targetView), findings: z.array(reviewFinding.omit({ id: true })),
 });
 
 const edited = z.string().trim().min(1, "Write something here.").max(1_500, "Use 1,500 characters or fewer.");

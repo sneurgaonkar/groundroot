@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Packet, Problem } from "../ai/verify.ts";
 import { fill, verify } from "../ai/verify.ts";
 import { dates } from "../ask/periods.ts";
+import { targetView } from "../core/api/targets.ts";
 import { SAMPLE_PREFIX } from "../db/schema.ts";
 
 export const MODULE = "weekly-review";
@@ -32,6 +33,8 @@ export const reviewBody = z.object({
   packet,
   /** What a reader has to know before the first number: late data, or too little history. */
   notes: z.array(z.string()),
+  /** As they stood at the end of the week. Reviews from before there were any have none. */
+  targets: z.array(targetView).default([]),
   written: z.enum(["ai", "template"]),
   /** Why the AI didn't write it. */
   writtenCode: z.string().nullable(),

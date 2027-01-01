@@ -48,7 +48,7 @@ export async function readTargets(ctx: MetricsContext, ids: readonly Targeted[] 
   const periods: Period[] = [...new Set(picked.map(({ period }) => period.from))].map((from) => ({ from, to: asOf }));
   const numbers = await readAll(ctx, setup, picked.map(({ id }) => id), periods);
   return picked.map(({ id, fact, goal: { amount: goal }, period }): Target => {
-    const { value, definition: { title, unit }, notes } = numbers.get(id)![periods.findIndex(({ from }) => from === period.from)]!;
+    const { value, sample, definition: { title, unit }, notes } = numbers.get(id)![periods.findIndex(({ from }) => from === period.from)]!;
     const whole = spanOf(period, timeZone), end = Math.min(spanOf({ from: asOf, to: asOf }, timeZone).to, ctx.now.getTime());
     const passed = Math.min(1, Math.max(0, (end - whole.from) / (whole.to - whole.from)));
     const word = wordFor(period, fiscalYearStartMonth);
@@ -56,6 +56,7 @@ export async function readTargets(ctx: MetricsContext, ids: readonly Targeted[] 
       id, title, factKey: fact.key, period, goal, value, share: value === null ? null : value / goal, passed,
       label: word === "month" ? MONTH.format(new Date(period.from)) : `${formatDay(period.from)} to ${formatDay(period.to)}`,
       say: sayTarget({ goal, value, passed, word, write: (one) => formatValue(one, unit, currency) }),
+      sample,
       // That it isn't over is said by how much of it has passed.
       notes: notes.filter((note) => note !== NOT_OVER),
     };

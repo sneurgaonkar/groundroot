@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { reviewFinding, reviewText } from "../../core/api/review.ts";
 import { day, plural } from "../../web/format.ts";
 import { Tag } from "../../web/parts.tsx";
+import { type Target, Targets } from "../../web/targets.tsx";
 
 type Shown = Omit<z.output<typeof reviewFinding>, "id">;
 export type Reason = Shown["reasons"][number];
@@ -27,6 +28,14 @@ export function Summary({ notes, summary }: Readonly<{ notes: string[]; summary:
     </>
   );
 }
+
+export const ReviewTargets = ({ of, brain }: { of: readonly Target[]; brain: boolean }) => (of.length === 0 ? null : (
+  <section className="sheet review-targets" aria-labelledby="review-targets">
+    <h3 id="review-targets">Targets</h3>
+    <p className="muted">As they stood at the end of this week.</p>
+    <Targets of={of} brain={brain} />
+  </section>
+));
 
 type Props = { finding: Shown; judge?: (reason: Reason) => ReactNode; children?: ReactNode };
 export function FindingView({ finding, judge, children }: Props) {

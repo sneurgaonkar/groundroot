@@ -32,7 +32,7 @@ const search = { complete: false, notes: [searchNote] };
 
 export const BOARD: Board = {
   period,
-  targets: [{ id: "qualified_leads", title: "Qualified leads", factKey: "target.qualified_leads", period: { from: "2027-03-01", to: "2027-03-31" }, label: "March 2027", goal: 45, value: 2, share: 2 / 45, passed: 0.0134, say: "2 so far, 4% of the goal of 45, with 1% of the month gone.", notes: [] }],
+  targets: [{ id: "qualified_leads", title: "Qualified leads", factKey: "target.qualified_leads", period: { from: "2027-03-01", to: "2027-03-31" }, label: "March 2027", goal: 45, value: 2, share: 2 / 45, passed: 0.0134, say: "2 so far, 4% of the goal of 45, with 1% of the month gone.", sample: false, notes: [] }],
   standouts: {
     state: "found", say: "The other 8 numbers are close to usual.", held: ["Search clicks with your name", "Search clicks without your name"],
     found: [

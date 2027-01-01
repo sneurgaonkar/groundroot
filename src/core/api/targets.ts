@@ -12,5 +12,5 @@ export const targetView = z.object({
   /** From 0. The value as a share of the goal, and how much of the time has passed. */
   share: z.number().nullable(), passed: z.number(),
   /** The whole sentence. It says what is, and never what will be. */
-  say: z.string(), notes: z.array(z.string()),
+  say: z.string(), /** The number is the sample company's, while a real tool brings others. */ sample: z.boolean(), notes: z.array(z.string()),
 });

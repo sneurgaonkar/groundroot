@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { z } from "zod";
 import type { targetView } from "../core/api/targets.ts";
 import { List } from "./behind.tsx";
+import { Tag } from "./parts.tsx";
 import { useSignedIn } from "./session.tsx";
 
 export type Target = z.output<typeof targetView>;
@@ -16,7 +17,7 @@ export function useOpensBrain(): boolean {
 
 /** `brain` adds the way to the approved fact. */
 export const GoalText = ({ of: { title, label, say, factKey }, brain }: { of: Target; brain: boolean }) => (
-  <p className="goal">{label}: {say}{brain && <> <Link to={`/m/brain?fact=${encodeURIComponent(factKey)}`} aria-label={`See the target for ${title}`}>See the target</Link></>}</p>
+  <p className="goal">{label}: {say}{brain && <> <Link className="no-print" to={`/m/brain?fact=${encodeURIComponent(factKey)}`} aria-label={`See the target for ${title}`}>See the target</Link></>}</p>
 );
 
 /** The same as a picture: filled as far as the goal is reached, with a line where the time stands. */
@@ -32,7 +33,7 @@ export function Targets({ of, brain }: { of: readonly Target[]; brain: boolean }
   const notes = [...new Set(of.flatMap((one) => one.notes.map((note) => `${one.title}: ${note}`)))];
   return (
     <div className="goals">
-      <ul>{of.map((one) => <li key={one.id}><strong>{one.title}</strong><GoalBar of={one} /><GoalText of={one} brain={brain} /></li>)}</ul>
+      <ul>{of.map((one) => <li key={one.id}><strong>{one.title}</strong>{one.sample && <> <Tag>Sample</Tag></>}<GoalBar of={one} /><GoalText of={one} brain={brain} /></li>)}</ul>
       <p className="muted">The line on {of.length === 1 ? "the" : "each"} bar shows how much of the time has passed.</p>
       <List notes={notes} />
     </div>

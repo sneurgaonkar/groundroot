@@ -16,12 +16,12 @@ import { monthLabel, packetOf, SECTIONS, type SummaryBody } from "./body.ts";
 import { LOCK, monthOf } from "./run.ts";
 import { listSummaries, loadSummary, type Listed, type Loaded } from "./store.ts";
 
-type Common = Pick<z.output<typeof summaryView>, "month" | "period" | "notes" | "sections" | "numbers">;
+type Common = Pick<z.output<typeof summaryView>, "month" | "period" | "notes" | "sections" | "numbers" | "targets">;
 function common(body: SummaryBody, mask: Mask, links: boolean): Common {
   const { facts } = body.packet, packet = packetOf(body);
   const to = (id: string | undefined) => (links && id ? facts[id]?.to ?? null : null);
   return {
-    month: monthLabel(body.month), period: body.period, notes: body.notes.map(mask),
+    month: monthLabel(body.month), period: body.period, notes: body.notes.map(mask), targets: body.targets,
     sections: SECTIONS.map(([id, title]) => ({
       id, title,
       lines: body.sections[id].split("\n").filter((line) => line !== "").map((line) => fill(line, packet).map((piece) => ({ kind: piece.kind === "number" ? "number" as const : "text" as const, text: mask(piece.text), to: piece.kind === "number" ? to(piece.id) : null }))),

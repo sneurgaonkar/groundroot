@@ -19,6 +19,7 @@ It is made every Monday at 6 AM in your time zone. An owner or editor can also m
 If nothing fits, it says "We don't know why yet" and suggests one check. It never says that one thing caused another.
 
 - **Heard on calls.** A topic that at least four companies brought up, twice as many as usual. If one company brings up a name again and again, the review says that this isn't a trend.
+- **Targets.** Each approved [target](brain.md#targets) with what was there at the end of that week, the goal, and how much of its time had passed. They are saved with the review, so a target that you change later changes only new reviews. Make a draft again to take the new one.
 - **Problems with the data come first.** After a big import, a failed sync or a changed definition, that number isn't judged. Numbers from a tool that is late are marked "not final".
 
 ## Who writes it
@@ -40,7 +41,7 @@ Readers see a customer's quote only if it is marked safe to use, or if an owner 
 
 ## Send it on
 
-**Private links** are for someone without an account. There are none until an owner or editor makes one for an approved review. A link works for 14 days, opens that one review and nothing else, and can be ended at any time. Only quotes marked safe to use are in it.
+**Private links** are for someone without an account. There are none until an owner or editor makes one for an approved review. A link works for 14 days, opens that one review and nothing else, and can be ended at any time. Only quotes marked safe to use are in it. Your targets are in it too.
 
 Customer names are hidden: companies, people, their emails and web addresses, also inside sentences, quotes, deals and campaign names. Only an owner can make a link that shows them. We can only hide names we know. A nickname, a product or an unusual detail can still give a customer away, so open the link and read it before you send it.
 

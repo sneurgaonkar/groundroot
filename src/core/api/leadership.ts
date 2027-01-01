@@ -1,5 +1,6 @@
 // The monthly summary for leaders and the board. Part of the agreement in ../contract.ts.
 import { z } from "zod";
+import { targetView } from "./targets.ts";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
@@ -13,7 +14,7 @@ export const summarySection = z.enum(["stands", "moved", "working", "next", "nee
 const piece = z.object({ kind: z.enum(["text", "number"]), text: z.string(), to: z.string().nullable() });
 const sections = z.array(z.object({ id: summarySection, title: z.string(), /** One entry for each line. Empty while nobody has written it. */ lines: z.array(z.array(piece)) }));
 const numbers = z.array(z.object({ report: z.string(), title: z.string(), value: z.string(), before: z.string().nullable(), say: z.string(), to: z.string().nullable() }));
-const frozen = { month: z.string(), period: z.object({ from: day, to: day }), notes: z.array(z.string()), sections, numbers };
+const frozen = { month: z.string(), period: z.object({ from: day, to: day }), notes: z.array(z.string()), sections, numbers, targets: z.array(targetView) };
 
 export const summaryView = z.object({
   id: z.string(), status: z.enum(["draft", "approved"]), version: z.number(), rev, sample: z.boolean(), ...frozen,
