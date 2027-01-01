@@ -6,7 +6,7 @@ import type { Db } from "../db/index.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import { aiRuns } from "../db/schema.ts";
-import { connection, limitUsd, spentUsd } from "./limit.ts";
+import { connection, isOff, leftUsd } from "./limit.ts";
 import { costOf, JOBS, type Model } from "./models.ts";
 
 export { aiState } from "./limit.ts";
@@ -34,7 +34,7 @@ export type AskModel = <S extends z.ZodType>(ctx: AiContext, request: AiRequest<
 
 defineErrors({
   ai_off: { status: 409, what: "The AI is switched off here, so nothing was sent to it.", next: "Everything that doesn't need AI still works. To switch it on, an owner sets a monthly limit in Cloudflare, in the setting AI_MONTHLY_LIMIT_USD." },
-  ai_limit: { status: 429, what: "This month's AI spending limit is used up.", next: "Everything that doesn't need AI still works, and the AI is back next month. To use it sooner, ask an owner to raise the setting AI_MONTHLY_LIMIT_USD in Cloudflare." },
+  ai_limit: { status: 429, what: "The AI's spending limit is used up for now.", next: "Everything that doesn't need AI still works, and the AI is back when the limit starts again: the next day for a daily limit, the next month for a monthly one. To use it sooner, ask an owner to raise it in Cloudflare." },
   ai_unavailable: { status: 503, what: "The AI service didn't answer in time.", next: "Try again in a minute." },
   ai_unreadable: { status: 503, what: "The AI's answer didn't pass our checks, so we didn't show it.", next: "Try again. If you typed a question, ask it in a simpler way." },
 });
@@ -111,8 +111,7 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
   const { env, db } = ctx;
   const { model: first, fallback, maxTokens, timeoutMs, effort } = JOBS[job];
   const ai = connection(env);
-  const limit = limitUsd(env);
-  if (!ai || limit === 0) throw new AppError("ai_off");
+  if (!ai || isOff(env)) throw new AppError("ai_off");
 
   const messages: Message[] = [{ role: "system", content: instruction + RULES }, { role: "user", content: fence(material) }];
   const response_format = { type: "json_schema", json_schema: { name: job.replace(".", "_"), strict: true, schema: plainSchema(z.toJSONSchema(schema, { io: "input" })) } };
@@ -122,7 +121,7 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
   for (let attempt = 1; attempt <= 2; attempt++) {
     // About four characters make a token. Three gives a safe guess for the limit.
     const guessIn = Math.ceil((JSON.stringify(messages).length + JSON.stringify(response_format).length) / 3);
-    if ((await spentUsd(db, ctx.now ?? new Date())) + costOf(model, guessIn, maxTokens) > limit) throw new AppError("ai_limit");
+    if (costOf(model, guessIn, maxTokens) > (await leftUsd(env, db, ctx.now ?? new Date()))) throw new AppError("ai_limit");
 
     const sent = await send(ai, model, { messages, response_format, max_tokens: maxTokens, temperature: 0, ...(effort && { reasoning_effort: effort }) }, ctx.timeoutMs ?? timeoutMs);
     const parsed = sent && !sent.late ? reply.safeParse(sent.answer) : null;

@@ -92,7 +92,7 @@ function Pick({ answer, topic, missing }: { answer: string | null; topic: string
     <>
       {missing && <LateNote title="That recipe isn't here any more.">An owner may have deleted it. Pick another one below.</LateNote>}
       {body.ai !== "on" && (
-        <LateNote title={body.ai === "off" ? "The AI is switched off here." : "This month's AI limit is used up."}>
+        <LateNote title={body.ai === "off" ? "The AI is switched off here." : "The AI limit is used up."}>
           You can still write. Each recipe gives you an outline, with your approved facts and cleared quotes beside it.
         </LateNote>
       )}

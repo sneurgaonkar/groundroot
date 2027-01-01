@@ -44,7 +44,7 @@ It doesn't predict, and it doesn't say why something happened. It can show what 
 | You see | What it means |
 | --- | --- |
 | "Typed questions are off" | The AI is switched off. The questions marked "No AI" still work |
-| "This month's AI limit is used up" | Wait for next month, or raise the limit as shown below |
+| "The AI limit is used up" | Wait until it starts again, the next day or the next month, or raise it as shown below |
 | "You've asked 100 questions today" | That is the most for one person. The questions marked "No AI" still work |
 | "I read this as" | How a follow-up was understood. If it's wrong, ask again in full |
 | A list in place of sentences | The AI's words didn't pass our checks, or took too long. The numbers are the same |
@@ -55,6 +55,8 @@ It doesn't predict, and it doesn't say why something happened. It can show what 
 AI use stops at $20 a month. Cloudflare also gives a [free amount each day](https://developers.cloudflare.com/workers-ai/platform/pricing/), which we don't subtract. The count is our own estimate, and you can see it on the Health page.
 
 To change the limit, open your Worker in Cloudflare, go to **Settings, Variables and Secrets**, and add a secret named `AI_MONTHLY_LIMIT_USD` with a number, such as `50`. Use `0` to switch the AI off. As a secret, it survives updates.
+
+For a limit for each day as well, add a secret named `AI_DAILY_LIMIT_USD`, such as `0.20`. The day starts at midnight UTC, when Cloudflare's free amount starts again. The free amount is worth about $0.11 a day, so with `0.20` you pay at most about $0.09 a day. Whichever limit is reached first stops the AI. A text that isn't an amount switches the AI off, so that you notice the mistake.
 
 ## For developers
 

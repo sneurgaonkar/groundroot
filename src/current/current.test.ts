@@ -177,7 +177,7 @@ describe("a night", () => {
   test("what couldn't be read is named, and read the next night", async () => {
     await addCall("call1", [["Dev Kowalczyk", TEXT]]);
     await night(async () => { throw new AppError("ai_limit"); });
-    expect((await page()).unread).toEqual([{ what: "1 call", why: "This month's AI limit is used up." }]);
+    expect((await page()).unread).toEqual([{ what: "1 call", why: "The AI limit is used up." }]);
     await night(pretend({ [TEXT]: GOES_LIVE }), new Date(NOW.getTime() + 3 * DAY));
     expect(await open()).toHaveLength(1);
     expect((await page()).unread).toEqual([]);

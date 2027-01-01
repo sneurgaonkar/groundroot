@@ -18,7 +18,7 @@ const short = (text: string) => (text.length > 160 ? `${text.slice(0, 157).trimE
 
 /** What didn't run, and why. Nothing here is left for the reader to guess. */
 function gaps({ ai: { language, buyer } }: Review): string[] {
-  const WHY = { off: "the AI is switched off here", limit: "this month's AI limit is used up", failed: "the AI didn't give an answer we could use" };
+  const WHY = { off: "the AI is switched off here", limit: "the AI limit is used up", failed: "the AI didn't give an answer we could use" };
   if (language !== "ran" && language !== "no_buyer" && language === buyer) return [`Only the rules in code ran, because ${WHY[language]}. Nobody looked for repeated points, vague promises or a buyer's doubts.`];
   return [
     ...(language !== "ran" && language !== "no_buyer" ? [`Repeated points and quiet legal or medical topics weren't looked for, because ${WHY[language]}.`] : []),

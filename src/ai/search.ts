@@ -10,7 +10,7 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
 import type { Db } from "../db/index.ts";
 import { aiRuns } from "../db/schema.ts";
-import { connection, limitUsd, spentUsd } from "./limit.ts";
+import { connection, isOff, leftUsd } from "./limit.ts";
 
 const PROVIDER = "linkup";
 /** https://developers.cloudflare.com/web-search/providers/ on January 1, 2027. */
@@ -28,9 +28,9 @@ const results = z.object({ items: z.array(z.object({ url: z.string().max(2_000) 
 export type SearchWeb = (ctx: { env: Env; db: Db; now?: Date }, query: string) => Promise<string[]>;
 /** The addresses of up to ten pages, best first. */
 export const searchWeb: SearchWeb = async ({ env, db, now = new Date() }, query) => {
-  const ai = connection(env), limit = limitUsd(env);
-  if (!ai || limit === 0) throw new AppError("ai_off");
-  if ((await spentUsd(db, now)) + USD > limit) throw new AppError("ai_limit");
+  const ai = connection(env);
+  if (!ai || isOff(env)) throw new AppError("ai_off");
+  if (USD > (await leftUsd(env, db, now))) throw new AppError("ai_limit");
   let timer: ReturnType<typeof setTimeout> | undefined;
   let answer: { status: number; body: unknown };
   try {

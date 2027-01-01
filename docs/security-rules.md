@@ -51,7 +51,7 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
 | Times that an automation acts | 10 a day | An automation |
 | Making a meeting brief | 30 in 15 minutes, and 40 a day by itself | A person, and the workspace |
-| AI cost | $20 a month, unless changed | The workspace |
+| AI cost | $20 a month, unless changed, and a daily limit if set | The workspace |
 
 **Someone who knows your email can lock you out of signing in** for up to 15 minutes at a time, by typing wrong passwords. Whoever is signed in already stays signed in. This is a known gap.
 

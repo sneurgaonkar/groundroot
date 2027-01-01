@@ -72,7 +72,7 @@ async function fail(db: Db, id: string, code: string): Promise<void> {
   await finishFailed(db, LOCK, id, code);
 }
 
-const WHY: Record<string, string> = { ai_off: "The AI is switched off.", ai_limit: "This month's AI limit is used up.", ai_unavailable: "The AI didn't answer.", ai_unreadable: "The AI's answer didn't pass our checks.", current_full: `${MOST_OPEN} suggestions wait for you already. Once you decide about some, the rest is read.` };
+const WHY: Record<string, string> = { ai_off: "The AI is switched off.", ai_limit: "The AI limit is used up.", ai_unavailable: "The AI didn't answer.", ai_unreadable: "The AI's answer didn't pass our checks.", current_full: `${MOST_OPEN} suggestions wait for you already. Once you decide about some, the rest is read.` };
 type Read = { seen: Record<string, number>; failed: { id: string; code: string }[]; stopped: string | null };
 
 /** Every step can run twice: a suggestion that is there already isn't added again. No step returns anyone's words, because Cloudflare keeps what a step returns. */

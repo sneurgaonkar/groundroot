@@ -4,7 +4,7 @@ import { ANSWER, CHATS, given, PLAIN, stop, turn } from "./answers.ts";
 import { askPage, expect, NEVER, READER, Refusal, REFUSED, test, withAsk } from "./mock.ts";
 
 const OFF = new Refusal(409, "ai_off", "The AI is switched off here, so nothing was sent to it.", "Use the ready-made questions below. They work without AI.");
-const LIMIT = new Refusal(429, "ai_limit", "This month's AI spending limit is used up.", "Use the ready-made questions, which are free.");
+const LIMIT = new Refusal(429, "ai_limit", "The AI's spending limit is used up for now.", "Use the ready-made questions, which are free.");
 const MANY = new Refusal(429, "too_many_tries", "That was too many tries.", "Wait 15 minutes, then try again.");
 
 test("asking by keyboard moves to the answer, and its numbers open their rows", async ({ page, api }) => {
@@ -140,7 +140,7 @@ test("the numbers show while the AI still writes, and the answer takes their pla
 test("off, at its limit, refused, not found and failed each say what to do next", async ({ page, api }) => {
   const server = await api({ session: withAsk(), module: askPage({ ai: "limit" }) });
   await page.goto("/m/ask");
-  await expect(page.getByText("This month's AI limit is used up.")).toBeVisible();
+  await expect(page.getByText("The AI limit is used up.")).toBeVisible();
   await expect(page.getByRole("textbox")).toBeHidden();
   await expect(page.getByRole("button", { name: PLAIN.question })).toBeVisible();
 
@@ -159,7 +159,7 @@ test("off, at its limit, refused, not found and failed each say what to do next"
     await expect(page.getByRole("textbox")).toHaveValue("How many leads will we get?");
   }
   // The server found out that the AI is off or used up. The box goes, and the ready questions stay.
-  for (const [answer, words] of [[OFF, "Typed questions are off."], [LIMIT, "This month's AI limit is used up."]] as const) {
+  for (const [answer, words] of [[OFF, "Typed questions are off."], [LIMIT, "The AI limit is used up."]] as const) {
     server.now({ ask: answer });
     await page.goto("/m/ask");
     await ask();

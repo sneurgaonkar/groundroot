@@ -11,7 +11,7 @@ import type { Body } from "./output.ts";
 type State = NonNullable<Body["reading"]>;
 const STOPPED = {
   ai_off: ["The AI is switched off.", "The calls stay in line. They are read once the AI is on again."],
-  ai_limit: ["This month's AI limit is used up.", "The calls stay in line. Reading goes on next month, or when an owner raises the limit."],
+  ai_limit: ["The AI limit is used up.", "The calls stay in line. Reading goes on when the limit starts again, or when an owner raises the limit."],
   ai_unavailable: ["The AI didn't answer.", "What was read is saved. Try again in a few minutes, or leave the rest to tonight."],
 } as const;
 const OF = { off: "ai_off", limit: "ai_limit" } as const;

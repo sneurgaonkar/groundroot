@@ -38,8 +38,8 @@ export function LearnForm({ learn, submit, onStarted, onCancel }: { learn: Learn
   const sent = useRef(new Map<File, string>());
   if (learn.ai !== "on") {
     return (
-      <LateNote title={learn.ai === "off" ? "Groundroot can't read your website while the AI is off." : "This month's AI limit is used up, so Groundroot can't read your website now."}>
-        {learn.ai === "off" ? "An owner can switch it on in Cloudflare, with a monthly limit in the setting AI_MONTHLY_LIMIT_USD." : "It is back next month. To use it sooner, an owner can raise AI_MONTHLY_LIMIT_USD in Cloudflare."} You can add facts by hand until then.
+      <LateNote title={learn.ai === "off" ? "Groundroot can't read your website while the AI is off." : "The AI limit is used up, so Groundroot can't read your website now."}>
+        {learn.ai === "off" ? "An owner can switch it on in Cloudflare, with a monthly limit in the setting AI_MONTHLY_LIMIT_USD." : "It is back when the limit starts again. To use it sooner, an owner can raise it in Cloudflare."} You can add facts by hand until then.
       </LateNote>
     );
   }

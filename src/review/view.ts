@@ -89,7 +89,7 @@ export function editable(text: string, body: Pick<ReviewBody, "packet">, ids: re
 
 const WRITTEN: Record<string, string> = {
   ai_off: "The AI is off, so this text is put together from the numbers. It is complete.",
-  ai_limit: "This month's AI limit is reached, so this text is put together from the numbers. It is complete.",
+  ai_limit: "The AI limit is reached, so this text is put together from the numbers. It is complete.",
 };
 
 export async function viewReview(db: Db, workspace: Workspace, role: Role, review: Loaded, now: Date): Promise<ReviewView | null> {
