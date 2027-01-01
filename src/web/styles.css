@@ -314,6 +314,11 @@ blockquote { margin: 0; }
 dialog:has(.wide) { width: min(46rem, calc(100vw - 2rem)); }
 .paper { display: grid; gap: 0.875rem; overflow-wrap: anywhere; min-width: 0; }
 .paper > * { min-width: 0; }
+.help { max-width: 46rem; }
+.help .paper h2 { margin-top: 1.5rem; font-size: 1.25rem; line-height: 1.35; }
+.help .paper h3 { font-size: 1rem; }
+.paper .table td, .paper .table th { white-space: normal; min-width: 8rem; }
+.paper h2 { margin-top: 1rem; }
 .paper h3 { font-size: 1.125rem; margin-top: 0.5rem; }
 .paper h4, .paper h5, .paper h6 { margin: 0.25rem 0 0; font-size: 1rem; line-height: 1.35; }
 .paper ul, .paper ol, .paper blockquote { display: grid; gap: 0.375rem; }

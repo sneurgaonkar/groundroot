@@ -82,7 +82,7 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       // Several at once are one event, named after the newest.
       const [newest] = await db.select({ id: decisions.id, at: decisions.createdAt, open: sql<number>`(select count(*) from ${decisions} where ${waiting})` }).from(decisions)
         .where(and(waiting, gt(decisions.createdAt, since))).orderBy(desc(decisions.createdAt), desc(decisions.id)).limit(1);
-      return newest ? [{ key: `decision_opened:${newest.id}`, at: newest.at, say: `A new question is waiting for an answer. ${newest.open === 1 ? "It is the only one." : `${newest.open} are open.`}`, name: null, next: "Open Company brain in Groundroot to answer." }] : [];
+      return newest ? [{ key: `decision_opened:${newest.id}`, at: newest.at, say: `A new question is waiting for an answer. ${newest.open === 1 ? "It is the only one." : `${newest.open} are open.`}`, name: null, next: "Open Brain in Groundroot to answer." }] : [];
     }
     case "proposals_waiting": {
       const waiting = and(eq(proposals.status, "open"), real(proposals.id, look));

@@ -17,7 +17,7 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
 };
 /** After "then". */
 export const THEN: Record<Reaction, string> = {
-  slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Company brain", add_change: "write it down in the list of changes",
+  slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Brain", add_change: "write it down in the list of changes",
   start_draft: "start a draft under Write",
 };
 export const sentence = ({ when, then, amount, names }: AutomationInput, currency: string): string =>

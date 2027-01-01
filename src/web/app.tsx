@@ -22,6 +22,7 @@ const pages = {
   "/activity": later(() => import("./pages/activity.tsx")),
   "/health": later(() => import("./pages/health.tsx")),
   "/runs": later(() => import("./pages/runs.tsx")),
+  "/help": later(() => import("./pages/help.tsx")),
 };
 const privateLink = later(() => import("./pages/private-link.tsx"));
 const sharedPage = later(() => import("./pages/shared.tsx"));
@@ -35,11 +36,12 @@ const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step"];
 /** Fetches the opened page's code while we ask who is signed in, not after. */
 export function startPage(path: string): void {
   if (path !== "/sign-in") void loadRest().catch(() => undefined); // it is tried again when it is needed
-  if (path === "/" || path.startsWith("/m/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
+  if (path === "/" || path.startsWith("/m/") || path.startsWith("/help/") || (path in pages && !WITHOUT_SHELL.includes(path))) shell.start();
   if (path === "/invite" || path === "/reset") privateLink.start();
   else if (path === "/shared") sharedPage.start();
   else if (path === "/shared-summary") sharedSummaryPage.start();
   else if (path === "/" || path.startsWith("/m/")) modulePage.start();
+  else if (path.startsWith("/help/")) pages["/help"].start();
   else if (path in pages) pages[path as keyof typeof pages].start();
 }
 const draw = (path: keyof typeof pages) => {
@@ -133,6 +135,8 @@ export function App() {
                   {draw("/activity")}
                   {draw("/health")}
                   {draw("/runs")}
+                  {draw("/help")}
+                  <Route path="/help/:name" Component={pages["/help"].Page} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>

@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-Every tool in Groundroot except Slack also takes a CSV file. Use one if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take only a file. Use one if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 

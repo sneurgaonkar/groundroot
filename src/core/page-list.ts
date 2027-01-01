@@ -13,7 +13,7 @@ export const GROUPS: Record<MenuGroup, string> = { main: "Pages", customers: "Cu
 
 /** Pages that belong to no module. All but Settings itself stand under Settings, and the menu shows them there. */
 export const FIXED: readonly (Omit<Page, "section" | "reads"> & { roles?: readonly Role[]; /** As in module.json. With `part`, it only leads to that part of the page. */ actions?: readonly { title: string; part?: string; words?: string; roles?: readonly Role[] }[] })[] = [
-  { to: "/settings", title: "Settings", description: "Your password, sign-in and devices, and for owners the workspace, modules, backups and AI limit.", actions: [
+  { to: "/settings", title: "Settings", description: "Your password, sign-in and devices, and for owners the workspace, modules and backups.", actions: [
     { title: "Change your password", part: "password" },
     { title: "Sign out everywhere", words: "devices, lost laptop" },
     { title: "Turn parts on or off", part: "modules", words: "modules, features, enable, disable, hide", roles: ["owner"] },

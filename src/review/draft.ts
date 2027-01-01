@@ -243,7 +243,7 @@ function aboutProblem(book: Book, { id, order }: Place, problem: DataProblem): F
     if (problem.kind === "sync") {
       return [`The last sync of ${problem.source} failed${problem.on ? `, and its newest data is from ${add(`Last good sync of ${problem.source}`, onDay(problem.on))}` : ""}. These numbers can't be trusted yet: ${titles}.`, `Open Connections, get ${problem.source} working again, and then make this review again.`];
     }
-    return [`The definition behind ${titles} changed on ${add("Day the definition changed", onDay(problem.on!))}. That is a data problem until someone has checked it.`, "Check the new definition on the Company brain page. If it is right, the number can be judged again next week."];
+    return [`The definition behind ${titles} changed on ${add("Day the definition changed", onDay(problem.on!))}. That is a data problem until someone has checked it.`, "Check the new definition on the Brain page. If it is right, the number can be judged again next week."];
   })();
   return { id, metric: problem.metrics[0]!, direction: "flat", size: 0, noiseCheck: "Data problem, so nothing was compared.", reasons: [], body: { kind: "problem", order, title: `Data problem: ${titles}`, text, next, number: problem.kind === "import" ? many(problem.count!, "imported contact") : null, usual: null, before: null, change: null, where: null, splits: [], lead: text!, ids } };
 }

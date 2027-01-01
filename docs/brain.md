@@ -169,7 +169,7 @@ The page also lists features whose expected day has passed, and facts that nobod
 
 The first time, it looks back a week. After that, each night goes back one day before the last one began, at most 14 days in all. It reads up to 40 calls a night, none older than 30 days. It reads up to 400 sentences a night from [Slack channels](connect.md#slack-channels) that an owner picked, and says so when some had to wait.
 
-One rule isn't here yet: "three or more companies said the same thing in 30 days". It needs the analysis of calls that comes with release 2.
+When three or more companies said the same thing in 30 days, and no approved fact covers it, a question waits here with their quotes. [Voices](voices.md) has the details.
 
 ## Documents
 

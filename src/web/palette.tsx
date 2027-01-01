@@ -4,6 +4,7 @@
 // someone sends to Ask.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
+import { GUIDE } from "./guide.ts";
 import { findPages } from "../core/find-pages.ts";
 import { actionsFor, type Page } from "../core/page-list.ts";
 import { Icon, iconFor, type IconName } from "./icons.tsx";
@@ -94,6 +95,7 @@ export function Palette({ onClose, ask, dark, setDark, signOut, press }: Palette
       { title: "On this page", items: find(here) },
       { title: "Do something", items: find(does) },
       { title: "Go to", items: find(pages.map(toPage)) },
+      { title: "Help", items: find(GUIDE.map(({ name, title, words }): Pick => ({ ...plain, key: `help ${name}`, to: `/help/${name}`, title, section: "Help guide how", description: words, icon: "help", run: () => void go(`/help/${name}`) })), 3) },
     ];
     const accounts = pages.find((page) => page.to === "/m/accounts");
     const further: Pick[] = [

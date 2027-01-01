@@ -13,7 +13,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 1.1.1 | 2 | Decoding input once | Yes | Bodies are parsed once, then checked: `src/core/http.ts` `readJson`, `check`. Parts of an address are decoded by the router |
 | 1.1.2 | 2 | Encoding at the last step | Yes | React writes text, Drizzle binds values, the runtime writes JSON. No code joins them by hand |
 | 1.2.1 | 1 | Safe output in pages and headers | Yes | React only, no raw HTML in `src/web/parts.tsx` or elsewhere. File names in headers are our own: `src/ops/backup.ts` |
-| 1.2.2 | 1 | Safe addresses | Yes | `encodeURIComponent` in `src/web/api.ts`. Links in documents only http, https and mail: `safeLink` in `src/modules/brain/markdown.ts` |
+| 1.2.2 | 1 | Safe addresses | Yes | `encodeURIComponent` in `src/web/api.ts`. Links in documents only http, https and mail: `safeLink` in `src/web/markdown.ts` |
 | 1.2.3 | 1 | Safe JavaScript and JSON | Yes | No script is built from data. The content rules block one that is: `test/browser/look.spec.ts` |
 | 1.2.4 | 1 | Database injection | Yes | Typed text is always bound. Search syntax is taken out: "nothing typed is read as search syntax" in `src/ask/periods.test.ts` |
 | 1.2.5 | 1 | Commands to the operating system | Not needed | Because a Worker has no operating system to give commands to |
@@ -25,7 +25,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 1.3.2 | 1 | Running text as code | Yes | No `eval` or `new Function` in `src`, and the content rules forbid it: `src/web/public/_headers` |
 | 1.3.3 | 2 | Cleaning before a risky place | Yes | `cleanText` in `src/brain/values.ts`, `csvCell` in `src/ops/audit.ts`, notes to Slack in `src/connectors/slack/index.ts` |
 | 1.3.4 | 2 | Uploaded pictures with scripts | Not needed | Because nobody can upload a picture |
-| 1.3.5 | 2 | Markdown and similar | Yes | Drawn part by part, never as HTML: `src/modules/brain/markdown.ts` |
+| 1.3.5 | 2 | Markdown and similar | Yes | Drawn part by part, never as HTML: `src/web/markdown.ts` |
 | 1.3.6 | 2 | Requests to addresses someone typed | Yes | Protocol, port and name are checked, also after a redirect: `publicAddress` in `src/brain/website.ts`, `src/brain/website.test.ts` |
 | 1.3.7 | 2 | Templates | Yes | The AI's text has numbered gaps that code fills, and anything else is refused: `src/ai/verify.ts` |
 | 1.3.8 | 2 | JNDI | Not needed | Because there is none |

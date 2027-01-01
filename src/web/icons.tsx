@@ -2,7 +2,7 @@
 // replace it, so a screen reader doesn't hear them.
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, AudioLines, BookOpen, Bookmark, Bot, BrushCleaning, Building2, Cable, CalendarCheck, ChartColumn,
-  ChartLine, ChevronDown, CircleAlert, CircleCheck, CircleDollarSign, Clock, Copy, Database, FileText, Globe, HeartPulse, History, House, Inbox, ListChecks, LogOut, Mail,
+  ChartLine, ChevronDown, CircleAlert, CircleCheck, CircleDollarSign, CircleQuestionMark, Clock, Copy, Database, FileText, Globe, HeartPulse, History, House, Inbox, ListChecks, LogOut, Mail,
   Megaphone, Menu, MessagesSquare, Minus, Maximize2, Moon, MousePointerClick, PenLine, Plus, Presentation, Printer, Quote, Radar, Reply, ScrollText, Search, Settings, ShieldCheck,
   Sparkles, Sun, Table, TriangleAlert, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
@@ -16,7 +16,7 @@ const ICONS = {
   // Kinds of tools.
   crm: Users, website: Globe, ads: Megaphone, calls: AudioLines, product: MousePointerClick, chat: MessagesSquare, calendar: CalendarCheck, warehouse: Database, ai: Bot, file: Table, links: Search,
   // What a button does, and the sign of a quote.
-  send: ArrowUp, add: Plus, keep: Bookmark, copy: Copy, quote: Quote,
+  send: ArrowUp, add: Plus, help: CircleQuestionMark, keep: Bookmark, copy: Copy, quote: Quote,
   // What happens with a customer.
   deal: CircleDollarSign, lead: UserPlus, email: Mail,
   // Signs.
