@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { Returns } from "../../core/contract.ts";
+import { REGIONS } from "../../core/regions.ts";
 import { bytes, day, dollars, number, plural, when, words } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { Load, PageHead, Rows, Section, Tag } from "../parts.tsx";
@@ -51,6 +52,22 @@ function Overall({ health }: { health: Returns<"health"> }) {
   );
 }
 
+/** From here on, people notice it: a page asks the database a few times in a row. */
+const SLOW_MS = 60;
+
+/** Only what Cloudflare told the app just now. */
+function Place({ place: { region, answerMs, isFarFromYou } }: { place: Returns<"health">["place"] }) {
+  return (
+    <Section title="Where your data is" note="A region is about speed. It's no promise that data stays in a country.">
+      <div className="stack">
+        <p>{region ? <>Your main database is in this region: <strong>{REGIONS[region]}</strong>.</> : "Cloudflare doesn't say right now where your database is."} The app waited {answerMs < 1 ? "less than 1" : number(answerMs)} ms for its last answer.</p>
+        {answerMs >= SLOW_MS && <p>That's long, so pages open slowly. The app may be running far from the database. If it stays like this, run the last deploy again: it puts the app beside the database.</p>}
+        {isFarFromYou && <p>You seem to be far from there, so pages may open more slowly for you than for people nearby.</p>}
+      </div>
+    </Section>
+  );
+}
+
 function Details({ health, timeZone }: { health: Returns<"health">; timeZone: string }) {
   return (
     <>
@@ -78,6 +95,7 @@ function Details({ health, timeZone }: { health: Returns<"health">; timeZone: st
           />
         </Section>
       </div>
+      <Place place={health.place} />
       {health.stored.length > 0 && (
         <Section title="What is stored" note="How many rows the database holds. Numbers shows what they mean.">
           <dl className="figures">

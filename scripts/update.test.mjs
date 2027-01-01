@@ -112,6 +112,14 @@ test("only real version tags count, and 0.0.10 is newer than 0.0.9", () => {
   assert.equal(newestTag([]), null);
 });
 
+test("an install keeps its database, its answer and its own place, and a release brings none", () => {
+  const theirs = { ...installed(), placement: { mode: "off" }, vars: { TEAM_REGION: "Western Europe" } };
+  const merged = mergeConfig(theirs, settings({ vars: { TEAM_REGION: "Not sure" } }));
+  assert.deepEqual([merged.placement, merged.vars], [{ mode: "off" }, { TEAM_REGION: "Western Europe" }]);
+  assert.deepEqual(merged.d1_databases.map((one) => one.database_id), theirs.d1_databases.map((one) => one.database_id));
+  assert.equal(mergeConfig(installed(), settings()).placement, undefined, "the next deploy looks where the database is");
+});
+
 test("new resources in a release get the install's own name, and its other settings stay", () => {
   const release = settings({ vars: { MODE: "default", NEW: "1" }, workers_dev: true, env: { staging: {} } });
   release.d1_databases.push({ binding: "EXTRA", database_name: "groundroot-extra", database_id: "placeholder" });

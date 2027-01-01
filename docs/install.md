@@ -25,14 +25,15 @@ curl -fsSL https://raw.githubusercontent.com/sneurgaonkar/groundroot/main/instal
 
 1. Open the terminal, paste the line and press Enter.
 2. Your browser opens Cloudflare. Sign in and press **Allow**.
-3. Type the address for the app, or press Enter for a free one.
-4. Say whether you want the user guide as a public website too. If so, type its address, such as `docs.example.com`, or press Enter for a free one. It holds nothing about your company.
-5. Wait a few minutes. At the end you see the address of your Groundroot and your setup code. A brand new address can take a few minutes to start working.
-6. **Save both keys** from the file `.groundroot/keys.txt` in your home folder in your password manager.
-7. Open the address, enter the setup code and create your account.
-8. Set up two-step sign-in: type your password again, scan the picture with your authenticator app, and type the code it shows. Nothing else opens before that.
-9. **Save the ten backup codes** in your password manager or on paper. Each one gets you in once without your phone. Groundroot shows them only now.
-10. Give it your website to build your knowledge base, or look around the sample company first.
+3. Say where most of your team works, by typing a number. Your data is then kept near them. Press Enter if you're not sure. See [where your data is kept](#where-your-data-is-kept).
+4. Type the address for the app, or press Enter for a free one.
+5. Say whether you want the user guide as a public website too. If so, type its address, such as `docs.example.com`, or press Enter for a free one. It holds nothing about your company.
+6. Wait a few minutes. At the end you see the address of your Groundroot and your setup code. A brand new address can take a few minutes to start working.
+7. **Save both keys** from the file `.groundroot/keys.txt` in your home folder in your password manager.
+8. Open the address, enter the setup code and create your account.
+9. Set up two-step sign-in: type your password again, scan the picture with your authenticator app, and type the code it shows. Nothing else opens before that.
+10. **Save the ten backup codes** in your password manager or on paper. Each one gets you in once without your phone. Groundroot shows them only now.
+11. Give it your website to build your knowledge base, or look around the sample company first.
 
 The two keys:
 
@@ -51,14 +52,34 @@ For a script, or if you'd rather read the code first:
 git clone https://github.com/sneurgaonkar/groundroot.git
 cd groundroot
 npm ci
-npm run put-online -- --yes --domain groundroot.example.com --docs docs.example.com
+npm run put-online -- --yes --region "Western Europe" --domain groundroot.example.com --docs docs.example.com
 ```
 
-`--yes` asks nothing. `--domain free` and `--docs free` use free addresses, and `--no-docs` leaves the docs out. Sign in first with `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs, under Account: Workers Scripts, D1, Queues, Workers R2 Storage and Vectorize (Edit), and Account Settings (Read). For your own address, add under Zone: Workers Routes (Edit) and Zone (Read).
+`--yes` asks nothing. `--region` takes one of the names [below](#where-your-data-is-kept), and without it Cloudflare picks. `--domain free` and `--docs free` use free addresses, and `--no-docs` leaves the docs out. Sign in first with `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs, under Account: Workers Scripts, D1, Queues, Workers R2 Storage and Vectorize (Edit), and Account Settings (Read). For your own address, add under Zone: Workers Routes (Edit) and Zone (Read).
 
 ### The Deploy button
 
 A button that does all this in the browser, without a terminal, comes once a full install with it has passed on a clean account.
+
+## Where your data is kept
+
+The installer asks where most of your team works. These are the regions that Cloudflare offers for a database:
+
+| Your answer | Such as |
+| --- | --- |
+| North America, west | California, Seattle, Denver, western Canada |
+| North America, east | New York, Chicago, Texas, Toronto. Also the nearest for South America |
+| Western Europe | United Kingdom, France, Germany, Spain. Also the nearest for Africa |
+| Eastern Europe | Poland, Romania, Greece, the Baltics. Also the nearest for the Middle East |
+| Asia | India, Singapore, Japan, Korea |
+| Australia and New Zealand | |
+| Not sure | Cloudflare picks a place near the computer that makes the database |
+
+- **Answer it before you start.** A database can't change its region. [Moving the data](runbook.md#move-the-data-to-another-region) later takes some care.
+- **It's a wish.** Cloudflare picks the nearest place it has. The installer, the first page after the setup and **Health** say where the data really is.
+- **The app runs beside its database,** because each page asks it a few times. Every install and upgrade looks where the database is and sets this. To choose yourself, add `"placement"` to `wrangler.jsonc` in your copy on GitHub, or `"placement": { "mode": "off" }` to run the app near each visitor. Updates keep it. An install with the command gets a fresh `wrangler.jsonc` each time, so there it is always set for you.
+- **It's about speed, and no promise that data stays in a country.** It covers the two databases. Cloudflare picks the place for the files, the search by meaning and the work queue itself, and the AI can run anywhere. Cloudflare has a separate setting that promises the EU or the US, called jurisdiction. Groundroot doesn't offer it, because not every part could follow it.
+- **With the Deploy button,** Cloudflare makes the databases before Groundroot can ask. Type your answer at `TEAM_REGION` in its form. If the databases landed somewhere else and are still empty, the first install makes new ones in the right region and uses those. The empty ones stay, and you can delete them. Databases with anything in them are never replaced.
 
 ## After the install
 
@@ -90,6 +111,8 @@ To turn it on later, open **My Profile, API Tokens** in Cloudflare, edit the tok
 | "Groundroot is missing its encryption password" | Open the Worker's **Settings, Variables and Secrets** and add a secret named `ENCRYPTION_SECRET` with at least 32 characters |
 | "already leads to something else" | That address is in use. Pick another one, or type "replace" if it may go |
 | "isn't on a domain that Cloudflare looks after" | Add the domain to your Cloudflare account first, or use the free address |
+| "TEAM_REGION is ..., and we don't know that place" | Write one of the names under [where your data is kept](#where-your-data-is-kept), or "Not sure", then run the build again. Nothing was made yet |
+| "we can't tell which one holds your data" | There are two databases for the same thing, and the deploy touches neither. In Cloudflare, open **D1** and look which one has tables. Delete the other only if it has none |
 | "There is already a Groundroot database in this account" | An earlier install left its data. Paste the `ENCRYPTION_SECRET` from that time |
 | Anything else | See [the runbook](runbook.md), or ask in [Discussions](https://github.com/sneurgaonkar/groundroot/discussions) |
 

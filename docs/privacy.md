@@ -6,6 +6,8 @@ Groundroot runs in your own Cloudflare account. Its makers can't see your data, 
 
 **Right now, use it with the sample company only.** It isn't ready for real customer data.
 
+Cloudflare keeps the two databases in one region, near where your team works if you said so during the install. **Settings, Health** says which. That's about speed. It's [no promise that data stays in a country](install.md#where-your-data-is-kept).
+
 ## What is stored
 
 | What | Where | How long |

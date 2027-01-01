@@ -5,19 +5,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readConfig } from "./config.mjs";
-import { DeployError, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED, VECTORS } from "./deploy.mjs";
+import { readRegion, REGIONS } from "./regions.mjs";
+import { DeployError, LOOK, checkHealth, deploy, explain, liveAddress, UPGRADE_FAILED, UPGRADE_WORKED, VECTORS } from "./deploy.mjs";
 
 const URL_LIVE = "https://groundroot.team.workers.dev";
 const PLACEHOLDER = "00000000-0000-0000-0000-00000000000";
 const database = (binding, name, id) => ({ binding, database_name: name, database_id: id, migrations_dir: "migrations" });
 const DENIED = { code: 1, output: "✘ [ERROR] A request to the Cloudflare API failed.\n  Authentication error [code: 10000]" };
-const groundroot = (secrets = ["SETUP_CODE", "ENCRYPTION_SECRET"]) => ({ resources: { bindings: [{ type: "d1", name: "DB" }, ...secrets.map((name) => ({ type: "secret_text", name }))] } });
+const groundroot = (secrets = ["SETUP_CODE", "ENCRYPTION_SECRET"]) => ({ resources: { bindings: [{ type: "d1", name: "DB" }, { type: "d1", name: "SEARCH" }, ...secrets.map((name) => ({ type: "secret_text", name }))] } });
 
 /**
  * A pretend Cloudflare. `versions` lists what has run, oldest first. `fail`
  * maps the start of a command to the answer it should give instead.
  */
-function world(t, { installed = true, placeholders = false, versions = installed ? { old: groundroot() } : {}, fail = {}, healthy = { old: "0.0.1", new: "0.0.2" }, databases = [], indexes = {}, vectorize } = {}) {
+function world(t, { installed = true, placeholders = false, versions = installed ? { old: groundroot() } : {}, fail = {}, healthy = { old: "0.0.1", new: "0.0.2" }, databases = [], indexes = {}, vectorize, /** Where a new database lands without a wish, or whatever the wish. */ lands = null, /** What is in a database: { region, colo, things }. */ inside = {}, settings = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), "groundroot-deploy-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const id = (n) => (placeholders ? `${PLACEHOLDER}${n}` : `1234567${n}-1111-4111-8111-111111111111`);
@@ -27,9 +28,13 @@ function world(t, { installed = true, placeholders = false, versions = installed
     d1_databases: [database("DB", "groundroot-db", id(1)), database("SEARCH", "groundroot-search", id(2))],
     queues: { consumers: [{ queue: "groundroot-jobs", dead_letter_queue: "groundroot-jobs-failed" }] },
     ...(vectorize && { vectorize }),
+    ...settings,
     env: { staging: { name: "groundroot-staging", d1_databases: [database("DB", "groundroot-staging-db", id(3)), database("SEARCH", "groundroot-staging-search", id(4))] } },
   }));
-  const state = { live: Object.keys(versions).at(-1), versions: { ...versions }, databases: [...databases], indexes: { ...indexes }, commands: [], said: [], configs: [], secretFile: null };
+  // What runs is connected to the databases that the settings name.
+  versions = Object.fromEntries(Object.entries(versions).map(([name, { resources }]) => [name, { resources: { bindings: resources.bindings.map((one) => (one.type === "d1" && !placeholders ? { database_id: id(one.name === "DB" ? 1 : 2), ...one } : one)) } }]));
+  const state = { inside: { ...inside }, live: Object.keys(versions).at(-1), versions: { ...versions }, databases: [...databases], indexes: { ...indexes }, commands: [], said: [], configs: [], secretFile: null };
+  const idOf = (name) => (!placeholders && name === "groundroot-db" ? id(1) : !placeholders && name === "groundroot-search" ? id(2) : `uuid-of-${name}`);
   const json = (value) => ({ code: 0, stdout: `a notice first\n${JSON.stringify(value)}`, output: "" });
   const run = async (command, args, { env } = {}) => {
     const line = [command, ...args].join(" ");
@@ -49,8 +54,23 @@ function world(t, { installed = true, placeholders = false, versions = installed
       return json([{ created_on: "2027-01-01", versions: [{ version_id: "ancient", percentage: 100 }] }, { created_on: "2027-02-01", versions: [{ version_id: state.live, percentage: 100 }] }]);
     }
     if (line.startsWith("wrangler versions view")) return json(state.versions[args[2]] ?? groundroot());
-    if (line.startsWith("wrangler d1 list")) return json(state.databases.map((name) => ({ name, uuid: `uuid-of-${name}` })));
-    if (line.startsWith("wrangler d1 create")) state.databases.push(args[2]);
+    if (line.startsWith("wrangler d1 list")) return json(state.databases.map((name) => ({ name, uuid: idOf(name) })));
+    if (line.startsWith("wrangler d1 create")) {
+      const wish = args.find((arg) => arg.startsWith("--location="))?.split("=")[1];
+      state.databases.push(args[2]);
+      state.inside[args[2]] = { region: lands ?? wish ?? "wnam", things: 0 };
+    }
+    if (line.includes(LOOK)) {
+      const settingsNow = state.configs.at(-1), shown = args[args.indexOf("--env") + 1] ? settingsNow.env[args[args.indexOf("--env") + 1]] : settingsNow;
+      const asked = shown.d1_databases.find(({ binding }) => binding === args[2]).database_id;
+      const found = Object.entries(state.inside).find(([name]) => idOf(name) === asked)?.[1];
+      if (!found) return { code: 1, stdout: "", output: "not found" };
+      return json([{ results: [{ things: found.things }], success: true, meta: { served_by_region: found.region?.toUpperCase(), served_by_colo: found.colo, served_by_primary: found.primary ?? true } }]);
+    }
+    if (line.startsWith("wrangler d1 migrations apply")) {
+      const used = state.configs.at(-1).d1_databases.find(({ binding }) => binding === args[3]).database_id;
+      for (const [name, one] of Object.entries(state.inside)) if (idOf(name) === used) one.things = 40;
+    }
     if (line.startsWith("wrangler vectorize get")) return state.indexes[args[2]] ? json({ name: args[2], config: state.indexes[args[2]] }) : { code: 1, stdout: "", output: "index not found [code: 3000]" };
     if (line.startsWith("wrangler vectorize create")) state.indexes[args[2]] = { ...VECTORS };
     if (line.startsWith("wrangler d1 time-travel")) return json({ bookmark: "bookmark-1" });
@@ -69,7 +89,10 @@ function world(t, { installed = true, placeholders = false, versions = installed
   };
   const start = (options = {}) => deploy({ root, run, fetch, sleep: async () => {}, say: (text) => state.said.push(text), ...options });
   const ran = (text) => state.commands.some((line) => line.includes(text));
-  return { root, state, start, ran };
+  /** What the last version went live with. */
+  const wentLive = () => state.configs[state.commands.filter((line) => line.startsWith("wrangler")).findLastIndex((line) => line.startsWith("wrangler deploy "))];
+  const made = () => state.commands.filter((line) => line.includes("d1 create")).map((line) => /d1 create (\S+)(?: --location=(\w+))?/.exec(line).slice(1, 3));
+  return { root, state, start, ran, wentLive, made, idOf };
 }
 
 test("a redirect that only mentions Cloudflare Access isn't taken for it", async (t) => {
@@ -342,8 +365,166 @@ test("an address of their own is connected, and one in use is never taken over",
   assert.deepEqual(said.state.configs.at(-1).routes, routes);
 });
 
-test("only staging says where it runs, because only its database has a known place", () => {
+test("in this repo only staging says where it runs, because only its database has a known place", () => {
   const config = readConfig(new URL("../wrangler.jsonc", import.meta.url));
   assert.deepEqual(config.env.staging.placement, { region: "aws:us-west-2" });
-  assert.equal(config.placement, undefined, "an install's database can be anywhere");
+  assert.equal(config.placement, undefined, "the deploy looks where the database is");
+  assert.equal(readRegion(config.vars.TEAM_REGION), null);
+});
+
+const IDS = ({ wentLive }) => wentLive().d1_databases.map(({ database_id: id }) => id);
+/** As the Deploy button leaves it: two databases that Cloudflare made somewhere, and an empty Worker. */
+const button = (t, { answer = "Western Europe", main = {}, search = {}, ...more } = {}) => world(t, {
+  versions: { old: { resources: { bindings: [] } } }, databases: ["groundroot-db", "groundroot-search"], settings: { vars: { TEAM_REGION: answer } },
+  inside: { "groundroot-db": { region: "wnam", things: 0, ...main }, "groundroot-search": { region: "wnam", things: 0, ...search } }, ...more,
+});
+const MOVED = ["groundroot-db-weur-12345671", "groundroot-search-weur-12345672"];
+
+test("each answer makes both databases in that region, and the app runs beside them", async (t) => {
+  for (const [code, { label, runs }] of Object.entries(REGIONS)) {
+    const one = world(t, { placeholders: true, installed: false });
+    await one.start({ region: code });
+    assert.deepEqual(one.made(), [["groundroot-db", code], ["groundroot-search", code]]);
+    assert.deepEqual(one.wentLive().placement, { region: runs });
+    assert.ok(one.state.said.includes(`Your data is kept in this region: ${label}.`));
+  }
+  const unsure = world(t, { placeholders: true, installed: false });
+  await unsure.start({ region: null });
+  assert.deepEqual(unsure.made(), [["groundroot-db", undefined], ["groundroot-search", undefined]]);
+  assert.deepEqual(unsure.wentLive().placement, { region: "aws:us-west-2" }, "beside wherever Cloudflare put it");
+});
+
+test("if Cloudflare puts it somewhere else, the deploy says where, and runs the app there", async (t) => {
+  const other = world(t, { placeholders: true, installed: false, lands: "apac" });
+  await other.start({ region: "oc" });
+  assert.ok(other.state.said.some((line) => /kept in this region: Asia\. You asked for Australia and New Zealand\./.test(line)));
+  assert.deepEqual(other.wentLive().placement, { region: "aws:ap-southeast-1" });
+  assert.equal(other.made().length, 2, "it isn't tried again and again");
+});
+
+test("the app runs near its database after an upgrade too, and an owner's own choice stays", async (t) => {
+  const inside = { "groundroot-db": { region: "apac", colo: "NRT", things: 40 } };
+  const upgrade = world(t, { inside });
+  await upgrade.start();
+  assert.deepEqual(upgrade.wentLive().placement, { region: "aws:ap-northeast-1" });
+  for (const placement of [{ region: "gcp:us-east4" }, { mode: "off" }, { mode: "smart" }]) {
+    const own = world(t, { inside, settings: { placement } });
+    await own.start();
+    assert.deepEqual(own.wentLive().placement, placement);
+  }
+  const silent = world(t);
+  assert.equal((await silent.start()).checked, true);
+  assert.equal(silent.wentLive().placement, undefined);
+  assert.ok(silent.state.said.some((line) => /didn't say where the database is/.test(line)));
+  // A copy near the deploy says nothing about the database itself.
+  const copy = world(t, { inside: { "groundroot-db": { region: "weur", things: 40, primary: false } } });
+  await copy.start();
+  assert.equal(copy.wentLive().placement, undefined);
+});
+
+test("a place that Cloudflare refuses doesn't stop the deploy", async (t) => {
+  const { state, start } = world(t, { inside: { "groundroot-db": { region: "weur", things: 40 } }, fail: { "wrangler deploy ": { code: 1, output: "invalid placement region" } } });
+  await assert.rejects(start(), /The deploy failed/);
+  const tries = state.commands.filter((line) => line.startsWith("wrangler")).flatMap((line, i) => (line.startsWith("wrangler deploy ") ? [state.configs[i].placement] : []));
+  assert.deepEqual(tries, [{ region: "aws:eu-west-3" }, undefined]);
+});
+
+test("empty databases from the Deploy button are left aside for new ones in the right region, and every later deploy finds those", async (t) => {
+  const first = button(t);
+  await first.start();
+  assert.deepEqual(first.made(), MOVED.map((name) => [name, "weur"]));
+  assert.deepEqual(IDS(first), MOVED.map(first.idOf));
+  assert.deepEqual(first.wentLive().placement, { region: "aws:eu-west-3" });
+  assert.ok(first.state.said.some((line) => /It's empty, so this install uses groundroot-db-weur-12345671 instead\. We delete nothing/.test(line)));
+
+  // wrangler.jsonc still names the empty ones. The new version is connected to the others.
+  first.state.versions.new = { resources: { bindings: [{ type: "d1", name: "DB", database_id: first.idOf(MOVED[0]) }, { type: "d1", name: "SEARCH", id: first.idOf(MOVED[1]) }] } };
+  await first.start();
+  assert.deepEqual(IDS(first), MOVED.map(first.idOf));
+  assert.equal(first.made().length, 2);
+
+  // Without an answer, or where they already are, nothing moves.
+  for (const more of [{ answer: "Not sure" }, { answer: "North America, west" }]) {
+    const stays = button(t, more);
+    await stays.start();
+    assert.deepEqual([stays.made(), IDS(stays)], [[], ["groundroot-db", "groundroot-search"].map(stays.idOf)]);
+  }
+});
+
+test("a database that holds anything, or may hold something, is never replaced", async (t) => {
+  const unreadable = [{ code: 1, output: "boom" }, { code: 0, stdout: "sorry" }, { code: 0, stdout: "[]" }, { code: 0, stdout: '[{"results":[],"meta":{"served_by_region":"WNAM"}}]' }, { code: 0, stdout: '[{"results":[{"things":"0"}],"meta":{"served_by_region":"WNAM"}}]' }, { code: 0, stdout: '[{"results":[{"things":0}]}]' }];
+  const cases = [{ main: { things: 1 } }, { search: { things: 1 } }, { main: { region: null } }, { main: { region: "moon" } }, { search: { primary: false } }, ...unreadable.map((answer) => ({ fail: { "wrangler d1 execute DB --remote --json": answer } })), { fail: { "wrangler d1 execute SEARCH --remote --json": unreadable[0] } }];
+  for (const one of cases) {
+    const kept = button(t, one);
+    await kept.start();
+    assert.deepEqual([kept.made(), IDS(kept)], [[], ["groundroot-db", "groundroot-search"].map(kept.idOf)], JSON.stringify(one));
+    assert.ok(kept.state.said.some((line) => /databases stay as they are/.test(line)));
+  }
+  // An upgrade never moves anything, even if someone writes an answer later and the database looks empty.
+  const upgrade = world(t, { settings: { vars: { TEAM_REGION: "Asia" } }, inside: { "groundroot-db": { region: "wnam", things: 0 }, "groundroot-search": { region: "wnam", things: 0 } } });
+  await upgrade.start();
+  assert.deepEqual(upgrade.made(), []);
+  assert.equal(readConfig(join(upgrade.root, "wrangler.jsonc")).d1_databases[0].database_id, IDS(upgrade)[0]);
+});
+
+test("when two databases could be the one with the data, the deploy stops before it touches either", async (t) => {
+  const databases = ["groundroot-db", "groundroot-search", ...MOVED];
+  const stops = async (one) => {
+    await assert.rejects(one.start(), /can't tell which one holds your data.*nothing changed/);
+    for (const change of ["d1 create", "migrations apply", "wrangler deploy "]) assert.ok(!one.ran(change), change);
+  };
+  await stops(button(t, { databases, main: { things: 40 } }));
+  await stops(button(t, { databases, fail: { "wrangler d1 execute DB --remote --json": { code: 1, output: "boom" } } }));
+  await stops(world(t, { databases, versions: { old: { resources: { bindings: [{ type: "d1", name: "DB", database_id: "a-third-one" }] } } } }));
+  // The running version uses the one in the settings, so the other one is the spare.
+  const fine = world(t, { databases });
+  await fine.start();
+  assert.deepEqual(IDS(fine), ["groundroot-db", "groundroot-search"].map(fine.idOf));
+});
+
+test("a first try that broke off after making one database goes on with it", async (t) => {
+  const fail = { [`wrangler d1 create ${MOVED[1]}`]: { code: 1, output: "boom" } };
+  const broken = button(t, { fail });
+  await assert.rejects(broken.start(), /couldn't be made, so we stopped/);
+  delete fail[`wrangler d1 create ${MOVED[1]}`];
+  const names = [...broken.state.databases];
+  const again = button(t, { databases: names });
+  again.state.inside[MOVED[0]] = { region: "weur", things: 0 };
+  await again.start();
+  assert.deepEqual(again.made(), [[MOVED[1], "weur"]]);
+  assert.deepEqual(IDS(again), MOVED.map(again.idOf));
+});
+
+test("a second database is made beside the first one, whatever the answer", async (t) => {
+  const half = world(t, { placeholders: true, installed: false, databases: ["groundroot-db"], inside: { "groundroot-db": { region: "eeur", things: 0 } } });
+  await half.start({ region: "oc" });
+  assert.deepEqual(half.made(), [["groundroot-search", "eeur"]]);
+});
+
+test("a database under another name stays in use, because the running version has it", async (t) => {
+  const mine = { resources: { bindings: [{ type: "d1", name: "DB", database_id: "uuid-of-groundroot-db-weur" }, { type: "d1", name: "SEARCH", database_id: "uuid-of-groundroot-search-weur" }] } };
+  const moved = world(t, { placeholders: true, versions: { old: mine }, databases: ["groundroot-db", "groundroot-search", "groundroot-db-weur", "groundroot-search-weur"] });
+  await moved.start();
+  assert.deepEqual(IDS(moved), ["uuid-of-groundroot-db-weur", "uuid-of-groundroot-search-weur"]);
+});
+
+test("when the database of the running version can't be found, no empty one takes its place", async (t) => {
+  const mine = { resources: { bindings: [{ type: "d1", name: "DB", database_id: "gone" }, { type: "d1", name: "SEARCH", database_id: "uuid-of-groundroot-search" }] } };
+  for (const databases of [["groundroot-search"], ["groundroot-db", "groundroot-search"]]) {
+    const lost = world(t, { placeholders: true, versions: { old: mine }, databases });
+    await assert.rejects(lost.start(), /isn't in your account's list, so we stopped\. Nothing changed/);
+    for (const change of ["d1 create", "migrations apply", "wrangler deploy "]) assert.ok(!lost.ran(change), change);
+  }
+});
+
+test("an answer that we don't know stops a first install before anything is made, and no upgrade", async (t) => {
+  const first = button(t, { answer: "the moon" });
+  await assert.rejects(first.start(), /TEAM_REGION is "the moon".*Nothing was changed.*Western Europe/);
+  for (const change of ["d1 create", "migrations apply", "wrangler deploy "]) assert.ok(!first.ran(change), change);
+  assert.equal((await world(t, { settings: { vars: { TEAM_REGION: "the moon" } } }).start()).checked, true);
+});
+
+test("nothing in the deploy can delete a database", () => {
+  const text = readFileSync(new URL("./deploy.mjs", import.meta.url), "utf8") + readFileSync(new URL("./install.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(text, /"d1",\s*"delete"|\bDROP\b|DELETE FROM/i);
 });

@@ -1,9 +1,18 @@
 import { useNavigate } from "react-router";
+import { REGIONS } from "../../core/regions.ts";
 import { call } from "../api.ts";
 import { LearnForm, useLearn } from "../learn.tsx";
 import { Button, ErrorNote, Load, PageHead } from "../parts.tsx";
 import { useSignedIn } from "../session.tsx";
-import { useAction } from "../use.ts";
+import { useAction, useLoad } from "../use.ts";
+
+const MOVE = "https://github.com/sneurgaonkar/groundroot/blob/main/docs/runbook.md#move-the-data-to-another-region";
+
+/** Said here, because moving is easy only while nothing is in it. Without an answer there is nothing to say, and Health says more. */
+function Kept() {
+  const region = useLoad("health").data?.place.region;
+  return region && <p className="muted">Your data is kept in this region: {REGIONS[region]}. Pages open quickest for people near there. If that's the wrong part of the world, <a href={MOVE} target="_blank" rel="noopener noreferrer">move it<span className="hidden"> (opens a new tab)</span></a> now, while it's still empty.</p>;
+}
 
 export default function Welcome() {
   const { workspace, modules, isOwner, person, sampleLoaded, refresh, say } = useSignedIn();
@@ -26,6 +35,7 @@ export default function Welcome() {
             {canLoad && <Button busy={busy} busyLabel="Loading the sample. This can take a minute…" onClick={() => void run(async () => { await call("loadSample"); await refresh(); }).then((ok) => { if (ok) leave(); })}>Load the sample company</Button>}
             {!busy && <Button kind={canLearn ? "plain" : "main"} onClick={() => leave()}>{canLearn ? "Start empty" : "Open Groundroot"}</Button>}
           </div>
+          {isOwner && !sampleLoaded && <Kept />}
         </div>
       </div>
     </>

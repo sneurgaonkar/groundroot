@@ -1,7 +1,8 @@
 // Puts Groundroot live, for a first install, an upgrade and the maintainer's
 // staging and production alike. In order: build, find the databases, note the
 // restore point, change the databases, deploy, check the live app, and put the
-// previous version back if the check fails. Nothing here ever deletes data.
+// previous version back if the check fails. Nothing here ever deletes data, and
+// no database is ever deleted or swapped for another once anything is in it.
 //   npm run deploy
 //   npm run deploy -- --env staging --smoke
 import { spawn } from "node:child_process";
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addressState, cleanHost, isApp } from "./address.mjs";
 import { isPlaceholder, readConfig, section } from "./config.mjs";
+import { CHOICES, placeBeside, readRegion, regionOf, REGIONS } from "./regions.mjs";
 import { smoke } from "./smoke.mjs";
 
 /** Holds real database IDs for the length of one deploy. Git ignores it. */
@@ -24,6 +26,11 @@ export const UPDATE_BRANCH = "groundroot-update/";
 /** The alert that the owner sees on Home, and in Slack if that is connected. Both are safe to repeat. */
 export const UPGRADE_FAILED = "INSERT INTO alerts (id, kind, subject, opened_at) VALUES (lower(hex(randomblob(16))), 'upgrade_failed', '', CAST(unixepoch('subsec') * 1000 AS INTEGER)) ON CONFLICT DO NOTHING";
 export const UPGRADE_WORKED = "UPDATE alerts SET closed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE kind = 'upgrade_failed' AND closed_at IS NULL";
+
+/** One question for both: where the database is, and whether anything is in it. Cloudflare's own tables don't count. */
+export const LOOK = "SELECT count(*) AS things FROM sqlite_master WHERE substr(name, 1, 4) <> '_cf_' AND substr(name, 1, 7) <> 'sqlite_'";
+/** The name of a database that takes the place of an empty one. It says which one, so that every later deploy finds it again. */
+const beside = ({ database_name: name, database_id: id }, region) => `${name}-${region}-${id.slice(0, 8)}`;
 
 /** What happened, then what to do next. Shown as it is, without a stack trace. */
 export class DeployError extends Error {}
@@ -99,7 +106,7 @@ export async function checkHealth({ url, version, fetch, sleep, tries, inARow = 
  * `run(command, args, { env, quiet })` answers { code, output, stdout }. Everything that
  * touches the outside comes in as a parameter, so the tests can play each failure.
  */
-export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, /** An address of their own, beside the free one. */ domain = null, /** A person said yes to taking over an address that is in use. */ mayReplace = false, resolver, run, fetch, sleep, say }) {
+export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, /** Where the team works, or null for "not sure". Without it, TEAM_REGION in wrangler.jsonc says so. */ region, /** An address of their own, beside the free one. */ domain = null, /** A person said yes to taking over an address that is in use. */ mayReplace = false, resolver, run, fetch, sleep, say }) {
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const config = readConfig(join(root, "wrangler.jsonc"));
   const settings = section(config, environment);
@@ -132,26 +139,125 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
       id,
       // The Deploy button first makes an empty Worker. Going back to that helps nobody.
       isGroundroot: bindings.some((binding) => binding.name === "DB"),
+      databases: Object.fromEntries(bindings.filter((binding) => binding.type === "d1").map((binding) => [binding.name, binding.database_id ?? binding.id])),
       secrets: bindings.filter((binding) => binding.type === "secret_text").map((binding) => binding.name),
     };
   }
 
-  /** The source repo has placeholder IDs. Find each database by name, or make it. */
+  /** Only a first install asks for it: later it's too late to choose. */
+  function wantedRegion() {
+    if (region !== undefined) return region;
+    const text = settings.vars?.TEAM_REGION;
+    const found = readRegion(text);
+    if (found === undefined) throw new DeployError(`TEAM_REGION is "${text}", and we don't know that place. Nothing was changed. In wrangler.jsonc, write one of these: ${CHOICES.join(" / ")}. Then run the deploy again.`);
+    return found;
+  }
+
+  /** Where a database is, and if it's surely empty. Anything we can't read counts as not empty. */
+  async function look(binding) {
+    const seen = await wrangler(["d1", "execute", binding, "--remote", "--json", "--yes", "--command", LOOK], quiet);
+    const unknown = { region: null, colo: null, isEmpty: false };
+    if (seen.code !== 0) return unknown;
+    try {
+      const [{ results, meta }] = parseJson(seen.stdout);
+      const isEmpty = results.length === 1 && results[0].things === 0;
+      return meta?.served_by_primary === false ? { ...unknown, isEmpty } : { region: regionOf(meta?.served_by_region), colo: meta?.served_by_colo ?? null, isEmpty };
+    } catch {
+      return unknown; // not an answer we can read, which is the same as none
+    }
+  }
+
+  const listDatabases = async () => parseJson((await must(["d1", "list", "--json"], "We couldn't list your databases, so we stopped. Nothing changed.", quiet)).stdout);
+  async function makeDatabase(name, near) {
+    say(`Making the database ${name}${near ? `, in or near this region: ${REGIONS[near].label}` : ""}.`);
+    await must(["d1", "create", name, ...(near ? [`--location=${near}`] : []), "--update-config=false"], `The database ${name} couldn't be made, so we stopped. The app wasn't touched.`);
+    const id = (await listDatabases()).find((database) => database.name === name)?.uuid;
+    if (isPlaceholder(id)) throw new DeployError(`We couldn't find the ID of the database ${name}, so we stopped. Run the deploy again.`);
+    return id;
+  }
+
+  /**
+   * Finds the databases of this install, or makes them. The source repo has
+   * placeholder IDs, and the Deploy button puts in the IDs of two that Cloudflare made.
+   */
+  let resolved = false;
   async function resolveDatabases() {
-    const missing = settings.d1_databases.filter((database) => isPlaceholder(database.database_id));
-    if (missing.length === 0) return;
-    const listDatabases = async () => parseJson((await must(["d1", "list", "--json"], "We couldn't list your databases, so we stopped. Nothing changed.", quiet)).stdout);
-    let existing = await listDatabases();
-    for (const { database_name: name } of missing) {
-      if (existing.some((database) => database.name === name)) continue;
-      say(`Making the database ${name}.`);
-      await must(["d1", "create", name, "--update-config=false"], `The database ${name} couldn't be made, so we stopped. The app wasn't touched.`);
-      existing = await listDatabases();
+    if (resolved) return;
+    const all = settings.d1_databases;
+    const running = previous?.isGroundroot ? previous.databases : null;
+    if (!all.every(({ binding, database_id: id }) => !isPlaceholder(id) && running?.[binding] === id)) {
+      const existing = await listDatabases();
+      const own = [];
+      for (const database of all) if (!isPlaceholder(database.database_id) && !(await useStandIn(database, running, existing))) own.push(database);
+      for (const database of all.filter(({ database_id: id }) => isPlaceholder(id))) {
+        // What the running version uses holds the data, whatever its name is. A new one in its place would look like lost data.
+        const used = running?.[database.binding];
+        const found = existing.find(({ name, uuid }) => (used ? uuid === used : name === database.database_name));
+        if (used && !found) throw new DeployError(`The running version uses a database for ${database.binding} that isn't in your account's list, so we stopped. Nothing changed. If someone deleted it, act soon: Cloudflare keeps a deleted one for 7 days. Otherwise, run the deploy again in a few minutes.`);
+        if (found) database.database_id = found.uuid;
+      }
+      useChangedConfig();
+      if (!previous?.isGroundroot && own.length > 0) await moveEmpty(own, wantedRegion());
+      // One that is there already decides, because the two belong together.
+      const there = all.find((database) => !isPlaceholder(database.database_id));
+      const toMake = all.filter(({ database_id: id }) => isPlaceholder(id));
+      const near = toMake.length === 0 ? null : there ? (await look(there.binding)).region : wantedRegion();
+      for (const database of toMake) database.database_id = await makeDatabase(database.database_name, near);
+      useChangedConfig();
     }
-    for (const database of missing) {
-      database.database_id = existing.find(({ name }) => name === database.database_name)?.uuid;
-      if (isPlaceholder(database.database_id)) throw new DeployError(`We couldn't find the ID of the database ${database.database_name}, so we stopped. Run the deploy again.`);
+    resolved = true;
+  }
+
+  /**
+   * An earlier deploy may have made a database in the right region, in place of this empty one.
+   * It counts only if the running version uses it or, before anything runs, if this one is surely empty.
+   */
+  async function useStandIn(database, running, existing) {
+    const standIn = existing.find(({ name }) => Object.keys(REGIONS).some((code) => name === beside(database, code)));
+    if (!standIn) return false;
+    const used = running?.[database.binding];
+    if (running && used === database.database_id) return false;
+    const isIt = running ? used === standIn.uuid : !existing.some(({ uuid }) => uuid === database.database_id) || (await look(database.binding)).isEmpty;
+    if (!isIt) {
+      throw new DeployError(`There are two databases for ${database.binding}, ${database.database_name} and ${standIn.name}, and we can't tell which one holds your data. So we stopped, and nothing changed. In Cloudflare, open D1 and look which one has tables. If the other one is empty and you don't need it, delete it there, then run the deploy again.`);
     }
+    database.database_id = standIn.uuid;
+    return true;
+  }
+
+  /**
+   * Cloudflare's Deploy button asks nobody where the database should be, and a
+   * region can't be changed. So on a first install, and only while nothing is in
+   * them, new ones are made in the right region. The empty ones stay where they are.
+   */
+  async function moveEmpty(databases, wanted) {
+    if (!wanted) return;
+    const seen = [];
+    for (const database of databases) seen.push({ database, ...(await look(database.binding)) });
+    const elsewhere = seen.filter((one) => one.region !== wanted);
+    if (elsewhere.length === 0) return;
+    if (!seen.every((one) => one.isEmpty && one.region)) {
+      say(`You asked for ${REGIONS[wanted].label}. The databases stay as they are, because something is in them or we couldn't tell. docs/runbook.md says how to move them.`);
+      return;
+    }
+    for (const { database } of elsewhere) {
+      const name = beside(database, wanted);
+      database.database_id = await makeDatabase(name, wanted);
+      say(`Cloudflare had put ${database.database_name} in another region. It's empty, so this install uses ${name} instead. We delete nothing: if you don't want to keep the empty one, delete it in Cloudflare.`);
+    }
+  }
+
+  /** Runs the app beside its database, because a page asks it several times. An owner's own choice stays. */
+  let placedByUs = false;
+  async function placeApp() {
+    const { region: found, colo } = await look("DB");
+    const wanted = previous?.isGroundroot ? null : wantedRegion();
+    if (!found) say("Cloudflare didn't say where the database is. Everything works, but the app may run far from it, which makes pages slower. The next deploy looks again.");
+    else if (wanted && wanted !== found) say(`Your data is kept in this region: ${REGIONS[found].label}. You asked for ${REGIONS[wanted].label}. Cloudflare takes that as a wish and picks the nearest place it has.`);
+    else say(`Your data is kept in this region: ${REGIONS[found].label}.`);
+    if (!found || settings.placement) return;
+    settings.placement = { region: placeBeside(found, colo) };
+    placedByUs = true;
     useChangedConfig();
   }
 
@@ -267,8 +373,10 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (short.length > 0) {
       throw new DeployError(`${short.map((name) => `${name} is too short: it needs at least ${SECRETS[name]} characters.`).join("\n")}\nNothing was changed. Save a longer random value where this deploy gets its keys, then run it again.`);
     }
+    if (!previous?.isGroundroot) wantedRegion(); // An answer we don't understand stops here, before anything is made.
     await connectDomain(previous);
     await resolveDatabases();
+    await placeApp();
 
     // Written down before anything changes. docs/restore.md says how to use it.
     const info = await wrangler(["d1", "time-travel", "info", "DB", "--json"], quiet);
@@ -296,6 +404,12 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     if (deployed.code !== 0 && settings.vectorize?.length > 0 && /vectorize/i.test(deployed.output)) {
       say("Cloudflare didn't accept the search index, so this version goes live without the search by meaning.");
       settings.vectorize = [];
+      useChangedConfig();
+      deployed = await putLive();
+    }
+    if (deployed.code !== 0 && placedByUs && /placement/i.test(deployed.output)) {
+      say("Cloudflare didn't accept the place beside the database, so it picks where the app runs. Pages may be slower.");
+      delete settings.placement;
       useChangedConfig();
       deployed = await putLive();
     }
@@ -362,6 +476,14 @@ export function runCommand(command, args, { env, quiet = false } = {}) {
   });
 }
 
+/** GitHub passes a variable that nobody set as an empty one. Undefined leaves it to wrangler.jsonc. */
+function regionFrom(text) {
+  if (!text) return undefined;
+  const region = readRegion(text);
+  if (region === undefined) throw new DeployError(`TEAM_REGION is "${text}", and we don't know that place. Nothing was changed. Use one of these: ${CHOICES.join(" / ")}.`);
+  return region;
+}
+
 /** Empty when nobody set one, which is how GitHub passes a missing variable. */
 function domainFrom(text) {
   if (!text) return null;
@@ -384,6 +506,7 @@ async function main() {
     environment,
     withSmoke: args.includes("--smoke"),
     secrets: process.env,
+    region: regionFrom(process.env.TEAM_REGION),
     domain: domainFrom(process.env.APP_DOMAIN),
     run: runCommand,
     fetch: globalThis.fetch,

@@ -35,8 +35,8 @@ function world(t, { accounts = ONE, signedIn = true, live = false, databases = [
         throw new Error(`unexpected: ${line}`);
       },
       parts: {
-        deploy: async ({ secrets, domain, mayReplace }) => {
-          state.app.push({ secrets, domain, mayReplace });
+        deploy: async ({ secrets, region, domain, mayReplace }) => {
+          state.app.push({ secrets, region, domain, mayReplace });
           state.databases.push("groundroot-db");
           if (appFail && state.app.length === 1) { state.live = true; throw new DeployError("The deploy failed."); }
           state.live = true;
@@ -54,12 +54,13 @@ function world(t, { accounts = ONE, signedIn = true, live = false, databases = [
 }
 
 test("a first install asks little, makes the keys, and says what to do next", async (t) => {
-  const { home, state, go, last } = world(t, { signedIn: false, answers: ["groundroot.example.com", "y", "docs.example.com", ""] });
+  const { home, state, go, last } = world(t, { signedIn: false, answers: ["3", "groundroot.example.com", "y", "docs.example.com", ""] });
   const done = await go();
   assert.equal(state.logins, 1);
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID, "acc-1");
   assert.deepEqual([done.url, done.docsUrl], ["https://groundroot.example.com", "https://docs.example.com"]);
-  const [{ secrets }] = state.app;
+  const [{ secrets, region }] = state.app;
+  assert.equal(region, "weur");
   assert.ok(secrets.SETUP_CODE.length >= 12 && secrets.ENCRYPTION_SECRET.length >= 32);
   if (process.platform !== "win32") assert.equal(statSync(join(home, "keys.txt")).mode & 0o777, 0o600);
   assert.ok(last().includes(secrets.SETUP_CODE));
@@ -67,7 +68,7 @@ test("a first install asks little, makes the keys, and says what to do next", as
 });
 
 test("a second run upgrades with the same keys and addresses, and asks once", async (t) => {
-  const { state, go, person, last } = world(t, { answers: ["groundroot.example.com", "y", "", ""] });
+  const { state, go, person, last } = world(t, { answers: ["", "groundroot.example.com", "y", "", ""] });
   await go();
   person.push("");
   await go();
@@ -89,16 +90,16 @@ test("with --yes nobody is asked, and no docs are made public unless the command
 });
 
 test("an address that is in use is taken only after the word replace", async (t) => {
-  const kept = world(t, { taken: ["www.example.com"], answers: ["www.example.com", "y", "groundroot.example.com", "n", ""] });
+  const kept = world(t, { taken: ["www.example.com"], answers: ["", "www.example.com", "y", "groundroot.example.com", "n", ""] });
   await kept.go();
   assert.deepEqual([kept.state.app[0].domain, kept.state.app[0].mayReplace], ["groundroot.example.com", false]);
-  const replaced = world(t, { taken: ["www.example.com"], answers: ["www.example.com", "replace", "n", ""] });
+  const replaced = world(t, { taken: ["www.example.com"], answers: ["", "www.example.com", "replace", "n", ""] });
   await replaced.go();
   assert.deepEqual([replaced.state.app[0].domain, replaced.state.app[0].mayReplace], ["www.example.com", true]);
 });
 
 test("a wrong address, or one that isn't on Cloudflare, is asked again", async (t) => {
-  const { state, go } = world(t, { answers: ["not an address", "app.elsewhere.example", "", "", ""] });
+  const { state, go } = world(t, { answers: ["", "not an address", "app.elsewhere.example", "", "", ""] });
   await go();
   assert.equal(state.app[0].domain, null);
   assert.ok(state.said.some((line) => /isn't on a domain that Cloudflare looks after/.test(line)));
@@ -142,7 +143,7 @@ test("docs that fail don't hide that the app is fine, and the next run tries the
 
 test("more than one Cloudflare account: the person picks, and it is remembered", async (t) => {
   const accounts = [...ONE, { id: "acc-2", name: "Second" }];
-  const { state, go } = world(t, { accounts, answers: ["5", "2", "", "", ""] });
+  const { state, go } = world(t, { accounts, answers: ["5", "2", "", "", "", ""] });
   await go();
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID, "acc-2");
   await go({ yes: true });
@@ -151,10 +152,39 @@ test("more than one Cloudflare account: the person picks, and it is remembered",
   await assert.rejects(world(t).go({ yes: true }, { CLOUDFLARE_ACCOUNT_ID: "other" }), /not to the account/);
 });
 
+test("where the team works is asked once, before the database is made", async (t) => {
+  const { state, go, person } = world(t, { answers: ["9", "Europe", "6", "", "", ""] });
+  await go();
+  assert.equal(state.app[0].region, "oc");
+  assert.match(state.asked[0], /Where does most of your team work\?/);
+  assert.equal(state.said.filter((line) => /isn't one of the numbers/.test(line)).length, 2);
+  const asked = state.asked.length;
+  person.push("");
+  await go();
+  assert.deepEqual(state.asked.slice(asked).filter((question) => /team work/.test(question)), []);
+
+  const quiet = world(t);
+  await quiet.go({ yes: true, region: "apac" });
+  assert.equal(quiet.state.app[0].region, "apac");
+  await quiet.go({ yes: true, region: "weur" });
+  assert.ok(quiet.state.said.some((line) => /stays in its region/.test(line)));
+  const unsure = world(t);
+  await unsure.go({ yes: true });
+  assert.equal(unsure.state.app[0].region, null);
+});
+
+test("an install whose database was moved is still found", async (t) => {
+  const { state, go } = world(t, { live: true, databases: ["groundroot-db-weur"] });
+  await go({ yes: true });
+  assert.equal(state.app.length, 1);
+});
+
 test("options and the key file are checked", (t) => {
   assert.deepEqual(readOptions(["--yes", "--domain", "https://App.example.com", "--docs", "free"]), { yes: true, domain: "app.example.com", docs: "free" });
   assert.deepEqual(readOptions(["--no-docs"]), { yes: false, docs: null });
-  for (const wrong of [["--domain"], ["--domain", "--yes"], ["--docs", "no spaces"], ["--force"]]) assert.throws(() => readOptions(wrong), DeployError);
+  assert.deepEqual(readOptions(["--region", "Western Europe"]), { yes: false, region: "weur" });
+  assert.deepEqual(readOptions(["--region", "not sure"]), { yes: false, region: null });
+  for (const wrong of [["--region"], ["--region", "the moon"], ["--domain"], ["--domain", "--yes"], ["--docs", "no spaces"], ["--force"]]) assert.throws(() => readOptions(wrong), DeployError);
   const home = mkdtempSync(join(tmpdir(), "groundroot-install-test-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   writeFileSync(join(home, "keys.txt"), "SETUP_CODE=abc\n");
