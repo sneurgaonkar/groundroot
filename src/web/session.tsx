@@ -51,7 +51,8 @@ export function SessionProvider({ loading, failed, children }: { loading: ReactN
   const [turn, setTurn] = useState(0);
   const accept = useCallback((next: Session) => {
     const [was, is] = [whoOf(last.current), whoOf(next)];
-    if (was !== is || last.current?.sampleLoaded !== next.sampleLoaded) forget();
+    // What was started before the first answer belongs to the same person: the same cookie went with both.
+    if (last.current && (was !== is || last.current.sampleLoaded !== next.sampleLoaded)) forget();
     if (was && is && was !== is) setTurn((n) => n + 1);
     last.current = next;
     setSession(next);

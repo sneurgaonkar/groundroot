@@ -166,6 +166,24 @@ The history of deals that is kept ready takes 5 MB.
 
 Lines of calls are the largest, but they stop growing: transcripts are deleted after 180 days unless you choose otherwise, and the test keeps all 10,000 calls. Daily numbers and CRM activities are never deleted, so they grow for good, by about 66 and 62 MB a year here. If everything grew at this pace and nothing were ever deleted, the 10 GB would last for more than 20 years. A company with ten times the calls and activities would get there in a few years.
 
+### With the distance
+
+Measured on January 1, 2027, with `LOAD_DISTANCE_MS=5 LOAD_PARTS=pages LOAD_TIMES=20`. Every trip to the database took 5 milliseconds longer, as it does on Cloudflare. It had the full size, but measured only 20 times each, and for a few minutes other tests ran beside it. All pages stayed under the target of 1.5 seconds. These were the slowest:
+
+| What | Target | Measured | Result |
+| --- | --- | --- | --- |
+| A campaign's report | 1.5 | 1.11 | Pass |
+| Voices, half a year | 1.5 | 0.87 | Pass |
+| Ask, with 200 saved answers | 1.5 | 0.76 | Pass |
+| Write, a draft | 1.5 | 0.73 | Pass |
+| Follow-ups | 1.5 | 0.71 | Pass |
+| Signals | 1.5 | 0.65 | Pass |
+| Voices, 4 weeks | 1.5 | 0.59 | Pass |
+| Numbers, open pipeline and its rows | 1.5 | 0.56 | Pass |
+| Home | 1.5 | 0.39 | Pass |
+
+A page asks the database at most six times in a row, and a test keeps it so: `test/trips.test.ts`.
+
 ## What this can't show
 
 Your computer isn't Cloudflare. A pass here means that the app's own work is small enough, not that every install is this fast.

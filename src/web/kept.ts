@@ -16,7 +16,7 @@ const MOST = 60;
  */
 const NEVER_KEPT: ReadonlySet<Key> = new Set<Key>(["connectionChoices", "signupRules", "copyOut", "calendars", "channels", "tables", "callChoices", "draft", "libraryFile", "document"]);
 
-const kept = new Map<string, { data: unknown; at: number }>();
+const kept = new Map<string, { data: unknown; at: number; /** Nobody has seen it yet. */ early: boolean }>();
 let times = 0;
 
 /** The same question has the same name. */
@@ -34,10 +34,10 @@ export function look(name: string): unknown {
 }
 
 /** `since` is what `forgotten` said when the question was sent. */
-export function keep(key: Key, name: string, data: unknown, since: number): void {
+export function keep(key: Key, name: string, data: unknown, since: number, early = false): void {
   if (NEVER_KEPT.has(key) || since !== times) return;
   kept.delete(name); // it moves to the end
-  kept.set(name, { data, at: Date.now() });
+  kept.set(name, { data, at: Date.now(), early });
   if (kept.size > MOST) kept.delete(kept.keys().next().value!);
 }
 
@@ -49,4 +49,30 @@ export function keep(key: Key, name: string, data: unknown, since: number): void
 export function forget(): void {
   times++;
   kept.clear();
+  coming.clear();
+}
+
+// --- Started early, for a page that someone is about to open ---
+
+const JUST_NOW_MS = 10_000;
+const coming = new Map<string, Promise<unknown>>();
+
+/** Asks once, and not for what this tab got a moment ago or is waiting for. */
+export function start(key: Key, name: string, ask: () => Promise<unknown>): void {
+  if (coming.has(name) || NEVER_KEPT.has(key) || isNew(kept.get(name))) return;
+  const since = times, asking = ask();
+  coming.set(name, asking);
+  const arrived = () => { if (coming.get(name) === asking) coming.delete(name); };
+  // A failure isn't shown to someone who only pointed at a link. The page asks again when it opens, and shows it then.
+  asking.then((data) => { arrived(); keep(key, name, data, since, true); }, arrived);
+}
+/** What is on its way for this question, if it was started early. */
+export const onItsWay = (name: string): Promise<unknown> | undefined => coming.get(name);
+const isNew = (one: { at: number } | undefined): boolean => one !== undefined && Math.abs(Date.now() - one.at) < JUST_NOW_MS;
+/** Did the answer come in just before the page opened? Then it isn't asked for a second time. True only once. */
+export function justCame(name: string): boolean {
+  const one = kept.get(name);
+  if (!one?.early) return false;
+  one.early = false;
+  return isNew(one);
 }

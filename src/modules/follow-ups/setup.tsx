@@ -15,8 +15,8 @@ type Owner = Data["owners"][number];
 const KEY = "definition.follow_up";
 const BY_EMAIL = "";
 
-export function Setup() {
-  const loaded = useLoad("followupSetup");
+export function Setup({ came }: { came: Returns<"followupSetup"> | null }) {
+  const loaded = useLoad("followupSetup", undefined, undefined, true, came);
   return <Load from={loaded} name="who is who">{(data) => <div className="columns"><People data={data} reload={loaded.reload} /><Rules key={data.ruleFact} data={data} reload={loaded.reload} /></div>}</Load>;
 }
 

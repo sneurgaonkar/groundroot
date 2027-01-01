@@ -1,5 +1,6 @@
 import { z } from "zod";
+import { followupsView, ownActivity, setupView, teamActivity } from "../../core/api/followups.ts";
 
-/** Nothing: what is on these pages depends on who asks, so each page asks for it itself, through src/core/api/followups.ts. */
-export const output = z.object({});
+/** What the opened page starts with. The other parts are null. It depends on who asks, and someone else's is never in it. */
+export const output = z.object({ list: followupsView.nullable(), setup: setupView.nullable(), own: ownActivity.nullable(), team: teamActivity.nullable() });
 export type Body = z.output<typeof output>;

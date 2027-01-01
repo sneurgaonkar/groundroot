@@ -17,10 +17,10 @@ import { detailOf, KIND_ORDER, KINDS, kindsInWords, nameOf, type Item, type List
 const REFRESH_MS = 30 * 60_000;
 type Cleared = { item: string; name: string; said: string };
 
-export function FollowupList() {
+export function FollowupList({ came }: { /** The list that the page came with. */ came: List | null }) {
   const [query] = useSearchParams();
   const who = query.get("who") ?? undefined;
-  const loaded = useLoad("followups", { query: { who } });
+  const loaded = useLoad("followups", { query: { who } }, undefined, true, came);
   const { reload } = loaded;
   const [cleared, setCleared] = useState<Cleared | null>(null);
   // Only while someone is looking.

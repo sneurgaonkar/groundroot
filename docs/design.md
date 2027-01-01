@@ -97,7 +97,7 @@ Steps of 4: 4, 8, 12, 16, 24, 36. A page is at most 80 rem wide, and starts righ
 
 ## Every page has four more looks
 
-- **Loading:** gray shapes where the content will be. Never a spinner. A page that was open before is there at once, and what changed comes in by itself. `useLoad` does this. A form that starts from what was loaded must never start from an old answer, so its question is on the list in `src/web/kept.ts`.
+- **Loading:** gray shapes where the content will be. Never a spinner. A page that was open before is there at once, and what changed comes in by itself. `useLoad` does this. A page also starts to load when someone points at its link: `src/web/early.ts`. What a new page of its own asks for goes into `src/web/questions.ts`; the pages of a module need nothing. A form that starts from what was loaded must never start from an old answer, so its question is on the list in `src/web/kept.ts`.
 - **Empty:** what this page is for, and one button that gets you started.
 - **Error:** what happened, what to do next, and a button to try again. What still works stays on the page.
 - **Late:** the old data stays, with a label that says from when it is.
