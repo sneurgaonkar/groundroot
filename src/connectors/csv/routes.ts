@@ -10,10 +10,10 @@ import { startSync } from "../../sync/index.ts";
 import { openConnector } from "../index.ts";
 import { openSettings } from "../settings.ts";
 import { findSource, switchRoute } from "../switch.ts";
-import { TOOLS, type Upload } from "../tools.ts";
+import { readsSheet, TOOLS, type Upload } from "../tools.ts";
 import type { ObjectName, ToolKind } from "../types.ts";
 import { importUpload } from "./import.ts";
-import { clear, clearWaiting, discard, find } from "./store.ts";
+import { clear, clearWaiting, discard, find, SHEET_COPY } from "./store.ts";
 import { guessMatch } from "./table.ts";
 import { takeUpload } from "./upload.ts";
 
@@ -37,7 +37,7 @@ const uploadFile = route({
       const { columns, rows, examples } = await takeUpload(env, source.id, fileId, upload, request.body);
       await auditInsert(db, { actorId: actor.id, action: "upload.file", targetKind: "source", targetId: source.id, result: "ok", ipHash });
       // Only the newest upload waits. The imported one stays, because a sync may be reading it.
-      await clear(env, source.id, [fileId, settings.file?.id]);
+      await clear(env, source.id, [fileId, settings.file?.id, SHEET_COPY]);
       // What was said for the whole file last time wins over a heading that only looks right. The owner sees both before importing.
       const fixed = settings.fixed?.[query.object] ?? {};
       const match = guessMatch({ ...upload, columns: upload.columns.filter(({ name }) => !Object.hasOwn(fixed, name)) }, columns, settings.matches?.[query.object]);
@@ -80,8 +80,8 @@ const rejectedRows = route({
   ...API.rejectedRows,
   handler: async ({ env, db, params }) => {
     const source = await findSource(db, params.id);
-    const { file } = await openSettings(env, source);
-    return (file && (await find(env, source.id, file.id, "rejected"))) || { rows: [], more: 0 };
+    const id = readsSheet(source) ? SHEET_COPY : (await openSettings(env, source)).file?.id;
+    return (id && (await find(env, source.id, id, "rejected"))) || { rows: [], more: 0 };
   },
 });
 

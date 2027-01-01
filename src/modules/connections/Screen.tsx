@@ -16,7 +16,7 @@ import { Disconnect } from "./disconnect.tsx";
 import { LOGO } from "./logos.ts";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
-import { asRunning, choiceWords, bringsData, GROUPS, isAsked, isRunning, isUploadedCalls, SIGN } from "./words.ts";
+import { asRunning, choiceWords, bringsData, GROUPS, isAsked, isRunning, isUploadedCalls, readsSheets, SIGN } from "./words.ts";
 
 const POLL_MS = 3000;
 type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | Start };
@@ -92,7 +92,7 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
 
       {open && opened && (
         open.what === "disconnect" || open.what === "delete" ? <Disconnect tool={opened} startWith={open.what === "delete" ? "delete" : "keep"} onClose={close} refresh={refresh} />
-        : open.what === "rejected" ? <Rejected id={opened.connection!.id} onClose={close} />
+        : open.what === "rejected" ? <Rejected id={opened.connection!.id} sheet={opened.connection!.sheet !== null} onClose={close} />
         : open.what === "activity" ? <PickActivity tool={opened} activity={opened.connection!.activity!} onClose={close} refresh={refresh} />
         : <Connect tool={opened} start={open.what} onClose={close} refresh={refresh} wait={setWaiting} />
       )}
@@ -244,12 +244,13 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
-      {(connection.choice || connection.email || connection.newestDay || copied) && (
+      {(connection.choice || connection.sheet || connection.email || connection.newestDay || copied) && (
         <dl className="tool-facts">
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {copied && <div><dt>Activity it copies</dt><dd>{copied.length > 0 ? copied.join(", ") : "None"}</dd></div>}
           {written.length > 0 && <div><dt>What was written, for Ask</dt><dd>{written.join(", ")}</dd></div>}
+          {connection.sheet && <div><dt>Google Sheet</dt><dd>{connection.sheet.name}, tab {connection.sheet.tab}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
           {connection.newestDay && <div><dt>Newest day</dt><dd>{day(connection.newestDay.day)}</dd></div>}
         </dl>
@@ -260,7 +261,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
         </LateNote>
       )}
       {problem && <LateNote title={problem.what}>{problem.next}</LateNote>}
-      {state === "needs_choice" && <p>{choiceWords(tool).left}{connection.route === "csv" && " Until then, your file stays in use."}</p>}
+      {state === "needs_choice" && <p>{readsSheets(tool) ? "The key works. Pick the sheet, and loading starts." : choiceWords(tool).left}{connection.route === "csv" && " Until then, your file stays in use."}</p>}
       {state === "needs_file" && <p>No file has been read yet.</p>}
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
@@ -269,7 +270,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
       {sync?.status === "partial" && state !== "disconnected" && (
         <LateNote title="Some of the last update is missing.">
           {sync.missing} {sync.rowsSkipped > 0 && `${plural(sync.rowsSkipped, "record was", "records were")} left out.`}{" "}
-          {connection.route === "csv" && isOwner && <Button onClick={() => act("rejected")}>See which rows, and why</Button>}
+          {(connection.route === "csv" || connection.sheet) && isOwner && <Button onClick={() => act("rejected")}>See which rows, and why</Button>}
         </LateNote>
       )}
     </>
@@ -310,7 +311,7 @@ function Loading({ sync, first }: { sync: NonNullable<Connection["sync"]>; first
   );
 }
 
-const INSTEAD = { direct: "Use a key instead", csv: "Use a file instead" } as const;
+const instead = (tool: ToolShown, route: "direct" | "csv") => (route === "csv" ? "Use a file instead" : readsSheets(tool) ? "Read a Google Sheet" : "Use a key instead");
 
 /** The one thing to do next. The rest, which few people need, waits behind Manage. */
 function Actions({ tool, act, refresh, managing = false, manage, children }: ToolProps & { managing?: boolean; manage?: () => void; children?: ReactNode }) {
@@ -324,12 +325,14 @@ function Actions({ tool, act, refresh, managing = false, manage, children }: Too
   const state = connection?.state;
   const loading = isRunning(connection);
   const { change, pick } = choiceWords(tool);
+  const sheet = readsSheets(tool) && route === "direct";
 
   const connect = (label: string) => <Button kind={connection ? "main" : "plain"} label={`${label}: ${title}`} onClick={() => act(begin(route))}>{label}</Button>;
   const main = !connection ? connect(route === "csv" ? "Upload a file" : "Connect")
+    : state === "needs_choice" && readsSheets(tool) ? <Button kind="main" label={`Pick the sheet: ${title}`} onClick={() => act({ step: "sheet" })}>Pick the sheet</Button>
     : state === "needs_choice" ? <Button kind="main" label={`${pick}: ${title}`} onClick={() => act({ step: "choose" })}>{pick}</Button>
     : state === "needs_file" ? connect("Upload a file")
-    : state === "needs_attention" ? connect(route === "csv" ? "Upload a file" : "Connect again")
+    : state === "needs_attention" && !sheet ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : state === "disconnected" ? connect(route === "csv" ? "Upload a file" : "Connect again")
     : route === "csv" ? <Button label={`Upload a newer file: ${title}`} onClick={() => act({ step: "file" })}>Upload a newer file</Button>
     : isAsked(tool) ? <Link className="button" to="/m/signals/answers">Open AI answers</Link>
@@ -341,9 +344,10 @@ function Actions({ tool, act, refresh, managing = false, manage, children }: Too
   const rest = (
     <>
       {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
+      {sheet && (state === "connected" || state === "needs_attention") && !loading && <Button kind="quiet" label={`Change the sheet: ${title}`} onClick={() => act({ step: "sheet" })}>Change the sheet</Button>}
       {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
-      {state === "connected" && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
-      {others.map((way) => <Button key={way.route} kind="quiet" label={`${INSTEAD[way.route]}: ${title}`} onClick={() => act(begin(way.route))}>{INSTEAD[way.route]}</Button>)}
+      {(state === "connected" || sheet && state === "needs_attention") && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${tool.kind === "slack" ? "address" : "key"}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {tool.kind === "slack" ? "address" : "key"}</Button>}
+      {others.map((way) => <Button key={way.route} kind="quiet" label={`${instead(tool, way.route)}: ${title}`} onClick={() => act(begin(way.route))}>{instead(tool, way.route)}</Button>)}
       {state === "needs_file" && <Button kind="quiet" label={`Stop connecting ${title}`} onClick={() => setStopping(true)}>Stop</Button>}
       {(state === "connected" || state === "needs_attention" || state === "needs_choice") && <Button kind="quiet" label={`Disconnect ${title}`} onClick={() => act("disconnect")}>Disconnect</Button>}
       {state === "disconnected" && bringsData(tool) && <Button kind="quiet" label={`Delete its data: ${title}`} onClick={() => act("delete")}>Delete its data</Button>}

@@ -1,13 +1,13 @@
 // Asks Google something with a service account's key, and turns every kind of
 // refusal into one of our own errors.
 import { AppError } from "../../core/errors.ts";
-import { send, throwIfBusy } from "../send.ts";
+import { send, throwIfBusy, type Request } from "../send.ts";
 import { TryAgain, type ConnectionSettings } from "../types.ts";
 import { getToken } from "./key.ts";
 
 export type GoogleKind = "google_analytics" | "search_console" | "google_calendar" | "google_ads";
-/** The warehouse asks the same way, with a key of its own. */
-type Asks = GoogleKind | "bigquery";
+/** The warehouse asks the same way, with a key of its own, and a sheet stands in for a file of several tools. */
+type Asks = GoogleKind | "bigquery" | "google_sheets";
 /** Reading only. Google itself refuses anything else that comes with such a token, except for Google Ads. */
 const SCOPE: Record<Asks, string> = {
   google_analytics: "https://www.googleapis.com/auth/analytics.readonly",
@@ -17,6 +17,7 @@ const SCOPE: Record<Asks, string> = {
   // Google has no narrower one. The account's own access level there is "Read only", and allowed.ts lets only questions out.
   google_ads: "https://www.googleapis.com/auth/adwords",
   bigquery: "https://www.googleapis.com/auth/bigquery.readonly",
+  google_sheets: "https://www.googleapis.com/auth/spreadsheets.readonly",
 };
 /** What to tell the owner when Google's service is off, and when the account isn't let in. */
 const REFUSED: Record<Asks, { off: string; noAccess: string; gone?: string }> = {
@@ -25,6 +26,7 @@ const REFUSED: Record<Asks, { off: string; noAccess: string; gone?: string }> = 
   google_calendar: { off: "google_api_off_calendar", noAccess: "google_no_access_calendar" },
   google_ads: { off: "google_api_off_ads", noAccess: "google_no_access_ads" },
   bigquery: { off: "warehouse_api_off", noAccess: "warehouse_no_access", gone: "warehouse_no_table" },
+  google_sheets: { off: "google_api_off_sheets", noAccess: "sheet_not_shared", gone: "sheet_not_found" },
 };
 /** A token lasts an hour. */
 const REUSE_MS = 50 * 60_000;
@@ -35,7 +37,7 @@ export type AskGoogle = (address: string, body?: object) => Promise<unknown>;
 /** Tries the key alone. */
 export const tokenFor = (kind: Asks, { key }: ConnectionSettings): Promise<string> => getToken(key, SCOPE[kind]);
 
-export function askGoogle(kind: Asks, { key }: ConnectionSettings): AskGoogle {
+export function askGoogle(kind: Asks, { key }: ConnectionSettings, limits: Pick<Request, "timeoutMs" | "tooLarge"> = {}): AskGoogle {
   let token: { value: Promise<string>; from: number } | null = null;
   const current = (): Promise<string> => {
     if (!token || Date.now() - token.from > REUSE_MS) token = { value: getToken(key, SCOPE[kind]), from: Date.now() };
@@ -45,7 +47,7 @@ export function askGoogle(kind: Asks, { key }: ConnectionSettings): AskGoogle {
     return value;
   };
   return async (address, body) => {
-    const { status, body: answer, waitSeconds } = await send(kind, address, { method: body ? "POST" : "GET", key: await current(), ...(body && { body }) });
+    const { status, body: answer, waitSeconds } = await send(kind, address, { method: body ? "POST" : "GET", key: await current(), ...limits, ...(body && { body }) });
     if (status === 200) return answer;
     return refuse(kind, status, answer, waitSeconds);
   };
@@ -72,5 +74,8 @@ function refuse(kind: Asks, status: number, body: unknown, wait: number | null):
   // Said before anything is read, so it cost nothing.
   if (/bytesbilledlimitexceeded|limit for bytes billed/.test(text)) throw new AppError("warehouse_too_large");
   if (kind === "bigquery" && /invalidquery/.test(text)) throw new AppError("warehouse_question");
+  if (kind === "google_sheets" && /unable to parse range/.test(text)) throw new AppError("sheet_tab_gone");
+  // An Excel file in Google Drive opens like a sheet, and isn't one.
+  if (kind === "google_sheets" && /not supported for this document/.test(text)) throw new AppError("sheet_is_excel");
   throw new AppError("tool_refused");
 }

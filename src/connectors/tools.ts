@@ -24,6 +24,8 @@ export type Tool = {
   daysBehind?: number;
   /** It can also tell when someone wrote, called or met, if an owner picks that. */
   activity?: true;
+  /** Its key is for a Google Sheet that is read each night in place of a file, by the same rules. */
+  sheet?: true;
 };
 
 const column = (name: string, label: string, help: string, also: string[] = [], required = false): Column => ({ name, label, help, required, also });
@@ -121,7 +123,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   ad_spend: {
     kind: "ad_spend", title: "Ad spend", description: "What you spend on ads, from any ad platform.",
     brings: "Spend, clicks and leads by platform and campaign.",
-    routes: ["csv"], objects: ["days"], choice: null,
+    routes: ["csv", "direct"], sheet: true, objects: ["days"], choice: null,
     uploads: [{ object: "days", title: "Daily ad spend", columns: [
       DAY, { ...need("platform", "Platform", "Such as LinkedIn Ads or Google Ads.", ["platform", "source", "network"]), perFile: ["Google Ads", "LinkedIn Ads", "Meta Ads", "Microsoft Ads"] },
       need("campaign", "Campaign", "", ["campaign", "campaign name"]), need("spend", "Spend", "Such as 184 or $184.00.", ["spend", "cost", "total spent", "amount spent"]),
@@ -135,12 +137,12 @@ export const TOOLS: Record<ToolKind, Tool> = {
   other_crm: {
     kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file, such as Salesforce.",
     brings: "Leads, qualified leads, pipeline and won revenue. Deal history builds up from your first upload on.",
-    routes: ["csv"], objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
+    routes: ["csv", "direct"], sheet: true, objects: ["companies", "contacts", "deals"], choice: null, uploads: CRM_UPLOADS,
   },
   seo_files: {
     kind: "seo_files", title: "Links and rankings", description: "What an SEO tool knows about your website, from a file.",
     brings: "How many other websites link to each of your pages, and your places in search if Search Console isn't connected.",
-    routes: ["csv"], objects: ["searches", "links"], choice: null,
+    routes: ["csv", "direct"], sheet: true, objects: ["searches", "links"], choice: null,
     uploads: [
       { object: "links", title: "Links to your pages", columns: [
         need("page", "Page", "The full address of your page.", ["target page", "target url", "target", "page", "url", "page url", "top linked pages"]),
@@ -192,7 +194,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
   other_product: {
     kind: "other_product", title: "Another product tool", description: "Signups from any other tool that can save them as a file.",
     brings: "For a product that people can start by themselves: signups, each setup step, who is stuck and who came back.",
-    routes: ["csv"], objects: ["signups"], choice: STEPS,
+    routes: ["csv", "direct"], sheet: true, objects: ["signups"], choice: STEPS,
     uploads: [{ object: "signups", title: "Signups", columns: [
       need("externalId", "Person ID", "The person's ID in your product. It lets a newer file update the same person.", ["person id", "user id", "distinct id", "distinct_id", "user_id", "id", "account id"]),
       column("email", "Email", "It finds their company and contact, and leaves out your own team. Only a one-way fingerprint is kept.", ["email", "email address"]),
@@ -227,6 +229,9 @@ export const ACTIVITY_WORDS: Record<ActivityKind, string> = { email: "Emails", c
 
 /** False for Slack, uploaded calls and AI models: nothing is copied from them. */
 export const syncs = (kind: string): boolean => Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.length > 0;
+
+/** Does a Google Sheet stand in for the file here? */
+export const readsSheet = ({ kind, route }: { kind: string; route: string }): boolean => route === "direct" && Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].sheet === true;
 
 /**
  * The daily numbers, with the same names from every route. `sessions` and

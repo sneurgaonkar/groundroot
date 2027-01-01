@@ -11,7 +11,7 @@ import { newestDays, RELOAD_DAYS, standardReload } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
-import { TOOLS } from "../connectors/tools.ts";
+import { readsSheet, TOOLS } from "../connectors/tools.ts";
 import { ACTIVITY_KINDS, isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { cleanText } from "../crm-text/clean.ts";
 import { crmText, dropAnswers, textsRow, type TextRow } from "../crm-text/store.ts";
@@ -242,7 +242,8 @@ const chosenTexts = (source: SourceRow) => TEXT_KINDS.filter((kind) => chosenKin
 
 async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there text to read, or was there any? */ texts: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
   const { source, zone, dailyTotals } = await load(job);
-  const upload = routeOf(source) === "csv";
+  // A sheet follows the rules of a file: one kind of record, and a row that is gone from it stays here.
+  const sheet = readsSheet(source), upload = sheet || routeOf(source) === "csv";
   const { only } = job.params;
   const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, texts: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
@@ -255,8 +256,8 @@ async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEveryth
     return { ...plan, texts: activity === true && (chosenTexts(source).length > 0 || await hasTexts(job.env, source.id)), unwantedEvents: all.includes("events") && !dailyTotals && await hasEvents(job.env, source.id), picks: activity === true, unchosen: activity === true && await hasUnchosen(job.env, source.id, chosen), objects: [...(only ? [] : objects), ...chosen.map((kind) => `activity_${kind}` as const)] };
   }
   try {
-    const { file } = await openSettings(job.env, source);
-    return file ? { ...plan, objects: [file.object] } : { ...plan, objects: [], code: "sync_no_file" };
+    const settings = await openSettings(job.env, source), from = sheet ? settings.sheet : settings.file;
+    return from ? { ...plan, objects: [from.object] } : { ...plan, objects: [], code: sheet ? "tool_choice_missing" : "sync_no_file" };
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     return { ...plan, objects: [], code: error.code };
@@ -322,8 +323,8 @@ async function readPage(job: Job, object: ObjectName, first: boolean, before: { 
   const textsAreIn = textsRead === "all" || (textsRead === "refused" && params.only !== undefined);
   const now = job.now();
   const route = routeOf(source);
-  const upload = route === "csv";
-  const file = upload ? (await openSettings(env, source)).file?.id ?? null : null;
+  const upload = route === "csv" || readsSheet(source);
+  const file = route === "csv" ? (await openSettings(env, source)).file?.id ?? null : null;
   const saved = readPosition(cursor?.position ?? null, route, file);
   // Days that a tool held back come in with the next sync that has them, however long that took.
   const newest = (object === "days" || object === "events") && !upload ? (await newestDays(db)).get(source.id)?.day ?? null : null;

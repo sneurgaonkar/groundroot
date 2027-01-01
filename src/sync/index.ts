@@ -3,7 +3,7 @@
 import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, notLike, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { NO_WRITES, routeOf, type SourceRow } from "../connectors/index.ts";
-import { syncs, TOOLS } from "../connectors/tools.ts";
+import { readsSheet, syncs, TOOLS } from "../connectors/tools.ts";
 import { ACTIVITY_KINDS, type ObjectName, type ToolKind } from "../connectors/types.ts";
 import type { syncView } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
@@ -117,8 +117,8 @@ export async function latestSyncs(db: Db, sourceIds: string[]): Promise<Map<stri
   ]);
   return new Map(runs.map(({ run, kind, route, chosen, missingRights }) => {
     const touched = cursors.filter((one) => one.sourceId === run.sourceId && one.updatedAt >= run.started);
-    // An upload holds one kind of record. The others never start.
-    const objects: readonly ObjectName[] = route === "csv" ? touched.map((one) => one.object as ObjectName) 
+    // An upload or a sheet holds one kind of record. The others never start.
+    const objects: readonly ObjectName[] = route === "csv" || readsSheet({ kind, route }) ? touched.map((one) => one.object as ObjectName)
       : syncs(kind) ? [...TOOLS[kind as ToolKind].objects, ...ACTIVITY_KINDS.filter((one) => TOOLS[kind as ToolKind].activity && chosen?.includes(one)).map((one) => `activity_${one}` as const)].filter((object) => !missingRights?.includes(object)) : [];
     return [run.sourceId, {
       id: run.id, status: run.status, started: run.started.toISOString(), finished: run.finished?.toISOString() ?? null, rowsIn: run.rowsIn, rowsSkipped: run.rowsSkipped, missing: run.errorPlain,

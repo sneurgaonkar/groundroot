@@ -14,6 +14,9 @@ export type ReadyPage = { records: unknown[]; skipped: Skipped[]; settings?: Set
 export type Rejected = { rows: Skipped[]; more: number };
 type Kinds = { waiting: Waiting; ready: Ready; rejected: Rejected; [part: `part-${number}`]: Row[]; [page: `page-${number}`]: ReadyPage };
 
+/** In place of a file's ID: what was last read from a Google Sheet. Only a sync writes it, and there is never more than one. */
+export const SHEET_COPY = "sheet";
+
 const folder = (sourceId: string, fileId = "") => `uploads/${sourceId}/${fileId && `${fileId}/`}`;
 const keyOf = (sourceId: string, fileId: string, name: string) => folder(sourceId, fileId) + name;
 

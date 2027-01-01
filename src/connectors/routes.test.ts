@@ -77,7 +77,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "sheet", "sheetTabs", "sheetColumns", "saveSheet", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -106,7 +106,7 @@ test("a pasted key is tried first, and only a working one is saved", async () =>
 });
 
 test("a way that a tool doesn't offer is refused", async () => {
-  expect(await codeOf(connect("ad_spend", "direct", "k"))).toBe("bad_input");
+  expect(await codeOf(connect("google_ads", "csv"))).toBe("bad_input");
   expect(await codeOf(connect("hubspot", RETIRED_ROUTE, "k"))).toBe("bad_input");
   expect(await codeOf(connect("slack", "csv"))).toBe("bad_input");
 });

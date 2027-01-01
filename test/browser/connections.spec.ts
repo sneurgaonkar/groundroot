@@ -441,6 +441,68 @@ test("a file: refused, then read, matched, imported, with the rows that were lef
   await expect(dialog(page).getByText("The spend isn't a number.")).toBeVisible();
 });
 
+const TABS: Returns<"sheetTabs"> = { name: "Ad costs", tabs: ["Spend", "Notes"], picked: "Spend" };
+const CELLS: Returns<"sheetColumns"> = { columns: READ.columns, examples: READ.examples, match: READ.match, fixed: {} };
+test("a Google Sheet: a key, the address, the tab, the columns, and what goes wrong on the way", async ({ page, api }) => {
+  const server = await api({
+    session, module: connectionsPage(), connect: { next: "choose", id: "src-ad_spend" }, sheet: { email: EMAIL, sheet: null }, sheetColumns: CELLS,
+    sheetTabs: new Refusal(409, "sheet_not_shared", "This Google Sheet isn't shared with the service account.", "In the sheet, press Share, add the service account's email address as a Viewer, and try again."),
+    saveSheet: new Refusal(409, "sheet_unclear", "Some dates or numbers in the Google Sheet can be read in two ways.", "Look at the marked column.", { spend: "Row 3 uses a comma for decimals." }),
+  });
+  await page.goto(PATH);
+  await page.getByRole("button", { name: "Read a Google Sheet: Ad spend" }).click();
+  await dialog(page).getByLabel("Key file from Google").setInputFiles(keyFile());
+  await button(page, "Connect").click();
+  await expect(dialog(page).getByRole("heading", { name: "Share the sheet, then paste its address" })).toBeFocused();
+  await expect(dialog(page).getByLabel("Address of the service account")).toHaveValue(EMAIL);
+  await button(page, "Look at the sheet").click();
+  await expect(dialog(page).getByText("Paste the address of the sheet.")).toBeVisible();
+  const address = "https://docs.google.com/spreadsheets/d/1MadeUpSheetForTests0001/edit#gid=7";
+  await dialog(page).getByLabel("Address of the Google Sheet").fill(address);
+  await button(page, "Look at the sheet").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("isn't shared with the service account");
+  server.now({ sheetTabs: TABS });
+  await button(page, "Look at the sheet").click();
+  await expect(dialog(page).getByRole("heading", { name: "Pick the tab" })).toBeFocused();
+  await expect(dialog(page).getByLabel("Tab", { exact: true })).toHaveValue("Spend");
+  await button(page, "Show its columns").click();
+  await expect(dialog(page).getByRole("heading", { name: "Check the columns" })).toBeFocused();
+  expect(server.last("sheetColumns").body).toEqual({ address, tab: "Spend", object: "days" });
+  await expect(dialog(page).getByText("In your sheet: 184.00, 90.50")).toBeVisible();
+  await dialog(page).getByLabel("Campaign (needed)").selectOption("Campaign name");
+  await button(page, "Save and load").click();
+  await expect(dialog(page).getByLabel("Spend (needed)")).toBeFocused();
+  await expect(dialog(page).getByText("Row 3 uses a comma for decimals.")).toBeVisible();
+  const used = (more: Parameters<typeof connection>[1] = {}) => ({ ad_spend: connection("ad_spend", { route: "direct", email: EMAIL, reloadDays: null, sheet: { name: "Ad costs", tab: "Spend" }, ...more }) });
+  server.now({ saveSheet: { next: "syncing", id: "src-ad_spend" }, module: connectionsPage(used()), syncNow: { next: "syncing", id: "src-ad_spend" }, rejectedRows: { rows: [{ ref: "Row 14", why: "Day: missing." }], more: 0 } });
+  await button(page, "Save and load").click();
+  expect(server.last("saveSheet").body).toEqual({ address, tab: "Spend", object: "days", match: { ...READ.match, campaign: "Campaign name" }, fixed: {} });
+  const mine = tool(page, "Ad spend");
+  await expect(mine.getByText("Ad costs, tab Spend")).toBeVisible();
+
+  // What is wrong in the sheet is put right there, so the button is Sync now and not a new key.
+  serve(server, used({ state: "needs_attention", problem: { what: "The tab we read isn't in the Google Sheet any more.", next: "Give it its old name back." } }));
+  await page.reload();
+  await mine.getByRole("button", { name: "Sync now: Ad spend" }).click();
+  expect(server.sent.map((one) => one.key)).toContain("syncNow");
+  await manage(page, "Ad spend");
+  await expect(mine.getByRole("button", { name: "Replace the key: Ad spend" })).toBeVisible();
+  server.now({ sheet: { email: EMAIL, sheet: { address, name: "Ad costs", tab: "Spend", object: "days" } } });
+  await mine.getByRole("button", { name: "Change the sheet: Ad spend" }).click();
+  await expect(dialog(page).getByLabel("Address of the Google Sheet")).toHaveValue(address);
+  await expect(dialog(page).getByLabel("Address of the service account")).toBeHidden();
+  await button(page, "Cancel").click();
+
+  serve(server, used({ sync: syncRun({ status: "partial", rowsIn: 3, rowsSkipped: 1, missing: "Some rows couldn't be read." }) }));
+  await page.reload();
+  await mine.getByRole("button", { name: "See which rows, and why" }).click();
+  await expect(dialog(page).getByText("Fix them in the Google Sheet, then press Sync now.")).toBeVisible();
+  await button(page, "Close").click();
+  await manage(page, "Ad spend");
+  await mine.getByRole("button", { name: "Use a file instead: Ad spend" }).click();
+  await expect(dialog(page).getByText("This ends reading your Google Sheet.")).toBeVisible();
+});
+
 test("one platform for a whole file: a known one, another one, and last time's answer", async ({ page, api }) => {
   const match = { day: "Date", campaign: "Campaign name", spend: "Cost" };
   const server = await api({ session, module: connectionsPage(), connect: { next: "upload", id: "src-ad_spend" }, uploadFile: { ...READ, match }, importFile: { next: "syncing", id: "src-ad_spend" } });
@@ -707,6 +769,10 @@ const looks: [name: string, answers: Answers, open?: (page: Page) => Promise<voi
     await button(page, "Show their columns").click();
     await expect(dialog(page).getByLabel("Deal name (needed)")).toHaveValue("title");
   }],
+  ["sheet key", {}, click("Read a Google Sheet: Ad spend")],
+  ["sharing a sheet", { module: connectionsPage({ other_crm: connection("other_crm", { route: "direct", state: "needs_choice", email: EMAIL }) }), sheet: { email: EMAIL, sheet: null } }, async (page) => { await click("Pick the sheet: Another CRM")(page); await expect(dialog(page).getByLabel("Address of the service account")).toBeVisible(); await dialog(page).getByText("My company doesn't allow sharing").click(); }],
+  ["tab of a sheet", { module: connectionsPage({ other_crm: connection("other_crm", { route: "direct", state: "needs_choice", email: EMAIL }) }), sheet: { email: EMAIL, sheet: null }, sheetTabs: TABS }, async (page) => { await click("Pick the sheet: Another CRM")(page); await dialog(page).getByLabel("Address of the Google Sheet").fill("https://docs.google.com/spreadsheets/d/1MadeUpSheetForTests0001/edit"); await button(page, "Look at the sheet").click(); await expect(dialog(page).getByRole("heading", { name: "Pick the tab" })).toBeVisible(); }],
+  ["reading a sheet", { module: connectionsPage({ ad_spend: connection("ad_spend", { route: "direct", email: EMAIL, reloadDays: null, sheet: { name: "Ad costs for the whole team, 2026 and 2027", tab: "Spend" }, state: "needs_attention", problem: { what: "A column we read isn't in the Google Sheet any more. It may have a new name.", next: "Give it its old name back, or open Manage here, press Change the sheet, and check the columns." } }) }) }, (page) => manage(page, "Ad spend")],
   ["calls", { module: connectionsPage({ fireflies: connection("fireflies", { route: "direct" }), call_files: connection("call_files", { route: "csv" }) }) }, async (page) => { await tool(page, "Uploaded calls").locator("summary").first().click(); }],
   ["uploading", {}, click("Use a file instead: HubSpot")],
   ["matching", { connect: { next: "upload", id: "src-ad_spend" }, uploadFile: READ }, async (page) => { await click("Upload a file: Ad spend")(page); await dialog(page).getByLabel("File to upload").setInputFiles(csv); await button(page, "Continue").click(); await dialog(page).getByText("more columns you can add").click(); }],

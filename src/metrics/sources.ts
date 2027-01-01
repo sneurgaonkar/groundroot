@@ -4,7 +4,7 @@
 // platform has one source, and the platforms are added together.
 import { sql, type SQL } from "drizzle-orm";
 import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts";
-import { TOOLS } from "../connectors/tools.ts";
+import { readsSheet, TOOLS } from "../connectors/tools.ts";
 import { addDays, formatDateTime, formatDay, instantOf, localDay } from "../core/dates.ts";
 import type { Family } from "./definitions.ts";
 import type { Span } from "./periods.ts";
@@ -159,10 +159,11 @@ export function coverage(ctx: MetricsContext, family: Family, source: Picked | u
   if (source.status === "disconnected") notes.push(`${source.label} is disconnected, so nothing newer comes in.`);
   if (span.to > ctx.now.getTime()) { complete = false; notes.push("This period isn't over yet."); }
 
-  if (source.route === "csv" && source.lastDay !== null) {
-    // An upload can hold older days only, whenever it was uploaded.
+  const sheet = readsSheet(source);
+  if ((source.route === "csv" || sheet) && source.lastDay !== null) {
+    // A sheet or an upload can hold older days only, whenever it was uploaded.
     if (source.lastDay < period.from) known = false;
-    if (source.lastDay < period.to) { complete = false; notes.push(`The newest day in the uploaded file is ${formatDay(source.lastDay)}.`); }
+    if (source.lastDay < period.to) { complete = false; notes.push(`The newest day in the ${sheet ? "Google Sheet" : "uploaded file"} is ${formatDay(source.lastDay)}.`); }
   } else if (source.lastOkAt === null) {
     complete = false;
     notes.push(`${source.label} is still loading for the first time.`);

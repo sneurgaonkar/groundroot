@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Service } from "./allowed.ts";
+import { SHEET_FIELDS, type Service } from "./allowed.ts";
 import { send } from "./send.ts";
 import { CHANNEL_NOTICE } from "./slack-channels/notice.ts";
 import { answerWith, json, SLACK_ADDRESS } from "./test-helpers.ts";
@@ -14,6 +14,7 @@ const ADMIN = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA = "https://analyticsdata.googleapis.com/v1beta";
 const ADS = "https://googleads.googleapis.com/v26";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2/projects/made-up-project";
+const SHEET = "https://sheets.googleapis.com/v4/spreadsheets/1MadeUpSheetForTests0001", ONE_TAB = "majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
 const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   hubspot: [
@@ -50,6 +51,12 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     `POST ${BQ}/jobs`, `POST ${BQ}/datasets`, `GET ${BQ}/datasets`, `GET ${BQ}/datasets/d/tables`, `GET ${BQ}/datasets/d/tables/t/data`, `GET ${BQ}/datasets/d/tables/t/getIamPolicy`, ...["PATCH", "PUT", "DELETE"].map((method) => `${method} ${BQ}/datasets/d/tables/t`), `POST ${BQ}/datasets/d/tables`,
     `POST ${BQ}/datasets/d/tables/t/insertAll`, `DELETE ${BQ}/datasets/d`, `POST ${BQ}/jobs/j/cancel`, `GET ${BQ}/jobs`, "GET https://bigquery.googleapis.com/bigquery/v2/projects", `POST https://bigquery.googleapis.com/upload/bigquery/v2/projects/made-up-project/jobs`, `GET ${BQ}/datasets/d/tables/t%2Fdata`,
   ],
+  google_sheets: [
+    "POST https://sheets.googleapis.com/v4/spreadsheets", `POST ${SHEET}:batchUpdate`, `POST ${SHEET}/values:batchUpdate`, `POST ${SHEET}/values:batchClear`, `PUT ${SHEET}/values/'Spend'?valueInputOption=RAW`, `POST ${SHEET}/values/'Spend':append?valueInputOption=RAW`, `POST ${SHEET}/values/'Spend':clear`, `POST ${SHEET}/sheets/0:copyTo`, `DELETE ${SHEET}`,
+    SHEET, `${SHEET}?includeGridData=true`, `${SHEET}?fields=${encodeURIComponent(SHEET_FIELDS)}&includeGridData=true`, `${SHEET}?fields=sheets.data`, `${SHEET}?fields=${encodeURIComponent(SHEET_FIELDS)}&ranges=A1`, `${SHEET}/values:batchGet?ranges='Spend'`, `${SHEET}/developerMetadata/1`,
+    ...["Spend", "'Spend", "A1:B2", "'Spend'!A1:B2", "'Spend'!1:500", "'Spend','Notes'", "'Spend'x'"].map((range) => `${SHEET}/values/${encodeURIComponent(range)}?${ONE_TAB}`), `${SHEET}/values/'Spend'`, `${SHEET}/values/'Spend'?${ONE_TAB}&x=1`, `${SHEET}/values/'Spend'?majorDimension=ROWS&valueRenderOption=FORMULA`, `${SHEET}/values/%E0%A4%A?${ONE_TAB}`,
+    "https://www.googleapis.com/drive/v3/files", "https://docs.google.com/spreadsheets/d/1MadeUpSheetForTests0001/export?format=csv",
+  ].map((line) => (/^[A-Z]+ /.test(line) ? line : `GET ${line}`)),
   slack_channels: [
     ...["chat.update", "chat.delete", "conversations.join", "conversations.invite", "conversations.create", "conversations.open", "files.upload", "reactions.add", "users.profile.set"].map((method) => `POST https://slack.com/api/${method}`),
     ...["conversations.list", "users.list", "search.messages", "conversations.replies", "conversations.members", "files.list"].map((method) => `GET https://slack.com/api/${method}`),
@@ -61,7 +68,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 

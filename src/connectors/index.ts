@@ -24,6 +24,7 @@ import { channelsConnector, tidySlackToken } from "./slack-channels/index.ts";
 import { posthogConnector } from "./posthog/index.ts";
 import { tidyPosthogKey } from "./posthog/key.ts";
 import { postMessage, slackConnector, STOPS_NOTES, tidySlackAddress } from "./slack/index.ts";
+import { sheetConnector } from "./sheets/index.ts";
 import { TOOLS } from "./tools.ts";
 import { bigquery, projectOf } from "./warehouse/bigquery.ts";
 import { warehouseConnector } from "./warehouse/index.ts";
@@ -51,11 +52,13 @@ export const openConnector: OpenConnector = async (context, source) => {
   const describeAccess = () => accessFor(kind, route === "direct" ? "direct" : "csv");
   // Uploaded calls are saved at once, so there is nothing to read from later.
   if (route === "csv" && TOOLS[kind].uploads.length > 0) return { ...(await openCsv(context, source)), describeAccess };
-  if (route === "direct") return { ...direct(context, kind, await openSettings(context.env, source)), describeAccess };
+  if (route === "direct") return { ...direct(context, kind, await openSettings(context.env, source), source), describeAccess };
   throw new AppError("not_found");
 };
 
-function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSettings): Omit<Connector, "describeAccess"> {
+function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionSettings, source: SourceRow): Omit<Connector, "describeAccess"> {
+  const { db } = context;
+  if (TOOLS[kind].sheet) return sheetConnector(context, { id: source.id, kind }, settings);
   if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
@@ -69,9 +72,11 @@ function direct({ db }: ConnectorContext, kind: ToolKind, settings: ConnectionSe
 }
 
 const GOOGLE: readonly ToolKind[] = ["google_analytics", "search_console", "google_calendar", "google_ads"] satisfies GoogleKind[];
+/** One Google key can serve every one of these. */
+const GOOGLE_KEYS: readonly ToolKind[] = [...GOOGLE, ...Object.values(TOOLS).filter((tool) => tool.sheet).map((tool) => tool.kind)];
 /** Checks the form of a pasted key and keeps only what is needed of it. Whether it works is for connect() to find out. */
 export const tidyKey = (kind: ToolKind, pasted: string, address?: string): string =>
-  GOOGLE.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
+  GOOGLE_KEYS.includes(kind) ? tidyGoogleKey(pasted) : kind === "slack" ? tidySlackAddress(pasted) : kind === "slack_channels" ? tidySlackToken(pasted) : kind === "posthog" ? tidyPosthogKey(pasted, address) : kind === "bigquery" ? tidyWarehouseKey(pasted) : pasted.trim();
 /** The same file from Google, whose address also has to name the project that pays. */
 function tidyWarehouseKey(pasted: string): string {
   const key = tidyGoogleKey(pasted);
@@ -79,9 +84,9 @@ function tidyWarehouseKey(pasted: string): string {
   return key;
 }
 /** The tools that may already have a key which works here too: one Google key can serve every Google tool. */
-export const sharesKeyWith = (kind: ToolKind): ToolKind[] => (GOOGLE.includes(kind) ? GOOGLE.filter((other) => other !== kind) : []);
+export const sharesKeyWith = (kind: ToolKind): ToolKind[] => (GOOGLE_KEYS.includes(kind) ? GOOGLE_KEYS.filter((other) => other !== kind) : []);
 /** The address that a key signs in as, which the owner lets in at the tool. null for tools that don't work that way. */
-export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE.includes(kind) || kind === "bigquery" ? accountEmail(waiting?.key ?? key) : null);
+export const keyEmail = (kind: ToolKind, { waiting, key }: ConnectionSettings): string | null => (GOOGLE_KEYS.includes(kind) || kind === "bigquery" ? accountEmail(waiting?.key ?? key) : null);
 
 /** Notes where people find this account's records in the tool, so that a page can link to them. It asks the tool only once. */
 export async function rememberAccount({ env, db }: ConnectorContext, source: SourceRow): Promise<void> {

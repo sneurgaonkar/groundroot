@@ -32,6 +32,8 @@ const NOT_LOGGED = {
   startTwoStep: "changes nothing until it is confirmed",
   lookUpLink: "only reads, and has a code in its body",
   lookUpPerson: "only reads, and has an email in its body",
+  sheetTabs: "only reads, and has the address of a sheet in its body",
+  sheetColumns: "only reads, and has the address of a sheet in its body",
   previewImport: "only reads the files",
   suggestNames: "changes nothing. It reads one public page of a website that the tool lists",
 };
@@ -45,7 +47,7 @@ const LOGGED: Record<string, string[]> = {
   settings: ["settings.change"], switchModule: ["module.switch"],
   startBackup: ["backup.start"], downloadBackup: ["backup.download"], restore: ["backup.restore"], confirmRestored: ["backup.restore_checked"],
   loadSample: ["sample.load"], removeSample: ["sample.remove"],
-  connect: ["connection.connect"], choose: ["connection.choose"], saveChannels: ["connection.choose"], saveSignupRules: ["connection.choose"], saveTables: ["connection.choose"], postNotice: ["connection.notice"],
+  connect: ["connection.connect"], choose: ["connection.choose"], saveChannels: ["connection.choose"], saveSignupRules: ["connection.choose"], saveTables: ["connection.choose"], saveSheet: ["connection.choose"], postNotice: ["connection.notice"],
   saveActivityKinds: ["connection.activity", "connection.activity_text"], syncNow: ["connection.sync"], reloadDays: ["connection.reload_days"], disconnect: ["connection.disconnect", "connection.delete"], sendTestNote: ["connection.test_note"],
   uploadFile: ["upload.file"], importFile: ["upload.import"],
   saveFact: ["fact.add", "fact.edit"], approveFact: ["fact.approve"], retireFact: ["fact.retire"], confirmFact: ["fact.review"], acceptChange: ["change.accept", "fact.add", "fact.edit", "fact.retire"], rejectChange: ["change.reject"], answerDecision: ["decision.choose", "decision.dismiss", "fact.review"],

@@ -1,6 +1,7 @@
 import { inArray, sql } from "drizzle-orm";
 import { ACTIVITY_KINDS, ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, textFlag, TOOLS, type SourceRow, type ToolKind } from "../../connectors/index.ts";
 import { isLate, newestDays, reloads, standardReload, type NewestDays } from "../../connectors/late.ts";
+import { readsSheet } from "../../connectors/tools.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
@@ -72,6 +73,7 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
     id: source.id, kind, route, label: source.label, state, problem,
     choice: TOOLS[kind].choice ? settings.choice?.label ?? null : null, email: role === "owner" ? keyEmail(kind, settings) : null, brandWords: settings.brandWords ?? null,
     channels: role === "owner" && kind === "slack_channels" && (state === "connected" || state === "needs_attention") ? Object.entries(settings.channels ?? {}).map(([id, { label, notice }]) => ({ id, label, notice })) : null,
+    sheet: role === "owner" && !off && readsSheet({ kind, route: saved }) && settings.sheet ? { name: settings.sheet.name, tab: settings.sheet.tab } : null,
     lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
     missing: route === "direct" && !off ? missingHelp(kind, source.missingRights ?? []) : null,

@@ -180,6 +180,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | HubSpot: `api.hubapi.com` | Connecting, syncing, and reading activity every few hours if an owner picked it | Fixed in the code. Only the reads on a short list: `src/connectors/allowed.ts` |
 | HubSpot: `api.hubapi.com` | Changing close dates, after a person approved each one | Fixed in the code, with a key of its own. Two addresses and one field: `src/cleanup/hubspot.ts` |
 | Google: `oauth2.googleapis.com`, `analyticsadmin.googleapis.com`, `analyticsdata.googleapis.com`, `googleads.googleapis.com`, `www.googleapis.com` | Connecting and syncing, for Calendar too | The same. Addresses in the pasted key file are ignored |
+| Google: `sheets.googleapis.com` | Connecting, and reading one tab each night, if an owner picked a Google Sheet in place of a file | Fixed in the code. An owner pastes the address of a sheet, and only its ID is used. Only the names of the tabs, and the cells of one named tab: `onlyOneTab` in `src/connectors/allowed.ts` |
 | Fireflies: `api.fireflies.ai` | Connecting and syncing | The same. Only questions that read transcripts |
 | Fathom: `api.fathom.ai` | Connecting and syncing | The same |
 | OpenAI, Anthropic and Perplexity: `api.openai.com`, `api.anthropic.com`, `api.perplexity.ai` | Connecting, and once a month for each question after an owner switched it on. At most 40 questions a month to each | The same. Only the list of models, and one question of 300 letters with nothing beside it: `onlyAsks` in `src/connectors/allowed.ts` |

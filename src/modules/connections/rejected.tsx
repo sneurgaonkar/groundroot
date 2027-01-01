@@ -3,7 +3,7 @@ import { Button, Dialog, Load } from "../../web/parts.tsx";
 import { useLoad } from "../../web/use.ts";
 
 /** The rows of a file that were left out or came in without a detail, each with the reason. */
-export function RejectedRows({ id }: { id: string }) {
+export function RejectedRows({ id, sheet = false }: { id: string; sheet?: boolean }) {
   const list = useLoad("rejectedRows", { params: { id } });
   return (
     <Load from={list} name="the rows" rows={2}>
@@ -16,18 +16,18 @@ export function RejectedRows({ id }: { id: string }) {
             </table>
           </div>
           {more > 0 && <p className="muted">And {plural(more, "more row")}. These are the first {number(rows.length)}.</p>}
-          <p>Fix them in the file, then upload it again. Rows that already came in are updated, never doubled.</p>
+          <p>{sheet ? "Fix them in the Google Sheet, then press Sync now." : "Fix them in the file, then upload it again."} Rows that already came in are updated, never doubled.</p>
         </>
       )}
     </Load>
   );
 }
 
-export function Rejected({ id, onClose }: { id: string; onClose: () => void }) {
+export function Rejected({ id, sheet, onClose }: { id: string; sheet: boolean; onClose: () => void }) {
   return (
     <Dialog title="Rows to look at" onClose={onClose}>
       <div className="stack">
-        <RejectedRows id={id} />
+        <RejectedRows id={id} sheet={sheet} />
         <div className="actions"><Button onClick={onClose}>Close</Button></div>
       </div>
     </Dialog>

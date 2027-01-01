@@ -33,8 +33,10 @@ import { TOTAL } from "./posthog/index.ts";
 import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
 import { addSource, asIf, findSource, saveSource, switchRoute } from "./switch.ts";
-import { syncs, TOOLS } from "./tools.ts";
+import { look, readAddress, readSheet, sheetsApi, findTab, uploadOf, type Sheet } from "./sheets/index.ts";
+import { readsSheet, syncs, TOOLS } from "./tools.ts";
 import { checkMatch } from "./csv/import.ts";
+import { discard } from "./csv/store.ts";
 import { guessMatch } from "./csv/table.ts";
 import { bigquery } from "./warehouse/bigquery.ts";
 import { TABLE_KINDS, type ApprovedTables, type TableKind } from "./warehouse/names.ts";
@@ -97,6 +99,18 @@ async function findTables(db: Db, id: string | undefined): Promise<Known> {
   const source = await findSource(db, id);
   if (TOOLS[source.kind].choice?.what !== "tables") throw new AppError("not_found");
   return source;
+}
+
+async function findSheet(db: Db, id: string | undefined): Promise<Known> {
+  const source = await findSource(db, id);
+  if (!TOOLS[source.kind].sheet) throw new AppError("not_found");
+  return source;
+}
+/** Of a sheet that is being picked, with the newest key. */
+function withNewestKey(settings: ConnectionSettings): ConnectionSettings {
+  const key = settings.waiting?.key ?? settings.key;
+  if (!key) throw new AppError("not_connected");
+  return { ...settings, key };
 }
 
 async function findSignups(db: Db, id: string | undefined): Promise<Known> {
@@ -217,6 +231,25 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
           // The import confirms it. Until then, whatever works now keeps working.
           await save({ ...settings, pending: { route: "csv", startedAt: now.toISOString(), signedIn: false } });
           return { next: "upload", id };
+        }
+
+        if (TOOLS[kind].sheet) {
+          const next = await checked(ctx, "connection.connect", id, async (): Promise<ConnectionSettings & { works: boolean }> => {
+            const key = body.sharedKey ? await sharedKey(ctx, kind) : tidyKey(kind, body.key!);
+            // An account that may write there must not read here as well.
+            if (await copiesWith(env, db, keyEmail(kind, { key }))) throw new AppError("copy_key_reads", { key: "Use the key of another service account." });
+            const connector = await open(ctx, source, { ...settings, key });
+            await connector.connect();
+            // With the sheet from before, if that one still opens. If not, the owner names it again.
+            return { ...settings, key, works: readsSheet(source) && settings.sheet !== undefined && (await connector.status()).state === "connected" };
+          });
+          const { works, ...whole } = next;
+          if (!works) {
+            await save({ ...settings, waiting: { key: whole.key!, startedAt: now.toISOString() } });
+            return { next: "choose", id };
+          }
+          await switchRoute(ctx, source, { route: "direct", settings: whole }, { openConnector, checks, alongside: [audit(ctx, "connection.connect", id)] });
+          return load(ctx, source, whole);
         }
 
         const picks = TOOLS[kind].choice !== null;
@@ -440,6 +473,66 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
     }),
 
     route({
+      ...API.sheet,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findSheet(ctx.db, ctx.params.id);
+        const settings = await openSettings(ctx.env, source), { sheet } = settings;
+        return { email: keyEmail(source.kind, settings), sheet: sheet ? { address: `https://docs.google.com/spreadsheets/d/${sheet.id}/edit`, name: sheet.name, tab: sheet.tab, object: sheet.object } : null };
+      },
+    }),
+
+    route({
+      ...API.sheetTabs,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const source = await findSheet(ctx.db, ctx.params.id);
+        const settings = withNewestKey(await openSettings(ctx.env, source));
+        const { id, tab } = readAddress(ctx.body.address);
+        const { name, tabs } = await ask(() => sheetsApi(settings).about(id));
+        return { name, tabs: tabs.map((one) => one.name), picked: tabs.find((one) => one.id === tab)?.name ?? null };
+      },
+    }),
+
+    route({
+      ...API.sheetColumns,
+      handler: async (ctx) => {
+        await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
+        const { env, body: { address, tab, object } } = ctx;
+        const source = await findSheet(ctx.db, ctx.params.id);
+        uploadOf(source.kind, object);
+        const settings = withNewestKey(await openSettings(env, source)), api = sheetsApi(settings), { id } = readAddress(address);
+        return ask(async () => look(env, source, api, id, findTab((await api.about(id)).tabs, tab), object, settings, newId()));
+      },
+    }),
+
+    route({
+      ...API.saveSheet,
+      handler: async (ctx): Promise<Next> => {
+        const { env, db, body } = ctx;
+        // Each one reads the whole tab.
+        await takeTry(db, `import:${ctx.actor.id}`, 30);
+        const source = await findSheet(db, ctx.params.id);
+        const { file: _file, ...saved } = await openSettings(env, source);
+        const settings = withNewestKey(saved), api = sheetsApi(settings), { id } = readAddress(body.address);
+        const { object, tab } = body, trial = newId();
+        uploadOf(source.kind, object);
+        const sheet = await checked(ctx, "connection.choose", source.id, async (): Promise<Sheet> => {
+          const { name, tabs } = await api.about(id);
+          const wanted: Sheet = { id, name: name.slice(0, 300), tab: findTab(tabs, tab).name, object, match: body.match, fixed: body.fixed ?? {} };
+          // A try that leaves nothing behind: a date or a number that can be read in two ways shows here, next to its column, and not at night.
+          try {
+            return { ...wanted, ...(await readSheet(env, source, api, wanted, await getWorkspace(db), trial)) };
+          } finally {
+            await discard(env, source.id, trial);
+          }
+        });
+        const changed = JSON.stringify(sheet) !== JSON.stringify(saved.sheet);
+        return useChoice(ctx, source, { ...settings, sheet, matches: { ...saved.matches, [object]: sheet.match }, fixed: { ...saved.fixed, [object]: sheet.fixed } }, { otherSite: false, otherWords: changed });
+      },
+    }),
+
+    route({
       ...API.signupRules,
       handler: async (ctx) => {
         await takeTry(ctx.db, `choices:${ctx.actor.id}`, 60);
@@ -476,7 +569,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         const [posthog] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.kind, "posthog"), ne(sources.status, "disconnected")));
         if (posthog) throw new AppError("signups_at_posthog");
         const settings = await openSettings(env, source);
-        const used = settings.file !== undefined && source.status !== "disconnected";
+        const used = (readsSheet(source) ? settings.sheet : settings.file) !== undefined && source.status !== "disconnected";
         // A file has columns in place of events. Its people stay, and the newest file is read again below.
         const mine: SignupRules = { ...rules, signup: null, use: null, steps: rules.steps.map(({ name }) => ({ name, event: null })) };
         await saveSource(ctx, source, {
@@ -563,7 +656,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
         });
         // Deleting the data deletes the file too, and keeps trying by itself.
         if (remove) await helpers.startDelete(env, db, source.id);
-        else if (routeOf(source) === "csv" && TOOLS[source.kind].uploads.length > 0) {
+        else if (readsSheet(source) || (routeOf(source) === "csv" && TOOLS[source.kind].uploads.length > 0)) {
           try {
             await (await openConnector(ctx, saved)).disconnect();
           } catch (error) {
