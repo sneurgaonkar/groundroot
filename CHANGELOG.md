@@ -4,6 +4,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 ## 0.1.2 (Unreleased)
 
+- A draft that is marked ready opens in your own mail program with one click, with its subject and text filled in. You add the address and press Send there. Groundroot never fills in an address and never sends. A text that is too long for that is copied instead, and the page says so.
 - Write has five more recipes: a follow-up after a trade show, a brief before a renewal, a note to reopen a lost deal, asking a customer for a referral, and a note to someone you know who moved to a new job.
 - The app's files come from a Cloudflare location near you again, and no longer make the trip to where your database is. The first page opens sooner, above all far from it.
 - A page starts to load when you point at its link, so it is often there when you click. It doesn't do this when your browser is set to save data, and never for anything that costs AI.

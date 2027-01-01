@@ -83,6 +83,13 @@ Read a draft in your name before it goes out.
 
 "Download as Markdown" and "As plain text" give you a clean file, without the draft's name, marks or comments. It is refused while a claim has no source, a sign-off is missing, or a blank in [square brackets] is left. For words that belong in brackets, use round ones. Groundroot doesn't publish.
 
+"Open in your mail program" is for owners and editors, and only for a draft that is marked ready. If the draft has subject lines or several parts, pick the ones you want first. Groundroot checks the saved text once more, and refuses it for the same reasons as a download. Then a new mail opens on your own computer with the subject and the text in it. You add the address and press Send there. Groundroot has no way to send it, and never fills in an address. Good to know:
+
+- Some mail programs cut off a long text without a word. So when a text takes more than about 1,900 characters in such a link, which is around 250 words, the page says so and offers "Copy the text and open the mail". Only the subject is filled in then, and you paste the text.
+- The mail is plain text, without bold words.
+- A draft without a part called "Subject line" opens without a subject. The name of a draft isn't used, because nobody checks it.
+- The activity log notes who handed over which draft and when, without its words. It can't tell whether a mail opened or was sent.
+
 Owners and editors see all drafts. Readers see a draft only after someone presses "Mark it ready for readers". When you change it later, it's hidden from them again.
 
 Sending a business email in the US? It needs an honest subject line, your postal address and a way to opt out that works. The [CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) has the details.

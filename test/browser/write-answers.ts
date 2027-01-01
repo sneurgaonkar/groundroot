@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/write/output.ts";
+import { mailFrom } from "../../src/modules/write/mail.ts";
 import { readRecipe } from "../../src/recipes/format.ts";
 import { type Answers, askModule, OWNER, READER } from "./mock.ts";
 
@@ -71,6 +72,7 @@ export const writing = (more: Answers = {}): Answers => ({
   signOffDraft: ({ body }) => ({ ...DRAFT, text: LEGAL, claims: [], stops: stopsIn(LEGAL), mark: `${(body as { mark: string }).mark}-signed`, signedOff: { by: "Maya Ortiz", at: "2027-03-02T10:00:00.000Z" } }),
   saveTopic: { ok: true }, decideIdea: { ok: true }, deleteTopic: { ok: true }, saveVoice: { ok: true }, deleteVoice: { ok: true },
   readyDraft: ({ body }) => ((body as { ready: boolean }).ready ? READY : DRAFT),
+  handOverDraft: ({ body }) => mailFrom(READY.text, body as { subject: number | null; part: number | null })!,
   deleteDraft: { ok: true }, resetRecipe: { ok: true },
   saveRecipe: ({ params, body }) => ({ name: params.name!, origin: params.name!.startsWith("own-") ? "own" : "changed", recipe: (body as { recipe: Body["recipes"][number]["recipe"] }).recipe }),
   saveFact: { id: "f99-made-up" },
