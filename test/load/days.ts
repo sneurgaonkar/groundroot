@@ -15,6 +15,7 @@ const ASSISTANTS = ["ChatGPT", "Perplexity", "Gemini", "Copilot", "Claude"];
 const DEVICES = ["Computer", "Phone", "Tablet"];
 /** The connectors name this many parts of a day. The rest is one row. */
 const KEPT = 25;
+const EVENTS = 40;
 /** How many ad campaigns ever ran in each tool. */
 export const CAMPAIGNS = { google_ads: 30, linkedin_ads: 20 };
 export const campaignName = (platform: keyof typeof CAMPAIGNS, n: number): string => (platform === "linkedin_ads" ? `campaign-${n}` : `campaign-${n + CAMPAIGNS.linkedin_ads}`);
@@ -87,5 +88,12 @@ export function fillDays(insert: Insert, days: number, now: number): void {
       save(REST, left);
     }
     add("posthog", day, "posthog", "signups_28_days", {}, 900 + spread(d, 200), true);
+    // Daily totals of what people do in the product, for a team that names its events.
+    parts(6_000, EVENTS, d).forEach((times, i) => {
+      if (times === 0) return;
+      const event = { event: i === 0 ? "$pageview" : `${word(i).toLowerCase()}_done` };
+      add("posthog", day, "posthog", "event_count", event, times, back > 3);
+      add("posthog", day, "posthog", "event_people", event, Math.ceil(times / 4), back > 3);
+    });
   }
 }

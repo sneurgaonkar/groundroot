@@ -79,9 +79,13 @@ const known = <T extends string>(list: readonly T[], value: string | null): T | 
 async function finish(db: Db, shown: QuoteView[], withAbout: boolean): Promise<QuoteView[]> {
   if (shown.length === 0) return shown;
   const ids = shown.flatMap(({ id }) => id ?? []);
-  const rows = new Map((ids.length === 0 ? [] : await db.select({ id: quotes.id, theme: quotes.theme, role: quotes.speakerRoleGroup, companyType: quotes.companyType, call: quotes.callType, strong: quotes.isStrong, exact: quotes.exact }).from(quotes).where(inArray(quotes.id, ids))).map(({ id, ...row }) => [id, row]));
   const texts = shown.flatMap(({ text, summary, callTitle }) => [text, summary ?? "", callTitle ?? ""]);
-  const take = nameTaker(await namesFor(db, texts, { ids: [...ids, ...shown.flatMap(({ lineId }) => lineId ?? [])], companies: [...new Set(shown.flatMap(({ companyId }) => companyId ?? []))], everyone: false }));
+  const [about, people] = await Promise.all([
+    ids.length === 0 ? [] : db.select({ id: quotes.id, theme: quotes.theme, role: quotes.speakerRoleGroup, companyType: quotes.companyType, call: quotes.callType, strong: quotes.isStrong, exact: quotes.exact }).from(quotes).where(inArray(quotes.id, ids)),
+    namesFor(db, texts, { ids: [...ids, ...shown.flatMap(({ lineId }) => lineId ?? [])], companies: [...new Set(shown.flatMap(({ companyId }) => companyId ?? []))], everyone: false }),
+  ]);
+  const rows = new Map(about.map(({ id, ...row }) => [id, row]));
+  const take = nameTaker(people);
   return shown.map((quote) => {
     const row = rows.get(quote.id ?? "");
     const text = typeof row?.exact === "boolean" ? quote.text : take(quote.text);
@@ -123,14 +127,14 @@ const withQuotes = (db: Db, open: boolean): Promise<View["companies"]> =>
 async function readReading({ db, env, now, workspace: { timeZone } }: Pick<PageContext, "db" | "env" | "now" | "workspace">, period: { from: string; to: string }): Promise<NonNullable<View["reading"]>> {
   const isFailed = and(eq(calls.readState, "failed"), eq(calls.consentConfirmed, true));
   const isLeftOut = and(isNotNull(calls.leftOut), eq(calls.consentConfirmed, true), heardFrom(calls.id), ...duringCalls(period, timeZone));
-  const again = tryAgainFrom(now, await lastWorked(env));
-  const [ai, waiting, [failed], rows, [skipped], skips] = await Promise.all([
-    aiState(env, db, now), countWaiting(env),
+  const [worked, ai, waiting, [failed], rows, [skipped], skips] = await Promise.all([
+    lastWorked(env), aiState(env, db, now), countWaiting(env),
     db.select({ n: sql<number>`count(*)` }).from(calls).where(isFailed),
     db.select({ id: calls.id, title: calls.title, company: companies.name, startedAt: calls.startedAt, readAt: calls.readAt }).from(calls).leftJoin(companies, eq(companies.id, calls.companyId)).where(isFailed).orderBy(desc(calls.startedAt)).limit(LISTED_CALLS),
     db.select({ n: sql<number>`count(*)` }).from(calls).where(isLeftOut),
     db.select({ id: calls.id, title: calls.title, company: companies.name, startedAt: calls.startedAt, why: calls.leftOut }).from(calls).leftJoin(companies, eq(companies.id, calls.companyId)).where(isLeftOut).orderBy(desc(calls.startedAt), calls.id).limit(LISTED_CALLS),
   ]);
+  const again = tryAgainFrom(now, worked);
   return {
     ai, waiting, failed: failed!.n,
     calls: rows.map(({ startedAt, readAt, ...call }) => ({ ...call, day: localDay(startedAt, timeZone), again: readAt !== null && readAt.getTime() > again })),

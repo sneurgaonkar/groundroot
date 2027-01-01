@@ -12,7 +12,7 @@ import { TOOLS } from "../connectors/tools.ts";
 import type { ToolKind } from "../connectors/types.ts";
 import { keepHistories } from "../metrics/history.ts";
 import { buildReport, feeding, REPORT_VERSION, REPORTS, today, type MetricsContext, type ReportId } from "../metrics/index.ts";
-import { withReasons } from "./reasons.ts";
+import { reasonsFor, withReasons } from "./reasons.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 
 /** A new copy this soon would only show the same. */
@@ -41,10 +41,15 @@ async function savedCopy(ctx: MetricsContext, id: ReportId): Promise<Copy | null
 
 /** For a page: the saved copy, even if it is old, or else counted now. It writes nothing. */
 export async function readReport(ctx: MetricsContext, id: ReportId): Promise<Shown> {
+  const [{ report, ...more }, reasons] = await Promise.all([readPlain(ctx, id), reasonsFor(ctx.db, id)]);
+  return { ...more, report: withReasons(report, reasons) };
+}
+/** The same with code's own sentences only. For a list that shows no more than each report's main point. */
+export async function readPlain(ctx: MetricsContext, id: ReportId): Promise<Shown> {
   const copy = await savedCopy(ctx, id);
-  if (copy) return { report: await withReasons(ctx.db, copy.report), builtAt: copy.builtAt, old: copy.old };
+  if (copy) return { report: copy.report, builtAt: copy.builtAt, old: copy.old };
   // Not saved yet, so the page asks for that next.
-  return { report: await withReasons(ctx.db, reportView.parse(await buildReport(ctx, id))), builtAt: ctx.now.toISOString(), old: true };
+  return { report: reportView.parse(await buildReport(ctx, id)), builtAt: ctx.now.toISOString(), old: true };
 }
 
 async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
@@ -60,7 +65,7 @@ async function make(ctx: MetricsContext, id: ReportId): Promise<Shown> {
 /** Makes a new copy, unless there is a fresh one or someone else is making it. Then it answers with the copy there is, and `made` is false. */
 export async function refreshReport(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
   const found = await refresh(ctx, id);
-  return { ...found, report: await withReasons(ctx.db, found.report) };
+  return { ...found, report: withReasons(found.report, await reasonsFor(ctx.db, id)) };
 }
 async function refresh(ctx: MetricsContext, id: ReportId): Promise<Shown & { made: boolean }> {
   const copy = await savedCopy(ctx, id);

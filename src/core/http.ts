@@ -11,6 +11,7 @@ import { fingerprint } from "./crypto.ts";
 import { AppError } from "./errors.ts";
 import { newId } from "./ids.ts";
 import { log } from "./log.ts";
+import { countTrips } from "./trips.ts";
 
 export type Role = (typeof ROLES)[number];
 export type Actor = { id: string; name: string; email: string; role: Role; sessionId: string; /** Two-step sign-in is on. */ twoStep: boolean };
@@ -102,13 +103,14 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
       const ref = newId().slice(0, 12);
       const headers = new Headers(API_HEADERS);
       const request = c.req.raw;
+      const { env, trips, end } = countTrips(c.env, definition.method === "GET");
       let response: Response;
       let actor: Actor | null = null;
       let sent: unknown;
       try {
         if (definition.access === undefined) throw new AppError("no_rule");
         if (definition.method !== "GET" || definition.by) checkOrigin(request, definition.by);
-        actor = await options.getActor(request, c.env, definition.by);
+        actor = await options.getActor(request, env, definition.by);
         if (definition.access !== "public") {
           if (!actor) throw new AppError(definition.by ? "key_missing" : "signed_out");
           if (!definition.access.includes(actor.role)) throw new AppError("no_access");
@@ -116,15 +118,15 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
         }
         if (definition.body) sent = await readJson(request, definition.maxBytes ?? DEFAULT_MAX_BYTES);
         const ctx: RouteContext<unknown, unknown> = {
-          env: c.env,
-          db: openDb(c.env),
+          env,
+          db: openDb(env),
           request,
           actor,
           params: c.req.param() as Record<string, string>,
           body: definition.body ? check(definition.body, sent) : undefined,
           query: definition.query ? check(definition.query, c.req.query()) : undefined,
           ref,
-          ipHash: await addressHash(request, c.env),
+          ipHash: await addressHash(request, env),
           headers,
           waitUntil: (work) => c.executionCtx.waitUntil(work),
         };
@@ -139,11 +141,14 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
           response = Response.json(result ?? { ok: true }, { headers });
         }
       } catch (error) {
-        const { status, body } = await errorParts(error, { env: c.env, method: definition.method, path: definition.path, ref, actor });
+        const { status, body } = await errorParts(error, { env, method: definition.method, path: definition.path, ref, actor });
         if (status === 401 && definition.by) headers.set("www-authenticate", "Bearer");
         response = Response.json(definition.errorBody ? definition.errorBody({ status, ...body.error }, sent) : body, { status, headers });
       }
-      log("info", "request", { route: definition.path, method: definition.method, status: response.status, ms: Date.now() - started, ref });
+      end();
+      log("info", "request", { route: definition.path, method: definition.method, status: response.status, ms: Date.now() - started, trips: trips.count, inRow: trips.inRow, dbMs: trips.ms, ref });
+      // For an owner who looks into a slow page, in the network tools of a browser. Times only.
+      if (actor?.role === "owner") response.headers.set("server-timing", `app;dur=${Date.now() - started}, db;dur=${trips.ms};desc="${trips.count} trips, ${trips.inRow} in a row"`);
       return response;
     });
   }

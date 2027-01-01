@@ -44,6 +44,17 @@ export function prepareState(): { main: string; search: string } {
   return { main: holding("deal_events"), search: holding("search_text") };
 }
 
+/** How far away the databases are, in milliseconds for each trip. Nothing, unless LOAD_DISTANCE_MS says so. */
+export const DISTANCE_MS = Number(process.env.LOAD_DISTANCE_MS ?? 0);
+if (!Number.isFinite(DISTANCE_MS) || DISTANCE_MS < 0) throw new Error("LOAD_DISTANCE_MS has to be a number of milliseconds, such as 5.");
+/** The same app behind a Worker that makes each trip to the databases longer. */
+function farConfig(): string {
+  const config = JSON.parse(readFileSync(join(APP, "wrangler.jsonc"), "utf8").replaceAll(/^\s*\/\/.*$/gm, ""));
+  const file = join(APP, "far.json");
+  writeFileSync(file, JSON.stringify({ ...config, env: undefined, main: "test/load/far-worker.ts" }));
+  return file;
+}
+
 /** The same databases for the night's Worker, and nothing else that belongs to the app. */
 function nightConfig(): string {
   const { name, compatibility_date, compatibility_flags, d1_databases } = JSON.parse(readFileSync(join(APP, "wrangler.jsonc"), "utf8").replaceAll(/^\s*\/\/.*$/gm, ""));
@@ -54,7 +65,7 @@ function nightConfig(): string {
 
 export async function startApp(which: "app" | "night" = "app"): Promise<void> {
   const log = openSync(LOG, "a+");
-  const more = which === "night" ? ["--config", nightConfig(), "--inspector-port", String(NIGHT_INSPECTOR)] : [];
+  const more = which === "night" ? ["--config", nightConfig(), "--inspector-port", String(NIGHT_INSPECTOR)] : DISTANCE_MS > 0 ? ["--config", farConfig(), "--var", `LOAD_DISTANCE_MS:${DISTANCE_MS}`] : [];
   // Its own process group, so that stopping it also stops the runtime it starts.
   server = spawn(process.execPath, [WRANGLER, "dev", "--local", "--port", String(PORT), "--persist-to", STATE, "--var", `SETUP_CODE:${SETUP_CODE}`, "--var", `ENCRYPTION_SECRET:${SECRET}`, "--show-interactive-dev-session=false", ...more], { cwd: APP, env, stdio: ["ignore", log, log], detached: true });
   try {

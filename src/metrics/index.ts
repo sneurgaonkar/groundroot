@@ -5,7 +5,7 @@ import { loadDefinitions } from "./definitions.ts";
 import { checkPeriod, daysIn, lastWeekStart, weekFrom, weeksUpTo } from "./periods.ts";
 import { prepare, readAll, readWithBridge, type Setup } from "./read.ts";
 import { rowsBehind, rowsBehindBridge } from "./rows.ts";
-import { savedWeek, savedWeeks, unsaved, weekPoint } from "./snapshots.ts";
+import { copiesOf, fitting, savedWeek, unsaved, weekPoint } from "./snapshots.ts";
 import { METRICS, type Bridge, type BridgePart, type Definition, type MetricId, type MetricsContext, type MetricValue, type Period, type RowPage, type WeekPoint } from "./types.ts";
 
 export * from "./types.ts";
@@ -41,20 +41,20 @@ export async function isSampleOnly(ctx: MetricsContext): Promise<boolean> {
 /** Any days up to today, two years at most. */
 export async function readMetric(ctx: MetricsContext, id: MetricId, period: Period): Promise<MetricValue> {
   checkPeriod(ctx, period);
-  const setup = await prepare(ctx, [id]);
-  return withSavedCopy(ctx, setup, (await readAll(ctx, setup, [id], [period])).get(id)![0]!);
+  const [setup, copies] = await Promise.all([prepare(ctx, [id]), copyOf(ctx, id, period)]);
+  return withSavedCopy(ctx, setup, (await readAll(ctx, setup, [id], [period])).get(id)![0]!, copies);
 }
-async function withSavedCopy(ctx: MetricsContext, setup: Setup, number: MetricValue): Promise<MetricValue> {
-  const { definition: { id }, period } = number;
-  return daysIn(period) === 7 ? withCopyNote(number, savedWeek(await savedWeeks(ctx, setup, [id], [period.from]), period.from, id)) : number;
-}
+/** Only whole weeks have copies. */
+const copyOf = (ctx: MetricsContext, id: MetricId, period: Period) => copiesOf(ctx, [id], daysIn(period) === 7 ? [period.from] : []);
+const withSavedCopy = (ctx: MetricsContext, setup: Setup, number: MetricValue, copies: Awaited<ReturnType<typeof copiesOf>>): MetricValue =>
+  withCopyNote(number, savedWeek(fitting(ctx, setup, copies), number.period.from, number.definition.id));
 
 /** The last `weeks` whole weeks, oldest first. All are counted by today's definition. */
 export async function readWeeks(ctx: MetricsContext, id: MetricId, weeks: number): Promise<WeekPoint[]> {
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > 104) throw new AppError("period_not_usable");
-  const setup = await prepare(ctx, [id]);
   const starts = weeksUpTo(lastWeekStart(ctx), weeks).map((week) => week.from);
-  const saved = await savedWeeks(ctx, setup, [id], starts);
+  const [setup, copies] = await Promise.all([prepare(ctx, [id]), copiesOf(ctx, [id], starts)]);
+  const saved = fitting(ctx, setup, copies);
   const missing = unsaved(saved, [id], starts);
   const live = (await readAll(ctx, setup, [id], missing.map(weekFrom))).get(id)!;
   return starts.map((start) => weekPoint(setup, saved, id, start, live[missing.indexOf(start)]));
@@ -68,10 +68,10 @@ export async function readRows(ctx: MetricsContext, id: MetricId, period: Period
 /** The bridge, with the open pipeline it ends at. Both come from one read, because the history of deals is the slow part. */
 export async function readPipeline(ctx: MetricsContext, period: Period): Promise<{ bridge: Bridge; open: MetricValue }> {
   checkPeriod(ctx, period);
-  const setup = await prepare(ctx, ["open_pipeline"]);
+  const [setup, copies] = await Promise.all([prepare(ctx, ["open_pipeline"]), copyOf(ctx, "open_pipeline", period)]);
   const { numbers, bridge } = await readWithBridge(ctx, setup, ["open_pipeline"], [period]);
   if (!bridge) throw new AppError("no_deals_yet");
-  return { bridge, open: await withSavedCopy(ctx, setup, numbers.get("open_pipeline")![0]!) };
+  return { bridge, open: withSavedCopy(ctx, setup, numbers.get("open_pipeline")![0]!, copies) };
 }
 export const readBridge = async (ctx: MetricsContext, period: Period): Promise<Bridge> => (await readPipeline(ctx, period)).bridge;
 export async function readBridgeRows(ctx: MetricsContext, part: BridgePart | "pushed", period: Period, page?: { after?: string }): Promise<RowPage> {

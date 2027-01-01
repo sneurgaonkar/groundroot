@@ -42,9 +42,8 @@ const groupOf = ({ menu }: ModuleManifest) => menu?.group ?? "main";
 
 /** An owner gets every module, to switch them. Everyone else gets only the modules and pages they can open. */
 export async function listModules(db: Db, role: Role, list: readonly Listed[] = manifests): Promise<View[]> {
-  const settings = await db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings);
+  const [settings, ready, on] = await Promise.all([db.select({ name: moduleSettings.id, enabled: moduleSettings.enabled }).from(moduleSettings), kindsWithRows(db, list), switchedOn(db, list)]);
   const chosen = new Map(settings.map((row) => [row.name, row.enabled]));
-  const [ready, on] = await Promise.all([kindsWithRows(db, list), switchedOn(db, list)]);
   return [...list]
     .sort((a, b) => MENU_GROUPS.indexOf(groupOf(a.manifest)) - MENU_GROUPS.indexOf(groupOf(b.manifest)) || a.manifest.order - b.manifest.order || a.manifest.title.localeCompare(b.manifest.title))
     .map(({ manifest }) => {
@@ -111,11 +110,12 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
     const { manifest, job, output } = find(list, params.name);
     // The same answer as for a page that doesn't exist. "You may not" would say that it does.
     if (!manifest.roles.includes(actor.role) || (params.page !== undefined && !manifest.pages?.some((page) => page.name === params.page && reaches(actor.role, page)))) throw new AppError("not_found");
-    const view = viewOf(manifest, actor.role, await listModules(db, "owner", list));
-    const [settings] = await db.select().from(workspace).limit(1);
+    const [views, [settings], [sample]] = await Promise.all([
+      listModules(db, "owner", list), db.select().from(workspace).limit(1), db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1),
+    ]);
+    const view = viewOf(manifest, actor.role, views);
     if (!view || !settings) throw new AppError("not_found");
     if (!view.enabled) throw new AppError("module_off");
-    const [sample] = await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1);
     const found = params.page === undefined ? undefined : view.pages.find((page) => page.name === params.page);
     // Its switch in Settings is off, so nobody has this page.
     if (params.page !== undefined && !found) throw new AppError("not_found");
@@ -124,8 +124,11 @@ export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
     if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
 
     const now = new Date();
-    const { asOf, late } = job.synced === false ? { asOf: null, late: false } : await freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now);
-    const body = output.safeParse(await job.read({ db, env, now, workspace: settings, role: actor.role, query, personId: actor.id, ...(found && { page: found.name }) }));
+    const [{ asOf, late }, read] = await Promise.all([
+      job.synced === false ? { asOf: null, late: false } : freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now),
+      job.read({ db, env, now, workspace: settings, role: actor.role, query, personId: actor.id, ...(found && { page: found.name }) }),
+    ]);
+    const body = output.safeParse(read);
     if (!body.success) throw new AppError("module_output");
     return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
   };

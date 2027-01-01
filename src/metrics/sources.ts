@@ -31,7 +31,13 @@ const WORDS: Record<Family, { rows: string; tool: string }> = {
   search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" }, events: { rows: "events", tool: "PostHog" },
 };
 
-type Row = { id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number };
+type Row = {
+  id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number;
+  /** Daily numbers only: the first and last day there is anything, and for ad spend the same without Google Ads. */
+  first: string | null; last: string | null; firstMore: string | null; lastMore: string | null;
+  /** Ad spend only: does it hold any of Google Ads? */
+  google: number;
+};
 export type Picked = {
   family: Family; id: string; kind: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
   /** Sources that hold the same kind of rows and are left out. */
@@ -63,16 +69,11 @@ const isSample = (row: Pick<Row, "route">) => row.route === "sample";
 
 export async function pickSources({ db }: Pick<MetricsContext, "db">, families: readonly Family[]): Promise<{ sources: Sources; without: Without }> {
   const without: Without = {};
-  const days = await newestDays(db);
-  const found = await Promise.all(families.map(async (family): Promise<[Family, Picked | undefined]> => {
+  // All at once, because each trip to the database takes time. So every source says more than the picked one needs.
+  const [days, ...rowsOf] = await Promise.all([newestDays(db), ...families.map((family) => rowsFor(db, family))]);
+  const found = families.map((family, at): [Family, Picked | undefined] => {
     const kinds = KINDS[family];
-    const metrics = isByRow(family) ? null : JSON.stringify(DAY_METRICS[family]);
-    const has = metrics === null
-      ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id limit ${ENOUGH_ROWS}))`
-      : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
-    const all = await db.all<Row>(sql`
-      select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, ${has} as has
-      from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(kinds)}))`);
+    const all = rowsOf[at]!;
     const rows = all.filter((row) => row.has > 0);
     const waiting = all.find((row) => row.has === 0 && !isSample(row) && row.status === "connected");
     if (waiting) without[family] = waiting.label;
@@ -80,39 +81,46 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
     const rank = (row: Row) => [Number(isSample(row)), Number(row.status === "disconnected"), kinds.indexOf(row.kind), row.createdAt];
     rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
     if (rows.length === 0) return [family, undefined];
-    const { used, others } = family === "spend" ? await shareAds(db, rows) : { used: [{ row: rows[0]!, skips: undefined }], others: rows.slice(1) };
-    const [first, second] = await Promise.all(used.map(async ({ row: best, skips }): Promise<Picked> => {
-      let firstDay: string | null = null, lastDay: string | null = null;
-      if (metrics !== null) {
-        const edge = (order: "asc" | "desc") => sql`(select day from daily_metrics where metric = m.value and source_id = ${best.id} ${skips ? sql`and source <> ${skips}` : sql``} order by day ${sql.raw(order)} limit 1)`;
-        const [edges] = await db.all<{ first: string | null; last: string | null }>(sql`select min(${edge("asc")}) as first, max(${edge("desc")}) as last from json_each(${metrics}) m`);
-        firstDay = edges?.first ?? null;
-        lastDay = edges?.last ?? null;
-      }
+    const { used, others } = family === "spend" ? shareAds(rows) : { used: [{ row: rows[0]!, skips: undefined }], others: rows.slice(1) };
+    const [first, second] = used.map(({ row: best, skips }): Picked => {
       const { id, kind, label, route, status, lastOkAt, createdAt } = best;
-      return { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: [], rows: metrics === null ? best.has : null, firstDay, lastDay, ...(skips && { skips }) };
-    }));
+      return { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: [], rows: isByRow(family) ? best.has : null, firstDay: skips ? best.firstMore : best.first, lastDay: skips ? best.lastMore : best.last, ...(skips && { skips }) };
+    });
     return [family, { ...first!, others: others.map((row) => row.label), ...(second && { also: second }) }];
-  }));
+  });
   return { sources: Object.fromEntries(found.filter(([, picked]) => picked)), without };
 }
 
+/** The sources that could fill this kind, each with what it holds. */
+function rowsFor(db: MetricsContext["db"], family: Family): Promise<Row[]> {
+  const byRow = isByRow(family);
+  const metrics = byRow ? "[]" : JSON.stringify(DAY_METRICS[family]);
+  const has = byRow
+    ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id limit ${ENOUGH_ROWS}))`
+    : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
+  const edge = (order: "min" | "max", more: boolean) => (byRow || (more && family !== "spend") ? sql`null` : sql`(select ${sql.raw(order)}((select day from daily_metrics r where r.metric = m.value and r.source_id = s.id ${more ? sql`and r.source <> ${GOOGLE}` : sql``} order by day ${sql.raw(order === "min" ? "asc" : "desc")} limit 1)) from json_each(${metrics}) m)`);
+  const google = family === "spend" ? sql`exists(select 1 from daily_metrics r where r.metric = 'ad_spend' and r.source_id = s.id and r.source = ${GOOGLE})` : sql`0`;
+  return db.all<Row>(sql`
+    select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, ${has} as has,
+      ${edge("min", false)} as first, ${edge("max", false)} as last, ${edge("min", true)} as firstMore, ${edge("max", true)} as lastMore, ${google} as google
+    from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(KINDS[family])}))`);
+}
+
+const GOOGLE = "google_ads";
 type Share = { used: { row: Row; skips?: string }[]; others: Row[] };
 /**
  * A connection to Google Ads brings one platform, and a file any of them. So both count, each for its own
  * platforms, and Google Ads is read from one of them only. `rows` has the best first.
  */
-async function shareAds(db: MetricsContext["db"], rows: readonly Row[]): Promise<Share> {
+function shareAds(rows: readonly Row[]): Share {
   const best = rows[0]!;
-  const direct = rows.find((row) => row.kind === "google_ads"), file = rows.find((row) => row.kind === "ad_spend");
+  const direct = rows.find((row) => row.kind === GOOGLE), file = rows.find((row) => row.kind === "ad_spend");
   if (isSample(best) || !direct || !file) return { used: [{ row: best }], others: rows.slice(1) };
-  const has = await db.get<{ google: number; more: number }>(sql`
-    select exists(select 1 from daily_metrics where metric = 'ad_spend' and source_id = ${file.id} and source = 'google_ads') as google, exists(select 1 from daily_metrics where metric = 'ad_spend' and source_id = ${file.id} and source <> 'google_ads') as more`);
   const others = rows.filter(isSample);
-  if (!has?.google) return { used: [{ row: direct }, { row: file }], others };
+  if (!file.google) return { used: [{ row: direct }, { row: file }], others };
   // A connection that was ended has no new days, so a file with the same platform goes on where it stopped.
   if (best === file) return { used: [{ row: file }], others: [direct, ...others] };
-  return has.more ? { used: [{ row: direct }, { row: file, skips: "google_ads" }], others } : { used: [{ row: direct }], others: [file, ...others] };
+  return file.firstMore !== null ? { used: [{ row: direct }, { row: file, skips: GOOGLE }], others } : { used: [{ row: direct }], others: [file, ...others] };
 }
 
 /** A real tool for one half of a number and the sample for the other. Such a number would mean nothing. */

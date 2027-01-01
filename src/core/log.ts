@@ -10,12 +10,17 @@ const checks = {
   status: (v: unknown) => Number.isInteger(v),
   ms: (v: unknown) => Number.isFinite(v),
   count: (v: unknown) => Number.isFinite(v),
+  trips: (v: unknown) => Number.isInteger(v),
+  inRow: (v: unknown) => Number.isInteger(v),
+  dbMs: (v: unknown) => Number.isFinite(v),
   id: (v: unknown) => typeof v === "string" && CODE.test(v),
   ref: (v: unknown) => typeof v === "string" && CODE.test(v),
 };
 export type LogFields = {
   /** The route's pattern, such as /api/people/:id. Never the address as typed. */
   route?: string; method?: string; status?: number; ms?: number; count?: number;
+  /** Trips to the databases, how many of them waited for the one before, and the time with any on its way. */
+  trips?: number; inRow?: number; dbMs?: number;
   /** An id made by this app. */
   id?: string; ref?: string;
 };

@@ -14,7 +14,7 @@ import { listed } from "../brain/facts.ts";
 import { mayEdit } from "../brain/person.ts";
 import type { Db } from "../db/index.ts";
 import { followupMarks } from "../db/schema.ts";
-import { lastContacts, readFollowups, type Followup, type Followups } from "../metrics/index.ts";
+import { lastContacts, onlySample, readFollowups, type Followup, type Followups } from "../metrics/index.ts";
 import { nameOfOwner, ownNumbers, readOwners, type CrmOwner } from "./people.ts";
 
 defineErrors({
@@ -35,8 +35,7 @@ const recordsOf = (all: readonly CrmOwner[], id: string): string[] => {
 };
 
 async function look(ctx: ListContext, asked: string | undefined, marked = true): Promise<Seen> {
-  const found = await readFollowups(ctx, { marked });
-  const { owners: crm } = await readOwners(ctx, found.knowledge.sample);
+  const [found, { owners: crm }] = await Promise.all([readFollowups(ctx, { marked }), onlySample(ctx.db).then((sample) => readOwners(ctx, sample))]);
   const own = ownNumbers(crm, ctx.person.id);
   // Only an owner can ask for more than their own. Anyone else gets their own, whatever stands in the address.
   const who = ctx.person.role !== "owner" ? "mine" : asked === "all" || asked === "mine" || crm.some((one) => one.id === asked) ? asked! : own.length > 0 ? "mine" : "all";

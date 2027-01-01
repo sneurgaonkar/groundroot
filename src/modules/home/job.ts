@@ -19,9 +19,10 @@ export const job = defineJob<Body>({
   schedule: null,
   async read({ db, now, workspace, role }) {
     // All numbers, because any of them can be the one that stands out.
-    const board = readBoard({ db, now, workspace }, METRICS, presetPeriod({ now, workspace }, "last_week"));
+    const board = () => readBoard({ db, now, workspace }, METRICS, presetPeriod({ now, workspace }, "last_week"));
+    const canAct = role !== "reader";
     // One batch, so every part of the page describes the same moment.
-    const [sourceRows, changeRows, runRows, [questions], [newest], [drafts], [defined], [people], [problems], [crm], [signals], [starting], [suggested]] = await db.batch([
+    const [[sourceRows, changeRows, runRows, [questions], [newest], [drafts], [defined], [people], [problems], [crm], [signals], [starting], [suggested]], { period, cards, standouts }, reviews, coming] = await Promise.all([db.batch([
       db.select({ id: sources.id, kind: sources.kind, label: sources.label, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt }).from(sources).orderBy(sources.label).limit(50),
       db.select({ id: changes.id, title: changes.title, kind: changes.kind, channel: changes.channel, happenedOn: changes.happenedOn }).from(changes).orderBy(desc(changes.happenedOn), desc(changes.id)).limit(MOST_CHANGES),
       db.select({ id: moduleRuns.id, module: moduleRuns.module, started: moduleRuns.started, status: moduleRuns.status, errorPlain: moduleRuns.errorPlain }).from(moduleRuns)
@@ -36,13 +37,11 @@ export const job = defineJob<Body>({
       db.select({ rows: count() }).from(outputs).innerJoin(watchedPages, eq(watchedPages.id, outputs.subjectRef)).where(and(eq(outputs.module, MODULE), eq(outputs.kind, CHANGE), eq(outputs.status, "draft"))),
       db.select({ rows: count() }).from(campaigns).where(and(eq(campaigns.status, "planned"), lte(campaigns.startsOn, addDays(localDay(now, workspace.timeZone), 7)))),
       openSuggestions(db),
-    ]);
-    const { period, cards, standouts } = await board;
-    const review = role === "reader" ? undefined : (await listReviews(db, true)).find((one) => one.status === "draft");
+    ]), board(), canAct ? listReviews(db, true) : [], canAct ? comingDays(db, workspace, now) : null]);
+    const review = reviews.find((one) => one.status === "draft");
     // Slack brings no data, and a connection that was never finished hasn't either.
     const feeding = sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null)));
-    const canAct = role !== "reader";
-    const tomorrow = canAct ? (await comingDays(db, workspace, now)).tomorrow : null;
+    const tomorrow = coming?.tomorrow ?? null;
     return {
       empty: feeding.length === 0 && changeRows.length === 0 && questions!.rows === 0 && drafts!.rows === 0,
       standouts,

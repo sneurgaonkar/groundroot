@@ -39,17 +39,21 @@ export type Knowledge = {
 export const onlySample = async (db: Db): Promise<boolean> => (await db.get<{ only: number }>(sql.raw(`select not exists (select 1 from deals where id not glob '${SAMPLE_PREFIX}*') and not exists (select 1 from activities where id not glob '${SAMPLE_PREFIX}*')
   and exists (select 1 from deals where id glob '${SAMPLE_PREFIX}*') as only`)))!.only === 1;
 
-/** `wanted`: the kinds without which the answer would be a guess. */
-export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "now">, wanted: readonly ContactKind[]): Promise<Knowledge> {
-  if (await onlySample(db)) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], through: now, late: false };
+/** `asked`: the kinds without which the answer would be a guess. */
+export async function readKnowledge({ db, now }: Pick<MetricsContext, "db" | "now">, asked: readonly ContactKind[] | Promise<readonly ContactKind[]>): Promise<Knowledge> {
+  // All at once, although most answers need only some of it.
   const able = Object.values(TOOLS).filter((tool) => tool.activity).map((tool) => tool.kind);
-  const found = await db.select({ id: sources.id, kinds: sources.activityKinds, noRight: sources.missingRights }).from(sources)
-    .where(and(inArray(sources.kind, able satisfies ToolKind[]), eq(sources.route, "direct"), ne(sources.status, "disconnected")));
+  const [wanted, isSample, found, cursors] = await Promise.all([
+    asked, onlySample(db),
+    db.select({ id: sources.id, kinds: sources.activityKinds, noRight: sources.missingRights }).from(sources)
+      .where(and(inArray(sources.kind, able satisfies ToolKind[]), eq(sources.route, "direct"), ne(sources.status, "disconnected"))),
+    db.select({ sourceId: syncCursors.sourceId, object: syncCursors.object, through: syncCursors.updatedThrough }).from(syncCursors).where(like(syncCursors.object, "activity_%")),
+  ]);
+  if (isSample) return { state: "ok", sample: true, sourceIds: [`${SAMPLE_PREFIX}source`], missing: [], through: now, late: false };
   const nothing = { sample: false, sourceIds: found.map((one) => one.id), through: null, late: false };
   if (found.length === 0) return { ...nothing, state: "none", missing: [...wanted] };
   const missing = wanted.filter((kind) => !found.every((one) => one.kinds?.includes(kind) && !one.noRight?.includes(`activity_${kind}`)));
   if (missing.length > 0) return { ...nothing, state: "off", missing };
-  const cursors = await db.select({ sourceId: syncCursors.sourceId, object: syncCursors.object, through: syncCursors.updatedThrough }).from(syncCursors).where(like(syncCursors.object, "activity_%"));
   const times = found.flatMap(({ id }) => wanted.map((kind) => cursors.find((one) => one.sourceId === id && one.object === `activity_${kind}`)?.through?.getTime() ?? null));
   if (times.includes(null)) return { ...nothing, state: "reading", missing: [] };
   const through = Math.min(now.getTime(), ...(times as number[]));
