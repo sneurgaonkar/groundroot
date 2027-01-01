@@ -31,7 +31,7 @@ Companies with a meeting coming up are first, then those with an open deal, then
 
 **Your ideal customer** compares the company with each approved fact in the [Brain](brain.md) that says who your best customers are. The answer is yes, no or unknown, with the reason. There is no score. If a fact is only a sentence, or your CRM doesn't have the detail, the answer is unknown and says why.
 
-**Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept.
+**Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept. So an owner or editor presses **Mark as done** when it was, and **Undo** takes that back. It changes only this page, and a new brief no longer mentions the promise. The tick goes with the call. The name of the call opens it, with its [write-up](calls.md#write-up-a-call).
 
 ## Who sees what
 

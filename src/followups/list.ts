@@ -1,6 +1,6 @@
 // One person's list, or everyone's for an owner. What someone may see is
 // decided here, and what counts in src/metrics/followups.ts.
-import { eq, inArray, lt, or, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { LONGEST_SNOOZE_DAYS, MOST_FOLLOWUPS, MOST_LEADS } from "../core/api/followups.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf } from "../core/auth/guard.ts";
@@ -107,6 +107,10 @@ export async function unmarkFollowup(ctx: ListContext, item: string): Promise<vo
 /** Longer than any rule looks back, and than anyone can put something off. */
 const KEEP_DAYS = 120;
 const RECORD = sql.raw("substr(followup_marks.item, instr(followup_marks.item, ':') + 1)");
-/** Marks that ran out, or whose record is gone: deleted in the CRM, with its tool, or because someone asked to be forgotten. */
-export const oldMarks = (db: Db, now: Date) => db.delete(followupMarks).where(or(lt(followupMarks.updatedAt, new Date(now.getTime() - KEEP_DAYS * 24 * 60 * 60_000)), sql`coalesce(
-  (select id from deals where id = ${RECORD}), (select id from leads where id = ${RECORD}), (select id from activities where id = ${RECORD}), (select id from meetings where id = ${RECORD})) is null`));
+const ofPromise = sql.raw("followup_marks.item glob 'promise:*'");
+/**
+ * Marks that ran out, or whose record is gone: deleted in the CRM, with its tool, or because someone asked to be forgotten.
+ * A promise that was ticked off stays so for as long as its call is here. Its quote can be missing for a night, while the call is read again.
+ */
+export const oldMarks = (db: Db, now: Date) => db.delete(followupMarks).where(sql`case when ${ofPromise} then coalesce((select id from utterances where id = ${RECORD}), (select id from quotes where id = ${RECORD})) is null
+  else ${followupMarks.updatedAt} < ${now.getTime() - KEEP_DAYS * 24 * 60 * 60_000} or coalesce((select id from deals where id = ${RECORD}), (select id from leads where id = ${RECORD}), (select id from activities where id = ${RECORD}), (select id from meetings where id = ${RECORD})) is null end`);

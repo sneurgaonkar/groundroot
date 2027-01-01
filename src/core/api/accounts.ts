@@ -27,7 +27,7 @@ export const accountView = z.object({
   fit: z.array(z.object({ key: z.string(), statement: z.string(), answer: z.enum(["yes", "no", "unknown"]), why: z.string() })),
   deals: z.array(z.object({ id, name: z.string(), stage: z.string(), value: z.string().nullable(), isOpen: z.boolean(), day: z.iso.date().nullable() })),
   meetings: z.array(z.object({ id, startsAt: instant, title: z.string().nullable() })),
-  quotes: z.array(quoteView), promises: z.array(quoteView),
+  quotes: z.array(quoteView), /** `done`: someone ticked it off. `callId` opens the call, for whoever may see what was said. */ promises: z.array(quoteView.extend({ done: z.boolean(), callId: z.string().nullable() })),
   /** True when this role sees only the quotes that someone marked safe to use, and there are others. */
   quotesHidden: z.boolean(),
   timeline: z.array(z.object({ id, kind: z.enum(["deal", "call", "meeting", "lead"]), day: z.iso.date(), title: z.string(), detail: z.string().nullable() })),
@@ -50,6 +50,8 @@ export const briefView = z.object({
 export const accountsApi = {
   accounts: { method: "GET", path: "/api/accounts", access: everyone, query: z.object({ search: z.string().trim().max(100, "Use 100 characters or fewer.").optional(), page: z.coerce.number().int().min(1).max(2_000).optional() }), returns: z.object({ accounts: z.array(accountRow), page: z.number(), more: z.boolean() }) },
   account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView },
+  /** Ticks off something your side promised on a call, or takes the tick back. Nothing is sent, and nothing changes in the CRM. */
+  markPromise: { method: "POST", path: "/api/promises/:id", access: team, body: z.object({ done: z.boolean() }), returns: z.object({ ok: z.literal(true) }) },
   /** The briefs of one local day, in order. `unmatched` counts the meetings whose company isn't known. */
   briefs: { method: "GET", path: "/api/briefs", access: team, query: z.object({ day: z.iso.date("Pick a day.") }), returns: z.object({ day: z.iso.date(), briefs: z.array(briefView), unmatched: z.number(), more: z.boolean() }) },
   /** Asking again while nothing changed gives the same brief and uses no AI. */
@@ -63,5 +65,7 @@ export const accountsApi = {
 
 /** Each action in the activity log: as it reads when it worked, and after "Tried to". */
 export const accountsActions: Record<string, [done: string, tried: string]> = {
+  "promise.done": ["Ticked off a promise from a call", "tick off a promise from a call"],
+  "promise.undo": ["Took back the tick on a promise", "take back the tick on a promise"],
   "brief.make": ["Made a meeting brief", "make a meeting brief"],
 };

@@ -2,7 +2,7 @@
 // they look and read. Nothing was read yet, so the panel is all there is on the Voices page.
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
-import { CALLS, DETAIL, ITEMS, PREVIEW, VOICES_PAGE, withVoices } from "./calls-answers.ts";
+import { CALLS, DETAIL, ITEMS, NOT_WRITTEN, PREVIEW, VOICES_PAGE, withVoices, WRITTEN } from "./calls-answers.ts";
 import { type Answers, CALLS_STATE, EDITOR, expect, NEVER, READER, Refusal, REFUSED, test } from "./mock.ts";
 import { dark } from "./looks.ts";
 
@@ -183,6 +183,115 @@ test("a call: its words, older ones, other customers, and deleting it with a sec
   expect(server.last("deleteCall").params).toEqual({ id: "k1" });
 });
 
+test.describe("the write-up of a call", () => {
+  const LINK = "/m/voices?open=k1";
+  const part = (page: Page) => dialog(page).getByRole("region", { name: "Write-up" });
+  const copied = (page: Page) => page.evaluate(() => (window as unknown as { copied: string }).copied);
+  const clipboard = (page: Page, works = true) => page.addInitScript((yes) => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { if (!yes) throw new Error("no"); (window as unknown as { copied: string }).copied = text; } } }); }, works);
+
+  test("is made when someone asks, shows what each line stands on, and is copied by hand", async ({ page, api }) => {
+    await clipboard(page);
+    const server = await api(answers());
+    await page.goto(LINK);
+    await expect(part(page)).toContainText("Each line shows the words it comes from.");
+    expect(server.sent.some(({ key }) => key === "writeUpCall")).toBe(false);
+    // By keyboard, as everything here.
+    await part(page).getByRole("button", { name: "Write it up", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    const step = part(page).getByRole("listitem").filter({ hasText: "Send the security answers." }).first();
+    await expect(step).toContainText("Us Send the security answers. (by Friday, Mar 5, 2027)");
+    await expect(step).toContainText("I'll send you the security answers by Friday.");
+    await expect(step).toContainText("Maya Ortiz, 14:10");
+    await expect(step.getByRole("link")).toHaveCount(0); // The page of companies isn't on here.
+    // Old and new, side by side, and no button that would change anything.
+    await expect(part(page)).toContainText("Groundroot changes nothing there.");
+    for (const [title, before, after] of [["Next step", "Not copied here", "Send the security answers (by Friday)"], ["Close date", "Apr 15, 2027", "Mar 31, 2027"], ["Stage", "Demo", "Proposal"]] as const) {
+      const row = part(page).getByRole("listitem").filter({ hasText: `${title} now` });
+      await expect(row).toContainText(before);
+      await expect(row).toContainText(after);
+      await expect(row.getByRole("button")).toHaveCount(0);
+    }
+    await expect(part(page).getByRole("link", { name: /Open the deal in HubSpot/ })).toHaveAttribute("href", "https://app.hubspot.com/contacts/1234567/record/0-3/77");
+    await expect(part(page).getByRole("button", { name: /Write it/ })).toHaveCount(0);
+    await press(part(page), "Copy the note");
+    await expect(page.getByText("Copied. Paste it into your CRM.")).toBeAttached();
+    expect(await copied(page)).toBe([
+      "Shift planning with Larkhollow, Feb 26, 2027", "Summary\n- They plan shifts in a spreadsheet and lose time to it.\n- They want to sign once the security answers look fine.", "Agreed\n- The trial starts at their first clinic.",
+      "Next steps\n- Us: Send the security answers. (by Friday, Mar 5, 2027)\n- Customer: Ask the IT lead to look at it. (next week)", `The call: ${new URL(page.url()).origin}/m/voices?open=k1`,
+    ].join("\n\n"));
+    expect(server.sent.filter(({ key }) => /match|set|delete|mark|approve/i.test(key))).toEqual([]);
+    // Closing takes the call out of the address.
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe("");
+  });
+
+  test("without the AI, what was picked out is there to copy, and a failure can be tried again", async ({ page, api }) => {
+    await clipboard(page);
+    const server = await api(answers({ writeUpCall: { writeUp: { ...NOT_WRITTEN, trouble: "failed" } } }));
+    await page.goto(LINK);
+    await press(part(page), "Write it up");
+    await expect(part(page).getByRole("alert")).toContainText("so nothing was saved");
+    await expect(part(page)).toContainText("I'll send you the security answers by Friday.");
+    await press(part(page), "Copy the note");
+    await expect.poll(() => copied(page)).toContain("Promised on the call\n- “I'll send you the security answers by Friday.”");
+    server.now({ writeUpCall: new Refusal(409, "call_too_long", "This call is too long to write up in one go.", "Write the note yourself.") });
+    await press(part(page), "Try again");
+    await expect(part(page)).toContainText("This call is too long to write up in one go.");
+    for (const [ai, words] of [["off", "The AI is switched off here"], ["limit", "spending limit is used up"]] as const) {
+      server.now({ callWriteUp: { writeUp: { ...NOT_WRITTEN, ai } } });
+      await page.reload();
+      await expect(part(page)).toContainText(words);
+      await expect(part(page).getByRole("button", { name: "Write it up" })).toHaveCount(0);
+    }
+  });
+
+  test("loading, an error with a way out, and one that is out of date", async ({ page, api }) => {
+    const server = await api(answers({ callWriteUp: NEVER }));
+    await page.goto(LINK);
+    await expect(dialog(page).getByText("Loading the write-up")).toBeAttached();
+    // The call itself doesn't wait for it.
+    await expect(dialog(page)).toContainText("How do you plan shifts today?");
+    server.now({ callWriteUp: REFUSED });
+    await page.reload();
+    await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+    server.now({ callWriteUp: { writeUp: { ...NOT_WRITTEN, state: "changed" } } });
+    await press(dialog(page), "Try again");
+    await expect(part(page)).toContainText("changed since this was written");
+    await press(part(page), "Write it again");
+    await expect(part(page)).toContainText("The trial starts at their first clinic.");
+  });
+
+  test("a reader sees it only with the call, and can't ask for one", async ({ page, api }) => {
+    const reader = withVoices(READER);
+    const server = await api(answers({ session: reader, callDetail: { ...DETAIL, transcript: null }, callWriteUp: { writeUp: null } }));
+    await page.goto(LINK);
+    await expect(dialog(page)).toContainText("Only owners and editors can read what was said.");
+    expect(server.sent.some(({ key }) => key === "callWriteUp")).toBe(false);
+    server.now({ callDetail: DETAIL, callWriteUp: { writeUp: { ...WRITTEN, deal: { ...WRITTEN.deal!, link: null } } } });
+    await page.reload();
+    await expect(part(page)).toContainText("The trial starts at their first clinic.");
+    await expect(part(page).getByRole("link", { name: /HubSpot/ })).toHaveCount(0);
+    server.now({ callWriteUp: { writeUp: NOT_WRITTEN } });
+    await page.reload();
+    await expect(dialog(page)).toContainText("How do you plan shifts today?");
+    await expect(part(page)).toHaveCount(0);
+  });
+
+  test("a link to a call that is gone says so, and a browser that doesn't copy too", async ({ page, api }) => {
+    await clipboard(page, false);
+    const server = await api(answers({ callWriteUp: { writeUp: WRITTEN } }));
+    await page.goto(LINK);
+    await press(part(page), "Copy the note");
+    await expect(part(page)).toContainText("Your browser didn't let us copy.");
+    server.now({ callDetail: new Refusal(404, "not_found", "There is nothing here.", "It may have been deleted.") });
+    await page.reload();
+    await expect(dialog(page)).toContainText("There is nothing here.");
+    await press(dialog(page), "Close");
+    await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
 test.describe("in Settings", () => {
   const calls = (page: Page) => page.getByRole("region", { name: "Calls" });
   test("fewer days ask first when they delete something tonight", async ({ page, api }) => {
@@ -223,7 +332,9 @@ const looks: [name: string, more: Answers, open: (page: Page) => Promise<unknown
   ["calls-upload", {}, async (page) => { await press(page, "Upload transcripts"); }],
   ["calls-check", {}, async (page) => { await choose(page, "one.txt"); await dialog(page).getByLabel("Title").waitFor(); }],
   ["calls-match", {}, async (page) => { await press(page, "Pick the deal: Shift planning with Larkhollow"); await dialog(page).locator("summary").click(); }],
-  ["calls-one", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await dialog(page).getByText("We use a spreadsheet").waitFor(); }],
+  ["calls-one", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await dialog(page).getByText("How do you plan shifts today?").waitFor(); }],
+  ["calls-write-up", { callWriteUp: { writeUp: WRITTEN } }, async (page) => { await page.setViewportSize({ width: 1280, height: 1900 }); await press(page, "Open: Shift planning with Larkhollow"); await dialog(page).getByRole("button", { name: "Copy the note" }).waitFor(); }],
+  ["calls-write-up-off", { callWriteUp: { writeUp: { ...NOT_WRITTEN, ai: "off" } } }, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await dialog(page).getByText("The AI is switched off here").waitFor(); }],
   ["calls-customers", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await press(dialog(page), "Change who the customers are"); }],
   ["calls-delete", {}, async (page) => { await press(page, "Open: Shift planning with Larkhollow"); await press(dialog(page), "Delete this call"); }],
 ];

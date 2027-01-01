@@ -31,7 +31,7 @@ const ACCOUNT: Returns<"account"> = {
   deals: [{ id: "d1", name: "Harborlane: all sites", stage: "Proposal", value: "$38,000", isOpen: true, day: "2027-04-15" }, { id: "d2", name: "Harborlane: one site", stage: "Closed lost", value: null, isOpen: false, day: "2026-10-02" }],
   meetings: [{ id: "m1", startsAt: "2027-03-02T15:00:00.000Z", title: "Proposal review" }],
   quotes: [quote(1, "We lose a full day every month to the schedule."), quote(2, "I'd have to ask the rest of the team."), quote(3, "The price page confused two of us."), quote(4, "Our budget opens in spring.", { topic: "timing" })],
-  promises: [quote(5, "I'll send the license list by Friday.", { topic: "promise" })], quotesHidden: false,
+  promises: [{ ...quote(5, "I'll send the license list by Friday.", { topic: "promise" }), done: false, callId: "k1" }], quotesHidden: false,
   timeline: [
     { id: "k1", kind: "call", day: "2027-02-20", title: "Demo with Harborlane Family Medicine", detail: "20 min" }, { id: "e1", kind: "deal", day: "2027-02-20", title: "Stage: Demo to Proposal", detail: "Harborlane: all sites" },
     ...Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, kind: "lead" as const, day: `2027-01-${19 - i}`, title: "New lead from LinkedIn", detail: null })),
@@ -119,6 +119,27 @@ test("one company: what is coming, deals, words, promises, fit and what happened
   await expect(page.getByText("Dana Reyes")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("link", { name: "Open tomorrow's briefs" })).toBeVisible();
+});
+
+test("a promise is ticked off and back again, and leads to its call", async ({ page, api }) => {
+  const voices = { ...session.modules.at(-1)!, name: "voices", title: "Voices" };
+  const server = await api({ ...answers, session: { ...session, modules: [...session.modules, voices] }, markPromise: { ok: true } });
+  await page.goto("/m/accounts?company=c1#quote-q5");
+  const promises = page.getByRole("region", { name: "Promises from calls" });
+  await expect(promises.getByRole("link", { name: "Demo with Harborlane Family Medicine" })).toHaveAttribute("href", "/m/voices?open=k1");
+  await expect(page.getByRole("region", { name: "What happened" }).getByRole("link", { name: "Demo with Harborlane Family Medicine" })).toHaveAttribute("href", "/m/voices?open=k1");
+  server.now({ account: { ...ACCOUNT, promises: [{ ...ACCOUNT.promises[0]!, done: true }] } });
+  await promises.getByRole("button", { name: /^Mark as done: I'll send the license list/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(promises.getByText("Done", { exact: true })).toBeVisible();
+  expect(server.last("markPromise")).toMatchObject({ params: { id: "q5" }, body: { done: true } });
+  server.now({ markPromise: new Refusal(409, "promise_gone", "This promise isn't here any more.", "Reload the page.") });
+  await promises.getByRole("button", { name: /^Undo/ }).click();
+  await expect(promises.getByRole("alert")).toContainText("This promise isn't here any more.");
+  server.now({ session: withAccounts(READER) });
+  await page.reload();
+  await expect(promises).toContainText("I'll send the license list by Friday.");
+  await expect(promises.getByRole("button")).toHaveCount(0);
 });
 
 test("a company without anything says so, and one that is gone leads back", async ({ page, api }) => {

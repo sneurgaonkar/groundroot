@@ -1275,6 +1275,18 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .launch-list.read li { flex-wrap: nowrap; justify-content: start; align-items: start; gap: 0.625rem; }
 .launch-list.read .icon { margin-top: 0.25rem; color: var(--soft); }
 
+/* The write-up of a call */
+.write-up { display: grid; gap: 1rem; padding: 1rem; background: var(--ground); border-radius: var(--control); min-width: 0; overflow-wrap: anywhere; }
+.write-up h4 { margin: 0 0 0.375rem; font-size: var(--small); font-weight: 650; color: var(--soft); }
+.write-up ul:not(.notes) { display: grid; gap: 0.75rem; }
+.write-up li { display: grid; gap: 0.25rem; min-width: 0; }
+.write-up .notes li { display: list-item; }
+.write-up blockquote { margin: 0; padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--line); }
+.write-up h4 + p { margin-bottom: 0.5rem; }
+.now-new { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+.now-new dt { font-size: var(--small); color: var(--soft); }
+.now-new > .icon { color: var(--soft); }
+
 /* Clean-up */
 .tidy > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem 0.75rem; align-items: center; padding-block: 0.75rem; border-top: 1px solid var(--line); }
 .tidy > li:not(:has(> .pick)) { grid-template-columns: minmax(0, 1fr) auto; }

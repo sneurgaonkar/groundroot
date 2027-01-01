@@ -216,6 +216,16 @@ test("the same facts are written about once, and a moved meeting or a new fact a
   expect(calledWith).toHaveLength(3);
 });
 
+test("a brief reminds of an open promise, and no longer of one that was ticked off", async () => {
+  await oneCompany();
+  await db.insert(utterances).values({ id: "u3", callId: "k1", position: 2, speakerRef: "Ed", isCustomer: false, text: "I'll send the license list by Friday." });
+  await db.insert(quotes).values({ id: "q4", utteranceId: "u3", companyId: "c1", topic: "promise", text: "I'll send the license list by Friday." });
+  const said = async () => JSON.stringify((await readBriefs(await context(), TOMORROW)).briefs[0]!.said);
+  expect(await said()).toContain("license list");
+  await db.insert(schema.followupMarks).values({ id: "done", item: "promise:u3", action: "done", userId: null });
+  expect(await said()).not.toContain("license list");
+});
+
 test("without AI the brief has the plain facts and says what is missing, and is finished once the AI is back", async () => {
   await oneCompany();
   const broken = (code: string): AskModel => async () => { throw new AppError(code); };

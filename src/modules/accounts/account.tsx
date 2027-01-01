@@ -4,9 +4,10 @@ import { Link, useLocation } from "react-router";
 import type { Returns } from "../../core/contract.ts";
 import { day, number, plural, when } from "../../web/format.ts";
 import { Icon, type IconName } from "../../web/icons.tsx";
-import { Button, Load, Section, Tag } from "../../web/parts.tsx";
-import { useSignedIn } from "../../web/session.tsx";
-import { useLoad } from "../../web/use.ts";
+import { call } from "../../web/api.ts";
+import { Button, ErrorNote, Load, Section, Tag } from "../../web/parts.tsx";
+import { useCanOpen, useSignedIn } from "../../web/session.tsx";
+import { useAction, useLoad } from "../../web/use.ts";
 import { Initial } from "./initial.tsx";
 import type { Body } from "./output.ts";
 import { CalendarNote } from "./Screen.tsx";
@@ -23,12 +24,12 @@ export function Account({ id, calendar }: { id: string; calendar: Body["calendar
   return (
     <div className="account">
       <p><Link className="back" to="/m/accounts"><Icon name="back" size={16} />All accounts</Link></p>
-      <Load from={account} name="this company" rows={8}>{(data) => <Page view={data} calendar={calendar} />}</Load>
+      <Load from={account} name="this company" rows={8}>{(data) => <Page view={data} calendar={calendar} reload={account.reload} />}</Load>
     </div>
   );
 }
 
-function Page({ view, calendar }: { view: View; calendar: Body["calendar"] }) {
+function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar"]; reload: () => Promise<void> }) {
   const { workspace, person, modules } = useSignedIn();
   const { hash } = useLocation();
   const wanted = decodeURIComponent(hash.slice(1));
@@ -77,8 +78,8 @@ function Page({ view, calendar }: { view: View; calendar: Body["calendar"] }) {
             )}
           </Section>
           {view.promises.length > 0 && (
-            <Section title="Promises from calls" note="Picked out of what was said, by either side. We can't tell whether one was kept.">
-              <Quotes items={view.promises} at={at} all />
+            <Section title="Promises from calls" note={`Picked out of what was said, by either side. We can't tell whether one was kept.${briefed ? " Tick it off when it was." : ""}`}>
+              <ul className="said-list">{view.promises.map((one) => <li key={one.id} {...at(`quote-${one.id}`)}><PromiseLine one={one} canTick={briefed} onChanged={reload} /></li>)}</ul>
             </Section>
           )}
           <Section title="What they said">
@@ -121,6 +122,23 @@ function Page({ view, calendar }: { view: View; calendar: Body["calendar"] }) {
   );
 }
 
+const toCall = (id: string) => `/m/voices?${new URLSearchParams({ open: id })}`;
+
+function PromiseLine({ one, canTick, onChanged }: { one: View["promises"][number]; canTick: boolean; onChanged: () => Promise<void> }) {
+  const { say } = useSignedIn();
+  const canOpen = useCanOpen();
+  const { busy, failure, run } = useAction();
+  const mark = (done: boolean) => void run(async () => { await call("markPromise", { params: { id: one.id }, body: { done } }); await onChanged(); say(done ? "Ticked off. Only this page changed." : "It counts as open again."); });
+  return (
+    <>
+      <blockquote><q>{one.text}</q></blockquote>
+      <p className="muted">{one.done && <><Tag tone="good">Done</Tag> </>}{one.callId && canOpen("voices") ? <Link to={toCall(one.callId)}>{one.callTitle ?? "The call"}</Link> : one.callTitle}{one.saidOn && `${one.callTitle ? ", " : ""}${day(one.saidOn)}`}</p>
+      {canTick && <div><Button kind="quiet" busy={busy} busyLabel="Saving…" label={`${one.done ? "Undo" : "Mark as done"}: ${one.text}`} onClick={() => mark(!one.done)}>{one.done ? "Undo" : "Mark as done"}</Button></div>}
+      {failure && <ErrorNote failure={failure} />}
+    </>
+  );
+}
+
 type At = (id: string) => { id: string; tabIndex: number; className: string | undefined };
 
 function Quotes({ items, at, all }: { items: View["quotes"]; at: At; all: boolean }) {
@@ -142,6 +160,7 @@ function Quotes({ items, at, all }: { items: View["quotes"]; at: At; all: boolea
 }
 
 function Timeline({ view: { timeline, older }, at, wanted }: { view: View; at: At; wanted: string }) {
+  const canOpen = useCanOpen();
   const days = [...new Set(timeline.map((entry) => entry.day))];
   const linked = timeline.findIndex((entry) => `entry-${entry.id}` === wanted);
   const [open, setOpen] = useState(linked >= 0 && days.indexOf(timeline[linked]!.day) >= FIRST_DAYS);
@@ -153,7 +172,7 @@ function Timeline({ view: { timeline, older }, at, wanted }: { view: View; at: A
         {(open ? days : days.slice(0, FIRST_DAYS)).map((one): ReactNode => (
           <li key={one}>
             <h3>{longDay(one)}</h3>
-            <ul>{timeline.filter((entry) => entry.day === one).map((entry) => <li key={entry.id} {...at(`entry-${entry.id}`)}><span className="tile small"><Icon name={HAPPENED[entry.kind]} size={15} /></span><p>{entry.title}{entry.detail && <span className="muted"> {entry.detail}</span>}</p></li>)}</ul>
+            <ul>{timeline.filter((entry) => entry.day === one).map((entry) => <li key={entry.id} {...at(`entry-${entry.id}`)}><span className="tile small"><Icon name={HAPPENED[entry.kind]} size={15} /></span><p>{entry.kind === "call" && canOpen("voices") ? <Link to={toCall(entry.id)}>{entry.title}</Link> : entry.title}{entry.detail && <span className="muted"> {entry.detail}</span>}</p></li>)}</ul>
           </li>
         ))}
       </ol>

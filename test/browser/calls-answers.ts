@@ -23,6 +23,25 @@ export const DETAIL: Returns<"callDetail"> = {
     after: 2,
   },
 };
+type WriteUp = NonNullable<Returns<"callWriteUp">["writeUp"]>;
+const said = (text: string, isCustomer = true, startSecond: number | null = 66) => ({ text, speaker: isCustomer ? "Bram Tallowell" : "Maya Ortiz", isCustomer, startSecond });
+const PROMISE = "I'll send you the security answers by Friday.", SIGN = "If those look fine, we want to sign by the end of March.";
+export const NOT_WRITTEN: WriteUp = {
+  state: "none", writtenAt: null, ai: "on", trouble: null, summary: [], agreed: [], steps: [], changes: [], notes: [],
+  promises: [{ id: "q5", text: PROMISE, done: false }], quotes: [{ id: "q1", text: "We use a spreadsheet, and it takes two days a week." }],
+  company: LARK, deal: { id: "d1", name: "Larkhollow, 40 seats", link: "https://app.hubspot.com/contacts/1234567/record/0-3/77" },
+};
+export const WRITTEN: WriteUp = {
+  ...NOT_WRITTEN, state: "ready", writtenAt: "2027-03-01T15:00:00.000Z",
+  summary: [{ text: "They plan shifts in a spreadsheet and lose time to it.", said: said("We use a spreadsheet, and it takes two days a week.") }, { text: "They want to sign once the security answers look fine.", said: said(SIGN, true, 910) }],
+  agreed: [{ text: "The trial starts at their first clinic.", said: said("Yes, the first clinic is fine for the trial.", true, 1_204) }],
+  steps: [{ text: "Send the security answers.", who: "us", when: "by Friday", day: "2027-03-05", promise: "q5", said: said(PROMISE, false, 850) }, { text: "Ask the IT lead to look at it.", who: "customer", when: "next week", day: null, promise: null, said: said("I'll ask our IT lead to look at it next week.", true, null) }],
+  changes: [
+    { field: "next_step", before: null, after: "Send the security answers (by Friday)", said: said(PROMISE, false, 850) },
+    { field: "close_date", before: "Apr 15, 2027", after: "Mar 31, 2027", said: said(SIGN, true, 910) }, { field: "stage", before: "Demo", after: "Proposal", said: said(SIGN, true, 910) },
+  ],
+  notes: ["One point was left out, because its words aren't in the call or it broke a rule."],
+};
 export const PREVIEW: Returns<"previewCall"> = {
   title: "Shift planning, Larkhollow Clinic", day: "2027-02-26", minutes: 30, lines: 4, already: false,
   speakers: [{ name: "Maya Ortiz", lines: 2, example: "How do you plan shifts today?", customer: false }, { name: "Bram Tallowell", lines: 2, example: "We use a spreadsheet.", customer: true }],
@@ -42,6 +61,7 @@ export const CALLS: Answers = {
   callDetail: ({ query }) => (query.after ? { call: ITEMS[0]!, transcript: { ...DETAIL.transcript!, lines: [{ position: 3, speaker: "Maya Ortiz", isCustomer: false, startSecond: null, text: "What would change?" }], after: null } } : DETAIL),
   callChoices: ({ query }) => ({ companies: [LARK], deals: query.company === "c2" ? [] : [{ id: "d1", name: "Larkhollow, 40 seats", stage: "Demo", fits: true }, { id: "d2", name: "Larkhollow, second site", stage: "Proposal", fits: true }, { id: "d0", name: "Larkhollow, 2025", stage: "Closed lost", fits: false }] }),
   findCompanies: { companies: [{ id: "c2", name: "Fennimore" }] },
+  callWriteUp: { writeUp: NOT_WRITTEN }, writeUpCall: { writeUp: WRITTEN },
   matchCall: { ok: true }, setCustomers: { ok: true }, deleteCall: { ok: true }, confirmConsent: { ok: true }, withdrawConsent: { ok: true }, keepCalls: { ok: true }, olderCalls: { calls: 0 },
   previewCall: PREVIEW, saveCall: { id: "k5", added: true, asks: false },
 };

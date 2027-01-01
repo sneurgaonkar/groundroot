@@ -12,9 +12,12 @@ import { countOld } from "./expire.ts";
 import { choicesFor, findCompanies, listCalls, matchCall, setCustomers, showCall, stateOfCalls } from "./list.ts";
 import { deleteCall } from "./remove.ts";
 import { previewCall, saveUpload } from "./upload.ts";
+import { makeWriteUp, readWriteUp } from "./write-ups.ts";
 
 /** Enough for a folder of calls at once, and far from what would fill the database. */
 const FILES_PER_QUARTER = 120;
+/** Each can cost a little AI. */
+const WRITE_UPS_PER_QUARTER = 30;
 const ok = { ok: true } as const;
 const mayRead = (actor: Actor, readersSeeTranscripts: boolean) => actor.role !== "reader" || readersSeeTranscripts;
 /** Why a call gives no quotes is for whoever works with them. */
@@ -60,6 +63,14 @@ export const callsRoutes: Route[] = [
   route({ ...API.callDetail, handler: async ({ env, db, actor, params, query }) => {
     const shown = await showCall(env, params.id, Number(query.after ?? 0), mayRead(actor, (await getWorkspace(db)).readersSeeTranscripts));
     return { ...shown, call: forRole(actor, shown.call) };
+  } }),
+  route({ ...API.callWriteUp, handler: async ({ env, db, actor, params }) => {
+    const workspace = await getWorkspace(db);
+    return { writeUp: mayRead(actor, workspace.readersSeeTranscripts) ? await readWriteUp({ env, db, workspace, now: new Date(), role: actor.role }, params.id!) : null };
+  } }),
+  route({ ...API.writeUpCall, handler: async ({ env, db, actor, params, ipHash }) => {
+    await takeTry(db, `call-write-up:${actor.id}`, WRITE_UPS_PER_QUARTER);
+    return { writeUp: await makeWriteUp({ env, db, workspace: await getWorkspace(db), now: new Date(), role: actor.role }, params.id!, { id: actor.id, ipHash }) };
   } }),
   route({ ...API.callChoices, handler: async ({ env, params, query }) => choicesFor(env, params.id, query.company) }),
   route({ ...API.matchCall, handler: async (ctx) => { await matchCall(ctx, ctx.params.id, ctx.body); return ok; } }),

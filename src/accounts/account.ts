@@ -8,7 +8,7 @@ import { dayRange, formatDay, localDay } from "../core/dates.ts";
 import type { Role } from "../core/http.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { calls, companies, dealEvents, deals, leads, meetings, people, quotes, utterances } from "../db/schema.ts";
+import { calls, companies, dealEvents, deals, followupMarks, leads, meetings, people, quotes, utterances } from "../db/schema.ts";
 import { formatValue } from "../metrics/index.ts";
 import { fitOf } from "./fit.ts";
 
@@ -30,7 +30,8 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
   // As in Ask: readers get what customers said only if an owner allows it, or once it's marked safe to use.
   const all = mayName || workspace.readersSeeTranscripts;
   const saidOn = sql<string | null>`coalesce(${quotes.saidOn}, date(${calls.startedAt} / 1000, 'unixepoch'))`;
-  const saidIn = (promise: boolean) => db.select({ id: quotes.id, text: quotes.text, topic: quotes.topic, startedAt: calls.startedAt, day: quotes.saidOn, title: calls.title, cleared: quotes.approvedForUse })
+  const isDone = sql<number>`exists (select 1 from ${followupMarks} where ${followupMarks.item} = 'promise:' || coalesce(${quotes.utteranceId}, ${quotes.id}) and ${followupMarks.action} = 'done')`;
+  const saidIn = (promise: boolean) => db.select({ id: quotes.id, text: quotes.text, topic: quotes.topic, startedAt: calls.startedAt, day: quotes.saidOn, title: calls.title, cleared: quotes.approvedForUse, callId: calls.id, done: isDone })
     .from(quotes).leftJoin(utterances, eq(utterances.id, quotes.utteranceId)).leftJoin(calls, eq(calls.id, sql`coalesce(${quotes.callId}, ${utterances.callId})`))
     .where(and(eq(quotes.companyId, id), promise ? eq(quotes.topic, "promise") : sql`${quotes.topic} <> 'promise'`,
       // Only a customer's words, and only from a call whose recording was agreed to.
@@ -57,9 +58,9 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
   ]);
   if (!company) return null;
 
-  const quote = ({ id: quoteId, text, topic, startedAt, day, title }: (typeof said)[number]): Quote => ({ id: quoteId, text, topic, saidOn: day ?? (startedAt && dayOf(startedAt)), callTitle: all ? title : null });
-  const allowed = (rows: typeof said) => rows.filter((row) => all || row.cleared).map(quote);
-  let shown = allowed(said);
+  const quote = ({ id: quoteId, text, topic, startedAt, day, title }: Omit<(typeof said)[number], "cleared">): Quote => ({ id: quoteId, text, topic, saidOn: day ?? (startedAt && dayOf(startedAt)), callTitle: all ? title : null });
+  const allowed = (rows: typeof said) => rows.filter((row) => all || row.cleared);
+  let shown = allowed(said).map(quote);
   const newest = callRows.find((call) => call.agreed);
   if (said.length === 0 && all && newest) {
     const lines = await db.select({ id: utterances.id, text: utterances.text }).from(utterances)
@@ -83,7 +84,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
     deals: dealRows.map((deal) => ({ id: deal.id, name: deal.name, stage: deal.stage, value: deal.amount === null ? null : formatValue(deal.amount, "money", deal.currency), isOpen: deal.isOpen, day: deal.isOpen ? deal.closeDate : deal.closedAt && dayOf(deal.closedAt) })),
     // A title can hold a guest's name.
     meetings: coming.map((meeting) => ({ id: meeting.id, startsAt: meeting.startsAt.toISOString(), title: mayName ? meeting.title : null })),
-    quotes: shown, promises: allowed(promised),
+    quotes: shown, promises: allowed(promised).map((row) => ({ ...quote(row), done: row.done === 1, callId: all ? row.callId : null })),
     quotesHidden: !all && [...said, ...promised].some((row) => !row.cleared),
     timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline,
   };
