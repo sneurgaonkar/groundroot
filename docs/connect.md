@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
+| **A key** (HubSpot, Salesforce, Google, Fireflies, Fathom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or 20 for Salesforce | Nobody else |
 | **A file** (HubSpot, Salesforce, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -242,7 +242,38 @@ Google's own guide is [Share your calendar with someone](https://support.google.
 
 ### Use a calendar file
 
-Press **Use a file instead** beside Google Calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
+Press **Use a file instead** beside Google Calendar or Outlook calendar and choose a file that ends in `.ics`. Outlook and Apple calendars can save one too, and the dialog has the steps. The file is read once and not kept. It doesn't update by itself, so upload a new one each week, or when a meeting changes. A new file replaces the coming meetings of the last one.
+
+## Outlook calendar
+
+**Brings and leaves out:** the same as [Google Calendar](#google-calendar).
+**Shares:** nothing new. Microsoft sends the whole published calendar, and Groundroot drops descriptions and places while it reads.
+
+> **Check this first.** Groundroot matches a meeting to a company by its guests. Since spring 2026, people [report](https://learn.microsoft.com/en-us/answers/questions/5927937) that Microsoft leaves guests out of published calendars. When you connect, Groundroot says so at once if your calendar names nobody. Then use [a calendar file](#use-a-calendar-file).
+
+1. Open [Outlook on the web](https://outlook.office.com/calendar/). Each person does this for their own calendar, if they agree to it.
+2. Open **Settings**, **Calendar**, **Shared calendars**.
+3. Under **Publish a calendar**, pick the calendar and **Can view all details**, and press **Publish**.
+4. Copy the **ICS** link, not the HTML link.
+5. In Groundroot, press **Connect** beside Outlook calendar and paste it. For several people, paste all of their links with a space between them, 20 at most.
+
+Microsoft's own guide is [Publish and subscribe to calendars](https://learn.microsoft.com/en-us/exchange/sharing/publish-subscribe-calendars).
+
+- **Treat the link like a password.** Whoever has it can read the calendar, descriptions included, without signing in. Groundroot encrypts it and never shows it again. **To stop,** unpublish the calendar in the same settings.
+- **To add or take out a person,** press **Manage**, then **Replace the link**, and paste all the links again.
+- **A meeting that moves** has moved here by the next morning. Groundroot reads the links at night and at 5:30 PM. Microsoft doesn't say how quickly it updates them, so now and then it can take a day longer.
+- **Repeating meetings** follow their changes: times that were canceled go, and one that moved shows its new time.
+- **No "Publish a calendar" there?** An admin has turned it off, or allows less detail. They can change it in the sharing policy of Exchange.
+- **A meeting whose time zone Microsoft doesn't explain** is left out and named, never guessed.
+- Nobody has tried this with a real Outlook yet, only with made-up calendars in the same form.
+
+### If a link isn't enough
+
+A company that may not publish calendars, or whose links name no guests, needs an app that its Microsoft admin registers. **Groundroot can't use one yet.** This is what it would take:
+
+- An app registration in Microsoft Entra, with its tenant ID, client ID and a secret or certificate. A secret runs out, after 24 months at most, so someone has to renew it.
+- The right to read calendars, `Calendars.Read`, limited to named mailboxes with [role-based access for applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) in Exchange Online. Granted in Entra as well, it would open every mailbox in the company, because the two add up.
+- Two more addresses on Groundroot's list: `login.microsoftonline.com` for a token, and `graph.microsoft.com` to read one person's [calendar view](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview), asked for titles, times and guests only.
 
 ## Fireflies
 
@@ -287,6 +318,27 @@ You can also upload transcripts as files. [Bring in your calls](calls.md) says h
 
 A first note arrives in the channel. **Send a test note** posts another one at any time. Everyone in that channel sees the notes. To use another channel, add a second webhook in the same Slack app, and press **Manage**, then **Replace the address**.
 
+Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+
+## Microsoft Teams
+
+**Brings:** the same notes as Slack. Connect one of them, or both: then each gets every note once.
+**Shares:** nothing. Groundroot can only send notes to one workflow, which posts them to one channel. It can't read messages, or see your channels or people.
+
+1. In Teams, find the channel for the notes. Point to it, press the three dots, and open **Workflows**.
+2. Pick the template **Send webhook alerts to a channel**. Check the team and the channel, and press **Save**.
+3. If it asks who can trigger the workflow, choose **Anyone**. Groundroot can't sign in to Microsoft, so a workflow for people in your company refuses its notes.
+4. Copy the webhook link that Teams shows.
+5. In Groundroot, press **Connect** beside Microsoft Teams, paste the link, and press **Connect and send a first note**.
+
+Look in the channel. Teams tells Groundroot only that the workflow took the note, not that it was posted. If none arrives within a minute, open the workflow in Teams and look at its latest runs.
+
+- **Treat the link like a password.** Whoever has it can post to that channel.
+- **The workflow belongs to the person who made it,** and stops when their account is closed. Add a second owner to it in Teams.
+- **Whoever can edit the workflow can also send the notes somewhere else.** Keep its owners few.
+- Older links, with `webhook.office.com` or `logic.azure.com` in them, no longer work at Microsoft. Links from Microsoft's clouds for governments and for China aren't supported yet.
+- Nobody has tried this with a real Teams yet, only with a stand-in.
+
 ### One morning message
 
 Many small notes are easy to miss. Under **Settings, Morning message**, an owner can have one message instead, at 8 AM in the workspace's time zone:
@@ -295,11 +347,9 @@ Many small notes are easy to miss. Under **Settings, Morning message**, an owner
 - the problems, such as a tool that stopped syncing,
 - what is new: an approved weekly review, suggestions to look at, and what your automations noticed.
 
-While it is on, these don't send notes of their own. What may mean that someone broke in, such as many failed sign-ins or a new owner, still goes to Slack at once. If nothing is new, no message is sent. It holds counts, titles of Groundroot's own pages and links, and never the name of a person, a company or a deal.
+While it is on, these don't send notes of their own. What may mean that someone broke in, such as many failed sign-ins or a new owner, still goes to Slack or Teams at once. If nothing is new, no message is sent. It holds counts, titles of Groundroot's own pages and links, and never the name of a person, a company or a deal.
 
-If Slack can't take it, Groundroot tries again until noon. If Slack doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
-
-Treat the address like a password: whoever has it can post to that channel. Slack turns off addresses that it finds in public.
+If Slack or Teams can't take it, Groundroot tries again until noon. If it doesn't answer in time, the message may be there or not. It isn't sent twice, and what was in it comes again the next day. **Runs** shows how each one went. Its links use the address you had when you turned it on. After you move Groundroot to another address, turn it off and on again.
 
 ## Slack channels
 
@@ -449,6 +499,8 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Fireflies:** Integrations, Fireflies API.
 - **Fathom:** User Settings, API Access.
 - **Slack notes:** your Slack app, Incoming Webhooks.
+- **Outlook calendar:** each person unpublishes their calendar in Outlook, under Shared calendars.
+- **Microsoft Teams:** the workflow, in Teams under Workflows.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
 - **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
@@ -457,7 +509,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 
 ## Replace a key
 
-Make a new key as above. Then press **Manage** at the tool, and **Replace the key**, or **Replace the address** for Slack. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
+Make a new key as above. Then press **Manage** at the tool, and **Replace the key**, or **Replace the address** for Slack and Teams. Groundroot tries the new one before it saves it, and the old one works until then. Afterwards, delete the old one in the tool. If several Google tools used it, replace it in each one first.
 
 ## When something goes wrong
 
@@ -477,6 +529,10 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | None of the calendars is shared any more | Someone stopped sharing, or only shares free and busy times. Follow [Share a calendar](#share-a-calendar) again |
 | Some calls were left out | The note under the tool names them, and says why. A call that failed is tried again. One without a transcript yet is looked at again for five days |
 | Slack doesn't know the address any more | The webhook or the app was removed, or the channel was archived. Add a new webhook and connect again |
+| Outlook no longer shows a calendar at this link | The calendar was unpublished, or published again, which makes a new link. Copy the ICS link again |
+| The calendar doesn't say who is invited | It is published with too little detail, or Microsoft [leaves guests out](#outlook-calendar). What was there stays until it can be read again |
+| Teams no longer accepts notes | The workflow was deleted, turned off, or is open only to people who are signed in. Look at it in Teams under **Workflows**, or make a new one, and connect again |
+| Teams is connected, and no note arrives | The workflow took it and couldn't post it. Its latest runs in Teams say why |
 | **Late** | Nothing new came in for more than a day. Press **Sync now**. If that fails, the page says why |
 | "Updates work, but no new days come in" | Look in the tool. If it has newer days, press **Sync now**. If it has none either, check that it still measures your website, for example after a change to the site. After a quiet time, the note goes away with the next new day |
 | **Needs attention** | The tool refused Groundroot. The page says why. Press **Connect again**. Nothing is lost |

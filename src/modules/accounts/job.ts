@@ -1,7 +1,8 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { BRIEF_TABLES, comingDays, eveningBriefs } from "../../accounts/briefs.ts";
 import { listAccounts } from "../../accounts/list.ts";
 import { isSyncLate } from "../../connectors/late.ts";
+import { CALENDAR_KINDS } from "../../connectors/index.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
@@ -11,7 +12,7 @@ const OLD_FILE_MS = 7 * 24 * 60 * 60_000;
 /** The page's own "late" mark covers the companies. The calendar is a tool of its own. */
 async function calendarState({ db, now }: ReadContext): Promise<Body["calendar"]> {
   const [calendars, [sample]] = await db.batch([
-    db.select().from(sources).where(and(eq(sources.kind, "google_calendar"), ne(sources.status, "disconnected"))),
+    db.select().from(sources).where(and(inArray(sources.kind, [...CALENDAR_KINDS]), ne(sources.status, "disconnected"))),
     db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1),
   ]);
   if (calendars.some((one) => isSyncLate(one, now))) return "late";

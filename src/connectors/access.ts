@@ -1,7 +1,7 @@
 // What Groundroot reads, what the key would allow beyond that, and who the
 // data passes through. The owner reads this before connecting anything.
 import { TOOLS } from "./tools.ts";
-import type { AccessNote, RouteName, ToolKind } from "./types.ts";
+import { isCalendar, type AccessNote, type RouteName, type ToolKind } from "./types.ts";
 
 type Direct = { company: string; reads: string[]; wider: string; sees?: string };
 const DIRECT: Partial<Record<ToolKind, Direct>> = {
@@ -47,6 +47,15 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whoever has the key can see every calendar that is shared with the service account, descriptions included. It can change nothing. Each person can stop sharing in their own calendar settings at any time. To end the access for good, also delete the key in Google Cloud.",
   },
+  outlook_calendar: {
+    company: "Microsoft",
+    reads: [
+      "Meetings with someone from outside, from the last 7 days to the next 14: the title, the start time and who is invited",
+      "Guests are kept as one-way fingerprints, never as addresses. The title is kept only if we know the company",
+      "Microsoft sends the whole published calendar, descriptions and places included. Groundroot drops everything else while it reads, and keeps no copy. Left out: private, all-day and canceled events, and meetings only among your team",
+    ],
+    wider: "Whoever has the link can read that calendar in full, without signing in. It can change nothing. To end the access for good, also unpublish the calendar in Outlook.",
+  },
   google_ads: {
     company: "Google",
     reads: [
@@ -71,6 +80,12 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: ["Nothing. It only posts its own notes, to the one channel you pick in Slack"],
     wider: "Whoever has the address can post to that one channel, and nothing else. To end that for good, also remove the webhook in your Slack app.",
     sees: "The notes. They never name a person.",
+  },
+  teams: {
+    company: "Microsoft",
+    reads: ["Nothing. It only posts its own notes, to the one channel you pick in the workflow"],
+    wider: "Whoever has the address can start that one workflow, and nothing else. What the workflow does is set in Teams: whoever can edit it there can also send the notes somewhere else. To end it for good, also delete the workflow in Teams.",
+    sees: "The notes. A deal is named only if you choose that for an automation.",
   },
   slack_channels: {
     company: "Slack",
@@ -138,7 +153,7 @@ const SHEET: Direct = {
 export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   const cloudflare = { name: "Cloudflare", sees: "Everything, because your Groundroot and its data run in your own Cloudflare account." };
   const direct = TOOLS[kind].sheet ? SHEET : DIRECT[kind];
-  if (route === "csv" && kind === "google_calendar") return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
+  if (route === "csv" && isCalendar(kind)) return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
   if (kind === "other_product" && route === "csv") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };

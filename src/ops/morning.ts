@@ -1,15 +1,16 @@
-// One Slack message a morning, at 8 in the workspace's time zone: the questions
+// One message a morning, to Slack, Teams or both, at 8 in the workspace's time zone: the questions
 // that wait, the problems, and what is new. While it is on, everything that can
 // wait does. It holds counts, titles of our own pages and links, and never the
 // name of a person, a company or a deal.
 import { and, asc, count, desc, eq, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { HELD } from "../automations/errors.ts";
-import { postNote, TOOLS } from "../connectors/index.ts";
+import { connectedChat, postNote, wasTaken } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
 import type { Trigger } from "../core/api/automations.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { originOf } from "../core/auth/session.ts";
+import { CHAT_TOOLS, chatNames, NO_CHAT } from "../core/chat.ts";
 import { API } from "../core/contract.ts";
 import { instantOf, localParts } from "../core/dates.ts";
 import { defineErrors } from "../core/errors.ts";
@@ -25,18 +26,18 @@ import { CAN_WAIT, notYetSaid, overAndSaid, SENT, SENT_BOTH, wordsOutside } from
 import { codeOf, recordError } from "./errors.ts";
 
 defineErrors({
-  morning_no_slack: { status: 409, what: "Slack isn't connected, so there is nowhere to send a morning message.", next: "Connect Slack under Connections, and then turn this on." },
+  morning_no_slack: { status: 409, what: `${NO_CHAT}, so there is nowhere to send a morning message.`, next: "Connect one under Connections, and then turn this on." },
 });
 
 /** Its runs, and the row that keeps the address its links start with: only a request knows that, and this runs without one. */
 export const MORNING = "morning_note";
 export const MORNING_AT = "08:00";
-/** If Slack can't be reached until then, it all waits for the next morning. */
+/** If the chat can't be reached until then, it all waits for the next morning. */
 const GIVE_UP_AT = "12:00";
 const DEAD_MINUTES = 20;
 const MOST_LISTED = 5;
 const MOST_LETTERS = 2800;
-export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "alerts", "sources", "decisions", "proposed_changes", "facts", "proposals", "outputs", "automations", "automation_runs", "library_items"];
+export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "alerts", "sources", "decisions", "proposed_changes", "facts", "proposals", "outputs", "automations", "automation_runs", "library_items", "attempts"];
 
 /** What an automation's note becomes: how often, and where to look. */
 const NOTICED: Record<Trigger, [what: string, page: string]> = {
@@ -50,7 +51,7 @@ const QUESTIONS: Record<string, string> = {
   customers: "Customers say something else than a fact", current: "Something new doesn't fit a fact", automation: "An automation asks what to do",
 };
 
-type Said = { text: string; ids: string[]; mark: (sentAt: Date) => Parameters<Db["batch"]>[0][number][] };
+type Said = { text: string; ids: string[]; /** Writes down what was said. With `only`, just these. */ mark: (sentAt: Date, only?: readonly string[]) => Parameters<Db["batch"]>[0][number][] };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const notSample = (id: { getSQL(): ReturnType<typeof sql> }) => sql`substr(${id}, 1, ${SAMPLE_PREFIX.length}) <> ${SAMPLE_PREFIX}`;
 
@@ -102,15 +103,18 @@ export async function buildMorning(db: Db, space: Workspace, origin: string, sin
       ...(problems.length > 0 ? ["", "Problems", ...problems.slice(0, MOST_LISTED).map((alert) => `• ${words(alert).what} ${origin}${alert.kind.startsWith("sync_") ? "/m/connections" : "/health"}`), ...more(problems.length, "/health")] : []),
       ...(updates.length > 0 ? ["", "Updates", ...updates.slice(0, 2 * MOST_LISTED).map((line) => `• ${line}`)] : []),
     ]),
-    mark: (at) => [
-      db.update(alerts).set({ sentTo: SENT, updatedAt: at }).where(inIds(alerts.id, problems)),
-      db.update(alerts).set({ sentTo: SENT_BOTH, updatedAt: at }).where(inIds(alerts.id, over)),
-      db.update(automationRuns).set({ errorCode: null }).where(inIds(automationRuns.id, held)),
-      reviewsSaid(db, reviews.map(({ id }) => id), at),
-    ],
+    mark: (at, only) => {
+      const said = (rows: readonly { id: string }[]) => (only ? rows.filter(({ id }) => only.includes(id)) : rows);
+      return [
+        db.update(alerts).set({ sentTo: SENT, updatedAt: at }).where(inIds(alerts.id, said(problems))),
+        db.update(alerts).set({ sentTo: SENT_BOTH, updatedAt: at }).where(inIds(alerts.id, said(over))),
+        db.update(automationRuns).set({ errorCode: null }).where(inIds(automationRuns.id, said(held))),
+        reviewsSaid(db, said(reviews).map(({ id }) => id), at),
+      ];
+    },
   };
 }
-/** Slack cuts off a long note, and half a link leads nowhere. */
+/** A chat cuts off a long note, and half a link leads nowhere. */
 function short(origin: string, lines: string[]): string {
   let kept = lines.length;
   while (lines.slice(0, kept).join("\n").length > MOST_LETTERS) kept--;
@@ -118,13 +122,15 @@ function short(origin: string, lines: string[]): string {
 }
 const inIds = (column: { getSQL(): ReturnType<typeof sql> }, rows: readonly { id: string }[]) => sql`${column} in (select value from json_each(${JSON.stringify(rows.map(({ id }) => id))}))`;
 
-const NOT_NOTED = "The message is in Slack, but we couldn't write down what was in it. It comes again tomorrow.";
-const NOT_SURE = "Slack didn't answer in time, so the message may or may not be there. What was in it comes again tomorrow.";
+const NOT_NOTED = "The message is sent, but we couldn't write down what was in it. It comes again tomorrow.";
+const notSure = (chat: string) => `${chat} didn't answer in time, so the message may or may not be there. What was in it comes again tomorrow.`;
 
 /**
  * Looks every 15 minutes whether it is time. The run's own row, one for each
  * day, is taken before anything is sent, so two at the same moment, or a
- * second run, send one message. Only a try that surely failed is repeated.
+ * second run, send one message. Only a try that surely failed is repeated. If
+ * one of two tools took that one, only the other gets the next. What came up
+ * in between stays new, so that the first hears of it tomorrow.
  */
 export async function sendMorning({ env, db, now, workspace: space }: JobContext, post: typeof postNote = postNote): Promise<void> {
   if (!space.morningNote) {
@@ -132,7 +138,7 @@ export async function sendMorning({ env, db, now, workspace: space }: JobContext
     await db.update(automationRuns).set({ status: "failed", errorCode: "automation_morning_off" }).where(eq(automationRuns.errorCode, HELD));
     return;
   }
-  const stopped = "It stopped partway, so the message may or may not be in Slack.";
+  const stopped = "It stopped partway, so the message may or may not be in your channel.";
   await db.update(moduleRuns).set({ status: "partial", finished: now, errorPlain: stopped }).where(and(eq(moduleRuns.module, MORNING), eq(moduleRuns.status, "running"), lt(moduleRuns.started, new Date(now.getTime() - DEAD_MINUTES * 60_000))));
   const { day, clock } = localParts(now, space.timeZone);
   if (clock < MORNING_AT || clock >= GIVE_UP_AT) return;
@@ -141,23 +147,32 @@ export async function sendMorning({ env, db, now, workspace: space }: JobContext
   if (!setup?.origin || setup.on > instantOf(day, MORNING_AT, space.timeZone)) return;
 
   const id = `${MORNING}:${day}`;
+  const note = `morning:${day}`;
+  const [before] = await db.select({ at: moduleRuns.started, ids: moduleRuns.inputIdsJson }).from(moduleRuns).where(and(eq(moduleRuns.id, id), eq(moduleRuns.status, "failed"))).limit(1);
+  /** What one tool has heard already, and when. */
+  const heard = before && before.ids.length > 0 ? before : null;
   const [mine] = await db.insert(moduleRuns).values({ id, module: MORNING, started: now, status: "running", inputIdsJson: [] })
     .onConflictDoUpdate({ target: moduleRuns.id, set: { status: "running", started: now, finished: null, errorPlain: null }, setWhere: eq(moduleRuns.status, "failed") }).returning({ id: moduleRuns.id });
   if (!mine) return;
   const finish = (values: Partial<typeof moduleRuns.$inferInsert>) => db.update(moduleRuns).set({ finished: new Date(Math.max(Date.now(), now.getTime())), ...values }).where(eq(moduleRuns.id, id));
   let sent = false;
+  let said: Said | null = null;
   try {
     const [last] = await db.select({ at: moduleRuns.started }).from(moduleRuns).where(and(eq(moduleRuns.module, MORNING), eq(moduleRuns.status, "ok"), ne(moduleRuns.inputIdsJson, []))).orderBy(desc(moduleRuns.started)).limit(1);
-    const said = await buildMorning(db, space, setup.origin, last?.at ?? new Date(0), now);
+    said = await buildMorning(db, space, setup.origin, last?.at ?? new Date(0), now);
     if (!said) return void await finish({ status: "ok" });
-    if (!(await post({ env, db }, said.text))) return void await finish({ status: "failed", errorPlain: "Slack isn't connected, so nothing was sent. Connect it under Connections." });
+    if (!(await post({ env, db }, said.text, { note }))) return void await finish({ status: "failed", errorPlain: `${NO_CHAT}, so nothing was sent. Connect one under Connections.` });
     sent = true;
-    await db.batch([finish({ status: "ok", inputIdsJson: said.ids }), ...said.mark(now)] as Parameters<Db["batch"]>[0]);
+    await db.batch([finish({ status: "ok", inputIdsJson: said.ids, ...(heard && { started: heard.at }) }), ...said.mark(now, heard?.ids)] as Parameters<Db["batch"]>[0]);
   } catch (error) {
     const code = error instanceof TryAgain ? error.code : codeOf(error);
     await recordError(db, code, "job:morning_note");
     // Sent but not written down is no reason to send it twice.
-    await finish(sent || code === "tool_timeout" ? { status: "partial", errorPlain: sent ? NOT_NOTED : NOT_SURE } : { status: "failed", errorPlain: `${TOOLS.slack.title} didn't take it. It is tried again until noon.` });
+    if (sent) return void await finish({ status: "partial", errorPlain: NOT_NOTED });
+    const chat = chatNames(await connectedChat(db), "or");
+    if (code === "tool_timeout") return void await finish({ status: "partial", errorPlain: notSure(chat) });
+    const half = heard ?? (said && await wasTaken(db, note) ? { at: now, ids: said.ids } : null);
+    await finish({ status: "failed", errorPlain: `${chat} didn't take it. It is tried again until noon.`, ...(half && { started: half.at, inputIdsJson: half.ids }) });
   }
 }
 
@@ -165,7 +180,7 @@ export const morningRoutes: Route[] = [
   route({ ...API.morningNote, handler: async ({ db, request, actor, body: { on }, ipHash }) => {
     const now = new Date();
     if ((await getWorkspace(db)).morningNote === on) return { ok: true as const };
-    const connected = sql`exists (select 1 from ${sources} where ${sources.kind} = 'slack' and ${sources.route} = 'direct' and ${sources.status} = 'connected')`;
+    const connected = sql`exists (select 1 from ${sources} where ${inArray(sources.kind, CHAT_TOOLS)} and ${sources.route} = 'direct' and ${sources.status} = 'connected')`;
     const row = { enabled: on, recipe: originOf(request), updatedAt: now };
     await changeIf(db, { no_access: isOwner(db, actor.id), ...(on && { morning_no_slack: connected }) }, [
       db.update(workspace).set({ morningNote: on }),

@@ -106,10 +106,10 @@ test("a try that surely failed is repeated until noon, and one that may have arr
   await openAlert(db, "backup_failed", "", at("10:00"));
   post.mockResolvedValueOnce(false);
   await run(at("13:00"));
-  expect(await runs()).toMatchObject([{ status: "failed", errorPlain: expect.stringContaining("Slack isn't connected") }]);
+  expect(await runs()).toMatchObject([{ status: "failed", errorPlain: expect.stringContaining("Neither Slack nor Teams is connected") }]);
   post.mockRejectedValueOnce(new AppError("tool_refused"));
   await run(at("13:15"));
-  expect(await runs()).toMatchObject([{ status: "failed", errorPlain: expect.stringContaining("Slack didn't take it") }]);
+  expect(await runs()).toMatchObject([{ status: "failed", errorPlain: expect.stringContaining("Slack or Teams didn't take it") }]);
   await run(at("17:00"));
   expect(posted).toHaveLength(0);
 
@@ -128,7 +128,7 @@ test("one that died partway says so and isn't sent again that day", async () => 
   await run(at("13:15"));
   await run(at("13:30"));
   expect(posted).toEqual([]);
-  expect(await runs()).toMatchObject([{ status: "partial", errorPlain: expect.stringContaining("may or may not be in Slack") }]);
+  expect(await runs()).toMatchObject([{ status: "partial", errorPlain: expect.stringContaining("may or may not be in your channel") }]);
 });
 
 test("off means off, and turned on after 8 it starts the next day", async () => {

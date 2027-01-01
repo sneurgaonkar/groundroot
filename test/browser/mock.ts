@@ -38,7 +38,7 @@ export const numbersModule = { ...homeModule, name: "numbers", title: "Numbers",
 
 export const askModule = { ...homeModule, name: "ask", title: "Ask", description: "Ask about your numbers, customers and campaigns. Every answer shows where it comes from." };
 
-const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false, morningNote: false, sellsByUsage: false };
+const workspace = { name: "Harbor Lane Software", currency: "USD", timeZone: "America/New_York", weekStartsOn: 1, fiscalYearStartMonth: 1, readersSeeTranscripts: false, morningNote: false, sellsByUsage: false, chat: ["slack" as const] };
 export const OWNER: Returns<"session"> = {
   setupNeeded: false, version: "0.0.1",
   person: { id: "u1", name: "Maya Ortiz", email: "maya@harborlane.example", role: "owner", twoStep: true },
@@ -83,7 +83,7 @@ export const WITH_CONNECTIONS: Returns<"session"> = { ...OWNER, sampleLoaded: fa
 export const EDITOR: Returns<"session"> = { ...WITH_CONNECTIONS, person: { id: "u2", name: "Dev Kowalczyk", email: "dev@harborlane.example", role: "editor", twoStep: true }, modules: [homeModule, connectionsModule] };
 type Kind = ToolShown["kind"];
 const access = (kind: Kind, route: string): Connection["access"] => ({
-  reads: kind === "slack" ? ["Nothing. It only posts its own notes to one channel"] : ["Names, dates and totals of the records above"],
+  reads: kind === "slack" || kind === "teams" ? ["Nothing. It only posts its own notes to one channel"] : ["Names, dates and totals of the records above"],
   wider: route === "direct" ? "The key can only read, and it works until you delete it." : null,
   passesThrough: [...(route === "direct" ? [{ name: TOOLS[kind].title, sees: "That Groundroot asks for it, and when." }] : []), { name: "Cloudflare", sees: "Everything, in your own account." }],
 });

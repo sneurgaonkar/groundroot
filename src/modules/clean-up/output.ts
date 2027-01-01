@@ -4,7 +4,7 @@ import { cleanupBody } from "../../cleanup/shapes.ts";
 
 export const output = cleanupBody.extend({
   automations: z.array(automation),
-  /** Slack is connected, so a note has somewhere to go. */
+  /** Slack or Teams is connected, so a note has somewhere to go. */
   slack: z.boolean(),
   currency: z.string(),
 });

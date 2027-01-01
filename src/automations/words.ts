@@ -1,5 +1,5 @@
 // Every sentence of an automation. The wording is fixed: nothing a person or
-// another tool wrote goes to Slack, except a deal's name where someone chose that.
+// another tool wrote goes to Slack or Teams, except a deal's name where someone chose that.
 import type { AutomationInput, Reaction, Trigger } from "../core/api/automations.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
 
@@ -16,13 +16,16 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
   proposals_waiting: () => "new clean-up suggestions are waiting",
   lead_waiting: () => "a new lead has waited too long for an answer, by the hours set under Follow-ups",
 };
-/** After "then". */
+/** After "then". Saved sentences hold these words, so a screen names the connected chat with inChat. */
 export const THEN: Record<Reaction, string> = {
   slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Brain", add_change: "write it down in the list of changes",
   start_draft: "start a draft under Write",
 };
 export const sentence = ({ when, then, amount, names }: AutomationInput, currency: string): string =>
   `When ${WHEN[when](amount ?? 0, currency)}, ${THEN[then]}${names && then === "slack_note" ? ", with the deal's name" : ""}.`;
+
+/** The same words, with the name of the chat that is connected now. */
+export const inChat = (words: string, chat: string): string => words.replace(THEN.slack_note, `post a note to ${chat}`);
 
 /** Something that happened. `say` never holds a name. `name` is a deal's, and leaves Groundroot only where someone chose that. */
 export type Happened = { key: string; at: Date; say: string; name: string | null; next: string };

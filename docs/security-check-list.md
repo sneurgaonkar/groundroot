@@ -23,7 +23,7 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 1.2.9 | 2 | Text inside search patterns | Yes | Patterns are fixed, or their text is escaped: `src/ai/verify.ts` |
 | 1.3.1 | 1 | HTML from an editor | Not needed | Because there is no HTML editor. Documents are Markdown, see 1.3.5 |
 | 1.3.2 | 1 | Running text as code | Yes | No `eval` or `new Function` in `src`, and the content rules forbid it: `src/web/public/_headers` |
-| 1.3.3 | 2 | Cleaning before a risky place | Yes | `cleanText` in `src/brain/values.ts`, `csvCell` in `src/ops/audit.ts`, notes to Slack in `src/connectors/slack/index.ts` |
+| 1.3.3 | 2 | Cleaning before a risky place | Yes | `cleanText` in `src/brain/values.ts`, `csvCell` in `src/ops/audit.ts`, notes to Slack in `src/connectors/slack/index.ts` and to Teams in `src/connectors/teams/card.ts` |
 | 1.3.4 | 2 | Uploaded pictures with scripts | Not needed | Because nobody can upload a picture |
 | 1.3.5 | 2 | Markdown and similar | Yes | Drawn part by part, never as HTML: `src/web/markdown.ts` |
 | 1.3.6 | 2 | Requests to addresses someone typed | Yes | Protocol, port and name are checked, also after a redirect: `publicAddress` in `src/brain/website.ts`, `src/brain/website.test.ts` |

@@ -41,15 +41,17 @@ test("a reader has no Runs page", async ({ page, api }) => {
   await expect(page.getByRole("link", { name: "Runs" })).toHaveCount(0);
 });
 
-test("the morning message needs Slack, and then turns on", async ({ page, api }) => {
-  const server = await api({ morningNote: new Refusal(409, "morning_no_slack", "Slack isn't connected, so there is nowhere to send a morning message.", "Connect Slack under Connections, and then turn this on.") });
+test("the morning message needs a chat, and then turns on", async ({ page, api }) => {
+  const server = await api({ session: { ...OWNER, workspace: { ...OWNER.workspace!, chat: [] } }, morningNote: new Refusal(409, "morning_no_slack", "Neither Slack nor Teams is connected, so there is nowhere to send a morning message.", "Connect one under Connections, and then turn this on.") });
   await page.goto("/settings");
   const toggle = page.getByRole("switch", { name: "Send one morning message" });
   await toggle.click();
-  await expect(page.getByRole("alert")).toContainText("Connect Slack under Connections");
+  await expect(page.getByRole("alert")).toContainText("Connect one under Connections");
   await expect(toggle).not.toBeChecked();
-  server.now({ morningNote: () => { server.now({ session: { ...OWNER, workspace: { ...OWNER.workspace!, morningNote: true } } }); return { ok: true as const }; } });
+  await expect(page.getByText("One message in Slack or Teams at 8 AM")).toBeVisible();
+  server.now({ morningNote: () => { server.now({ session: { ...OWNER, workspace: { ...OWNER.workspace!, morningNote: true, chat: ["slack", "teams"] } } }); return { ok: true as const }; } });
   await toggle.click();
   await expect(toggle).toBeChecked();
+  await expect(page.getByText("One message in Slack and Teams at 8 AM")).toBeVisible();
   expect(server.last("morningNote").body).toEqual({ on: true });
 });

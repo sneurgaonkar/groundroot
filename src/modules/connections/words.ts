@@ -1,12 +1,13 @@
 import type { IconName } from "../../web/icons.tsx";
+import { chatName, isChat } from "../../core/chat.ts";
 import type { Connection, ToolShown } from "./output.ts";
 
 type Kind = ToolShown["kind"];
 /** A sign for what a tool is, and never its maker's logo. */
 export const SIGN: Record<Kind, IconName> = {
   hubspot: "crm", salesforce: "crm", other_crm: "file", bigquery: "warehouse", google_analytics: "website", search_console: "search", seo_files: "numbers",
-  google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
-  slack: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
+  google_ads: "ads", ad_spend: "file", email_files: "file", google_calendar: "calendar", outlook_calendar: "calendar", fireflies: "calls", fathom: "calls", call_files: "file",
+  slack: "chat", teams: "chat", slack_channels: "chat", posthog: "product", other_product: "file", openai: "ai", anthropic: "ai", perplexity: "ai",
 };
 /** The tools by what they are for, in the order that most people need them. */
 export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
@@ -14,8 +15,8 @@ export const GROUPS: readonly { title: string; kinds: readonly Kind[] }[] = [
   { title: "Website and search", kinds: ["google_analytics", "search_console", "seo_files"] },
   { title: "Ads", kinds: ["google_ads", "ad_spend"] },
   { title: "Email", kinds: ["email_files"] },
-  { title: "Calls and meetings", kinds: ["fireflies", "fathom", "google_calendar", "call_files"] },
-  { title: "Slack", kinds: ["slack", "slack_channels"] },
+  { title: "Calls and meetings", kinds: ["fireflies", "fathom", "google_calendar", "outlook_calendar", "call_files"] },
+  { title: "Your team's chat", kinds: ["slack", "teams", "slack_channels"] },
   { title: "Your product", kinds: ["posthog", "other_product"] },
   { title: "AI answers", kinds: ["openai", "anthropic", "perplexity"] },
 ];
@@ -38,9 +39,12 @@ export const choiceWords = ({ choice }: ToolShown) => (choice?.what === "channel
 /** With a key, these read a Google Sheet in place of a file. */
 export const readsSheets = (tool: Pick<ToolShown, "kind">): boolean => ["ad_spend", "other_crm", "seo_files", "other_product"].includes(tool.kind);
 
+/** Its file has a fixed form, so nobody matches columns. */
+export const readsCalendar = (tool: Pick<ToolShown, "kind">): boolean => ["google_calendar", "outlook_calendar"].includes(tool.kind);
+
 /** The steps of connecting, in one or two words each. */
 export function trailOf(tool: ToolShown, step: "paste" | "choose" | "sheet" | "file"): string[] {
-  if (step === "file") return tool.kind === "google_calendar" ? ["File", "Result"] : ["File", "Columns", "Result"];
+  if (step === "file") return readsCalendar(tool) ? ["File", "Result"] : ["File", "Columns", "Result"];
   if (readsSheets(tool) && step !== "choose") return ["Key", "Sheet", "Columns"];
   if (!tool.choice) return [];
   return ["Key", tool.choice.what === "steps" ? "What counts" : choiceWords(tool).label, ...(tool.choice.what === "channels" ? ["Notice"] : [])];
@@ -52,8 +56,11 @@ export const withArticle = (what: string): string => `${/^[aeiou]/.test(what) ? 
 
 /** Its models are asked questions, and only their answers are kept. */
 export const isAsked = (tool: Pick<ToolShown, "kind">): boolean => ["openai", "anthropic", "perplexity"].includes(tool.kind);
-/** Slack only gets notes. Everything else leaves data here. */
-export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => tool.kind !== "slack";
+/** Slack and Teams only get notes. Everything else leaves data here. */
+export const bringsData = (tool: Pick<ToolShown, "kind">): boolean => !isChat(tool.kind);
+/** What someone pastes: an address for a tool that only gets notes, a link for a published calendar, and a key for the others. */
+export const secretWord = (tool: Pick<ToolShown, "kind">): string => (isChat(tool.kind) ? "address" : tool.kind === "outlook_calendar" ? "link" : "key");
+export const chatOf = ({ kind }: Pick<ToolShown, "kind">): string => (isChat(kind) ? chatName(kind) : "");
 /** Files that people upload on the Voices page. Here they can only be deleted. */
 export const isUploadedCalls = (tool: Pick<ToolShown, "kind">): boolean => tool.kind === "call_files";
 
@@ -64,6 +71,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   google_analytics: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   search_console: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account.",
   google_calendar: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. Each person can also stop sharing in their calendar's settings.",
+  outlook_calendar: "The link itself keeps working until the calendar is unpublished in Outlook, under Shared calendars.",
   google_ads: "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also remove its address in Google Ads, under Access and security.",
   ...Object.fromEntries((["ad_spend", "other_crm", "seo_files", "other_product"] as const).map((kind) => [kind, "The key itself keeps working until you delete it in Google Cloud, under Keys of the service account. You can also take its address off the sheet, under Share."])),
   fireflies: "The key itself keeps working until you delete it in Fireflies, under Developer settings.",
@@ -75,6 +83,7 @@ export const KEY_HOME: Partial<Record<ToolShown["kind"], string>> = {
   anthropic: "The key itself keeps working until you delete it in the Claude Console.",
   perplexity: "The key itself keeps working until you delete it in your Perplexity account.",
   slack: "The address itself keeps working until you remove the webhook in your Slack app.",
+  teams: "The address itself keeps working until you delete the workflow in Teams.",
 };
 
 export function asRunning(tool: ToolShown): string {

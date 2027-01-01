@@ -251,7 +251,7 @@ function Goodbye({ left, copy }: After) {
   return (
     <>
       <PageHead title="Your data is being deleted" lead="It takes a few minutes and goes on by itself, so you can close this page. Nobody can sign in any more." />
-      {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Salesforce under External Client App Manager, in Google Cloud under Keys of the service account, in Fireflies under Integrations, in Fathom under API Access, and in Slack under Incoming Webhooks of your app. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
+      {left.length > 0 && <LateNote title={`Delete the key in ${inWords(left)} too.`}>Groundroot forgets it, but it keeps working until you delete it where you made it: in HubSpot under Service keys, in Salesforce under External Client App Manager, in Google Cloud under Keys of the service account, in Fireflies under Integrations, in Fathom under API Access, in Slack under Incoming Webhooks of your app, in Teams under Workflows, and in Outlook under Shared calendars. If you once signed in to a tool from here instead, remove that sign-in from its list of connected apps.</LateNote>}
       {copy && !copy.gone && <LateNote title="The copy in your BigQuery may still be there.">Groundroot couldn't make sure that its tables in {copy.dataset} are gone. It tries once more, but it can't tell you how that went. Open BigQuery in ten minutes, and delete what is left of them.</LateNote>}
       <Section title="What stays, and until when">
         <ul className="notes">

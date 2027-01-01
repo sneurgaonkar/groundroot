@@ -236,6 +236,8 @@ describe("what we can't know", () => {
   test("meetings can come from a calendar, and without one the CRM has to bring them", async () => {
     await db.update(sources).set({ activityKinds: ["call", "email"] }).where(eq(sources.id, "crm"));
     expect(await state()).toMatchObject({ state: "ok" });
+    await db.update(sources).set({ kind: "outlook_calendar" }).where(eq(sources.id, "cal"));
+    expect(await state()).toMatchObject({ state: "ok" });
     await db.update(sources).set({ status: "disconnected" }).where(eq(sources.id, "cal"));
     expect(await state()).toMatchObject({ state: "off", missing: ["meeting"] });
   });

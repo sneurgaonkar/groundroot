@@ -244,11 +244,12 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Salesforce | An app of their own ([external client app](https://help.salesforce.com/s/articleView?id=xcloud.external_client_apps.htm&type=5)) that acts as an integration user | Read accounts, contacts, leads, opportunities and their history, users and stages, and the headers of activity if an owner picks them. Never what was written |
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
+| Microsoft Teams, for notes | The webhook link of a workflow | Send a note to that one workflow, which posts to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
 | PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
 | Google Sheets, in place of a file | A service account's key | Read one named tab of one spreadsheet that was shared with the account |
-| Everything but Slack | A CSV file | Nothing outside |
+| Everything but Slack and Teams | A CSV file | Nothing outside |
 
 **Keys live in the hub, encrypted.** Data passes through nobody but Cloudflare and the tool.
 
@@ -266,6 +267,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Analytics | A service account's key | [200,000 tokens a day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) for a standard property. Ask for daily totals |
 | Search Console | The same key | [Two to three days late](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), so mark recent days "not final" |
 | Slack, for posting the digest | A webhook address | It posts to the one channel the owner picks, and nothing else |
+| Microsoft Teams, for the same notes | The webhook link of a workflow | The older webhooks [are retired](https://devblogs.microsoft.com/microsoft365dev/retirement-of-office-365-connectors-within-microsoft-teams/). Teams says only that the workflow took a note, not that it was posted |
 | Slack, for what the team says | The bot token of an app of their own | A separate connection. Only sentences about a feature or a buyer's question are kept, for 90 days |
 | PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
 | Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. An owner can also have our own tables copied to one dataset there each day, with another key |
@@ -275,6 +277,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Ads | The same key as Google Analytics, or CSV. No developer token: Google [stopped asking for one](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) in September 2026 | The owner's own Google project asks for ["Explorer" access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), which Google gives by itself in most cases. Not yet tried with a real account |
 | Meta Ads | CSV | A key for a company's own ad account is [for development only](connect-files.md#why-meta-ads-has-no-key) without a review by Meta |
 | Calendar, for meeting briefs | To be decided with its release | Calendars belong to people, so a service account needs each one shared with it. Read titles, times and guests only |
+| Outlook calendar | The ICS link of a calendar that a person publishes | Read it in full and keep titles, times and guests. [An app that an admin registers](connect.md#if-a-link-isnt-enough) only if pilots need it, because Microsoft may leave guests out of published calendars |
 | Salesforce | The consumer key and secret of an app that the admin makes, which acts as a user who can only read. Or CSV | The API needs Enterprise, Unlimited, Performance or Developer Edition, or an add-on for Professional. Each company has its own address, so the list of requests has a strict pattern for it. Not yet tried with a real account |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |

@@ -31,7 +31,7 @@ const MOST_MESSAGES = 400;
 export type State = { since: number; seen: Record<string, number>; unread: { what: string; why: string }[] };
 export type Half = { sample: boolean };
 export async function halfOf(db: Db): Promise<Half> {
-  const [has] = await db.all<{ own: number; sample: number }>(sql`select exists (select 1 from sources where route <> 'sample' and kind not in ('slack', 'bigquery_copy')) as own, exists (select 1 from sources where route = 'sample') as sample`);
+  const [has] = await db.all<{ own: number; sample: number }>(sql`select exists (select 1 from sources where route <> 'sample' and kind not in ('slack', 'teams', 'bigquery_copy')) as own, exists (select 1 from sources where route = 'sample') as sample`);
   return { sample: has!.sample === 1 && has!.own === 0 && await onlySampleHeard(db) };
 }
 /** The sample company's rows and your own are never read together. */

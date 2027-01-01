@@ -39,7 +39,7 @@ export const job = defineJob<Body>({
       openSuggestions(db),
     ]), board(), canAct ? listReviews(db, true) : [], canAct ? comingDays(db, workspace, now) : null]);
     const review = reviews.find((one) => one.status === "draft");
-    // Slack brings no data, and a connection that was never finished hasn't either.
+    // A chat for notes brings no data, and a connection that was never finished hasn't either.
     const feeding = sourceRows.filter((row) => row.route === "sample" || (syncs(row.kind) && !(row.status === "disconnected" && row.lastOkAt === null)));
     const tomorrow = coming?.tomorrow ?? null;
     return {

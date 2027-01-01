@@ -50,7 +50,7 @@ async function readRuns(db: Db, before: { time: number; id: string } | null, pro
       return {
         id: run.id, kind: morning ? "morning" as const : "page" as const, ...times(run.started, run.finished), state: dead ? "partial" as const : run.status, problem: dead ? "It stopped partway." : run.errorPlain,
         title: morning ? "Morning message" : copy ? JOBS[COPY]!.title : modules.find(({ manifest }) => manifest.name === run.module)?.manifest.title ?? "A page that isn't here any more",
-        does: morning ? "Sends one Slack message with what waits for your team." : copy ? JOBS[COPY]!.does : Object.hasOwn(MODULE_JOBS, run.module) ? MODULE_JOBS[run.module]! : "Work that this page does by itself.",
+        does: morning ? "Sends one message to your team's chat with what waits for them." : copy ? JOBS[COPY]!.does : Object.hasOwn(MODULE_JOBS, run.module) ? MODULE_JOBS[run.module]! : "Work that this page does by itself.",
         counts: run.status === "running" ? null : morning && run.status === "ok" ? (run.inputIdsJson.length === 0 ? "Nothing to say, so nothing was sent" : "Sent") : run.inputIdsJson.length > 0 ? copy ? `${plural(run.inputIdsJson.length, "table")} copied` : `Worked on ${plural(run.inputIdsJson.length, "item")}` : null,
       };
     }),

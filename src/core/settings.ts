@@ -1,8 +1,10 @@
 import type { z } from "zod";
 import type { Db } from "../db/index.ts";
 import { workspace } from "../db/schema.ts";
+import { connectedChat } from "../connectors/notes.ts";
 import { auditInsert } from "./audit.ts";
 import { changeIf, isOwner } from "./auth/guard.ts";
+import type { ChatTool } from "./chat.ts";
 import { API, type workspaceView } from "./contract.ts";
 import { AppError } from "./errors.ts";
 import { route, type Route } from "./http.ts";
@@ -15,9 +17,9 @@ export async function getWorkspace(db: Db): Promise<Workspace> {
   return row;
 }
 
-export function showWorkspace(row: Workspace): z.output<typeof workspaceView> {
+export function showWorkspace(row: Workspace, chat: readonly ChatTool[]): z.output<typeof workspaceView> {
   const { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts, morningNote, sellsByUsage } = row;
-  return { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts, morningNote, sellsByUsage };
+  return { name, currency, timeZone, weekStartsOn, fiscalYearStartMonth, readersSeeTranscripts, morningNote, sellsByUsage, chat: [...chat] };
 }
 
 export const settingsRoutes: Route[] = [
@@ -30,7 +32,7 @@ export const settingsRoutes: Route[] = [
           auditInsert(db, { actorId: actor.id, action: "settings.change", targetKind: "workspace", targetId: "workspace", result: "ok", ipHash }),
         ]);
       }
-      return showWorkspace(await getWorkspace(db));
+      return showWorkspace(...(await Promise.all([getWorkspace(db), connectedChat(db)])));
     },
   }),
 ];

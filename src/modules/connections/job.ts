@@ -3,6 +3,7 @@ import { ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWi
 import { isLate, newestDays, reloads, standardReload, type NewestDays } from "../../connectors/late.ts";
 import { readsSheet } from "../../connectors/tools.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
+import { isChat } from "../../core/chat.ts";
 import { AppError } from "../../core/errors.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
 import { sources } from "../../db/schema.ts";
@@ -64,8 +65,8 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
   const state = waiting && !deleting ? "needs_choice"
     : off ? (pending ? "needs_file" : "disconnected")
     : unreadable || retired ? "needs_attention" : source.status;
-  // Slack has no syncs that could have saved a reason. Its notes stop when the address does.
-  const why = retired ? "connection_retired" : kind === "slack" ? "slack_address_gone" : code ?? "internal";
+  // A chat has no syncs that could have saved a reason. Its notes stop when the address does.
+  const why = retired ? "connection_retired" : isChat(kind) ? `${kind}_address_gone` : code ?? "internal";
   const problem = state === "needs_attention" ? words(unreadable ?? new AppError(why)) : null;
   // Someone started once and gave up before anything came in: the same as never connected.
   if (state === "disconnected" && !deleting && !run && source.lastOkAt === null) return null;

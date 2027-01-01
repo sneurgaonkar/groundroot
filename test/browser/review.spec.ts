@@ -178,15 +178,15 @@ test("approving asks first, tells about Slack, and then offers a correction and 
   await expect(dialog(page)).toContainText("A short version without customer names goes to Slack.");
   server.now({ module: pageOf({ ...FULL, review: APPROVED }) });
   await press(dialog(page), "Approve");
-  await expect(said(page)).toHaveText("The review is approved. It didn't reach Slack. See why below.");
+  await expect(said(page)).toHaveText("The review is approved. Slack didn't take it. See why below.");
   expect(server.last("approveReview")).toMatchObject({ params: { id: "r1" }, body: { rev: 3 } });
   await expect(page.getByRole("button", { name: /Edit|Take it out|That's/ })).toHaveCount(0);
-  await expect(page.getByText("Slack didn't take it.")).toBeVisible();
+  await expect(page.getByText("Slack didn't take it. The review is")).toBeVisible();
   const asked = () => server.sent.filter((item) => item.key === "module").length;
   const before = asked();
   const reread = page.waitForResponse((response) => response.url().includes("/api/modules/weekly-review"));
   await press(page, "Send it to Slack");
-  await expect(said(page)).toHaveText("The short version is in Slack.");
+  await expect(said(page)).toHaveText("The short version was sent to Slack.");
   // The page asks for itself again. Another answer before that one is here would take the button away.
   await expect.poll(asked).toBeGreaterThan(before);
   await reread;

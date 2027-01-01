@@ -401,10 +401,10 @@ test("the activity log tells the story, and Health is well", async () => {
   await owner.goto(`${HUB}/settings`);
   await owner.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Runs" }).click();
   await expect(owner.getByRole("heading", { name: "Nightly work" })).toBeVisible();
-  // On your own computer Slack isn't connected.
+  // On your own computer no chat is connected.
   await owner.goto(`${HUB}/settings#morning`);
   await owner.getByRole("switch", { name: "Send one morning message" }).click();
-  await expect(owner.getByRole("alert")).toContainText("Slack isn't connected");
+  await expect(owner.getByRole("alert")).toContainText("Neither Slack nor Teams is connected");
 });
 
 test("the price calculator is there once an owner says that they sell by use, and follows an approved price", async () => {

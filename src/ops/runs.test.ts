@@ -40,7 +40,7 @@ test("each kind of run says what it was, how it went and why it failed, without 
   expect(before).toBeNull();
   expect(runs.map(({ id, title, state, counts, problem }) => [id, title, state, counts, problem])).toEqual([
     ["f", "When a page changes, post a note to Slack.", "waits", null, null],
-    ["e", "When a page changes, post a note to Slack.", "failed", null, "Slack isn't connected, so the note wasn't sent."],
+    ["e", "When a page changes, post a note to Slack.", "failed", null, "Neither Slack nor Teams is connected, so the note wasn't sent."],
     ["morning_note:2027-01-05", "Morning message", "ok", "Nothing to say, so nothing was sent", null],
     ["c", expect.any(String), "ok", "Worked on 2 items", null],
     ["b", "Sample company", "ok", "1 record came in", null],

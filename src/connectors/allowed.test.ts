@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { SHEET_FIELDS, type Service } from "./allowed.ts";
 import { send } from "./send.ts";
 import { CHANNEL_NOTICE } from "./slack-channels/notice.ts";
-import { answerWith, json, SLACK_ADDRESS } from "./test-helpers.ts";
+import { cardOf } from "./teams/index.ts";
+import { answerWith, json, OUTLOOK_LINK, OUTLOOK_PERSONAL, SLACK_ADDRESS, TEAMS_ADDRESS } from "./test-helpers.ts";
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -77,11 +78,29 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     "GET https://slack.com/api/conversations.history", "GET https://slack.com/api/conversations.history?channel=D0PRIVATE1", "GET https://slack.com/api/conversations.history?channel=C0PRODUCT1&channel=D0PRIVATE1", "POST https://slack.com/api/chat.postMessage",
   ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
+  teams: [
+    `GET ${TEAMS_ADDRESS}`, `DELETE ${TEAMS_ADDRESS}`, `PATCH ${TEAMS_ADDRESS}`, `POST ${TEAMS_ADDRESS.split("?")[0]}`, `POST ${TEAMS_ADDRESS}&x=1`, `POST ${TEAMS_ADDRESS}&sig=again`, `POST ${TEAMS_ADDRESS.replace("manual%2Frun", "manual%2Fread")}`, `POST ${TEAMS_ADDRESS.replace(/&sig=.*/, "")}`, `POST ${TEAMS_ADDRESS.replace("/triggers/manual/paths/invoke", "")}`, `POST ${TEAMS_ADDRESS.replace("/triggers/manual/paths/invoke", "/triggers/manual/listCallbackUrl")}`,
+    `POST ${TEAMS_ADDRESS.replace("environment.api.powerplatform.com", "environment.api.powerplatform.com.")}`, `POST ${TEAMS_ADDRESS.replace("environment.api.powerplatform.com", "environment.api.powerplatform.com.evil.example")}`, `POST ${TEAMS_ADDRESS.replace("environment.api.powerplatform.com", "environment.api.evilpowerplatform.com")}`, `POST ${TEAMS_ADDRESS.replace(".environment", "-environment")}`, `POST ${TEAMS_ADDRESS.replace(":443", ":444")}`, `POST ${TEAMS_ADDRESS.replace("https://", "https://me@")}`,
+    "POST https://prod-01.westus.logic.azure.com/workflows/1/triggers/manual/paths/invoke", "POST https://harborlane.webhook.office.com/webhookb2/1/IncomingWebhook/2/3", "GET https://graph.microsoft.com/v1.0/teams", "POST https://graph.microsoft.com/v1.0/teams/1/channels/1/messages", "POST https://api.powerplatform.com/powerautomate/environments/1/cloudFlows",
+  ],
+  outlook_calendar: [
+    ...["POST", "PUT", "PATCH", "DELETE", "PROPFIND", "REPORT"].map((method) => `${method} ${OUTLOOK_LINK}`),
+    ...[OUTLOOK_LINK, OUTLOOK_PERSONAL].flatMap((link) => {
+      const host = new URL(link).host;
+      return [
+        link.replace(host, `${host}.planted.example`), link.replace(host, `${host}.`), link.replace(host, `planted-${host}`), link.replace(host, host.replace("outlook.", "outlook-")), link.replace(host, host.replace("outlook", "outlook.planted")), link.replace(host, `${host}:8443`),
+        link.replace("https://", "http://"), link.replace("https://", "webcal://"), link.replace("https://", "https://me@"), link.replace("https://", "https://me:word@"), link.replace("https://", "https://planted.example/"), link.replace(host, `planted.example%2f${host}`),
+        link.replace("calendar.ics", "calendar.html"), link.replace("calendar.ics", "calendar%2eics"), `${link}?x=1`, `${link}#x`, `${link}/`, `${link}/more`, link.replace("calendar.ics", "../calendar.ics"), link.replace("calendar.ics", "%2e%2e/calendar.ics"), link.replace("/owa/", "/owa//"), link.replace("/owa/calendar/", "/owa/service.svc/"), link.replace("calendar.ics", "x.ics"),
+      ];
+    }).map((link) => `GET ${link}`),
+    `GET ${OUTLOOK_LINK.replace("@harborlane.example", "@harborlane.example%2f..")}`, `GET ${OUTLOOK_LINK.replace("@harborlane.example", "")}`, `GET ${OUTLOOK_LINK.replace(/[0-9a-f]{40}/, "short")}`,
+    "GET https://outlook.office365.com/owa/calendar/maya@harborlane.example/Calendar/calendar.ics", "GET https://outlook.office.com/api/v2.0/me/events", "GET https://graph.microsoft.com/v1.0/me/calendarView", "GET https://graph.microsoft.com/v1.0/users", "POST https://login.microsoftonline.com/common/oauth2/v2.0/token",
+  ],
   openai: ["GET https://api.openai.com/v1/responses/1", "DELETE https://api.openai.com/v1/models/x", "POST https://api.openai.com/v1/files", "POST https://api.openai.com/v1/chat/completions", "GET https://api.openai.com/v1/files", "POST https://api.openai.com/v1/models"],
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
@@ -92,7 +111,7 @@ const QUESTION = {
 };
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -149,6 +168,23 @@ test("a post in a Slack channel can only be the one notice, and never goes to a 
   for (const change of [{ text: "Hello" }, { text: `${CHANNEL_NOTICE} And more.` }, { channel: "D0PRIVATE1" }, { channel: "U0SOMEONE1" }, { channel: "#general" }, { blocks: [] }, { thread_ts: "1" }, { username: "Someone" }, { text: undefined }]) expect(await post({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await post(right)).toBeNull();
+});
+
+test("a note to Teams can only be text and links in one card", async () => {
+  const sent = answerWith(() => new Response(null, { status: 202 }));
+  const post = (body: unknown) => send("teams", TEAMS_ADDRESS, { method: "POST", body: body as object }).then(() => null, (error: { code: string }) => error.code);
+  const right = cardOf("Look here: https://hub.example/m/brain");
+  const changed = (change: (card: any) => void) => { const copy = structuredClone(right); change(copy); return copy; };
+  const inside = (card: any) => card.attachments[0].content;
+  for (const wrong of [
+    undefined, {}, { text: "Hello" }, { ...right, text: "Hello" }, changed((card) => card.attachments.push(card.attachments[0])), changed((card) => { inside(card).actions = [{ type: "Action.Http", method: "POST", url: "https://evil.example" }]; }),
+    changed((card) => { inside(card).body = [{ type: "TextBlock", text: "**Hello**" }]; }), changed((card) => { inside(card).body.push({ type: "Image", url: "https://evil.example/x.png" }); }), changed((card) => { inside(card).msteams = { entities: [{ type: "mention" }] }; }),
+    changed((card) => { inside(card).body[0].inlines[1].selectAction.url = "http://evil.example"; }), changed((card) => { inside(card).body[0].inlines[1].selectAction.type = "Action.Submit"; }), changed((card) => { inside(card).body = []; }),
+  ]) expect(await post(wrong), JSON.stringify(wrong)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await post(right)).toBeNull();
+  // The signature leaves exactly as it was copied.
+  expect(sent[0]!.url.search).toBe(new URL(TEAMS_ADDRESS).search);
 });
 
 test("PostHog gets one question that reads, and nothing beside it", async () => {

@@ -12,6 +12,7 @@ import { emailFingerprint } from "../core/crypto.ts";
 import { ownDomainsOf } from "../core/domains.ts";
 import { getWorkspace } from "../core/settings.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
+import { isChat } from "../core/chat.ts";
 import { API, type nextStep } from "../core/contract.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { route, type Route, type SignedIn } from "../core/http.ts";
@@ -64,7 +65,7 @@ defineErrors({
   choice_gone: { status: 409, what: "That one isn't in the list any more.", next: "Pick another one. If the right one is missing, open the tool itself and share it with the account that your key belongs to. Then open this list again." },
   channel_gone: { status: 409, what: "One of those channels isn't in the list any more.", next: "Close this and open it again. If a channel is missing, invite the app to it in Slack first." },
   calendar_not_shared: { status: 400, what: "Not every calendar in your list is shared with the service account, so nothing was saved.", next: "Ask that person to follow the steps above, or take their address off the list. A new share can take a few minutes." },
-  nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack has nothing to update, and AI models are asked once a month." },
+  nothing_to_sync: { status: 409, what: "This doesn't update by itself.", next: "For a file, upload a newer one. Slack notes and Teams have nothing to update, and AI models are asked once a month." },
   reload_not_here: { status: 409, what: "This tool's days can't be read again by themselves.", next: "It works for tools with daily numbers that are connected with a key. For a file, upload a newer one." },
   signups_at_posthog: { status: 409, what: "PostHog is connected, and its signups are the ones that count here. So the steps are set there.", next: "Change them at PostHog under Connections, or disconnect PostHog first." },
   signups_not_read_again: { status: 503, what: "Your choice is saved, but your file couldn't be read again with it.", next: "Save once more in a minute, or upload the file again." },
@@ -683,10 +684,10 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
       ...API.sendTestNote,
       handler: async (ctx) => {
         const source = await findSource(ctx.db, ctx.params.id);
-        if (source.kind !== "slack") throw new AppError("not_found");
+        if (!isChat(source.kind)) throw new AppError("not_found");
         if (source.status === "disconnected") throw new AppError("not_connected");
         await takeTry(ctx.db, `test-note:${ctx.actor.id}`, 5);
-        const sent = await ask(() => helpers.postNote(ctx, "This is a test note from Groundroot. Notes about failed syncs and missed backups arrive in this channel."));
+        const sent = await ask(() => helpers.postNote(ctx, "This is a test note from Groundroot. Notes about failed syncs and missed backups arrive in this channel.", { only: source.id }));
         if (!sent) throw new AppError("not_connected");
         await audit(ctx, "connection.test_note", source.id).run();
         return { ok: true };

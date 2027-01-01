@@ -14,7 +14,7 @@ export const FITS: Record<Trigger, readonly Reaction[]> = {
 /** These look at deals above an amount. */
 export const WITH_AMOUNT: readonly Trigger[] = ["deal_stale", "deal_pushed"];
 
-/** `amount` is in whole dollars, or in whole units of the workspace's currency. `names`: a deal's name may go to Slack. */
+/** `amount` is in whole dollars, or in whole units of the workspace's currency. `names`: a deal's name may go to the team's chat. */
 const automationInput = z.object({
   when: z.enum(TRIGGERS), then: z.enum(REACTIONS),
   amount: z.number("Enter an amount, or 0 for every deal.").int("Enter a whole amount, without cents.").min(0, "Enter 0 or more.").max(1_000_000_000, "That is too large.").nullable(),

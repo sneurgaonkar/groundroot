@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { inChat } from "../../automations/words.ts";
+import { chatNames } from "../../core/chat.ts";
 import type { Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
 import { when } from "../format.ts";
@@ -73,7 +75,7 @@ function Runs({ first, only }: { first: Data; only: boolean }) {
           const [word, tone] = STATE[one.state];
           const where = one.problem ? WHERE[one.kind] : null;
           return {
-            id: one.id, icon: SIGN[one.kind], title: one.title,
+            id: one.id, icon: SIGN[one.kind], title: one.kind === "automation" ? inChat(one.title, chatNames(workspace.chat)) : one.title,
             detail: <>{one.does}{one.counts && ` ${one.counts}.`}{one.problem && <> <strong>{one.problem}</strong></>}{where && <> <Link to={where[0]}>{where[1]}</Link></>}</>,
             aside: <><span className="muted">{when(one.startedAt, workspace.timeZone)}{one.finishedAt && `, ${took(one)}`}</span><Tag tone={tone}>{word}</Tag></>,
           };

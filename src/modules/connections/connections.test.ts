@@ -98,7 +98,7 @@ test("every way with a key says what to do in steps, and links only to the tools
     if (!help) continue;
     expect(help.steps.length, kind).toBeGreaterThan(2);
     for (const { url } of [...help.links, ...(help.letIn?.links ?? []), ...help.trouble.flatMap((one) => one.links)]) {
-      expect(new URL(url).host, url).toMatch(/^((developers|myaccount)\.google\.com|developers\.hubspot\.com|help\.salesforce\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
+      expect(new URL(url).host, url).toMatch(/^(outlook\.office\.com|(support|learn)\.microsoft\.com|(developers|myaccount)\.google\.com|developers\.hubspot\.com|help\.salesforce\.com|(api|docs)\.slack\.(com|dev)|(console|docs)\.cloud\.google\.com|(analytics|search|support|calendar|ads|docs)\.google\.com|knowledge\.workspace\.google\.com|(app|docs|guide)\.fireflies\.ai|fathom\.video|developers\.fathom\.ai|(app\.)?posthog\.com|(platform|developers)\.openai\.com|platform\.claude\.com|(console|docs)\.perplexity\.ai)$/);
     }
     // What Google adds later, each tool explains with its own name.
     if (kind === "google_analytics" || kind === "search_console" || kind === "google_calendar" || kind === "google_ads") expect(help.letIn!.steps.join(" ")).toContain(title.replace("Google ", ""));
@@ -119,6 +119,13 @@ test("Slack says that its notes have stopped, and never shows an old channel or 
   const shown = (await read()).tools.find((tool) => tool.kind === "slack")!.connection;
   expect(shown).toMatchObject({ state: "needs_attention", choice: null, problem: { what: expect.stringContaining("Slack") } });
   expect(JSON.stringify(shown)).not.toContain("very-secret");
+});
+
+test("Teams says what may have happened to its workflow, and never shows its address", async () => {
+  await db.insert(sources).values(source("s1", "teams", { status: "needs_attention", secretEncrypted: await sealSettings(env, "s1", { key: "very-secret" }) }));
+  const { tools } = await read();
+  expect(tools.find((tool) => tool.kind === "teams")!.connection).toMatchObject({ state: "needs_attention", late: false, problem: { what: expect.stringContaining("Teams"), next: expect.stringContaining("Workflows") } });
+  expect(JSON.stringify(tools)).not.toContain("very-secret");
 });
 
 test("Slack is never late", async () => {

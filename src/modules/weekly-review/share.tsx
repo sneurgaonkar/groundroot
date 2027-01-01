@@ -1,6 +1,7 @@
-// Where an approved review can go: Slack, and private links. The leadership summary has the same links.
+// Where an approved review can go: the team's chat, and private links. The leadership summary has the same links.
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
+import { chatNames, NO_CHAT, type ChatTool } from "../../core/chat.ts";
 import { call } from "../../web/api.ts";
 import { CheckField, Form } from "../../web/form.tsx";
 import { dayOf, when } from "../../web/format.ts";
@@ -12,32 +13,34 @@ import type { Body } from "./output.ts";
 
 type Work = NonNullable<Body["work"]>;
 type Done = (message: string) => Promise<void>;
-export const SLACK_SAID = { off: "", morning: " It is in the next morning message in Slack.", sent: " The short version is in Slack.", failed: " It didn't reach Slack. See why below.", unsure: " Slack didn't answer in time. Look in the channel." };
+export const chatSaid = (chat: readonly ChatTool[]) => ({ off: "", morning: ` It is in the next morning message in ${chatNames(chat)}.`, sent: ` The short version was sent to ${chatNames(chat)}.`, failed: ` ${chatNames(chat, "or")} didn't take it. See why below.`, unsure: ` ${chatNames(chat, "or")} didn't answer in time. Look in the channel.` });
 
-export function SlackPart({ slack: { on, connected }, isOwner, review, done }: { slack: Work["slack"]; isOwner: boolean; review: Review | null; done: Done }) {
+export function ChatPart({ slack: { on, connected }, isOwner, review, done }: { slack: Work["slack"]; isOwner: boolean; review: Review | null; done: Done }) {
   const flip = useAction();
   const send = useAction();
   const id = useId();
   const sent = review?.work?.slack;
+  const { workspace: { chat } } = useSignedIn();
+  const where = chatNames(chat);
   return (
-    <Section title="Slack" note="Posts the summary and up to five lines once a review is approved. Never a customer's name, a quote or a deal.">
+    <Section title={where} note="Posts the summary and up to five lines once a review is approved. Never a customer's name, a quote or a deal.">
       <div className="row-aside">
         {isOwner ? (
           <button type="button" role="switch" className="switch" aria-checked={on} aria-labelledby={id} aria-disabled={flip.busy || undefined} onClick={flip.busy ? undefined : () => void flip.run(async () => {
             await call("reviewToSlack", { body: { on: !on } });
-            await done(on ? "Reviews no longer go to Slack." : "Approved reviews go to Slack from now on.");
+            await done(on ? `Reviews no longer go to ${where}.` : `Approved reviews go to ${where} from now on.`);
           })}><span className="knob" aria-hidden="true" />{flip.busy ? "Saving…" : on ? "On" : "Off"}</button>
         ) : <strong>{on ? "On" : "Off"}</strong>}
-        <span id={id}>Send approved reviews to Slack</span>
+        <span id={id}>Send approved reviews to {where}</span>
       </div>
       {flip.failure && <ErrorNote failure={flip.failure} />}
-      {!connected && <p className="muted">Slack isn't connected. {isOwner ? <Link to="/m/connections">Connect it under Connections</Link> : "An owner can connect it."}</p>}
+      {!connected && <p className="muted">{NO_CHAT}. {isOwner ? <Link to="/m/connections">Connect one under Connections</Link> : "An owner can connect one."}</p>}
       {sent && <p>{sent.what}</p>}
       {sent?.canSend && review && (
         <div><Button busy={send.busy} busyLabel="Sending…" onClick={() => void send.run(async () => {
           const { slack } = await call("sendReview", { params: { id: review.id } });
-          await done(slack === "sent" ? "The short version is in Slack." : slack === "off" ? "Nothing was sent, because it is already on its way or there." : `Not done.${SLACK_SAID[slack]}`);
-        })}>Send it to Slack</Button></div>
+          await done(slack === "sent" ? `The short version was sent to ${where}.` : slack === "off" ? "Nothing was sent, because it is already on its way or there." : `Not done.${chatSaid(chat)[slack]}`);
+        })}>Send it to {where}</Button></div>
       )}
       {send.failure && <ErrorNote failure={send.failure} />}
     </Section>
