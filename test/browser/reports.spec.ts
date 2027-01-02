@@ -307,7 +307,7 @@ test("Win and loss opens the deals and the quotes behind a number, by keyboard, 
   server.now({ session, subPage: reportPage(WIN_LOSS), reportRows: QUOTES_BEHIND });
   await page.getByRole("link", { name: "Back to the win and loss report" }).click();
   await page.getByRole("link", { name: "18, Price, Quotes" }).click();
-  await expect(page.getByRole("columnheader", { name: "Quote" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Quote", exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Count" })).toHaveCount(0);
   await expect(page.getByText("You can read this once an owner or editor clears it for use.")).toBeVisible();
   await looksRight(page, "report-win-loss-quotes", true);
