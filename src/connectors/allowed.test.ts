@@ -119,6 +119,14 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     ...["im", "mpim", "public_channel,private_channel,im", "public_channel"].map((types) => `GET https://slack.com/api/users.conversations?types=${types}`), "GET https://slack.com/api/users.conversations", "GET https://slack.com/api/users.conversations?types=public_channel,private_channel&types=im",
     "GET https://slack.com/api/conversations.history", "GET https://slack.com/api/conversations.history?channel=D0PRIVATE1", "GET https://slack.com/api/conversations.history?channel=C0PRODUCT1&channel=D0PRIVATE1", "POST https://slack.com/api/chat.postMessage",
   ],
+  slack_notes: [
+    ...["chat.update", "chat.delete", "chat.postEphemeral", "chat.scheduleMessage", "conversations.join", "conversations.invite", "conversations.inviteShared", "conversations.create", "files.upload", "reactions.add", "users.profile.set", "users.conversations", "users.lookupByEmail"].map((method) => `POST https://slack.com/api/${method}`),
+    // The token may read channels for the other connection. What sends notes may not.
+    ...["conversations.history?channel=C0PRODUCT1", "conversations.list", "conversations.members?channel=C0PRODUCT1", "users.list", "users.info?user=U0OWNER001", "search.messages", "conversations.open", "chat.postMessage", "auth.test"].map((method) => `GET https://slack.com/api/${method}`),
+    ...["", "?types=im", "?types=public_channel,private_channel,im", "?types=public_channel,private_channel&types=im"].map((more) => `GET https://slack.com/api/users.conversations${more}`),
+    ...["", "?email=", "?email=everyone", "?email=a@quillmere.example&email=b@quillmere.example", "?email=a@quillmere.example&token=x", "?user=U0OWNER001"].map((more) => `GET https://slack.com/api/users.lookupByEmail${more}`),
+    "POST https://slack.com/api/conversations.open", "POST https://slack.com/api/chat.postMessage", "POST https://slack.com/api/auth.test?x=1", "POST https://slack.com.evil.example/api/chat.postMessage",
+  ],
   slack: ["POST https://slack.com/api/chat.postMessage", "GET https://slack.com/api/conversations.list", "POST https://hooks.slack.com/triggers/T0/1/x", "POST https://hooks.slack.com/workflows/T0/A0/1/x", `GET ${SLACK_ADDRESS}`, `DELETE ${SLACK_ADDRESS}`],
   teams: [
     `GET ${TEAMS_ADDRESS}`, `DELETE ${TEAMS_ADDRESS}`, `PATCH ${TEAMS_ADDRESS}`, `POST ${TEAMS_ADDRESS.split("?")[0]}`, `POST ${TEAMS_ADDRESS}&x=1`, `POST ${TEAMS_ADDRESS}&sig=again`, `POST ${TEAMS_ADDRESS.replace("manual%2Frun", "manual%2Fread")}`, `POST ${TEAMS_ADDRESS.replace(/&sig=.*/, "")}`, `POST ${TEAMS_ADDRESS.replace("/triggers/manual/paths/invoke", "")}`, `POST ${TEAMS_ADDRESS.replace("/triggers/manual/paths/invoke", "/triggers/manual/listCallbackUrl")}`,
@@ -158,7 +166,7 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, intercom: `POST ${IC}/conversations/search`, zendesk: `POST ${ZD}/oauth/tokens`, stripe: `GET ${STRIPE}/subscriptions`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, intercom: `POST ${IC}/conversations/search`, zendesk: `POST ${ZD}/oauth/tokens`, stripe: `GET ${STRIPE}/subscriptions`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack_notes: "GET https://slack.com/api/users.lookupByEmail?email=dana@quillmere.example", slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "GET https://slack.com/api/conversations.history?channel=C0PRODUCT1", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const OPEN_ONES = { query: { operator: "AND", value: [{ field: "open", operator: "=", value: true }] }, pagination: { per_page: 150 }, sort: { field: "created_at", order: "ascending" } };
 const SIGN_IN = { grant_type: "client_credentials", client_id: "made-up", client_secret: "made-up", scope: "tickets:read organizations:read" };
@@ -252,6 +260,20 @@ test("a post in a Slack channel can only be the one notice, and never goes to a 
   for (const change of [{ text: "Hello" }, { text: `${CHANNEL_NOTICE} And more.` }, { channel: "D0PRIVATE1" }, { channel: "U0SOMEONE1" }, { channel: "#general" }, { blocks: [] }, { thread_ts: "1" }, { username: "Someone" }, { text: undefined }]) expect(await post({ ...right, ...change }), JSON.stringify(change)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
   expect(await post(right)).toBeNull();
+});
+
+test("a note by the Slack app goes to one channel or one person, as plain text that mentions nobody", async () => {
+  const sent = answerWith(() => json({ ok: true }));
+  const ask = (method: string, body: object) => send("slack_notes", `https://slack.com/api/${method}`, { method: "POST", key: "made-up", body }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const right = { channel: "C0PRODUCT1", text: "A deal went quiet.", mrkdwn: false, link_names: false, unfurl_links: false, unfurl_media: false };
+  for (const change of [
+    { channel: "#general" }, { channel: "U0SOMEONE1" }, { channel: "C0PRODUCT1,C0OTHER001" }, { channel: undefined }, { text: "Hello <!channel>" }, { text: "Hello <@U0SOMEONE1>" }, { text: "" }, { text: undefined }, { text: "x".repeat(15_001) },
+    { mrkdwn: true }, { mrkdwn: undefined }, { link_names: true }, { unfurl_links: true }, { blocks: [] }, { attachments: [] }, { thread_ts: "1" }, { username: "Someone" }, { icon_url: "https://evil.example/x.png" }, { as_user: true }, { reply_broadcast: false },
+  ]) expect(await ask("chat.postMessage", { ...right, ...change }), JSON.stringify(change).slice(0, 80)).toBe("tool_action_refused");
+  // Never a group, and never a conversation that is there already.
+  for (const body of [{}, { users: "U0SOMEONE1,U0SOMEONE2" }, { users: ["U0SOMEONE1"] }, { users: "dana@quillmere.example" }, { channel: "G0GROUP001" }, { users: "U0SOMEONE1", channel: "G0GROUP001" }, { users: "U0SOMEONE1", return_im: true }]) expect(await ask("conversations.open", body), JSON.stringify(body)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect([await ask("chat.postMessage", right), await ask("chat.postMessage", { ...right, channel: "D0PRIVATE1" }), await ask("conversations.open", { users: "U0SOMEONE1" })]).toEqual([null, null, null]);
 });
 
 test("a note to Teams can only be text and links in one card", async () => {

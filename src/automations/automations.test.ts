@@ -3,12 +3,14 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import { loadSample } from "../../sample/load.ts";
+import { MARKETING, SALES, SHARED, connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
+import { emailFingerprint } from "../core/crypto.ts";
 import { openDecision } from "../brain/decisions.ts";
 import { TryAgain } from "../connectors/types.ts";
-import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
+import { FITS, REACTIONS, TRIGGERS, type AutomationInput, type Place } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { activities, alerts, appErrors, auditEvents, automationRuns, automations, calls, changes, dailyMetrics, dealEvents, deals, decisions, facts, leads, moduleSettings, outputs, owners, people, proposals, sources, syncCursors, user, utterances, workspace } from "../db/schema.ts";
+import { activities, alerts, appErrors, auditEvents, automationRuns, automations, calls, changes, dailyMetrics, dealEvents, deals, decisions, facts, leads, moduleSettings, owners, outputs, owners, people, proposals, sources, syncCursors, user, utterances, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
@@ -30,10 +32,10 @@ const ask = async (method: string, path: string, body?: object, role: "owner" | 
   const response = await request(method, path, role, body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}, env, automationsRoutes);
   return { status: response.status, body: (await response.json()) as any };
 };
-const rule = (when: AutomationInput["when"], then: AutomationInput["then"] = "slack_note", more: Partial<AutomationInput> = {}): AutomationInput => ({ when, then, amount: when.startsWith("deal_") ? 0 : null, names: false, ...more });
+const rule = (when: AutomationInput["when"], then: AutomationInput["then"] = "slack_note", more: Partial<AutomationInput> = {}): AutomationInput => ({ when, then, amount: when.startsWith("deal_") ? 0 : null, names: false, to: { to: "chat" }, ...more });
 /** An automation that has been on for a week. */
 async function on(input: AutomationInput, id = "a1", since = ago(7 * DAYS)) {
-  await db.insert(automations).values({ id, name: sentence(input, "USD"), triggerKind: input.when, triggerJson: { amount: input.amount }, actionKind: input.then, actionJson: { names: input.names }, enabled: true, createdBy: "person-editor", createdAt: since, updatedAt: since });
+  await db.insert(automations).values({ id, name: sentence(input, "USD"), triggerKind: input.when, triggerJson: { amount: input.amount }, actionKind: input.then, actionJson: { names: input.names }, targetJson: input.to.to === "chat" ? null : input.to, enabled: true, createdBy: "person-editor", createdAt: since, updatedAt: since });
 }
 const runs = async () => (await db.select().from(automationRuns).orderBy(automationRuns.eventKey)).map(({ eventKey, status, errorCode }) => [eventKey, status, errorCode]);
 const deal = async (n: number, amount: number, more: Partial<typeof deals.$inferInsert> = {}) => {
@@ -329,6 +331,78 @@ describe("when something goes wrong", () => {
     await run();
     expect(posted).toHaveLength(1);
     expect((await readAutomations({ db })).find(({ id }) => id === "new")).toMatchObject({ rule: null, sentence: "When a comet passes, wave." });
+  });
+});
+
+describe("a channel or a person of your choice", () => {
+  const owned = async () => {
+    await db.insert(owners).values({ id: "crm-owner", sourceId: "s1", externalId: "o1", name: "Maya", emailHash: await emailFingerprint(env.ENCRYPTION_SECRET, "owner@quillmere.example") });
+    await happen.deal_stale();
+    await db.update(deals).set({ ownerId: "crm-owner" });
+  };
+  const to = (place: Place, more = {}) => on(rule("deal_stale", "slack_note", { to: place, ...more }));
+
+  test("the deal's owner gets one direct message, without the deal's name, and the channel of the webhook nothing", async () => {
+    const slack = pretendSlack();
+    await connectApp();
+    await owned();
+    await to({ to: "owner" });
+    await run(); await run();
+    expect(slack.posted).toEqual([{ to: "D0OWNER001", text: "An open deal of $5,000 has had no change for 60 days. Open Clean-up in Groundroot to see it." }]);
+    expect([posted, (await runs()).map(([, status]) => status)]).toEqual([[], ["ok"]]);
+  });
+
+  test("everyone with a role gets one each, and a guest among them gets none", async () => {
+    await db.insert(user).values({ id: "person-guest", name: "Ira", email: "guest@tern.example", role: "editor" });
+    const slack = pretendSlack();
+    await connectApp();
+    await happen.deal_stale();
+    await to({ to: "role", role: "editor" });
+    await run(); await run();
+    expect(slack.posted.map((one) => one.to)).toEqual(["D0EDITOR01"]);
+    expect((await runs()).map(([, status, code]) => [status, code])).toEqual([["failed", "slack_person_outside"]]);
+  });
+
+  test.each<[string, Place, () => Promise<unknown>, string]>([
+    ["a deal without an owner", { to: "owner" }, () => happen.deal_stale(), "automation_no_owner"],
+    ["an owner who has no account here", { to: "owner" }, async () => { await owned(); await db.update(owners).set({ emailHash: "other" }); }, "automation_owner_unknown"],
+    ["someone who left", { to: "person", id: "person-gone" }, () => happen.deal_stale(), "automation_no_person"],
+    ["a channel shared with another company", { to: "channel", id: SHARED, label: "#shared" }, () => happen.deal_stale(), "slack_note_channel"],
+  ])("%s: nobody gets it, and the page says why", async (_what, place, before, code) => {
+    const slack = pretendSlack();
+    await connectApp();
+    await before();
+    await to(place, { names: true });
+    await run(); await run();
+    expect([slack.posted, posted]).toEqual([[], []]);
+    expect((await runs()).map(([, status, why]) => [status, why])).toEqual([["failed", code]]);
+  });
+
+  test("without the Slack app everything goes on as before, and the page offers only the chat", async () => {
+    await happen.deal_stale();
+    await on(rule("deal_stale"), "old");
+    await to({ to: "channel", id: SALES, label: "#sales" });
+    await run();
+    expect(posted).toHaveLength(1);
+    expect((await db.select().from(automationRuns)).map(({ automationId, errorCode }) => [automationId, errorCode]).sort()).toEqual([["a1", "slack_note_off"], ["old", null]]);
+    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: false, channels: [], problem: null, people: [{ name: "Maya" }, { name: "Maya" }, { name: "Maya" }] });
+  });
+
+  test("the places hold no channel of another company, and one can't be saved either", async () => {
+    pretendSlack();
+    await connectApp();
+    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [{ id: MARKETING, label: "#marketing (private)" }, { id: SALES, label: "#sales" }] });
+    for (const role of ["reader", null] as const) expect((await ask("GET", "/api/automation-places", undefined, role)).status).toBe(role ? 403 : 401);
+    const add = (place: Place, when: AutomationInput["when"] = "deal_stale") => ask("POST", "/api/automations", rule(when, "slack_note", { to: place }));
+    expect((await add({ to: "channel", id: SHARED, label: "#sales" })).body.error.code).toBe("slack_note_channel");
+    expect((await add({ to: "person", id: "person-gone" })).body.error.code).toBe("automation_no_person");
+    expect((await add({ to: "owner" }, "sync_failed")).body.error.fields).toHaveProperty("to");
+    // The name comes from Slack, not from the browser.
+    await add({ to: "channel", id: SALES, label: "#everyone" });
+    await add({ to: "channel", id: SALES, label: "#sales" });
+    expect((await readAutomations({ db })).map(({ sentence }) => sentence)).toEqual(["When a deal has had no change for 60 days, post a note to #sales in Slack."]);
+    pretendSlack({ fail: () => Response.json({}, { status: 503 }) });
+    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [], problem: { what: "Slack didn't answer, so your channels aren't listed." } });
   });
 });
 

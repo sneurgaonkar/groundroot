@@ -24,4 +24,6 @@
 
 *Added in December 2026: automations post here too, in fixed wording ([decision 12](0012-changing-deals-in-hubspot.md)). A deal's name is in a note only where someone chose that.*
 
+*Changed in January 2027: with the app of [decision 13](0013-reading-slack-channels.md), a note of an automation can also go to another channel or to a teammate. This address stays as it is.*
+
 *Changed in December 2026: until [decision 9](0009-our-own-connections.md), notes went through a connection platform, whose permission in Slack was far wider.*

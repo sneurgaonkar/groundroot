@@ -36,14 +36,17 @@ export const RUNNING: Batch = { id: "b2", at: "2027-03-01T14:40:00.000Z", by: "M
 export const FINISHED: Batch = { ...RUNNING, running: false, rows: [done(1, "changed"), done(2, "changed"), done(3, "not_changed", { problem: MEANWHILE }), done(4, "unknown", { problem: NOT_SURE })] };
 export const UNDONE: Batch = { ...FINISHED, rows: [done(1, "undone"), done(2, "undone")] };
 
+export const PLACES: Returns<"automationPlaces"> = {
+  chats: ["slack"], app: true, channels: [{ id: "G0MARKET01", label: "#marketing (private)" }, { id: "C0SALES001", label: "#sales" }], people: [{ id: "u2", name: "Dev Kowalczyk" }, { id: "u1", name: "Maya Ortiz" }], problem: null,
+};
 export const AUTOMATION: AutomationRow = {
   id: "a1", on: true, by: "Dev Kowalczyk", sentence: "When a deal of $25,000 or more has had no change for 60 days, post a note to Slack.", total: 2,
-  rule: { when: "deal_stale", then: "slack_note", amount: 25_000, names: false },
+  rule: { when: "deal_stale", then: "slack_note", amount: 25_000, names: false, to: { to: "chat" } },
   runs: [
     { id: "r2", at: "2027-02-28T15:00:00.000Z", done: false, waits: false, problem: { what: "Neither Slack nor Teams is connected, so the note wasn't sent.", next: "Connect one under Connections. The next event sends a note again." } },
     { id: "r1", at: "2027-02-20T15:00:00.000Z", done: true, waits: false, problem: null },
   ],
 };
-export const FULL: Body = { ...WRITES, batches: [FINISHED], automations: [AUTOMATION, { ...AUTOMATION, id: "a2", on: false, sentence: "When a tool stops syncing, write it down in the list of changes.", rule: { when: "sync_failed", then: "add_change", amount: null, names: false }, runs: [], total: 0 }], sorted: [row(40, { state: "left_out", by: "Maya Okafor" }), row(41, { state: "done" })] };
+export const FULL: Body = { ...WRITES, batches: [FINISHED], automations: [AUTOMATION, { ...AUTOMATION, id: "a2", on: false, sentence: "When a tool stops syncing, write it down in the list of changes.", rule: { when: "sync_failed", then: "add_change", amount: null, names: false, to: { to: "chat" } }, runs: [], total: 0 }], sorted: [row(40, { state: "left_out", by: "Maya Okafor" }), row(41, { state: "done" })] };
 
 export const cleanUpPage = (body: Body, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: cleanUpModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body, ...more });

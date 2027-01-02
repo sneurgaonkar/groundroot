@@ -1,6 +1,6 @@
 // Every sentence of an automation. The wording is fixed: nothing a person or
 // another tool wrote goes to Slack or Teams, except a deal's name where someone chose that.
-import type { AutomationInput, Reaction, Trigger } from "../core/api/automations.ts";
+import type { AutomationInput, Place, Reaction, Trigger } from "../core/api/automations.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
 
 const over = (amount: number, currency: string) => (amount === 0 ? "a deal" : `a deal of ${formatValue(minorUnits(amount, currency), "money", currency)} or more`);
@@ -23,14 +23,27 @@ export const THEN: Record<Reaction, string> = {
   slack_note: "post a note to Slack", open_decision: "ask your team what to do, under Brain", add_change: "write it down in the list of changes",
   start_draft: "start a draft under Write",
 };
-export const sentence = ({ when, then, amount, names }: AutomationInput, currency: string): string =>
-  `When ${WHEN[when](amount ?? 0, currency)}, ${THEN[then]}${names && then === "slack_note" ? ", with the deal's name" : ""}.`;
+const ROLE = { owner: "owner", editor: "editor", reader: "reader" } as const;
+/** The place in the sentence that is saved. It names no person, because that name could change. */
+export function toPlace(to: Place): string {
+  switch (to.to) {
+    case "channel": return `post a note to ${to.label || "a channel"} in Slack`;
+    case "owner": return "send the deal's owner a direct message in Slack";
+    case "person": return "send one person a direct message in Slack";
+    case "role": return `send every ${ROLE[to.role]} here a direct message in Slack`;
+    case "teams": return "post a note to Teams only";
+    case "slack": return "post a note to Slack only";
+    case "chat": return THEN.slack_note;
+  }
+}
+export const sentence = ({ when, then, amount, names, to }: AutomationInput, currency: string): string =>
+  `When ${WHEN[when](amount ?? 0, currency)}, ${then === "slack_note" ? toPlace(to) : THEN[then]}${names && then === "slack_note" ? ", with the deal's name" : ""}.`;
 
 /** The same words, with the name of the chat that is connected now. */
-export const inChat = (words: string, chat: string): string => words.replace(THEN.slack_note, `post a note to ${chat}`);
+export const inChat = (words: string, chat: string): string => words.replace(new RegExp(`${THEN.slack_note}(?! only)`), `post a note to ${chat}`);
 
 /** Something that happened. `say` never holds a name. `name` is a deal's, and leaves Groundroot only where someone chose that. */
-export type Happened = { key: string; at: Date; say: string; name: string | null; next: string; /** The page to link to. */ page?: string };
+export type Happened = { key: string; at: Date; say: string; name: string | null; next: string; /** The page to link to. */ page?: string; /** Who owns the deal in the CRM. */ ownerIds?: string[] };
 
 /** `origin`: the address of this install, if we know it. */
 export const noteFor = ({ say, name, next, page }: Happened, names: boolean, origin: string | null): string => [say, names && name !== null && `The deal is "${name}".`, next, origin && page && `${origin}${page}`].filter(Boolean).join(" ");

@@ -52,7 +52,7 @@ export { accessFor } from "./access.ts";
 export { sameStage } from "./hubspot/map.ts";
 export { retireOldConnections } from "./retired.ts";
 export { recordLink } from "./hubspot/links.ts";
-export { connectedChat, postNote, wasTaken } from "./notes.ts";
+export { canPickPlace, channelsForNotes, checkTeammate, connectedChat, postNote, postToChannel, postToTeammate, wasTaken } from "./notes.ts";
 export { NO_WRITES, openSettings, routeOf, sealSettings } from "./settings.ts";
 export { ACTIVITY_WORDS, TOOLS } from "./tools.ts";
 export { ACTIVITY_KINDS, ANSWER_KINDS, CALENDAR_KINDS, isAnswerKind, TEXT_KINDS, textFlag, type TextKind } from "./types.ts";

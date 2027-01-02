@@ -230,10 +230,10 @@ test.each([["invalid_auth", "tool_signed_out"], ["missing_scope", "tool_no_permi
   await expect((await openConnector(context, await source("slack_channels", "direct", { key: TOKEN }))).connect()).rejects.toMatchObject({ code });
 });
 
-test("the token has the form of a bot's, and the app asks for no right to direct messages", () => {
+test("the token has the form of a bot's, and the app asks for no right to read direct messages", () => {
   expect(tidyKey("slack_channels", ` ${TOKEN}\n`)).toBe(TOKEN);
   for (const wrong of ["", "xoxp-1234567890-abcdefghijklmnop", "xapp-1-abc", "https://hooks.slack.com/services/x"]) expect(() => tidyKey("slack_channels", wrong)).toThrow(expect.objectContaining({ code: "slack_token_form" }));
-  expect(MANIFEST_TEXT).not.toMatch(/"(?:im|mpim|users\.profile|search|files)[:.]|chat:write\.|"user"/);
+  expect(MANIFEST_TEXT).not.toMatch(/"(?:im(?!:write")|mpim|users\.profile|search|files)[:.]|chat:write\.|"user"/);
   expect(JSON.parse(new URL(MANIFEST_LINK).searchParams.get("manifest_json")!)).toEqual(JSON.parse(MANIFEST_TEXT));
 });
 

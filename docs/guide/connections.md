@@ -63,7 +63,7 @@ It is read again every night.
 | Outlook calendar | The same as Google Calendar | Link or calendar file |
 | Slack | Nothing. It gets notes about problems | Address |
 | Microsoft Teams | The same as Slack | Address |
-| Slack channels | Sentences about your product, from channels you pick | Key |
+| Slack channels | Sentences about your product, from channels you pick. It can also send notes to a channel or a person | Key |
 | PostHog | Signups, setup steps and who came back | Key |
 | Another product tool | The same | File or Google Sheet |
 | Intercom | How many tickets a company has open, how old and about what. Never the text | Key or file |

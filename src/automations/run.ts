@@ -6,7 +6,7 @@ import { z } from "zod";
 import { openDecision } from "../brain/decisions.ts";
 import { postNote } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
-import { REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
+import { BY_ADDRESS, place, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { instantOf, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import { idFrom, newId } from "../core/ids.ts";
@@ -17,6 +17,7 @@ import { codeOf, recordError } from "../ops/errors.ts";
 import { startDraft } from "../write/drafts.ts";
 import { HELD } from "./errors.ts";
 import { eventsOf, OWN } from "./events.ts";
+import { deliver, isShared, receiversOf, type Receiver, type Where } from "./places.ts";
 import { changeTitle, draftNote, noteFor, questionFor, recipeFor, type Happened } from "./words.ts";
 
 const HOUR = 60 * 60_000;
@@ -30,10 +31,10 @@ export const KEEP_RUNS_DAYS = 90;
 const isTurn = (when: AutomationInput["when"], now: Date) => (when !== "standout" && when !== "lead_waiting" && when !== "lead_unowned") || now.getUTCMinutes() < 15;
 
 type Row = typeof automations.$inferSelect;
-const stored = z.object({ when: z.enum(TRIGGERS), then: z.enum(REACTIONS), amount: z.number().nullable(), names: z.boolean() });
+const stored = z.object({ when: z.enum(TRIGGERS), then: z.enum(REACTIONS), amount: z.number().nullable(), names: z.boolean(), to: place });
 /** null for a kind that this version doesn't know, such as after a rollback. */
-export const readAutomation = ({ triggerKind, triggerJson, actionKind, actionJson }: Pick<Row, "triggerKind" | "triggerJson" | "actionKind" | "actionJson">): AutomationInput | null =>
-  stored.safeParse({ when: triggerKind, then: actionKind, ...(triggerJson as object), ...(actionJson as object) }).data ?? null;
+export const readAutomation = ({ triggerKind, triggerJson, actionKind, actionJson, targetJson }: Pick<Row, "triggerKind" | "triggerJson" | "actionKind" | "actionJson" | "targetJson">): AutomationInput | null =>
+  stored.safeParse({ when: triggerKind, then: actionKind, ...(triggerJson as object), ...(actionJson as object), to: targetJson ?? BY_ADDRESS }).data ?? null;
 
 /** The address that the links in its notes start with. Only a request knows it, so it is kept when someone adds the automation. */
 const originIn = ({ actionJson }: Row): string | null => z.object({ origin: z.url({ protocol: /^https?$/ }) }).safeParse(actionJson).data?.origin ?? null;
@@ -88,10 +89,13 @@ async function claim(db: Db, row: Row, event: Happened, now: Date, allowed: bool
 }
 
 /** Returns why it didn't work, or null. HELD means that it is part of the next morning message. */
-async function act({ db, env, now, workspace }: JobContext, { when, then, names }: AutomationInput, event: Happened, post: Post, origin: string | null): Promise<string | null> {
+async function act({ db, env, now, workspace }: JobContext, { when, then, names, to }: AutomationInput, event: Happened, post: Post, origin: string | null): Promise<string | null> {
   try {
-    if (then === "slack_note" && workspace.morningNote) return HELD;
-    if (then === "slack_note") return (await post({ env, db }, noteFor(event, names, origin))) ? null : "automation_no_slack";
+    if (then === "slack_note") {
+      // The morning message goes to the same place as these. A channel or a person that someone picked hears of it at once.
+      if (workspace.morningNote && isShared(to)) return HELD;
+      return await sendAll({ env, db }, await receiversOf({ env, db }, to, event.ownerIds ?? []), noteFor(event, names, origin), post);
+    }
     if (then === "open_decision") {
       await openDecision(db, {
         kind: OWN, about: `${OWN}:${event.key}`, question: questionFor(event),
@@ -109,9 +113,20 @@ async function act({ db, env, now, workspace }: JobContext, { when, then, names 
     await db.insert(changes).values({ id: `automation:${event.key}`, happenedOn: localDay(event.at, workspace.timeZone), kind: "other", title: changeTitle(event), origin: OWN }).onConflictDoNothing();
     return null;
   } catch (error) {
-    // Without an answer in time, the note may be there or not. It isn't sent twice.
-    if (error instanceof TryAgain) return error.code === "tool_timeout" ? "automation_stopped" : "automation_slack_busy";
-    if (!(error instanceof AppError)) await recordError(db, codeOf(error), "job:automations");
-    return codeOf(error);
+    return why(db, error);
   }
+}
+async function why(db: Db, error: unknown): Promise<string> {
+  // Without an answer in time, the note may be there or not. It isn't sent twice.
+  if (error instanceof TryAgain) return error.code === "tool_timeout" ? "automation_stopped" : "automation_slack_busy";
+  if (!(error instanceof AppError)) await recordError(db, codeOf(error), "job:automations");
+  return codeOf(error);
+}
+/** Everyone has their own try, once. Returns the first reason why one of them got nothing. */
+async function sendAll(where: Where, receivers: readonly Receiver[], text: string, post: Post): Promise<string | null> {
+  let first: string | null = null;
+  for (const receiver of receivers) {
+    try { await deliver(where, receiver, text, post); } catch (error) { first ??= await why(where.db, error); }
+  }
+  return first;
 }

@@ -55,18 +55,18 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
     case "deal_stale": {
       const last = db.$with("last").as(db.select({ dealId: dealEvents.dealId, at: sql<number>`max(${dealEvents.happenedAt})`.as("at") }).from(dealEvents).groupBy(dealEvents.dealId));
       const quiet = QUIET_DAYS * DAY;
-      const rows = await db.with(last).select({ id: deals.id, name: deals.name, amount: deals.amount, at: last.at }).from(deals).innerJoin(last, eq(last.dealId, deals.id))
+      const rows = await db.with(last).select({ id: deals.id, name: deals.name, amount: deals.amount, owner: deals.ownerId, at: last.at }).from(deals).innerJoin(last, eq(last.dealId, deals.id))
         .where(and(large, fresh, sql`${last.at} > ${since.getTime() - quiet}`, sql`${last.at} <= ${now.getTime() - quiet}`)).orderBy(sql`${last.at} desc`).limit(MOST_EVENTS);
-      return rows.map(({ id, name, amount: value, at }) => ({ key: `deal_stale:${id}:${at}`, at: new Date(at + quiet), say: `${worth(value)} has had no change for ${QUIET_DAYS} days.`, name, next: "Open Clean-up in Groundroot to see it." }));
+      return rows.map(({ id, name, amount: value, owner, at }) => ({ key: `deal_stale:${id}:${at}`, at: new Date(at + quiet), say: `${worth(value)} has had no change for ${QUIET_DAYS} days.`, name, next: "Open Clean-up in Groundroot to see it.", ownerIds: owner ? [owner] : [] }));
     }
     case "deal_pushed": {
       const month = (column: SQL | { getSQL(): SQL }) => sql`substr(${column}, 1, 7)`;
-      const rows = await db.select({ id: dealEvents.id, dealId: deals.id, at: dealEvents.happenedAt, to: dealEvents.newValue, name: deals.name, amount: deals.amount }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId))
+      const rows = await db.select({ id: dealEvents.id, dealId: deals.id, at: dealEvents.happenedAt, to: dealEvents.newValue, name: deals.name, amount: deals.amount, owner: deals.ownerId }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId))
         .where(and(large, eq(dealEvents.field, "close_date"), sql`${month(dealEvents.newValue)} > ${month(dealEvents.oldValue)}`,
           // A night's sync brings what happened the day before, so it is new by when it arrived.
           look.sample ? gt(dealEvents.happenedAt, since) : and(gt(dealEvents.createdAt, since), gt(dealEvents.happenedAt, new Date(now.getTime() - NEWS_DAYS * DAY)))))
         .orderBy(desc(dealEvents.happenedAt)).limit(MOST_EVENTS);
-      return rows.map(({ id, dealId, at, to, name, amount: value }) => ({ key: `deal_pushed:${dealId}:${id}`, at, say: `${worth(value)} moved to a later month. It is now due to close on ${formatDay(to!)}.`, name, next: "Open Numbers in Groundroot to see all deals that moved." }));
+      return rows.map(({ id, dealId, at, to, name, amount: value, owner }) => ({ key: `deal_pushed:${dealId}:${id}`, at, say: `${worth(value)} moved to a later month. It is now due to close on ${formatDay(to!)}.`, name, next: "Open Numbers in Groundroot to see all deals that moved.", ownerIds: owner ? [owner] : [] }));
     }
     case "page_changed": {
       const rows = await db.select({ id: outputs.id, at: outputs.createdAt, body: outputs.bodyJson }).from(outputs)

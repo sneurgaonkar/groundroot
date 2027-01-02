@@ -14,6 +14,7 @@ export function Channels({ id, go, onClose }: { id: string; go: (next: Next) => 
   return (
     <Step title="Pick the channels to read">
       <p>In Slack, open each channel you want and type /invite @Groundroot. Then it shows up here. Direct messages and channels shared with another company never do.</p>
+      <p className="muted">Only want notes from automations? Then close this. They work without reading any channel.</p>
       <Load from={list} name="your channels" rows={3}>
         {({ channels }) => (channels.length === 0
           ? <><p>The app isn't in any channel yet.</p><div className="actions"><Button onClick={onClose}>Close for now</Button>{again}</div></>

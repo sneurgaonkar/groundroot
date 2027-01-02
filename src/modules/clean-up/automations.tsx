@@ -3,15 +3,16 @@ import { Link } from "react-router";
 import type { AutomationRow } from "../../automations/shapes.ts";
 import { inChat, THEN, WHEN } from "../../automations/words.ts";
 import { chatNames, NO_CHAT } from "../../core/chat.ts";
-import { FITS, REACTIONS, TRIGGERS, WITH_AMOUNT, type AutomationInput, type Reaction, type Trigger } from "../../core/api/automations.ts";
+import { BY_ADDRESS, FITS, REACTIONS, TRIGGERS, WITH_AMOUNT, type AutomationInput, type Place, type Reaction, type Trigger } from "../../core/api/automations.ts";
 import type { Returns } from "../../core/contract.ts";
 import { call, checkFields } from "../../web/api.ts";
 import { CheckField, Field, Form, SelectField } from "../../web/form.tsx";
 import { plural, when as moment } from "../../web/format.ts";
-import { Button, Confirm, Dialog, ErrorNote, Section, Tag } from "../../web/parts.tsx";
+import { Button, Confirm, Dialog, ErrorNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
-import { useAction } from "../../web/use.ts";
+import { useAction, useLoad } from "../../web/use.ts";
 import { useCleanUp } from "./shared.tsx";
+import { WhereField, whoSees, type Places } from "./where.tsx";
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -43,7 +44,7 @@ function Automation({ row }: { row: AutomationRow }) {
       <div className="row-main automation">
         <span className="row-title" id={`automation-${id}`}>{sentence}</span>
         {rule === null && <span className="muted">A newer version of Groundroot made this one. It doesn't run in this version.</span>}
-        {on && rule?.then === "slack_note" && !slack && <span className="muted">{NO_CHAT}, so no note can be sent. <Link to="/m/connections#slack">Open Connections</Link></span>}
+        {on && rule?.then === "slack_note" && ["chat", "slack", "teams"].includes(rule.to.to) && !slack && <span className="muted">{NO_CHAT}, so no note can be sent. <Link to="/m/connections#slack">Open Connections</Link></span>}
         <span className="muted">{by && `Added by ${by}. `}{last ? `Last time: ${moment(last.at, workspace.timeZone)}.` : on ? "Nothing has set it off yet." : ""}</span>
         {last?.problem && <span className="tool-state"><Tag tone="bad">Didn't work</Tag><span className="muted">{last.problem.what} {last.problem.next}</span></span>}
         {failure && <ErrorNote failure={failure} />}
@@ -88,30 +89,36 @@ function Automation({ row }: { row: AutomationRow }) {
 
 /** The sentence is the form: pick what happens, then what Groundroot does. */
 function Add({ onClose }: { onClose: () => void }) {
-  const { body: { currency, slack }, refresh } = useCleanUp();
+  const places = useLoad("automationPlaces");
+  return <Dialog title="Add an automation" onClose={onClose}><Load from={places} name="the places for a note" rows={3}>{(list) => <Build places={list} onClose={onClose} />}</Load></Dialog>;
+}
+function Build({ places, onClose }: { places: Places; onClose: () => void }) {
+  const { body: { currency }, refresh } = useCleanUp();
   const { say, workspace: { chat } } = useSignedIn();
   const [when, setWhen] = useState<Trigger>("deal_stale");
   const [then, setThen] = useState<Reaction>("slack_note");
+  const [picked, setPicked] = useState<Place>(BY_ADDRESS);
   const withAmount = WITH_AMOUNT.includes(when);
   const possible = REACTIONS.filter((one) => FITS[when].includes(one));
   const chosen = possible.includes(then) ? then : possible[0]!;
+  // Only a deal has an owner.
+  const to = picked.to === "owner" && !withAmount ? BY_ADDRESS : picked;
   return (
-    <Dialog title="Add an automation" onClose={onClose}>
       <Form submit="Add it, switched off" busyLabel="Adding…" onCancel={onClose} onSubmit={async (read) => {
         const typed = read("amount").replace(/[$,\s]/g, "");
         if (withAmount && !/^\d{1,10}$/.test(typed)) throw checkFields({ amount: "Enter a whole amount, such as 25000, or 0 for every deal." });
-        await call("addAutomation", { body: { when, then: chosen, amount: withAmount ? Number(typed) : null, names: withAmount && chosen === "slack_note" && read("names") === "yes" } });
+        await call("addAutomation", { body: { when, then: chosen, amount: withAmount ? Number(typed) : null, names: withAmount && chosen === "slack_note" && read("names") === "yes", to: chosen === "slack_note" ? to : BY_ADDRESS } });
         say("Added. Test it if you like, then turn it on in the list.");
         await refresh();
         onClose();
       }}>
         <SelectField name="when" label="When" value={when} onChange={(value) => setWhen(value as Trigger)} options={TRIGGERS.map((value) => ({ value, label: WHEN[value](0, currency) }))} />
         {withAmount && <Field name="amount" inputMode="numeric" label={`Only for deals of at least this amount, in ${currency}`} defaultValue="0" hint="Use 0 for every deal." />}
-        <SelectField key={when} name="then" label="Then" value={chosen} onChange={(value) => setThen(value as Reaction)} options={possible.map((value) => ({ value, label: capital(inChat(THEN[value], chatNames(chat))) }))} />
-        {withAmount && chosen === "slack_note" && <CheckField name="names" label="Name the deal in the note" checked={false} hint="Off by default: a deal's name often is a customer's name, and everyone in the channel sees it." />}
-        {chosen === "slack_note" && !slack && <p className="muted">{NO_CHAT} yet. You can add this now, and connect one under Connections later.</p>}
+        <SelectField key={when} name="then" label="Then" value={chosen} onChange={(value) => setThen(value as Reaction)} options={possible.map((value) => ({ value, label: value === "slack_note" ? "Send a note" : capital(THEN[value]) }))} />
+        {chosen === "slack_note" && <WhereField key={`where-${withAmount}`} name="to" places={places} owner={withAmount} value={to} onChange={setPicked} />}
+        {withAmount && chosen === "slack_note" && <CheckField name="names" label="Name the deal in the note" checked={false} hint={`Off by default, because a deal's name often is a customer's name. ${whoSees(to)}`} />}
+        {chosen === "slack_note" && ["chat", "slack", "teams"].includes(to.to) && chat.length === 0 && <p className="muted">{NO_CHAT} yet. You can add this now, and connect one under Connections later.</p>}
       </Form>
-    </Dialog>
   );
 }
 

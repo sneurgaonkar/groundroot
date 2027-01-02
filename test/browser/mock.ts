@@ -181,6 +181,7 @@ export const COPY_ON: Returns<"copyOut"> = { ...NO_COPY, state: "on", dataset: "
 const DEFAULTS: Answers = {
   learn: { ai: "on", website: null, run: null },
   session: OWNER,
+  automationPlaces: { chats: [], app: false, channels: [], people: [], problem: null },
   module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : params.name === "ask" ? askPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   subPage: ({ params }) => homePage({ page: homeModule.pages.find((page) => page.name === params.page), body: null }),
   alerts: { alerts: [] },

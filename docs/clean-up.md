@@ -73,7 +73,8 @@ An automation is one sentence: when something happens, do one small thing. **Tes
 - Each acts once for each event, and only on what happens after you turn it on. It checks every 15 minutes, so one started by a tool's data acts after the night's sync.
 - Each acts 10 times a day at most. The rest is listed as left out.
 - A draft it starts under Write is the outline of a recipe, made without AI, with your facts beside it. It never sends anything.
-- Your team's chat is Slack or Microsoft Teams, whichever is connected. With both, each gets the note.
+- Your team's chat is Slack or Microsoft Teams, whichever is connected. With both, each gets the note, unless you pick one.
+- A note can also go to a Slack channel you pick, to the deal's owner, to one person or to everyone with a role, each as a direct message. That needs [a Slack app of your own](connect.md#notes-to-a-channel-or-a-person). If it isn't clear who the owner is here, nobody gets it, and the page says so.
 - These notes have fixed wording. A deal's name is in one only if you choose that. Everyone in the channel sees it. While the [morning message](connect.md#one-morning-message) is on, these notes wait for it and become a count with a link, without a name.
 - **What it did** shows each time, and why if it didn't work. A note that fails isn't sent again, so that nobody gets it twice.
 - An automation can't change anything in your CRM, and can't set off another one.
