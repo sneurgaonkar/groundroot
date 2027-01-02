@@ -23,14 +23,16 @@ const shown = async () => output.parse(await job.read({ db, env, now: new Date()
 const started = "2027-01-04T10:00:00.000Z";
 
 async function oldInstall() {
-  await db.insert(sources).values([
+  // One at a time: D1 takes at most 100 values in a statement.
+  const rows: SourceRow[] = [
     await KEY_ROW(),
     { ...(await oldSource("hubspot", { tenant: "t1", matches: { companies: { name: "Company" } } }, "crm")), lastOkAt: new Date() },
     { ...(await oldSource("search_console", { choice: { id: "sc-domain:x.example", label: "x.example" }, brandWords: ["harbor"], tenant: "t2" }, "web")), lastOkAt: new Date() },
     { ...(await oldSource("slack", { choice: { id: "C1", label: "#growth" }, tenant: "t3" }, "chat")) },
     { ...(await oldSource("google_analytics", { tenant: "t4", pending: { route: "platform", startedAt: started, signedIn: true } }, "half")), status: "disconnected" },
     await source("ad_spend", "csv", {}, "file"),
-  ]);
+  ];
+  for (const old of rows) await db.insert(sources).values(old);
   await db.insert(companies).values({ id: "c1", sourceId: "crm", externalId: "1", name: "Harbor Lane" });
   await db.insert(syncRuns).values({ id: "r1", sourceId: "crm", started: new Date(1), status: "ok" });
   await db.insert(dailyMetrics).values({ id: "d1", sourceId: "web", externalId: "d1", day: "2027-02-01", source: "search_console", metric: "search_clicks", dimensionsJson: {}, value: 1, isFinal: true });
