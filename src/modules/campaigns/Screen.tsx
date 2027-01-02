@@ -10,10 +10,16 @@ import { useSignedIn } from "../../web/session.tsx";
 import { Calendar } from "./calendar.tsx";
 import { Detail } from "./detail.tsx";
 import { ChangeForm, kindName, PlanForm } from "./forms.tsx";
+import { EventPage } from "./event.tsx";
+import { ListPage } from "./list.tsx";
 import { type Body, output } from "./output.ts";
+import { OutreachPage } from "./outreach.tsx";
 import { Report } from "./report.tsx";
 import { PageContext, usePage } from "./shared.tsx";
 import { type Campaign, isDue, money, signOf, type Status, when } from "./words.ts";
+
+/** Pages of one campaign, behind its own. */
+const VIEWS = [{ name: "report", Page: Report }, { name: "list", Page: ListPage }, { name: "outreach", Page: OutreachPage }, { name: "event", Page: EventPage }];
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
   const { say } = useSignedIn();
@@ -36,12 +42,13 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
   const page = useMemo(() => ({ body, done, reread }), [body, done, reread]);
   const asked = query.get("campaign");
   const picked = asked === null ? undefined : body.campaigns.find((campaign) => campaign.id === asked);
+  const view = VIEWS.find(({ name }) => name === query.get("view"));
   const empty = body.campaigns.length + body.unplanned.length === 0;
   const add = <Button kind="main" onClick={() => setOpen("campaign")}>Add a campaign</Button>;
   return (
     <PageContext value={page}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
-      {picked && query.get("view") === "report" ? <Report key={picked.id} campaign={picked} /> : picked ? <Detail key={picked.id} campaign={picked} /> : asked !== null ? (
+      {picked && view ? <view.Page key={picked.id} campaign={picked} /> : picked ? <Detail key={picked.id} campaign={picked} /> : asked !== null ? (
         <Empty icon="campaigns" title="That campaign isn't here any more" action={<Link className="button main" to="/m/campaigns">See all campaigns</Link>}>Someone may have deleted it, or the address is wrong.</Empty>
       ) : (
         <>

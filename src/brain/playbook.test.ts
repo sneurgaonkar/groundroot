@@ -142,6 +142,8 @@ describe("what stays with the team", () => {
       // A plan against a competitor, which only owners and editors open, and the names of competitors to look for on deals. Then
       // the names of features, for lost deals: one that only internal facts know never counts as live there.
       "/src/accounts/plans.ts", "/src/metrics/said-on-deals.ts", "/src/metrics/reopen.ts",
+      // A checked list for a campaign, which only owners and editors open: who is a competitor, and which rule for the ideal customer a company doesn't fit.
+      "/src/lists/check.ts",
     ].toSorted());
   });
 });

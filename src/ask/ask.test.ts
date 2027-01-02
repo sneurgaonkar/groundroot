@@ -411,7 +411,7 @@ describe("facts, companies and campaigns", () => {
   test("a campaign shows its budget and what was logged about it", async () => {
     const answer = await run({ kind: "campaign", text: "linkedin campaign" });
     expect(text(answer)).toEqual(expect.arrayContaining(["LinkedIn: clinic managers: status: running", "LinkedIn: clinic managers: budget: $96,000", expect.stringMatching(/was paused/)]));
-    expect(text(await looked(READY.campaigns_now.lookups[0]!)).filter((item) => item.includes("status: "))).toHaveLength(6);
+    expect(text(await looked(READY.campaigns_now.lookups[0]!)).filter((item) => item.includes("status: "))).toHaveLength(7);
   });
 });
 

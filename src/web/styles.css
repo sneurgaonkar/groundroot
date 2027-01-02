@@ -342,6 +342,7 @@ dialog:has(.wide) { width: min(46rem, calc(100vw - 2rem)); }
 .loading { display: grid; gap: 0.5rem; }
 .actions .quiet { min-height: 2.25rem; }
 .actions > .quiet:first-child { margin-inline-start: -0.5rem; }
+.section-body > .more { min-width: 0; }
 .more summary { cursor: pointer; color: var(--accent); font-size: var(--small); font-weight: 600; min-height: 1.75rem; }
 .more[open] summary { margin-bottom: 0.75rem; }
 h3 { margin: 0; font-size: 1.0625rem; line-height: 1.35; font-weight: 650; }

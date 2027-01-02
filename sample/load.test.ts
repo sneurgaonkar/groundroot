@@ -19,7 +19,7 @@ const failing = { ...env, DB: new Proxy(env.DB, { get: (db, key) => key === "bat
 
 test("loading saves every row, sealed and connected", async () => {
   const view = await loadSample(env, EASTERN, NOW);
-  expect(view).toEqual({ loaded: true, counts: { companies: 220, people: 330, leads: 1221, deals: 160, calls: 125, meetings: 20, campaigns: 6, facts: 52, documents: 6, quotes: view.counts.quotes } });
+  expect(view).toEqual({ loaded: true, counts: { companies: 220, people: 330, leads: 1221, deals: 160, calls: 125, meetings: 20, campaigns: 7, facts: 52, documents: 6, quotes: view.counts.quotes } });
   expect(() => sampleView.parse(view)).not.toThrow();
   expect(await all("PRAGMA foreign_key_check")).toEqual([]);
   expect((await all("SELECT kind, route, label, status, last_ok_at FROM sources"))).toEqual([{ kind: "sample", route: "sample", label: "Sample data", status: "connected", last_ok_at: NOW.getTime() }]);

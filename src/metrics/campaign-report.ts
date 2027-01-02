@@ -9,6 +9,8 @@ import { addDays, daysBetween, formatDay, localDay } from "../core/dates.ts";
 import { AppError } from "../core/errors.ts";
 import { finder } from "./campaigns.ts";
 import { formatValue } from "./format.ts";
+import { readEventReport, type EventSums } from "./event.ts";
+import { readOutreach, type Outreach } from "./outreach.ts";
 import { LONGEST_DAYS, spanOf, today } from "./periods.ts";
 import { firstContacts } from "./people.ts";
 import { prepare } from "./read.ts";
@@ -27,8 +29,11 @@ export type CampaignReport = {
   waiting: { total: number; rows: Waiting[] } | null; waitingSay: string;
   sizes: { label: string; people: number }[];
   deals: { total: number; open: number; won: number; rows: CampaignDeal[] } | null;
+  more: MoreSteps[];
   notes: string[]; asOf: string | null; late: boolean;
 };
+/** Steps that only some campaigns have, such as the emails of a cold email. */
+export type MoreSteps = { id: "emails" | "event"; title: string; note: string; rows: (Known & { id: string; title: string; unit: "count" | "money" })[] };
 
 const MOST_ROWS = 50;
 const SIZES: [label: string, most: number][] = [["1 to 10 people", 10], ["11 to 50 people", 50], ["51 to 200 people", 200], ["201 to 1,000 people", 1_000], ["More than 1,000 people", Infinity]];
@@ -75,6 +80,27 @@ const journeys = (crm: string, imports: boolean, labels: readonly string[], span
       exists (select 1 from brought w where w.company_id = s.company_id) as deal, exists (select 1 from brought w where w.company_id = s.company_id and w.is_won and not w.is_open) as customer
     from start s)`;
 
+function emailSteps({ people, notes }: Outreach): MoreSteps {
+  const row = (id: string, title: string, value: number, say: string, unit: "count" | "money" = "count") => ({ id, title, value, say, unit });
+  return { id: "emails", title: "From the email to the deal", note: "Counted from the results that someone loaded for this campaign. Each person counts once.", rows: [
+    row("delivered", "People reached", people.delivered, "At least one email arrived."), row("replied", "Replied", people.replied, notes[0] ?? "To any of the emails."), row("opted_out", "Opted out", people.optedOut, "Every list that is checked from now on leaves them out."),
+    row("met", "Had a meeting or a call", people.met, "After they replied."), row("deals", "Deals of their companies", people.deals, "Made after they replied. Another campaign may have helped too."), ...(people.deals > 0 ? [row("amount", "Worth", people.amount, "Open, won and lost together.", "money")] : []),
+  ] };
+}
+
+function eventSteps({ sums, on }: { sums: EventSums; on: string | null }, { budget, endsOn, startsOn }: Pick<typeof campaigns.$inferSelect, "budget" | "endsOn" | "startsOn">, currency: string | null): MoreSteps {
+  const day = endsOn ?? startsOn, since = day ? `After ${formatDay(day)}, the last day in the plan.` : "The plan has no day, so we can't tell what came after it.";
+  const cost = currency !== null && budget && sums.met > 0 ? Math.round(budget / sums.met) : null;
+  const row = (id: string, title: string, value: number | null, say: string, unit: "count" | "money" = "count") => ({ id, title, value, say, unit });
+  return { id: "event", title: "From the invitation to the deal", note: on ? `The people on the lists are deleted, as an owner set. These are the numbers of ${formatDay(on)}.` : "Counted from the lists that someone loaded for this event. Each person counts once.", rows: [
+    row("invited", "Invited", sums.invited, "On a list of people who got an invitation."), row("signed_up", "Signed up", sums.signedUp, "On a list of sign-ups."), row("came", "Came", sums.came, "Only people of whom a list says so, with or without a sign-up."), row("talked_there", "Talked to you there", sums.talked, "On a list of people you talked to."),
+    row("met", "Then had a meeting or a call", day ? sums.met : null, `Of those who came, with them or their company. ${since}`),
+    row("cost", "Cost per meeting", day ? cost : null, cost !== null && day ? "The budget in the plan, divided by those people." : !budget ? "The plan has no budget to divide." : currency === null ? "The budget is in another currency." : "No meeting followed yet.", "money"),
+    row("deals", "Deals that followed", day ? sums.deals : null, `Of companies that came, made later. ${sums.won > 0 ? `${sums.won.toLocaleString("en-US")} won so far. ` : ""}Something else may have helped too.`),
+    ...(sums.deals > 0 && day ? [row("amount", "Worth", sums.amount, sums.other > 0 ? `${plural(sums.other, "deal")} in another currency left out.` : "Open, won and lost together.", "money")] : []),
+  ] };
+}
+
 type Totals = { people: number; talked: number; demo: number; deal: number; customer: number; known: number };
 
 /** `names`: may this reader see who the contacts are? */
@@ -105,7 +131,7 @@ export async function readCampaignReport(ctx: MetricsContext, id: string, names:
   const offset = Date.parse(`${now}T00:00:00Z`) - spanOf({ from: now, to: now }, timeZone).from;
   const steps = crm && journeys(crm.id, definitions.settings.countImports, crmNames, span, offset);
   const start = row.startsOn && row.startsOn <= now ? row.startsOn : period.from;
-  const [adSums, visits, forms, talkers, totals, waiting, deals, dealRows, sizes, before] = await Promise.all([
+  const [adSums, visits, forms, talkers, totals, waiting, deals, dealRows, sizes, before, outreach, event] = await Promise.all([
     ads ? db.all<{ metric: string; currency: string; value: number }>(sql`select metric, coalesce(dimensions_json ->> 'currency', ${currency}) as currency, sum(value) as value from daily_metrics
       where metric in ('ad_spend', 'ad_clicks') and ${comesFrom(ads)} and day >= ${period.from} and day <= ${period.to} and dimensions_json ->> 'campaign' in ${named(adNames)} group by 1, 2`) : [],
     web && paths.length > 0 ? db.get<{ value: number | null }>(sql`select sum(value) as value from daily_metrics where metric = 'page_sessions' and source_id = ${web.id} and day >= ${start} and day <= ${period.to} and dimensions_json ->> 'page' in ${named(paths)}`) : null,
@@ -124,6 +150,7 @@ export async function readCampaignReport(ctx: MetricsContext, id: string, names:
       select w.id, w.name, c.name as company, w.stage, w.is_open as isOpen, w.is_won as isWon, w.amount, w.currency, w.created_on as at from brought w join companies c on c.id = w.company_id order by w.created_on desc, w.id limit ${MOST_ROWS}`) : [],
     steps ? db.all<{ employees: number | null; people: number }>(sql`with ${steps} select c.employees, count(*) as people from reached r left join companies c on c.id = r.company_id group by 1`) : [],
     steps ? db.get<{ companies: number }>(sql`with ${steps} select count(*) as companies from ours where company_id not in (select company_id from firsts) and exists (select 1 from deals d where d.company_id = ours.company_id and +d.source_id = ${crm!.id} and d.deleted_at is null and d.created_on >= (select min(day) from start s where s.company_id = ours.company_id))`) : null,
+    readOutreach(ctx, id), readEventReport(ctx, row),
   ]);
 
   const notes: string[] = [];
@@ -184,6 +211,7 @@ export async function readCampaignReport(ctx: MetricsContext, id: string, names:
     waitingSay: noCrm ?? noTalks,
     sizes: known ? [...SIZES.map(([label]) => label), "Size not known"].flatMap((label) => (bySize.has(label) ? [{ label, people: bySize.get(label)! }] : [])) : [],
     deals: known ? { total: deals!.total, open: deals!.open, won: deals!.won, rows: dealRows.map((one) => ({ id: one.id, name: one.name, company: one.company, stage: one.stage, state: one.isOpen ? "open" : one.isWon ? "won" : "lost", amount: one.amount, currency: one.currency, on: localDay(new Date(one.at), timeZone) })) } : null,
+    more: [...(outreach ? [emailSteps(outreach)] : []), ...(event ? [eventSteps(event, row, row.currency === currency ? currency : null)] : [])],
     notes: [...new Set(notes)], asOf: asOf === null ? null : new Date(asOf).toISOString(), late: from.some((one) => isLate(one, ctx.now)),
   };
 }

@@ -86,6 +86,7 @@ export function about(value: number): number {
 /** What is tested: who could do it, and what they did. */
 export const AB_KINDS = {
   email: { title: "Two emails", base: "Delivered", did: "Clicks", people: "delivered emails" },
+  reply: { title: "Two cold emails", base: "Delivered", did: "Replies", people: "delivered emails" },
   ad: { title: "Two ads", base: "Clicks", did: "Leads", people: "clicks" },
   page: { title: "Two pages", base: "Visitors", did: "Key actions", people: "visitors" },
 } as const;

@@ -38,6 +38,11 @@ function Whole({ data, status }: { data: Data; status: Campaign["status"] }) {
       <Section title="From the ad to the deal" note="Each person counts once at each step. Only what your CRM can prove is counted as coming from this campaign.">
         <Table label="From the ad to the deal" head={["Step", "How many", "Of the people"]} rows={data.steps.map((step) => ({ id: step.id, title: step.title, say: step.say, cells: [write(step.value, "count"), share(step.share)] }))} />
       </Section>
+      {data.more.map((more) => (
+        <Section key={more.id} title={more.title} note={more.note}>
+          <Table label={more.title} head={["Step", "How many"]} rows={more.rows.map((row) => ({ id: row.id, title: row.title, say: row.say, cells: [write(row.value, row.unit)] }))} />
+        </Section>
+      ))}
       <div className="columns pair">
       <Section title="No meeting yet" note={waiting && waiting.total > 0 ? `${plural(waiting.total, "person", "people")} without a meeting, a call or a deal so far. The longest waiting come first.` : undefined}>
         {waiting === null ? <p className="muted">{data.waitingSay}</p> : (

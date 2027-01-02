@@ -8,6 +8,7 @@ import { auditInsert } from "../src/core/audit.ts";
 import type { sampleView } from "../src/core/contract.ts";
 import { emailFingerprint, encryptText } from "../src/core/crypto.ts";
 import { openDb } from "../src/db/index.ts";
+import { keptDays } from "../src/events/store.ts";
 import * as schema from "../src/db/schema.ts";
 import { forgetOrphans } from "../src/voices/vectors.ts";
 import { localDay } from "./dates.ts";
@@ -18,12 +19,12 @@ type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 export type By = { actorId: string; ipHash?: string };
 
 /** Raise it when the sample's words or numbers change, so that an old copy is replaced. */
-const VERSION = 13;
+const VERSION = 14;
 const ROWS_AT_ONCE = 1_000;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
 /** Every table that can hold sample rows. A table comes after the ones it points to. */
-const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "people", "campaigns", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
+const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "people", "campaigns", "eventPeople", "emailResults", "optOuts", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
 const COUNTED = ["companies", "people", "leads", "deals", "calls", "meetings", "campaigns", "facts", "documents", "quotes"] as const;
 
 /** One bound value, however many rows: D1 allows about 100 values and a string of 2 MB in one statement. */
@@ -75,11 +76,12 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, emailResults, eventPeople, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
 
+  const eventDays = await keptDays(openDb(env));
   // Only one approved fact may hold a key. If someone approved their own, theirs stands and ours comes in as a draft.
   const { results } = await env.DB.prepare(`SELECT key FROM facts WHERE status = 'approved' AND id NOT ${OURS}`).all<{ key: string }>();
   const taken = new Set(results.map((row) => row.key));
@@ -92,6 +94,13 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
     sources: sources.map((source) => ({ ...source, lastOkAt: now })),
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,
+    // Kept for as long as an owner set for real ones. Loading the sample again brings them back.
+    eventPeople: await Promise.all(eventPeople.map(async ({ email, name, ...person }) => ({
+      ...person, emailHash: hashes.get(email) ?? await emailFingerprint(secret, email), emailEncrypted: await encryptText(secret, `event-email:${person.id}`, email), nameEncrypted: name && await encryptText(secret, `event-name:${person.id}`, name), expiresAt: new Date(now.getTime() + eventDays * 86_400_000),
+    }))),
+    emailResults: emailResults.map(({ email, ...result }) => ({ ...result, emailHash: hashes.get(email)!, personId: people.findLast((one) => one.email === email)!.id })),
+    // Only those who said so in reply to an email. The CRM knows the others.
+    optOuts: emailResults.filter(({ event }) => event === "opted_out").map(({ email, happenedOn }, i) => ({ id: `smp_optout_${i + 1}`, emailHash: hashes.get(email)!, origin: "results", optedOutAt: new Date(`${happenedOn}T12:00:00Z`) })),
     owners: owners.map(({ email, ...owner }) => ({ ...owner, emailHash: hashes.get(email)! })),
     meetings: meetings.map(({ guests, ...meeting }) => ({ ...meeting, guestsHashJson: guests.map((email) => hashes.get(email)!) })),
     documents: documents.filter((document) => !kept.has(document.slug)),

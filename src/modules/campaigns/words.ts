@@ -11,7 +11,7 @@ export type Status = Campaign["status"];
 export const STATUS = { planned: ["plain", "Planned"], running: ["good", "Running"], paused: ["warn", "Paused"], ended: ["strong", "Ended"] } as const;
 
 /** A sign for the kind of channel. Its name always stands beside it. */
-const SIGNS: Record<string, IconName> = { LinkedIn: "ads", "Google Ads": "ads", "Other ads": "ads", "Organic social": "chat", Email: "email", Referral: "crm", Events: "calendar" };
+const SIGNS: Record<string, IconName> = { LinkedIn: "ads", "Google Ads": "ads", "Other ads": "ads", "Organic social": "chat", Email: "email", "Cold email": "email", Referral: "crm", Events: "calendar" };
 export const signOf = (channel: string): IconName => SIGNS[channel] ?? "campaigns";
 
 /** "Mar 1, 2027 to Mar 12, 2027", or as much of it as is known. */

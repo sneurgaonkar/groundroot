@@ -8,11 +8,12 @@ import { publicAddress } from "../brain/website.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf, personExists } from "../core/auth/guard.ts";
 import type { campaignPlan, campaignsApi } from "../core/api/campaigns.ts";
+import { setExpiry } from "../events/store.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import { idFrom, newId } from "../core/ids.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { campaigns, changes, SAMPLE_PREFIX } from "../db/schema.ts";
+import { campaigns, outputs, changes, SAMPLE_PREFIX } from "../db/schema.ts";
 import { readCampaignResults } from "../metrics/index.ts";
 import { PLACES, TAG, tagOf, type Place } from "./links.ts";
 
@@ -135,6 +136,8 @@ export async function editCampaign(db: Db, by: Person, id: string, { seen, ...pl
   if (linkTag !== row.linkTag && (row.linksJson ?? []).length > 0) throw wrong("linkTag", `The saved links carry "${row.linkTag}". Remove them first, or people who use them would no longer be counted here.`);
   await changeIf(db, { ...checks(db, by, plan, linkTag, id), campaign_changed: sql`${sameVersion(row)} and ${row.updatedAt.getTime()} = ${seen}` }, [
     db.update(campaigns).set({ ...set, updatedAt: nextVersion(row) }).where(eq(campaigns.id, id)),
+    // The people of an event go so many days after it, and its day may have moved.
+    setExpiry(db, id),
     note(db, by, "campaign.edit", id),
   ]);
 }
@@ -153,14 +156,14 @@ export async function moveCampaign(db: Db, by: Person, id: string, to: "running"
     const dates = to === "ended" ? { endsOn: on }
       : row.status === "planned" ? { startsOn: on, ...(row.endsOn && row.endsOn < on && { endsOn: null }) }
       : row.status === "ended" ? { endsOn: null } : {};
-    return { set: { status: to, ...dates }, also: [db.insert(changes).values({ id: idLike(id), happenedOn: on, kind: "campaign", title: happened(row.name, row.status, to), channel: row.channel, origin: "manual" })] };
+    return { set: { status: to, ...dates }, also: [db.insert(changes).values({ id: idLike(id), happenedOn: on, kind: "campaign", title: happened(row.name, row.status, to), channel: row.channel, origin: "manual" }), setExpiry(db, id)] };
   });
 }
 
 /** What it changed while it ran stays in the log of changes: that happened. */
 export async function deleteCampaign(db: Db, by: Person, id: string): Promise<void> {
   await find(db, id);
-  await changeIf(db, { no_access: mayEdit(db, by) }, [db.delete(campaigns).where(eq(campaigns.id, id)), note(db, by, "campaign.delete", id)]);
+  await changeIf(db, { no_access: mayEdit(db, by) }, [db.delete(outputs).where(and(eq(outputs.module, "campaigns"), eq(outputs.subjectRef, id))), db.delete(campaigns).where(eq(campaigns.id, id)), note(db, by, "campaign.delete", id)]);
 }
 
 const OURS = new Set(["utm_source", "utm_medium", "utm_campaign"]);

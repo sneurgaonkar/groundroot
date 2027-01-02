@@ -24,4 +24,7 @@ export function Copy({ text, about }: { text: string; about: string }) {
   return <><Button label={`Copy: ${about}`} onClick={() => void copy()}>Copy</Button><span role="status">{said}</span></>;
 }
 
+/** Lists hold people outside the team, so only those who work with them see them. */
+export const NotForReaders = () => <p className="muted">This page names people, so only owners and editors can open it. Ask one of them if you need something from it.</p>;
+
 export const Notes = ({ notes }: { notes: ReactNode[] }) => (notes.length === 0 ? null : <ul className="notes">{notes.map((note, i) => <li key={i}>{note}</li>)}</ul>);

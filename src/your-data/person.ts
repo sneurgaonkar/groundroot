@@ -18,6 +18,7 @@ import * as schema from "../db/schema.ts";
 import { signupsOf } from "../signups/save.ts";
 import { messagesOf } from "../current/messages.ts";
 import { quote, readTables } from "../ops/tables.ts";
+import { cleanLists } from "../lists/store.ts";
 import { cleanWatched } from "../signals/store.ts";
 import { forgetVectors } from "../voices/vectors.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
@@ -185,6 +186,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
     counts.uploads += await cleanUploads(env, id, { emails: new Set(emails), externalIds, clean }, apply);
   }
   counts.uploads += await cleanWatched(env, clean, apply);
+  counts.uploads += await cleanLists(env, { emails: new Set(emails), clean }, apply);
 
   // A sync, or someone's edit, may have added a row behind us. The word search is cleaned after
   // its lines are gone, so that a search at this moment can't copy one into it again.

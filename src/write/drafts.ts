@@ -17,7 +17,7 @@ import { cleaned, toPlain } from "../modules/write/copy.ts";
 import { type Mail, mailFrom, type Pick as Picked } from "../modules/write/mail.ts";
 import { countForgotten } from "../your-data/forgotten.ts";
 import { commentsOf, reviewOf, stopsIn, textHash } from "./comments.ts";
-import { outline, writeDraft } from "./draft.ts";
+import { outline, writeDraft, type Written } from "./draft.ts";
 import { checkText, factLabel, factLink, readCleared, readExtras, readMaterial, sourcesNow, withoutTeamNotes, type Extra, type MaterialContext } from "./material.ts";
 import { blanksIn } from "./passes.ts";
 import { findRecipe } from "./recipes.ts";
@@ -119,7 +119,8 @@ export async function listDrafts(db: Db, reader: boolean): Promise<DraftRow[]> {
 }
 
 type Create = z.output<typeof writeApi.createDraft.body>;
-export async function createDraft(ctx: DraftContext, { id, how, answers, campaign, company, answer, recipe: name, voice: personId, topic: topicId }: Create): Promise<DraftView> {
+/** `part` takes what is needed out of the finished draft, or refuses it. */
+export async function createDraft(ctx: DraftContext, { id, how, answers, campaign, company, answer, recipe: name, voice: personId, topic: topicId }: Create, part: (written: Written) => Written = (written) => written): Promise<DraftView> {
   const { env, db, actor, ipHash, now } = ctx;
   const again = async () => (await db.select({ by: outputs.createdBy }).from(outputs).where(oneOf(id)).limit(1))[0]?.by === actor.id;
   if (await again()) return readDraft(ctx, id);
@@ -138,7 +139,7 @@ export async function createDraft(ctx: DraftContext, { id, how, answers, campaig
   const told = voice && { ...voice, about: await clean(voice.about), how: await clean(voice.how), stories: await Promise.all(voice.stories.map(async (story) => ({ ...story, text: await clean(story.text) }))) };
   const { extras, notes, quoted } = await readExtras(ctx, recipe, { campaign, company, answer });
   const material = await readMaterial(db, recipe, typed, quoted);
-  const { title, text } = how === "ai" ? await writeDraft(ctx, { recipe, asked, company, material, extras, voice: told }) : outline(recipe);
+  const { title, text } = part(how === "ai" ? await writeDraft(ctx, { recipe, asked, company, material, extras, voice: told }) : outline(recipe));
   const questioned = material.facts.filter((fact) => fact.questioned).length;
   const body: Stored = {
     title, text, recipe: recipe.title, email: recipe.email, check: recipe.check, typed, reads: { facts: recipe.facts, quotes: recipe.quotes },
