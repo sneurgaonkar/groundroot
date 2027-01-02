@@ -4,6 +4,7 @@
 import { addDays, localDay, weekStart } from "../../core/dates.ts";
 import { AppError } from "../../core/errors.ts";
 import type { Workspace } from "../../core/module.ts";
+import { isKnownTopic, topicWord, TOPIC_TIMES } from "../tickets.ts";
 import { addUp, chooseWeek, SEARCH_WEEKS } from "../searches.ts";
 import type { Upload } from "../tools.ts";
 import { countForgotten, leaveOutForgotten } from "../../your-data/forgotten.ts";
@@ -16,7 +17,7 @@ import { dateReader, type DateReader, isDayFirst, numberStyle, readCurrency } fr
 
 export const PAGE_RECORDS = 500;
 const LISTED = 500;
-const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "contractStartsOn", "renewsOn", "signedUpAt", "lastSeenAt", ...SIGNUP_STEPS];
+const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "contractStartsOn", "renewsOn", "signedUpAt", "lastSeenAt", "openedAt", "closedAt", ...SIGNUP_STEPS];
 /** A report whose newest day is older than this says little about what its campaigns are set to today. */
 const OLD_REPORT_DAYS = 8;
 const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites", "sent", "delivered", "bounced", "replies", "unsubscribes", "complaints", "opens"];
@@ -45,6 +46,7 @@ export function checkMatch(upload: Upload, columns: readonly string[], match: Re
     else if (!columns.includes(theirs)) fields[name] = "The file has no column with this name. Pick one from the list.";
     else clean.match[name] = theirs;
   }
+  if (upload.object === "tickets" && !["domain", "email", "companyName"].some((name) => clean.match[name])) fields.domain ??= "Pick the column for this, for the customer's email or for the company name. Without one, no ticket finds its company.";
   if (Object.keys(fields).length > 0) throw new AppError("upload_match", fields);
   return clean;
 }
@@ -67,13 +69,15 @@ async function* readRows(env: Env, sourceId: string, fileId: string, waiting: Wa
 const seemsLonger = (days: ReadonlySet<string>, { from, to }: Period) => to > addDays(from, 1) && days.size > 0 && [...days].every((day) => day === from || day.endsWith("-01"));
 const LONGER = "The report covers more days than there are dates in this column: each row seems to stand for a whole month or for all days, and its spend would land on one day. In LinkedIn Campaign Manager, press Export, choose Daily at Time breakdown, and upload that file. If there were ads on these days only, export just these days.";
 
+type Seen = { lastRow: Map<string, number>; /** The topics of tickets that count as a category. */ topics: ReadonlySet<string> };
 /** Refuses a column that is written another way than we would read it. Returns the last row of each record ID. */
-async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, string>, dayOf: DateReader["day"], period?: Period): Promise<Map<string, number>> {
+async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, string>, dayOf: DateReader["day"], period?: Period): Promise<Seen> {
   const fields: Record<string, string> = {};
   const unclear = new Map<string, number>();
   const settled = new Set<string>();
   const days = new Set<string>();
   const lastRow = new Map<string, number>();
+  const topics = new Map<string, number>();
   const dates = DATES.filter((name) => name in match);
   const numbers = NUMBERS.filter((name) => name in match);
   for await (const { n, values, fault } of rows) {
@@ -88,12 +92,14 @@ async function lookThrough(rows: AsyncIterable<Matched>, match: Record<string, s
       else if (style === "point") settled.add(name);
     }
     if (values.externalId) lastRow.set(values.externalId, n);
+    const topic = values.topic ? topicWord(values.topic) : null;
+    if (topic) topics.set(topic, (topics.get(topic) ?? 0) + 1);
     if (period && values.day) { const day = dayOf(values.day); if ("value" in day) days.add(day.value); }
   }
   for (const [name, n] of unclear) if (!settled.has(name)) fields[name] ??= `Row ${n} could mean twelve or twelve thousand, as 12.400 does. Export the file with numbers such as 12,400.00.`;
   if (period && !match.lastDay && seemsLonger(days, period)) fields.day ??= LONGER;
   if (Object.keys(fields).length > 0) throw new AppError("upload_unclear", fields);
-  return lastRow;
+  return { lastRow, topics: new Set([...topics].filter(([word, times]) => times >= TOPIC_TIMES || isKnownTopic(word)).map(([word]) => word)) };
 }
 
 /** What the owner sees about rows that didn't come in, or came in incomplete. Never a value from the file. */
@@ -141,10 +147,10 @@ export async function importUpload(env: Env, source: Source, { fileId, object, u
   const from = checkMatch(upload, waiting.columns, wanted, typed);
   const { match } = from;
   const dates = dateReader(workspace.timeZone);
-  const lastRow = await lookThrough(readRows(env, source.id, fileId, waiting, from), match, dates.day, source.kind === "ad_spend" ? waiting.period : undefined);
+  const { lastRow, topics } = await lookThrough(readRows(env, source.id, fileId, waiting, from), match, dates.day, source.kind === "ad_spend" ? waiting.period : undefined);
 
   const today = localDay(now, workspace.timeZone);
-  const setting: Setting = { kind: source.kind, upload, dates, currency: workspace.currency, today, weekStartsOn: workspace.weekStartsOn, headingCurrency: headingCurrencies(match) };
+  const setting: Setting = { kind: source.kind, upload, dates, currency: workspace.currency, today, weekStartsOn: workspace.weekStartsOn, topics, headingCurrency: headingCurrencies(match) };
   const report = new Report(upload);
   const saving = saver();
   const totals = new Map<string, number>();

@@ -287,6 +287,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Attio | An access token that can only read. Or CSV | Each company names its own attributes, so we look for a list of names and say which are missing. Emails need Attio's approval, so none come in. Not yet tried with a real account |
 | Pipedrive | The API token of one user. Or CSV | The token can do all that its user can, so our own list of requests is what keeps us to reading. Each user has one token, and a new one stops other tools. No list of emails. Not yet tried with a real account |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
+| Support tickets from any tool | CSV | Never the text, not even a subject. The file is the whole list, so a ticket that isn't in it goes |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 
 ## Data model

@@ -6,9 +6,10 @@ import { z } from "zod";
 import type { IndexState } from "../core/api/groups.ts";
 import type { sources } from "../db/schema.ts";
 import { earlierIds } from "./earlier.ts";
+import { topicWord } from "./tickets.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
+export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
@@ -16,6 +17,9 @@ export type AnswerKind = (typeof ANSWER_KINDS)[number];
 export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS as readonly string[]).includes(kind);
 /** Where meetings come from. Each can also take a calendar file. */
 export const CALENDAR_KINDS = ["google_calendar", "outlook_calendar"] as const satisfies readonly ToolKind[];
+/** Where support tickets come from. */
+export const TICKET_KINDS = ["ticket_files"] as const satisfies readonly ToolKind[];
+export const isTickets = (kind: string): boolean => (TICKET_KINDS as readonly string[]).includes(kind);
 export const isCalendar = (kind: string): boolean => (CALENDAR_KINDS as readonly string[]).includes(kind);
 /** What Google calls a spreadsheet by, in the middle of its address. */
 export const SHEET_ID = /^[\w-]{20,100}$/;
@@ -37,11 +41,11 @@ export const textFlag = (kind: TextKind): string => `${kind}_text`;
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
-export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "pipelines", "owners", "forms", "messages", "signups", "events", ...ACTIVITY_OBJECTS] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "tickets", "pipelines", "owners", "forms", "messages", "signups", "events", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
-export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links";
+export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links" | "tickets";
 export type Action = `${ObjectName}.page` | "index.page" | "count" | "choices" | "fields";
 export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "index.page", "count", "choices", "fields"];
 
@@ -129,6 +133,14 @@ export const messageRecord = z.object({ externalId, channel: short.min(1), text:
 export const SIGNUP_STEPS = ["s1", "s2", "s3", "s4", "s5", "s6", "use"] as const;
 /** Someone who signed up for the product. Of the ID and the email only fingerprints are kept. */
 export const signupRecord = z.object({ externalId, email: z.string().max(254).nullable(), signedUpAt: instant, lastSeenAt: instant.nullable(), steps: z.partialRecord(z.enum(SIGNUP_STEPS), instant) });
+/**
+ * One support ticket, without a word that a customer wrote. An ID has no space in it, so that no subject fits there.
+ * `domain` and `companyName` are there to find the company, and aren't kept with the ticket.
+ */
+export const ticketRecord = z.strictObject({
+  externalId: z.string().regex(/^[\w.:#/-]{1,64}$/), openedAt: instant, closedAt: instant.nullable(), state: z.enum(["open", "waiting", "closed"]), isUrgent: z.boolean(),
+  topic: z.string().refine((word) => topicWord(word) === word).nullable(), domain: z.string().regex(/^[^\s@]{1,253}$/).nullable(), companyName: z.string().max(200).nullable(),
+});
 const place = z.number().int();
 /** One pipeline with all of its stages, in order. */
 export const pipelineRecord = z.object({
@@ -160,6 +172,7 @@ export type SettingRecord = z.output<typeof settingRecord>;
 export type MeetingRecord = z.output<typeof meetingRecord>;
 export type MessageRecord = z.output<typeof messageRecord>;
 export type SignupRecord = z.output<typeof signupRecord>;
+export type TicketRecord = z.output<typeof ticketRecord>;
 export type CallRecord = z.output<typeof callRecord>;
 
 /** A record that couldn't be used. `ref` is its id or row number, and `why` is our own wording: never a value from it. */
@@ -197,7 +210,8 @@ export type Reads = {
   "meetings.page": { params: Position & { from: string; to: string }; gives: Page<MeetingRecord> };
   /** `from` and `to` are moments here, because a call has a time. */
   "calls.page": { params: Position & { from: string; to: string }; gives: Page<CallRecord> };
-  /** `from` and `to` are days in UTC. */
+  /** Every open ticket, and the ones of the last year. */
+  "tickets.page": { params: Position; gives: Page<TicketRecord> };
   /** `from` is the first day of a week, and `to` the last day of one. A page is one week. */
   "searches.page": { params: Position & { from: string; to: string }; gives: Page<SearchRecord> };
   /** What the search engine knows about one page. null if the connection is for another website. */

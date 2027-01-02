@@ -25,7 +25,7 @@ export function warehouseConnector({ tables = {} }: ConnectionSettings, warehous
     const columns = [...new Set(wanted.map(([, theirs]) => theirs))];
     const { rows, next } = await open.rows(approved.table, columns, position);
     const { timeZone, currency, weekStartsOn } = await home();
-    const setting: Setting = { kind: "bigquery", upload, dates: dateReader(timeZone), currency, weekStartsOn, today: localDay(new Date(), timeZone), headingCurrency: {} };
+    const setting: Setting = { kind: "bigquery", upload, dates: dateReader(timeZone), currency, weekStartsOn, today: localDay(new Date(), timeZone), headingCurrency: {}, topics: new Set() };
     const out: Page<unknown> = { records: [], skipped: [], next };
     rows.forEach((cells, i) => {
       const values = Object.fromEntries(wanted.map(([name, theirs]) => [name, (cells[columns.indexOf(theirs)] ?? "").trim()]));

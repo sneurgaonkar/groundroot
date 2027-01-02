@@ -2,17 +2,21 @@
 import { AppError } from "../../core/errors.ts";
 import { z } from "zod";
 import { addDays, weekStart } from "../../core/dates.ts";
+import { domainOf } from "../../core/domains.ts";
 import { AI_CHANNEL, isAssistantChannel } from "../assistants.ts";
 import { adSourceOf, channelFrom, channelOf, mailSourceOf } from "../channels.ts";
 import { isKept, pageAddress, type SearchPart } from "../searches.ts";
 import { shortId } from "../salesforce/ids.ts";
 import type { Upload } from "../tools.ts";
-import { companyRecord, contactRecord, dealRecord, linkRecord, signupRecord, SIGNUP_STEPS, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
+import { isUrgentWord, stateFrom, topicWord } from "../tickets.ts";
+import { companyRecord, contactRecord, dealRecord, linkRecord, signupRecord, SIGNUP_STEPS, ticketRecord, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
 import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readStatus, readYesNo, stageOutcome, type Reading } from "./values.ts";
 
 export type Setting = {
   kind: ToolKind; upload: Upload; dates: DateReader; currency: string; today: string; weekStartsOn: number;
+  /** What may be a ticket's topic in this file. */
+  topics: ReadonlySet<string>;
   /** A currency in the heading itself, such as "Amount spent (EUR)", by our column name. */
   headingCurrency: Record<string, string>;
 };
@@ -141,6 +145,20 @@ function signup(cells: Cells, { dates }: Setting) {
   return { externalId: cells.need("externalId", readId), email: cells.extra("email", readEmail), signedUpAt: cells.need("signedUpAt", dates.instant), lastSeenAt: cells.extra("lastSeenAt", dates.instant), steps };
 }
 
+const readTicketId = (value: string): Reading<string> => { const id = readId(value); return "value" in id && !/^[\w.:#/-]{1,64}$/.test(value) ? { why: "this isn't the ID of a ticket" } : id; };
+/** Of an address, only the part that names the company. */
+const readMailDomain = (value: string): Reading<string> => { const email = readEmail(value); return "value" in email ? { value: domainOf(email.value) } : email; };
+const readCompanyName = (value: string): Reading<string> => (value.length > 200 ? { why: "this is longer than a company's name can be" } : { value });
+function ticket(cells: Cells, { dates, topics }: Setting) {
+  const closedAt = cells.maybe("closedAt", dates.instant), word = cells.need("state", (value) => ({ value }));
+  const state = stateFrom(word) ?? (closedAt ? "closed" : cells.stop("state", "we don't know this status. Use words such as Open, Pending or Solved"));
+  const topic = cells.extra("topic", (value) => { const read = topicWord(value); return read && topics.has(read) ? { value: read } : { why: "this may be something a customer wrote, and not a category" }; });
+  return {
+    externalId: cells.need("externalId", readTicketId), openedAt: cells.need("openedAt", dates.instant), closedAt: state === "closed" ? closedAt : null, state, isUrgent: isUrgentWord(cells.text("priority")), topic,
+    domain: cells.extra("domain", readDomain) ?? cells.extra("email", readMailDomain), companyName: cells.extra("companyName", readCompanyName),
+  };
+}
+
 /** The Won and Closed columns decide where they are filled in. The stage's own words fill the gap. */
 function outcome(cells: Cells, stage: string): "open" | "won" | "lost" {
   const won = cells.maybe("isWon", readYesNo);
@@ -262,7 +280,7 @@ function isAdSum(cells: Cells): boolean {
   return cells.has("lastDay") && (name === "all" || (name === "" && cells.text("day") !== cells.text("lastDay")));
 }
 
-const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, links: linkRecord, signups: signupRecord };
+const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, links: linkRecord, signups: signupRecord, tickets: ticketRecord };
 
 export function convertRow(object: TableObject, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
@@ -274,7 +292,7 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     if (object === "searches") return { result: { search: search(cells, setting) }, notes: cells.notes };
     const record = object === "links" ? { page: cells.need("page", readPageAddress), sites: cells.need("sites", (value) => readCount(value)), on: setting.today }
-      : object === "companies" ? company(cells, setting) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : deal(cells, setting);
+      : object === "companies" ? company(cells, setting) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : object === "tickets" ? ticket(cells, setting) : deal(cells, setting);
     const checked = SCHEMAS[object].safeParse(record);
     if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };
     return { result: { record: checked.data }, notes: cells.notes };

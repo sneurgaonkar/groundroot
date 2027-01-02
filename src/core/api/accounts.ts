@@ -50,6 +50,12 @@ export const accountView = z.object({
   fit: z.array(z.object({ key: z.string(), statement: z.string(), answer: z.enum(["yes", "no", "unknown"]), why: z.string() })),
   deals: z.array(z.object({ id, name: z.string(), stage: z.string(), value: z.string().nullable(), isOpen: z.boolean(), day: z.iso.date().nullable() })),
   meetings: z.array(z.object({ id, startsAt: instant, title: z.string().nullable() })),
+  /** Open support tickets, without a word of what was written in them. `days` counts from the day it was opened. See src/metrics/tickets.ts. */
+  tickets: z.object({
+    state: z.enum(["none", "waiting", "ok", "late", "old_file"]), asOf: instant.nullable(), open: z.number(), urgent: z.number(), waiting: z.number(),
+    oldest: z.object({ day: z.iso.date(), days: z.number() }).nullable(), topics: z.array(z.object({ topic: z.string().nullable(), count: z.number() })),
+    listed: z.array(z.object({ id, day: z.iso.date(), days: z.number(), topic: z.string().nullable(), isUrgent: z.boolean(), isWaiting: z.boolean() })),
+  }),
   quotes: z.array(quoteView), /** `done`: someone ticked it off. `callId` opens the call, for whoever may see what was said. */ promises: z.array(quoteView.extend({ done: z.boolean(), callId: z.string().nullable() })),
   /** True when this role sees only the quotes that someone marked safe to use, and there are others. */
   quotesHidden: z.boolean(),

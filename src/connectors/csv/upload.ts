@@ -7,6 +7,7 @@ import { knownHeadings, readTable, type Period, type Row } from "./table.ts";
 import { MAX_ROW, readText } from "./text.ts";
 import { countForgotten } from "../../your-data/forgotten.ts";
 import { hide } from "./forget.ts";
+import { withoutText } from "./no-text.ts";
 
 export const PART_ROWS = 500;
 const PART_LETTERS = MAX_ROW;
@@ -25,6 +26,8 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
   let parts = 0;
   let part: Row[] = [];
   let letters = 0;
+  /** Of support tickets, what customers wrote is dropped right here. */
+  let keep: ((cells: readonly string[]) => string[]) | null = null;
   const flush = async () => {
     const full = part;
     [part, letters] = [[], 0];
@@ -36,9 +39,11 @@ export async function takeUpload(env: Env, sourceId: string, fileId: string, upl
     for await (const piece of readTable(readText(body), knownHeadings(upload))) {
       if ("columns" in piece) {
         ({ columns, period } = piece);
+        if (upload.object === "tickets") keep = withoutText(upload, columns);
         continue;
       }
-      for (const row of piece.rows) {
+      for (const read of piece.rows) {
+        const row = keep ? { ...read, cells: keep(read.cells) } : read;
         const size = row.cells.reduce((sum, cell) => sum + cell.length + 3, 0);
         if (part.length === PART_ROWS || (part.length > 0 && letters + size > PART_LETTERS)) await flush();
         part.push(row);

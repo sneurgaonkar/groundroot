@@ -401,3 +401,10 @@ test("local times are right on both sides of a daylight saving change", () => {
   expect(clock("Pacific/Auckland")("2027-01-04", 540).toISOString()).toBe("2027-01-03T20:00:00.000Z");
   expect([localDay(new Date("2027-01-04T04:59:00Z"), EASTERN), addDays("2026-12-31", 1), mondayOf("2027-01-03")]).toEqual(["2027-01-03", "2027-01-01", "2026-12-28"]);
 });
+
+test("support tickets: one company in four has some, a few are urgent, and each fits its state", () => {
+  const ids = new Set(rows.companies.map(({ id }) => id));
+  expect(new Set(rows.tickets.map(({ companyId }) => companyId)).size).toBe(Math.ceil(rows.companies.length / 4));
+  expect(rows.tickets.every((one) => ids.has(one.companyId!) && (one.state === "closed") === (one.closedAt !== null) && (one.closedAt ?? one.openedAt)! >= one.openedAt!)).toBe(true);
+  expect(rows.tickets.some((one) => one.isUrgent && one.state !== "closed")).toBe(true);
+});

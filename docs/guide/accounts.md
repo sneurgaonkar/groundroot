@@ -25,8 +25,9 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 
 1. Open **Accounts**, type a name into **Find a company**, and press **Find**.
 2. Open the company to see its deals, what they said, promises from calls and what happened day by day.
-3. Look at **Who is involved** to see who decides, pays, uses it and checks it, and who is missing. Press **Change** to correct a role.
-4. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
+3. Look at **Support tickets** to see how many are open, how old they are and what they are about. What was written in them isn't here.
+4. Look at **Who is involved** to see who decides, pays, uses it and checks it, and who is missing. Press **Change** to correct a role.
+5. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
 
 ### Work through your follow-ups
 
@@ -70,6 +71,7 @@ If the page says it doesn't know who you are in the CRM, an owner can link you u
 - The follow-up list starts with an email unanswered for one business day, a new lead nobody got in touch with for four working hours, a guest who didn't come, a meeting with nothing after it for three, and an open deal without contact for seven days. An owner can change these under **Who is who**.
 - Your CRM is read every few hours, so a new lead can show up a little late.
 - An email that never reached your CRM is unknown here. Press **Done** if you already answered.
+- Support tickets find their company by its website or its exact name. Before you suggest more to a customer, look if an urgent one is open.
 - If emails, calls or meetings aren't shared, the page says so and lists nobody. That is better than saying someone waits when they don't.
 - You see your own list. Owners can open anyone's.
 - **Your activity** shows your own emails, calls, meetings and won deals by week. Nobody else sees it here. Owners get team totals without names.

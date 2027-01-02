@@ -18,7 +18,7 @@ export type Missing = (typeof MISSING)[number];
 export const MISSING_TEXT: Record<Missing, string> = {
   ad_platform: "The place where you bought those ads has it. You can add its daily spend as a file, under Connections.",
   billing: "Your billing tool has it. Groundroot can't connect to one yet.",
-  help_desk: "Your support tool has it. Groundroot can't connect to one yet.",
+  help_desk: "Your support tool has it. Once its tickets are in Groundroot, each company's page under Accounts shows how many are open.",
   email_tool: "The tool that sends your emails has it. Groundroot can't connect to one yet.",
   accounting: "Your accounting tool has it. Groundroot can't connect to one yet.",
   social: "The social network's own statistics page has it. Groundroot can't connect to one yet.",

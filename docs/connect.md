@@ -589,7 +589,7 @@ Google isn't offered. Its [terms](https://ai.google.dev/gemini-api/terms) forbid
 
 ## Upload a file
 
-A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
+A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend, another CRM and [support tickets](connect-files.md#support-tickets-as-a-file) come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
 
 ## The first load
 

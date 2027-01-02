@@ -1,7 +1,7 @@
 // What Groundroot reads, what the key would allow beyond that, and who the
 // data passes through. The owner reads this before connecting anything.
 import { TOOLS } from "./tools.ts";
-import { isCalendar, type AccessNote, type RouteName, type ToolKind } from "./types.ts";
+import { isCalendar, isTickets, type AccessNote, type RouteName, type ToolKind } from "./types.ts";
 
 type Direct = { company: string; reads: string[]; wider: string; sees?: string };
 const DIRECT: Partial<Record<ToolKind, Direct>> = {
@@ -194,6 +194,7 @@ export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   if (route === "csv" && isCalendar(kind)) return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
   if (kind === "other_product" && route === "csv") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
+  if (isTickets(kind) && route === "csv") return { reads: ["The columns you match in the files you upload: a ticket's number, dates, status, priority, topic and company. The other columns are deleted after the import", "Subjects and messages are emptied while the file is read, before anything is stored. Of a customer's email only the part behind the @ is used"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

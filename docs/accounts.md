@@ -28,7 +28,7 @@ Above the briefs is a link to the customers who [wait to hear from you](follow-u
 
 ## Companies
 
-Companies with a meeting coming up are first, then those with an open deal, then those you called lately. Each company's page has its deals, quotes, promises made on calls, and what happened day by day.
+Companies with a meeting coming up are first, then those with an open deal, then those you called lately. Each company's page has its deals, quotes, promises made on calls, and what happened day by day. If you [bring in support tickets](connect-files.md#support-tickets-as-a-file), it also says how many are open, how many of them are urgent, since when, and what they are about. Meeting briefs say the same. The AI gets none of it.
 
 **Who is involved** lists the contacts on each open deal by what they do: decide, pay, use it, or check it. If no deal is open, you see the newest one.
 

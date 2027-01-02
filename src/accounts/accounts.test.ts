@@ -336,3 +336,15 @@ test("the busiest evening stays well inside the 1,000 questions that D1 answers 
   expect(asked).toBeGreaterThan(200);
   expect(asked).toBeLessThan(650);
 });
+
+test("a brief says how many tickets are open, and the AI gets none of it", async () => {
+  await oneCompany();
+  const brief = async () => (await readBriefs(await context(), TOMORROW)).briefs.find((one) => one.meeting.id === "m1")!;
+  const shown = (one: Awaited<ReturnType<typeof brief>>) => one.standing.map((line) => line.map(({ text }) => text).join("")).filter((text) => /ticket/i.test(text));
+  expect(shown(await brief())).toEqual([]);
+  for (const [n, topic] of (["Billing", "Billing", null] as const).entries()) await db.insert(schema.tickets).values({ id: `t${n}`, sourceId: "crm", externalId: `${n}`, companyId: "c1", openedAt: instantOf(`2027-02-1${n}`, "10:00", ZONE), state: n === 1 ? "waiting" : "open", isUrgent: n === 0, topic });
+  await makeBrief(await context(), "m1", null);
+  expect(shown(await brief())).toEqual(["Open support tickets: 3, 1 of them urgent. The oldest was opened on Feb 10, 2027", "What the tickets are about: Billing (2)"]);
+  expect((await brief()).sources.find((one) => one.label === "Open support tickets")!.link).toBe("/m/accounts?company=c1#tickets");
+  expect(JSON.stringify(calledWith)).not.toMatch(/ticket|Billing/i);
+});

@@ -41,6 +41,10 @@ const ACCOUNT: Returns<"account"> = {
   ],
   deals: [{ id: "d1", name: "Harborlane: all sites", stage: "Proposal", value: "$38,000", isOpen: true, day: "2027-04-15" }, { id: "d2", name: "Harborlane: one site", stage: "Closed lost", value: null, isOpen: false, day: "2026-10-02" }],
   meetings: [{ id: "m1", startsAt: "2027-03-02T15:00:00.000Z", title: "Proposal review" }],
+  tickets: {
+    state: "ok", asOf: "2027-03-01T08:10:00.000Z", open: 3, urgent: 1, waiting: 1, oldest: { day: "2027-02-10", days: 19 }, topics: [{ topic: "Billing", count: 2 }, { topic: null, count: 1 }],
+    listed: [{ id: "t1", day: "2027-02-26", days: 3, topic: "Billing", isUrgent: true, isWaiting: false }, { id: "t2", day: "2027-02-10", days: 19, topic: null, isUrgent: false, isWaiting: true }, { id: "t3", day: "2027-02-28", days: 1, topic: "Billing", isUrgent: false, isWaiting: false }],
+  },
   quotes: [quote(1, "We lose a full day every month to the schedule."), quote(2, "I'd have to ask the rest of the team."), quote(3, "The price page confused two of us."), quote(4, "Our budget opens in spring.", { topic: "timing" })],
   promises: [{ ...quote(5, "I'll send the license list by Friday.", { topic: "promise" }), done: false, callId: "k1" }], quotesHidden: false,
   timeline: [
@@ -408,3 +412,23 @@ for (const [name, path, more, open] of looks) {
     })).toEqual([]);
   });
 }
+
+test("support tickets: how many, how old and about what, and what to do when nothing is there", async ({ page, api }) => {
+  const show = (tickets: Partial<typeof ACCOUNT.tickets>, more: Partial<typeof ACCOUNT> = {}): Answers => ({ ...answers, account: { ...ACCOUNT, ...more, tickets: { ...ACCOUNT.tickets, ...tickets } } });
+  const server = await api(answers), section = page.getByRole("region", { name: "Support tickets" }), nothing = { open: 0, urgent: 0, waiting: 0, oldest: null, topics: [], listed: [] };
+  await page.goto("/m/accounts?company=c1#tickets");
+  await expect(section).toContainText("3 open tickets, 1 urgent, 1 waiting for the customer. The oldest was opened 19 days ago, on Feb 10, 2027.");
+  await expect(section).toContainText("About: Billing (2)");
+  await expect(section.getByRole("listitem")).toHaveCount(3);
+  await expect(section.getByRole("listitem").first()).toContainText("Urgent");
+  await expect(section).toContainText("What was written in them isn't read.");
+  const says = async (next: Answers, text: string) => { server.now(next); await page.reload(); await expect(section).toContainText(text); };
+  await says(show({ state: "late" }), "Your support tool hasn't been read since.");
+  await says(show({ state: "old_file" }), "These are from a file of Mar 1, 2027. Upload a newer one");
+  await says(show({ open: 40 }), "The first 3 are shown");
+  await says(show({ ...nothing, state: "waiting" }), "haven't come in yet");
+  await says(show(nothing), "No open ticket that we know of.");
+  await says(show(nothing, { domain: null }), "your CRM has none for this one");
+  await says(show({ ...nothing, state: "none" }), "No support tool is connected, so we can't tell.");
+  await expect(section.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/m/connections");
+});

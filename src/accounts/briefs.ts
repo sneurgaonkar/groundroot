@@ -25,7 +25,7 @@ defineErrors({
 export const MODULE = "accounts";
 const KIND = "brief";
 /** All that making briefs reads and changes, for the two jobs that do it. */
-export const BRIEF_TABLES = ["meetings", "outputs", "companies", "people", "deals", "deal_events", "leads", "calls", "utterances", "quotes", "followup_marks", "facts", "decisions", "module_settings", "ai_runs", "workspace", "sources", "activities", "activity_text"];
+export const BRIEF_TABLES = ["meetings", "outputs", "companies", "people", "deals", "deal_events", "leads", "calls", "utterances", "quotes", "followup_marks", "facts", "decisions", "module_settings", "ai_runs", "workspace", "sources", "activities", "activity_text", "tickets"];
 /** What is stored. `inputs` is a fingerprint of the facts it was written from. `words` is null when the AI had no part in it. */
 const stored = z.object({ inputs: z.string(), words: written.nullable(), ai: z.enum(["written", "nothing", "off", "limit", "failed"]) });
 type Stored = z.output<typeof stored>;
