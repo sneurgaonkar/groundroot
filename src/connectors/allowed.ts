@@ -50,6 +50,26 @@ export function isZoomTranscript(address: string): boolean {
 /** The ID of a meeting, with the three signs it can hold written in code once or twice. */
 const zoom = (path: string) => new RegExp(`^https://api\\.zoom\\.us/v2/${path.replace("ID", "(?:[\\w-]|%(?:25)?(?:2F|2B|3D)){1,300}")}$`);
 
+const HUBSPOT_ROLES = /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/contacts\/batch\/read$/;
+const rolesQuestion = z.strictObject({ properties: z.tuple([z.literal("hs_buying_role")]), inputs: z.array(z.strictObject({ id: z.string().regex(/^\d{1,30}$/) })).min(1).max(100) });
+
+/**
+ * What the name of a field looks like in each CRM. An owner can pick fields of their own, and a name from outside goes
+ * into an address. So each has to be one plain word, and Salesforce's own places for what people wrote stay closed.
+ */
+export const OWN_FIELD = {
+  hubspot: /^[a-z][a-z0-9_]{0,99}$/, salesforce: /^(?!\w*(?:Description|Body)$)(?!(?:FOR|UPDATE|USING|WITH|Headers|Comments|SELECT|FROM|WHERE|ORDER|LIMIT)$)[A-Za-z]\w{0,79}$/i,
+  attio: /^[a-z0-9][a-z0-9_-]{0,99}$/, pipedrive: /^\w{1,100}$/,
+} as const;
+/** A list of records names its fields one by one. What HubSpot marks as sensitive comes only to whoever asks for it with a word of its own, which isn't here. */
+const HUBSPOT_PARAMS = ["limit", "after", "properties", "propertiesWithHistory", "associations", "archived"];
+function onlyAsksHubspot({ pathname, searchParams }: URL): boolean {
+  if (pathname.startsWith("/crm/properties/")) return searchParams.size === 0;
+  if (!/^\/crm\/objects\/2026-09\/(?:companies|contacts|deals)$/.test(pathname)) return true;
+  return [...searchParams].every(([name, value], i, all) => HUBSPOT_PARAMS.includes(name) && all.findIndex(([other]) => other === name) === i
+    && (!name.startsWith("properties") || value === "" || value.split(",").every((one) => OWN_FIELD.hubspot.test(one))));
+}
+
 /** The whole address before the question mark has to match, so a key only goes where it belongs. */
 const ALLOWED = {
   hubspot: [
@@ -58,12 +78,16 @@ const ALLOWED = {
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(companies|contacts|deals)\/search$/],
     ["GET", /^https:\/\/api\.hubapi\.com\/crm\/pipelines\/2026-09\/deals$/],
     ["GET", /^https:\/\/api\.hubapi\.com\/crm\/owners\/2026-09$/],
+    // The names of the fields that companies and deals have, for an owner to pick from. No record is in the answer.
+    ["GET", /^https:\/\/api\.hubapi\.com\/crm\/properties\/2026-09\/(companies|deals)$/],
     // HubSpot has no dated version for forms yet.
     ["GET", /^https:\/\/api\.hubapi\.com\/marketing\/v3\/forms$/],
     // Only a search, whose question names each field. What an email or a note says is never among them.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes|tasks)\/search$/],
     // What was written, for the kinds that an owner turned on. It names each record, so an email without a deal is never asked for. There is no such thing for tasks.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes)\/batch\/read$/],
+    // The buying role of contacts on a deal, and nothing else: see onlyRoles.
+    ["POST", HUBSPOT_ROLES],
     // Which records these belong to. "batch/read" only reads.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/associations\/2026-09\/(emails|calls|meetings|notes|tasks)\/(companies|deals|contacts)\/batch\/read$/],
   ],
@@ -110,7 +134,7 @@ const ALLOWED = {
   pipedrive: [
     ["GET", pipedrive("/v1/users(?:/me)?")],
     ["GET", pipedrive("/v2/(?:organizations|persons|deals|deals/archived|activities|pipelines|stages|organizationFields|personFields|dealFields|activityFields)")],
-    ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/changelog`)],
+    ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/(?:changelog|participants)`)],
   ],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
@@ -182,15 +206,20 @@ function decoded(text: string): string {
   try { return decodeURIComponent(text); } catch { return ""; }
 }
 /** Named fields of one kind of record. No list inside a list, no field of something else, and no end but the order by ID. */
-const SALESFORCE_QUESTION = /^SELECT (?:COUNT\(\)|[A-Za-z]+(?:, [A-Za-z]+)*) FROM (?:Account|Contact|Lead|Opportunity|OpportunityHistory|OpportunityFieldHistory|OpportunityStage|User|Task|Event|TaskRelation|EventRelation|EmailMessage|EmailMessageRelation)(?: WHERE [\w .:,()'=<>!-]+)?(?: ORDER BY Id LIMIT \d{1,4})?$/;
+const SALESFORCE_QUESTION = /^SELECT (?:COUNT\(\)|[A-Za-z]\w*(?:, [A-Za-z]\w*)*) FROM (?:Account|Contact|Lead|Opportunity|OpportunityHistory|OpportunityFieldHistory|OpportunityStage|User|Task|Event|TaskRelation|EventRelation|EmailMessage|EmailMessageRelation|OpportunityContactRole)(?: WHERE [\w .:,()'=<>!-]+)?(?: ORDER BY Id LIMIT \d{1,4})?$/;
 /** "FOR VIEW" and "UPDATE TRACKING" would note something in Salesforce. The others are where it keeps what people wrote. */
 const SALESFORCE_NEVER = /\b(?:FOR|UPDATE|USING|WITH|\w*Description|\w*Body|Headers|Comments)\b/i;
+/** A field of the company's own, which has a number or a line in its name, only of the two kinds of records for which an owner can pick some. */
+const ownFieldsFit = (question: string): boolean => {
+  const [, fields = "", from = ""] = /^SELECT (.+?) FROM (\w+)/.exec(question) ?? [];
+  return fields.split(", ").every((name) => !/[\d_]/.test(name) || (["Account", "Opportunity"].includes(from) && OWN_FIELD.salesforce.test(name)));
+};
 function onlyAsksSalesforce(address: string, url: URL): boolean {
   // The address has to be written just as it is read, without capitals, codes for letters or a port that are tidied away on the way.
   if (address.split("?")[0] !== url.origin + url.pathname) return false;
   if (!/\/query(?:All)?$/.test(url.pathname)) return !address.includes("?");
   const question = [...url.searchParams];
-  return question.length === 1 && question[0]![0] === "q" && SALESFORCE_QUESTION.test(question[0]![1]) && !/\bSELECT\b.*\bSELECT\b/i.test(question[0]![1]) && !SALESFORCE_NEVER.test(question[0]![1]);
+  return question.length === 1 && question[0]![0] === "q" && SALESFORCE_QUESTION.test(question[0]![1]) && !/\bSELECT\b.*\bSELECT\b/i.test(question[0]![1]) && !SALESFORCE_NEVER.test(question[0]![1]) && ownFieldsFit(question[0]![1]);
 }
 
 /** How many, from where on, the oldest first, and at most one plain condition. Values for a record have no place in it. */
@@ -213,6 +242,7 @@ function onlyAsksAttio(method: string, address: string, url: URL, body: unknown)
 const PIPEDRIVE_PARAMS: Record<string, RegExp> = {
   limit: /^[1-9]\d{0,2}$/, cursor: /^[\w+/=.~:-]{1,1000}$/, sort_by: /^(?:id|add_time)$/, sort_direction: /^(?:asc|desc)$/, updated_since: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, done: /^true$/,
   ids: /^[1-9]\d{0,15}(?:,[1-9]\d{0,15}){0,99}$/, custom_fields: /^\w{1,100}(?:,\w{1,100}){0,14}$/,
+  include_fields: /^(?:participants_count|marketing_status)$/,
 };
 function onlyAsksPipedrive(address: string, url: URL, body: unknown): boolean {
   if (address.split("?")[0] !== url.origin + url.pathname) return false;
@@ -256,7 +286,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

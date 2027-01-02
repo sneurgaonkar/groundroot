@@ -146,7 +146,7 @@ describe("after a sync", () => {
     await addWorkspace({ timeZone: "America/New_York" });
     await addSource("s1", { kind: "google_analytics" });
     const ran = await sync(script(), { twice: true });
-    expect(ran.steps.slice(-2)).toEqual(["finish", "reports"]);
+    expect(ran.steps.slice(-4)).toEqual(["finish", "reports", "after sync", "rules since"]);
     // Visits are in the content report and the one on AI assistants too.
     expect(await saved()).toEqual(["assistants", "content", "website"]);
     expect(await readReport(await at(later(0, 1)), "website")).toMatchObject({ old: false, report: { numbers: [{ value: null }, { value: 10 }, {}] } });
@@ -155,8 +155,8 @@ describe("after a sync", () => {
   test("a sync that dies right before them is done all the same, and the next look sees that the copy is old", async () => {
     await addWorkspace({ timeZone: "America/New_York" });
     await addSource("s1", { kind: "google_analytics" });
-    const whole = (await sync(script())).steps.length;
-    await syncUntil(whole - 1, script(), { now: later(1) });
+    const before = (await sync(script())).steps.indexOf("reports");
+    await syncUntil(before, script(), { now: later(1) });
     expect((await sourceOf()).lastOkAt).toEqual(later(1));
     expect(await readReport(await at(later(1, 1)), "website")).toMatchObject({ old: true });
   });

@@ -8,10 +8,14 @@ import { AppError } from "../core/errors.ts";
 import { emailFingerprint, encryptText, fingerprint } from "../core/crypto.ts";
 import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
-import { jsonChunks, markSeen, saveRows } from "../db/bulk.ts";
+import { jsonChunks, markSeen, saveKnown, saveRows } from "../db/bulk.ts";
 import { activities, companies, dailyMetrics, dealEvents, deals, forms, leads, meetings, owners, people, pipelines, settingsSnapshots, stages } from "../db/schema.ts";
+import { openDb } from "../db/index.ts";
+import { markDeals } from "../metrics/left-out.ts";
 import { saveSignups } from "../signups/save.ts";
-import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners } from "../your-data/forgotten.ts";
+import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners, guardWords } from "../your-data/forgotten.ts";
+import { saveDealPeople, movePeople } from "./deal-people.ts";
+import { ownersByName } from "./owner-names.ts";
 import { saveLinks, saveSearches } from "./searches.ts";
 import { newNames, renameStages } from "./rename.ts";
 
@@ -46,9 +50,16 @@ export async function savePage(context: SaveContext, object: ObjectName, records
 const synced = ({ sourceId, now }: SaveContext, externalId: string, id = newId()) => ({ id, sourceId, externalId, updatedAt: now });
 
 async function saveCompanies(context: SaveContext, records: CompanyRecord[]): Promise<D1PreparedStatement[]> {
-  const rows = once(records, (one) => one.externalId).map(({ externalId, name, domain, employees, segment }) => ({ ...synced(context, externalId), name, domain, employees, segment }));
+  const all = once(records, (one) => one.externalId), { refOf, save } = await ownersByName(context, all);
+  const rows = all.map((one) => ({
+    ...synced(context, one.externalId), name: one.name, domain: one.domain, employees: one.employees, segment: one.segment,
+    ownerId: refOf(one), region: one.region, contractStartsOn: one.contractStartsOn, renewsOn: one.renewsOn, extraJson: one.extra,
+  }));
   const ids = rows.map((row) => row.externalId);
-  return [...markSeen(context.env.DB, companies, context.sourceId, ids, context.now), ...saveRows(context.env.DB, companies, rows), ...(await guardNames(context.env, context.tool, "companies", context.sourceId, ids))];
+  return [
+    ...save, ...markSeen(context.env.DB, companies, context.sourceId, ids, context.now), ...saveKnown(context.env.DB, companies, rows, { links: { ownerId: owners } }),
+    ...(await guardNames(context.env, context.tool, "companies", context.sourceId, ids)), ...(await guardWords(context.env, context.tool, "companies", context.sourceId, ids)),
+  ];
 }
 
 /** One that is new under a name we knew is the same pipeline or stage, so its deals and their history get the new name too. */
@@ -71,7 +82,11 @@ async function saveOwners(context: SaveContext, records: OwnerRecord[]): Promise
   const { env, sourceId, now, tool } = context;
   const all = once(records, (one) => one.externalId);
   const rows = await Promise.all(all.map(async ({ externalId, name, email, isActive }) => ({ ...synced(context, externalId), name, emailHash: email && await emailFingerprint(env.ENCRYPTION_SECRET, email), isActive })));
-  return [...markSeen(env.DB, owners, sourceId, all.map((one) => one.externalId), now), ...saveRows(env.DB, owners, rows), ...(await guardOwners(env, tool, sourceId, all))];
+  return [
+    ...markSeen(env.DB, owners, sourceId, all.map((one) => one.externalId), now), ...saveRows(env.DB, owners, rows), ...(await guardOwners(env, tool, sourceId, all)),
+    // From here on the tool says who owns what, and no longer a file with only their names.
+    env.DB.prepare("UPDATE owners SET is_active = 0 WHERE source_id = ?1 AND is_active = 1 AND external_id GLOB 'name:*'").bind(sourceId),
+  ];
 }
 
 function saveForms(context: SaveContext, records: FormRecord[]): D1PreparedStatement[] {
@@ -98,8 +113,10 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
   const { env: { DB, ENCRYPTION_SECRET: secret }, sourceId, tool, now, ownDomains } = context;
   const contacts = once(records, (one) => one.externalId);
   const ids = contacts.map((one) => one.externalId);
-  const saved = await readSaved<{ external_id: string; id: string }>(DB, "SELECT external_id, id FROM people", sourceId, ids);
-  const personRows = await Promise.all(contacts.map(async ({ externalId, name, email, companyExternalId }) => {
+  const saved = await readSaved<{ external_id: string; id: string; opted_out_at: number | null }>(DB, "SELECT external_id, id, opted_out_at FROM people", sourceId, ids);
+  const { refOf, save } = await ownersByName(context, contacts);
+  const personRows = await Promise.all(contacts.map(async (one) => {
+    const { externalId, name, email, companyExternalId } = one;
     // The encrypted email opens only together with its own row's id, so a known person keeps theirs.
     const row = synced(context, externalId, saved.get(externalId)?.id);
     return {
@@ -107,30 +124,29 @@ async function saveContacts(context: SaveContext, records: ContactRecord[]): Pro
       emailHash: email && await emailFingerprint(secret, email),
       emailEncrypted: email && await encryptText(secret, `person:${row.id}`, email),
       isInternal: email !== null && ownDomains.has(domainOf(email)),
+      jobTitle: one.jobTitle, ownerId: refOf(one),
+      // No tool says since when. So it is the day we first saw it, and it stays that day.
+      optedOutAt: one.optedOut === undefined ? undefined : one.optedOut ? new Date(saved.get(externalId)?.opted_out_at ?? now) : null,
     };
   }));
   const leadRows = contacts.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, createdOn: new Date(one.createdAt), qualifiedOn: one.qualifiedAt && new Date(one.qualifiedAt),
     source: one.source, campaign: one.campaign, createdByImport: one.createdByImport,
+    personId: one.externalId, ownerId: refOf(one),
   }));
   // A merge makes one contact of several, under a new ID. Its old leads would count the same person again.
   const here = new Set(ids);
   const merged = [...new Set(contacts.flatMap((one) => one.mergedFrom))].filter((id) => !here.has(id));
   // The old people go too, and what they did is theirs under the new ID. The rest of the batch comes first, because the new one may not be there yet.
   const moved = contacts.flatMap((one) => one.mergedFrom.filter((id) => !here.has(id)).map((id) => [id, one.externalId]));
-  const isOld = "SELECT o.id FROM json_each(?2) j JOIN people o ON o.source_id = ?1 AND o.external_id = j.value ->> 0";
-  const movePeople = [...jsonChunks(moved)].flatMap((chunk) => [
-    DB.prepare(`UPDATE activities SET person_id = (SELECT n.id FROM json_each(?2) j JOIN people o ON o.source_id = ?1 AND o.external_id = j.value ->> 0 JOIN people n ON n.source_id = ?1 AND n.external_id = j.value ->> 1 WHERE o.id = activities.person_id) WHERE person_id IN (${isOld})`).bind(sourceId, chunk),
-    DB.prepare(`DELETE FROM people WHERE id IN (${isOld})`).bind(sourceId, chunk),
-  ]);
   // Salesforce knows when a lead was converted, and not what a file said before about how good it was or where it came from.
   // Attio and Pipedrive have a place for these only if the company made one.
   const keepIfEmpty = tool === "salesforce" ? ["qualifiedOn", "campaign"] : tool === "attio" || tool === "pipedrive" ? ["qualifiedOn", "campaign", "source"] : [];
   return [
     ...[...jsonChunks(merged)].map((chunk) => DB.prepare("DELETE FROM leads WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
-    ...markSeen(DB, people, sourceId, ids, now), ...saveRows(DB, people, personRows, { links: { companyId: companies }, noisy: ["emailEncrypted"] }),
-    ...markSeen(DB, leads, sourceId, ids, now), ...saveRows(DB, leads, leadRows, { links: { companyId: companies }, keepIfEmpty }),
-    ...movePeople,
+    ...save, ...markSeen(DB, people, sourceId, ids, now), ...saveKnown(DB, people, personRows, { links: { companyId: companies, ownerId: owners }, noisy: ["emailEncrypted"] }),
+    ...markSeen(DB, leads, sourceId, ids, now), ...saveKnown(DB, leads, leadRows, { links: { companyId: companies, personId: people, ownerId: owners }, keepIfEmpty }),
+    ...movePeople(DB, sourceId, moved), ...(await guardWords(context.env, tool, "people", sourceId, ids)),
     ...(await guardContacts(context.env, context.tool, contacts.map(({ externalId, email, mergedFrom }, i) => ({ externalId, email, mergedFrom, ids: [leadRows[i]!.id, ...(saved.has(externalId) ? [] : [personRows[i]!.id])] })))),
   ];
 }
@@ -146,8 +162,8 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
   const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, (SELECT o.external_id FROM owners o WHERE o.id = deals.owner_id) AS owner, is_open, is_won, deleted_at FROM deals", sourceId, ids);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
-    createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
-    ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null,
+    createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon,
+    ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null, closeReason: one.closeReason, extraJson: one.extra,
   }));
   const eventId = (deal: DealRecord, { field, happenedAt }: Pick<Change, "field" | "happenedAt">) => `${deal.externalId}|${field}|${happenedAt.toISOString()}`;
   const events = all.flatMap((deal) => {
@@ -162,7 +178,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     DB.prepare(`DELETE FROM deal_events WHERE ${where} AND deal_id IN (SELECT id FROM deals WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2)))`).bind(sourceId, chunk));
   return [
     // A deal that is back was never really gone.
-    ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at)),
+    ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at != null)),
     // What an upload could only guess at gives way to the tool's own history.
     ...removeEvents("origin = 'upload' AND field <> 'owner'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
     ...removeEvents("origin = 'upload' AND field = 'owner'", all.filter((one) => one.history && one.ownerHistory === undefined && saved.has(one.externalId)).map((one) => one.externalId)),
@@ -170,12 +186,15 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     ...[...jsonChunks(all.flatMap((one) => { const first = one.ownerHistory && saved.has(one.externalId) ? one.history?.find(({ field }) => field === "owner") : undefined; return first ? [[one.externalId, first.happenedAt <= one.createdAt ? 0 : Date.parse(first.happenedAt)]] : []; }))].map((chunk) =>
       DB.prepare("DELETE FROM deal_events WHERE origin = 'upload' AND field = 'owner' AND EXISTS (SELECT 1 FROM json_each(?2) j JOIN deals d ON d.source_id = ?1 AND d.external_id = j.value ->> 0 WHERE d.id = deal_events.deal_id AND deal_events.happened_at >= j.value ->> 1)").bind(sourceId, chunk)),
     ...[...jsonChunks(noChange)].map((chunk) => DB.prepare("DELETE FROM deal_events WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))").bind(sourceId, chunk)),
-    ...markSeen(DB, deals, sourceId, ids, now), ...saveRows(DB, deals, rows, {
+    ...markSeen(DB, deals, sourceId, ids, now), ...saveKnown(DB, deals, rows, {
       links: { companyId: companies, ownerId: owners, pipelineId: pipelines, stageId: stages },
       // Every deal in Salesforce, Attio and Pipedrive has an owner. None here means that the user may not see names, and then the last one we knew stays.
       keepIfEmpty: tool === "salesforce" || tool === "attio" || tool === "pipedrive" ? ["ownerRef"] : [],
     }),
-    ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)),
+    ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)), ...(await guardWords(context.env, tool, "deals", sourceId, ids)),
+    ...saveDealPeople(DB, sourceId, all),
+    // Back if it was deleted, and left out if that is what an owner chose.
+    ...[...jsonChunks(ids)].map((chunk) => { const { sql, params } = markDeals(openDb(context.env), sourceId, chunk).toSQL(); return DB.prepare(sql).bind(...params); }),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
     ...saveRows(DB, dealEvents, events, { links: { dealId: deals }, keepIfEmpty: ["oldValue"] }),
   ];

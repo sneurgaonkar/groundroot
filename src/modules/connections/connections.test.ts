@@ -12,7 +12,7 @@ import { KEY_HOME, readsSheets } from "./words.ts";
 
 const db = openDb(env);
 const NOW = new Date("2027-03-01T15:00:00Z");
-const read = async () => output.parse(await job.read({ db, env, now: NOW, workspace: null as never, role: "editor" }));
+const read = async () => output.parse(await job.read({ db, env, now: NOW, workspace: { timeZone: "America/New_York" } as never, role: "editor" }));
 const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: "HubSpot", status: "connected" as const, allowedActions: [], createdAt: new Date(0), ...more });
 
 test("a new install lists every tool, how to connect it, and nothing as connected", async () => {
@@ -118,16 +118,28 @@ test("Pipedrive: what the user may not see and what the company has no field for
   await db.update(sources).set({ missingRights: ["something_newer"] });
   expect((await shown()).missing).toBeNull();
 });
+/** No number is wrong without these, so a gap isn't a warning. The guides name them. */
+const NICE_TO_HAVE = ["owner", "optedOut", "lostReason", "wonReason"];
+test("Salesforce: a field that is hidden is named, with where to switch it on", () => {
+  const help = missingHelp("salesforce", ["people_jobTitle", "deals_people", "something_newer"])!;
+  expect(help.what).toEqual(["The titles of contacts or leads.", "The contacts on an opportunity, and their roles."]);
+  expect(help.steps.join(" ")).toContain("tick Read for what is named: Contacts and Leads: Title; Opportunities and Contacts: Read and View All Records");
+  expect(help.steps.join(" ")).not.toContain("System Permissions");
+  expect(missingHelp("salesforce", ["something_newer"])).toBeNull();
+  // A field that an owner picked has its own words on the card.
+  for (const kind of ["hubspot", "salesforce", "attio", "pipedrive"] as const) expect(missingHelp(kind, ["picked_deals"])).toBeNull();
+  expect(missingHelp("pipedrive", ["deals_people"])!.what).toEqual(["The people on a deal, where there is more than one."]);
+});
 test("what we tell people to name a field in Pipedrive is what we look for, and every gap has its words", () => {
   const all = ["people_source", "people_qualified", "people_campaign", "deals_source"], help = missingHelp("pipedrive", all)!;
-  expect(all).toHaveLength(Object.keys(IN_PIPEDRIVE.persons).length + Object.keys(IN_PIPEDRIVE.deals).length);
+  expect(all).toHaveLength(Object.keys(IN_PIPEDRIVE.persons).length + Object.keys(IN_PIPEDRIVE.deals).length - 1);
   expect(help.what).toHaveLength(all.length);
-  const names = [...Object.values(IN_PIPEDRIVE.persons), ...Object.values(IN_PIPEDRIVE.deals)].map((one) => one.names[0]);
+  const names = [...Object.values(IN_PIPEDRIVE.persons), ...Object.values(IN_PIPEDRIVE.deals)].filter((one) => one !== IN_PIPEDRIVE.deals.wonReason).map((one) => one.names[0]);
   const told = [...help.steps.join(" ").matchAll(/(?:add|,|and) ([A-Z][a-z ]+) \(type /g)].map(([, name]) => name!.toLowerCase());
   expect(told.toSorted()).toEqual(names.toSorted());
 });
 test("what we tell people to name an attribute in Attio is what we look for, and every gap has its words", () => {
-  const all = Object.entries(WANTED).filter(([object]) => object !== "companies").flatMap(([object, fields]) => Object.keys(fields).map((field) => `${object}_${field}`));
+  const all = Object.entries(WANTED).filter(([object]) => object !== "companies").flatMap(([object, fields]) => Object.keys(fields).filter((field) => !NICE_TO_HAVE.includes(field)).map((field) => `${object}_${field}`));
   expect(missingHelp("attio", all)!.what).toHaveLength(all.length);
   const told = missingHelp("attio", all)!.steps.join(" ").matchAll(/(?:add|,|and) ([A-Z][a-z ]+) \(type (\w+)\)/g);
   const names = Object.values(WANTED).flatMap((fields) => Object.values(fields).map((one: { names: readonly string[]; types: readonly string[] }) => one));

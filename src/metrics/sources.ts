@@ -7,6 +7,7 @@ import { isSyncLate, LATE_AFTER_HOURS, newestDays } from "../connectors/late.ts"
 import { readsSheet, TOOLS } from "../connectors/tools.ts";
 import { addDays, formatDateTime, formatDay, instantOf, localDay } from "../core/dates.ts";
 import type { Family } from "./definitions.ts";
+import { LEFT_OUT, LEFT_OUT_LEADS, leadCounts, leftOutOf, type LeftOut, type LeftOutRow } from "./left-out.ts";
 import type { Span } from "./periods.ts";
 import type { MetricsContext, Period } from "./types.ts";
 
@@ -33,14 +34,16 @@ const WORDS: Record<Family, { rows: string; tool: string }> = {
 };
 
 type Row = {
-  id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; has: number;
+  id: string; kind: string; route: string; label: string; status: string; lastOkAt: number | null; createdAt: number; syncHours: number | null; has: number;
   /** Daily numbers only: the first and last day there is anything, and for ad spend the same without Google Ads. */
   first: string | null; last: string | null; firstMore: string | null; lastMore: string | null;
   /** Ad spend only: does it hold any of Google Ads? */
   google: number;
-};
+} & LeftOutRow;
 export type Picked = {
-  family: Family; id: string; kind: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number;
+  family: Family; id: string; kind: string; label: string; route: string; status: string; lastOkAt: number | null; createdAt: number; syncHours: number | null;
+  /** Leads and deals only: what an owner left out. */
+  leftOut?: LeftOut;
   /** Sources that hold the same kind of rows and are left out. */
   others: string[];
   /** How many contacts, deals or signups it holds, counted up to ENOUGH_ROWS. null for daily numbers. */
@@ -55,8 +58,8 @@ export type Picked = {
   skips?: string;
 };
 export type Sources = Partial<Record<Family, Picked>>;
-/** A connected tool that could hold this kind of rows and has none, by its label. */
-export type Without = Partial<Record<Family, string>>;
+/** A connected tool that could hold this kind of rows and has none. `off`: because an owner left all of them out. */
+export type Without = Partial<Record<Family, { label: string; off: string | null }>>;
 
 /** A source and the one that adds to it. Everything read for the family comes from these. */
 export const allOf = (source: Picked | undefined): Picked[] => (source ? [source, ...(source.also ? [source.also] : [])] : []);
@@ -77,32 +80,34 @@ export async function pickSources({ db }: Pick<MetricsContext, "db">, families: 
     const all = rowsOf[at]!;
     const rows = all.filter((row) => row.has > 0);
     const waiting = all.find((row) => row.has === 0 && !isSample(row) && row.status === "connected");
-    if (waiting) without[family] = waiting.label;
+    if (waiting) { const out = leftOutFrom(family, waiting); without[family] = { label: waiting.label, off: out?.all ? out.note : null }; }
     // A real tool beats the sample, a connected one beats one that was disconnected, then the order above.
     const rank = (row: Row) => [Number(isSample(row)), Number(row.status === "disconnected"), kinds.indexOf(row.kind), row.createdAt];
     rows.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((value, n) => value !== y[n]); return i < 0 ? 0 : x[i]! - y[i]!; });
     if (rows.length === 0) return [family, undefined];
     const { used, others } = family === "spend" ? shareAds(rows) : { used: [{ row: rows[0]!, skips: undefined }], others: rows.slice(1) };
     const [first, second] = used.map(({ row: best, skips }): Picked => {
-      const { id, kind, label, route, status, lastOkAt, createdAt } = best;
-      return { family, id, kind, label, route, status, lastOkAt, createdAt, stopped: days.get(id)?.stopped ?? false, others: [], rows: isByRow(family) ? best.has : null, firstDay: skips ? best.firstMore : best.first, lastDay: skips ? best.lastMore : best.last, ...(skips && { skips }) };
+      const { id, kind, label, route, status, lastOkAt, createdAt, syncHours } = best, leftOut = leftOutFrom(family, best);
+      return { family, id, kind, label, route, status, lastOkAt, createdAt, syncHours, ...(leftOut && { leftOut }), stopped: days.get(id)?.stopped ?? false, others: [], rows: isByRow(family) ? best.has : null, firstDay: skips ? best.firstMore : best.first, lastDay: skips ? best.lastMore : best.last, ...(skips && { skips }) };
     });
     return [family, { ...first!, others: others.map((row) => row.label), ...(second && { also: second }) }];
   });
   return { sources: Object.fromEntries(found.filter(([, picked]) => picked)), without };
 }
 
+const leftOutFrom = (family: Family, row: Row): LeftOut | null => (family === "leads" || family === "deals" ? leftOutOf(family, row.label, row) : null);
+
 /** The sources that could fill this kind, each with what it holds. */
 function rowsFor(db: MetricsContext["db"], family: Family): Promise<Row[]> {
   const byRow = isByRow(family);
   const metrics = byRow ? "[]" : JSON.stringify(DAY_METRICS[family]);
   const has = byRow
-    ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id limit ${ENOUGH_ROWS}))`
+    ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id ${family === "leads" ? sql`and ${sql.raw(leadCounts("r"))}` : family === "deals" ? sql`and r.deleted_at is not 0` : sql``} limit ${ENOUGH_ROWS}))`
     : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
   const edge = (order: "min" | "max", more: boolean) => (byRow || (more && family !== "spend") ? sql`null` : sql`(select ${sql.raw(order)}((select day from daily_metrics r where r.metric = m.value and r.source_id = s.id ${more ? sql`and r.source <> ${GOOGLE}` : sql``} order by day ${sql.raw(order === "min" ? "asc" : "desc")} limit 1)) from json_each(${metrics}) m)`);
   const google = family === "spend" ? sql`exists(select 1 from daily_metrics r where r.metric = 'ad_spend' and r.source_id = s.id and r.source = ${GOOGLE})` : sql`0`;
   return db.all<Row>(sql`
-    select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, ${has} as has,
+    select s.id, s.kind, s.route, s.label, s.status, s.last_ok_at as lastOkAt, s.created_at as createdAt, s.sync_hours as syncHours, ${family === "deals" ? LEFT_OUT : family === "leads" ? LEFT_OUT_LEADS : sql`null as counts, null as leftPipelines`}, ${has} as has,
       ${edge("min", false)} as first, ${edge("max", false)} as last, ${edge("min", true)} as firstMore, ${edge("max", true)} as lastMore, ${google} as google
     from sources s where s.route = 'sample' or s.kind in (select value from json_each(${JSON.stringify(KINDS[family])}))`);
 }
@@ -144,7 +149,7 @@ export type Coverage = { /** Is there anything to count at all? */ known: boolea
 
 /** How much of a period a source has brought in so far. */
 export const NOT_OVER = "This period isn't over yet.";
-export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span, without?: string): Coverage {
+export function coverage(ctx: MetricsContext, family: Family, source: Picked | undefined, period: Period, span: Span, without?: Without[Family]): Coverage {
   const { rows, tool } = WORDS[family];
   if (source?.also) {
     // Two sources for different platforms: what one of them doesn't know leaves the sum open, and doesn't take the other away.
@@ -152,11 +157,12 @@ export function coverage(ctx: MetricsContext, family: Family, source: Picked | u
     const both = [first, also].map((one) => coverage(ctx, family, one, period, span));
     return { known: both.some((one) => one.known), complete: both.every((one) => one.complete), notes: [...(also.skips ? [`${also.label} has Google Ads too. That part comes from ${source.label} only, so that nothing counts twice.`] : []), ...both.flatMap((one) => one.notes)] };
   }
-  if (!source) return { known: false, complete: false, notes: [without ? `${without} is connected and has brought no ${rows} yet.` : `No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
+  if (!source) return { known: false, complete: false, notes: [without?.off ? without.off : without ? `${without.label} is connected and has brought no ${rows} yet.` : `No connected tool has brought ${rows} yet. Connect ${tool} under Connections.`] };
   const zone = ctx.workspace.timeZone;
   const notes: string[] = [];
   let known = true, complete = true;
 
+  if (source.leftOut) notes.push(source.leftOut.note);
   if (source.others.length > 0) notes.push(`${new Intl.ListFormat("en-US").format([source.label, ...source.others])} ${source.others.length === 1 ? "both" : "all"} have ${rows}. This uses ${source.label} only, so that nothing counts twice.`);
   if (source.status === "disconnected") notes.push(`${source.label} is disconnected, so nothing newer comes in.`);
   if (span.to > ctx.now.getTime()) { complete = false; notes.push(NOT_OVER); }

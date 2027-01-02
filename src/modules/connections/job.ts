@@ -1,7 +1,11 @@
 import { inArray, sql } from "drizzle-orm";
 import { ACTIVITY_WORDS, accessFor, keyEmail, openSettings, routeOf, sharesKeyWith, textFlag, TOOLS, type SourceRow, type TextKind, type ToolKind } from "../../connectors/index.ts";
 import { isLate, newestDays, reloads, standardReload, type NewestDays } from "../../connectors/late.ts";
-import { readsSheet } from "../../connectors/tools.ts";
+import { FIELD_OBJECTS, isPickingCrm, pickedFields, syncRules } from "../../connectors/sync-rules.ts";
+import { readsSheet, syncs } from "../../connectors/tools.ts";
+import type { SyncHours } from "../../core/api/syncing.ts";
+import { leftOutShown } from "../../metrics/left-out.ts";
+import { nextSync } from "../../sync/often.ts";
 import { isDeleting, lastSyncErrors, latestSyncs } from "../../sync/index.ts";
 import { isChat } from "../../core/chat.ts";
 import { AppError } from "../../core/errors.ts";
@@ -46,7 +50,7 @@ export const job = defineJob<Body>({
   },
 });
 
-async function show({ env, now, role }: ReadContext, kind: ToolKind, source: SourceRow, deleting: boolean, run: Connection["sync"], code: string | undefined, days: NewestDays): Promise<Connection | null> {
+async function show({ db, env, now, role, workspace }: ReadContext, kind: ToolKind, source: SourceRow, deleting: boolean, run: Connection["sync"], code: string | undefined, days: NewestDays): Promise<Connection | null> {
   const saved = routeOf(source);
   const retired = saved === "retired";
   // The page offers the best way there is now, and says why the old one ended.
@@ -78,11 +82,19 @@ async function show({ env, now, role }: ReadContext, kind: ToolKind, source: Sou
     lastOkAt: source.lastOkAt?.toISOString() ?? null, late: isLate(source, now, days), access: accessFor(kind, route),
     // A removal shows as a run of a disconnected tool. A sync that is still winding down there doesn't show.
     missing: route === "direct" && !off ? missingHelp(kind, source.missingRights ?? []) : null,
+    often: route === "direct" && !off && syncs(kind) ? { hours: source.syncHours as SyncHours, next: nextSync(kind, source.syncHours, run && Date.parse(run.started), workspace.timeZone, now)?.toISOString() ?? null } : null,
+    leftOut: route === "direct" && !off && isPickingCrm(kind) ? await leftOutShown(db, source) : [],
+    fields: route === "direct" && !off && isPickingCrm(kind) ? fieldsShown(source) : null,
     activity: route === "direct" && (state === "connected" || state === "needs_attention") ? TOOLS[kind].activity?.map((one) => ({ kind: one, label: ACTIVITY_WORDS[one], chosen: source.activityKinds?.includes(one) ?? false, text: isTextKind(kind, one) ? source.activityKinds?.includes(textFlag(one)) ?? false : null })) ?? null : null,
     sync: deleting ? { id: "delete", status: "running", started: source.updatedAt.toISOString(), finished: null, rowsIn: 0, rowsSkipped: 0, missing: null, progress: [] }
       : off && run?.status === "running" ? null : run,
     newestDay: days.get(source.id) ?? null, reloadDays: reloads(source) && !off ? source.reloadDays ?? standardReload(source.kind) : null,
   };
+}
+/** The names that people see. Rules that can't be read stop the sync, which says so. */
+function fieldsShown({ syncRulesJson, missingRights }: SourceRow): NonNullable<Connection["fields"]> {
+  const rules = syncRules.safeParse(syncRulesJson ?? {});
+  return { names: rules.success ? [...new Set(FIELD_OBJECTS.flatMap((object) => pickedFields(object, rules.data).map(({ label }) => label)))] : [], gone: missingRights?.some((one) => one.startsWith("picked_")) ?? false };
 }
 const isTextKind = (kind: ToolKind, one: string): one is TextKind => TOOLS[kind].texts?.some((text) => text === one) ?? false;
 const words = ({ what, next }: AppError) => ({ what, next });

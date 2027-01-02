@@ -15,7 +15,7 @@ export const idOf = (kind: keyof typeof KIND, n: number): string => id(KIND[kind
 
 type Obj = Record<string, unknown>;
 export type Row = { id: string; created_at: string; values: Record<string, Obj[]>; /** What an attribute of a deal has been, oldest first. The last one is what it is now. */ past?: Record<string, Obj[]> };
-export type Attribute = { slug: string; title?: string; type: string };
+export type Attribute = { slug: string; title?: string; type: string; archived?: boolean };
 export type World = { companies: Row[]; people: Row[]; deals: Row[]; calls: Row[]; members: Obj[]; stages: { n: number; title: string; archived?: boolean; celebrates?: boolean }[]; tasks: Obj[]; meetings: Obj[]; attributes: { companies: Attribute[]; people: Attribute[]; deals: Attribute[] } };
 
 // --- Values, in Attio's own form ---
@@ -27,6 +27,8 @@ export const select = (title: string, at = AT) => ({ ...since(at), attribute_typ
 export const money = (value: number, at = AT, code = "USD") => ({ ...since(at), attribute_type: "currency", currency_value: value, currency_code: code });
 export const stageAt = (n: number, title: string, at = AT) => ({ ...since(at), attribute_type: "status", status: { id: { status_id: idOf("stages", n) }, title, is_archived: false, celebration_enabled: false } });
 export const member = (n: number, at = AT) => ({ ...since(at), attribute_type: "actor-reference", referenced_actor_type: "workspace-member", referenced_actor_id: idOf("members", n) });
+export const country = (code: string) => ({ ...since(AT), attribute_type: "location", line_1: "PLANTED street", locality: "Lyon", region: null, postcode: null, country_code: code });
+export const box = (value: boolean) => ({ ...since(AT), attribute_type: "checkbox", value });
 export const byAttio = { ...since(AT), attribute_type: "actor-reference", referenced_actor_type: "system", referenced_actor_id: null };
 export const to = (object: "companies" | "people" | "deals", n: number, at = AT) => ({ ...since(at), attribute_type: "record-reference", target_object: object, target_record_id: idOf(object, n) });
 export const mail = (address: string) => ({ ...since(AT), attribute_type: "email-address", email_address: address, original_email_address: address });
@@ -40,9 +42,9 @@ export const STANDARD: World["attributes"] = {
 };
 /** Everything that Groundroot looks for. */
 export const WITH_ALL: World["attributes"] = {
-  companies: [...STANDARD.companies, { slug: "industry", type: "select" }, { slug: "employees", type: "number" }],
-  people: [...STANDARD.people, { slug: "lead_source", type: "select" }, { slug: "qualified_on", type: "date" }, { slug: "campaign", type: "text" }],
-  deals: [...STANDARD.deals, { slug: "close_date", type: "date" }, { slug: "source", type: "select" }],
+  companies: [...STANDARD.companies, { slug: "industry", type: "select" }, { slug: "employees", type: "number" }, { slug: "account_owner", type: "actor-reference" }, { slug: "territory", type: "select" }, { slug: "contract_start", type: "date" }, { slug: "renewal_date", type: "date" }],
+  people: [...STANDARD.people, { slug: "lead_source", type: "select" }, { slug: "qualified_on", type: "date" }, { slug: "campaign", type: "text" }, { slug: "owner", type: "actor-reference" }, { slug: "opted_out", type: "checkbox" }],
+  deals: [...STANDARD.deals, { slug: "close_date", type: "date" }, { slug: "source", type: "select" }, { slug: "lost_reason", type: "select" }, { slug: "win_reason", type: "text" }],
 };
 export const STAGES = [{ n: 1, title: "Lead" }, { n: 2, title: "In Progress" }, { n: 3, title: "Won 🎉", celebrates: true }, { n: 4, title: "Lost" }];
 export const world = (own: Partial<World> = {}): World => ({ companies: [], people: [], deals: [], calls: [], members: [], stages: STAGES, tasks: [], meetings: [], attributes: WITH_ALL, ...own });
@@ -77,7 +79,7 @@ export function fakeAttio(data: World, { scopes = READS, dealsOff = false, inste
     if (path === "/v2/objects") return reply(["people", "companies", ...(dealsOff ? [] : ["deals"])].map((api_slug) => ({ api_slug, singular_noun: api_slug })));
     const object = calls ? "calls" : /^\/v2\/objects\/(companies|people|deals)\//.exec(path)?.[1] as "companies" | "people" | "deals" | undefined;
     if (!object || (object === "deals" && dealsOff)) return refusal(404, "not_found");
-    if (object !== "calls" && path.endsWith("/attributes")) return reply(data.attributes[object].map(({ slug, title, type }) => ({ id: { attribute_id: attributeId(data, object, slug) }, api_slug: slug, title: title ?? slug, type })));
+    if (object !== "calls" && path.endsWith("/attributes")) return reply(data.attributes[object].map(({ slug, title, type, archived = false }) => ({ id: { attribute_id: attributeId(data, object, slug) }, api_slug: slug, title: title ?? slug, type, is_archived: archived })));
     if (path.endsWith("/attributes/stage/statuses")) return reply(data.stages.map(({ n, title, archived = false, celebrates = false }) => ({ id: { status_id: idOf("stages", n) }, title, is_archived: archived, celebration_enabled: celebrates })));
     if (!may("record_permission")) return refusal(403);
     const now = (row: Row): Row["values"] => ({ ...row.values, ...Object.fromEntries(Object.entries(row.past ?? {}).map(([slug, all]) => [slug, until(all).slice(-1).filter((one) => one.active_until === null)])) });

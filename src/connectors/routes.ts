@@ -7,15 +7,14 @@ import { consentGiven, consentStands } from "../calls/consent.ts";
 import { askModel } from "../ai/index.ts";
 import { suggestNamesWith, type SuggestNames } from "../brain/names.ts";
 import { copiesWith } from "../copy-out/store.ts";
-import { auditInsert } from "../core/audit.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import { ownDomainsOf } from "../core/domains.ts";
 import { getWorkspace } from "../core/settings.ts";
-import { changeIf, isOwner } from "../core/auth/guard.ts";
+import { changeIf } from "../core/auth/guard.ts";
 import { isChat } from "../core/chat.ts";
 import { API, type nextStep } from "../core/contract.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
-import { route, type Route, type SignedIn } from "../core/http.ts";
+import { route, type Route } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import type { Db } from "../db/index.ts";
@@ -30,6 +29,8 @@ import { calendarChoice, calendarsOf } from "./google/calendar.ts";
 import { channelChoice, postChannelNotice } from "./slack-channels/index.ts";
 import { keyEmail, openConnector, postNote, sharesKeyWith, tidyKey, type ConnectorContext, type OpenConnector } from "./index.ts";
 import { reloads, standardReload } from "./late.ts";
+import { ask, audit, byOwner, type Ctx } from "./owner.ts";
+import { buildSyncRoutes } from "./sync-routes.ts";
 import { TOTAL } from "./posthog/index.ts";
 import { projectOf } from "./posthog/key.ts";
 import { NO_WRITES, openSettings, routeOf } from "./settings.ts";
@@ -75,16 +76,6 @@ defineErrors({
   file_not_deleted: { status: 503, what: "Groundroot has stopped using the file, but the copy it keeps couldn't be deleted just now.", next: "Press Delete its data to try again. If you'd rather keep the numbers, the copy goes away with your next upload." },
 });
 
-/** "Slow down" and "no answer" become words a person can act on. */
-async function ask<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof TryAgain) throw new AppError("tool_no_answer");
-    throw error;
-  }
-}
-
 async function findCalendar(db: Db, id: string | undefined): Promise<Known> {
   const source = await findSource(db, id);
   if (source.kind !== "google_calendar") throw new AppError("not_found");
@@ -129,11 +120,6 @@ const uploadFor = (kind: ToolKind, object: TableKind) => TOOLS[kind].uploads.fin
 
 /** Small letters, no doubles. */
 const tidyWords = (words: string[]) => [...new Set(words.map((word) => word.toLowerCase()))];
-
-type Ctx = SignedIn<unknown, unknown>;
-const audit = ({ db, actor, ipHash }: Ctx, action: string, targetId?: string, result: "ok" | "failed" = "ok") =>
-  auditInsert(db, { actorId: actor.id, action, targetKind: "source", targetId, result, ipHash });
-const byOwner = ({ db, actor }: Ctx) => ({ no_access: isOwner(db, actor.id) });
 
 /** Runs a check on a key. A refusal goes in the activity log. */
 async function checked<T>(ctx: Ctx, action: string, targetId: string | undefined, work: () => Promise<T>): Promise<T> {
@@ -206,6 +192,7 @@ export function buildConnectionRoutes(helpers: ConnectionHelpers): Route[] {
   };
 
   return [
+    ...buildSyncRoutes(helpers),
     route({
       ...API.connect,
       handler: async (ctx): Promise<Next> => {

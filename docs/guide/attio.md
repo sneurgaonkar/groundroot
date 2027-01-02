@@ -53,6 +53,14 @@ In Attio, each company adds its own attributes. So there is no fixed place for a
 | The campaign of a person | Campaign, UTM campaign | Select, text or status |
 | The segment of a company | Segment, Industry, and else Attio's own Categories | Select, text or status |
 | The size of a company | Employees, Number of employees, Employee count | Number |
+| The owner of a company | Owner, Account owner, Company owner, Account manager | User |
+| The region of a company | Region, Territory, Sales region, and else the country of its location | Select, text or status |
+| The start of a contract | Contract start, Contract start date, Contract starts on, Customer since | Date |
+| The day a contract renews | Renewal date, Renewal, Renews on, Contract end, Contract end date | Date |
+| The owner of a person | Owner, Contact owner, Person owner | User |
+| The people who want no emails | Opted out, Email opt out, Opted out of email, Unsubscribed, Do not email | Checkbox |
+| The reason a deal was lost | Lost reason, Loss reason, Closed lost reason, Reason lost, Close reason | Select, text or status |
+| The reason a deal was won | Won reason, Win reason, Closed won reason, Reason won, Close reason | Select, text or status |
 
 If one is missing, **Connections** says which numbers stay empty because of it. Add it in Attio, or rename the one you have, and press **Sync now**.
 

@@ -23,6 +23,7 @@ import { opsApi } from "./api/ops.ts";
 import { reportsApi } from "./api/reports.ts";
 import { reviewApi } from "./api/review.ts";
 import { signalsApi } from "./api/signals.ts";
+import { syncingApi, syncTimes } from "./api/syncing.ts";
 import { targetView } from "./api/targets.ts";
 import { voicesApi } from "./api/voices.ts";
 import { writeApi } from "./api/write.ts";
@@ -94,6 +95,12 @@ export const connectionView = z.object({
   missing: z.object({ title: z.string(), how: z.string(), stillWorks: z.string(), what: z.array(z.string()), steps: z.array(z.string()) }).nullable(),
   /** The Google Sheet that is read in place of a file, if there is one. Only for owners. */
   sheet: z.object({ name: z.string(), tab: z.string() }).nullable(),
+  /** How often it syncs by itself. null for a file, a chat, and whatever isn't connected. */
+  often: syncTimes.nullable(),
+  /** What of a CRM an owner left out of the numbers, in plain sentences. */
+  leftOut: z.array(z.string()),
+  /** Fields of the company's own that are copied, by the name people see. null where none can be picked. `gone`: the last sync couldn't find one of them. */
+  fields: z.object({ names: z.array(z.string()), gone: z.boolean() }).nullable(),
   /** The kinds of activity that an owner can pick, for a CRM that is connected with a key. */
   activity: z.array(z.object({ kind: activityKind, label: z.string(), chosen: z.boolean(), /** Is what was written copied too? null for a kind that has no text to copy. */ text: z.boolean().nullable() })).nullable(),
 });
@@ -391,6 +398,7 @@ export const API = {
   ...automationsApi,
   ...opsApi,
   ...assistantApi,
+  ...syncingApi,
 
   healthz: { method: "GET", path: "/healthz", access: "public", returns: z.object({ ok: z.boolean(), version: z.string() }) },
 } as const;

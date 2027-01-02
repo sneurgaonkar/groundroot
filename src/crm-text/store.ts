@@ -6,6 +6,7 @@
 // Here the texts are in the main database and their search in the SEARCH
 // database. The search holds copies. What is shown always comes from the main
 // database, so a deleted text can't come back through a copy.
+import { dealIsThere } from "../metrics/left-out.ts";
 import { matchText } from "../ask/match.ts";
 import { textFlag, type TextKind } from "../connectors/types.ts";
 import { newId } from "../core/ids.ts";
@@ -52,7 +53,7 @@ export type CrmTextStore = {
 };
 
 /** Is the text of this kind still turned on, and does an email still belong to a deal? For `a`, a row of activities. It is part of each question, so nothing else can forget to ask it. */
-const HAS_DEAL = "EXISTS (SELECT 1 FROM deals d WHERE d.id = a.deal_id AND d.deleted_at IS NULL)";
+const HAS_DEAL = `EXISTS (SELECT 1 FROM deals d WHERE d.id = a.deal_id AND ${dealIsThere("d")})`;
 const WANTED = `(EXISTS (SELECT 1 FROM sources s JOIN json_each(s.activity_kinds) k WHERE s.id = a.source_id AND k.value = a.kind || '_text') AND (a.kind <> 'email' OR ${HAS_DEAL}))`;
 
 /** The row in `sync_cursors` that says that all texts of a kind came in. Without it, the next sync reads the whole kind again. */

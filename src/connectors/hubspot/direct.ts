@@ -4,6 +4,7 @@ import { AppError } from "../../core/errors.ts";
 import { send, throwIfBusy } from "../send.ts";
 import { stateOf } from "../status.ts";
 import { MissingRight, TryAgain, type Connector, type ConnectionSettings } from "../types.ts";
+import { ROLE_FIELD } from "./map.ts";
 import type { HubspotApi, HubspotObject, ListQuery } from "./read.ts";
 
 // HubSpot names its versions by date, and supports each for at least 18 months.
@@ -36,6 +37,9 @@ export function directApi(settings: ConnectionSettings): HubspotApi {
     list: (object, query) => ask(settings, object, `/crm/objects/${VERSION}/${object}?${toQuery(query)}`),
     search: (object) => ask(settings, object, `/crm/objects/${VERSION}/${object}/search`, { limit: 1, properties: ["hs_object_id"], filterGroups: [] }),
     newContacts: (question) => ask(settings, "contacts", `/crm/objects/${VERSION}/contacts/search`, question),
+    // A contact that was deleted meanwhile is named as an error beside the others.
+    roles: (ids) => ask(settings, "contacts", `/crm/objects/${VERSION}/contacts/batch/read`, { properties: [ROLE_FIELD], inputs: ids.map((id) => ({ id })) }, true),
+    fields: (object) => ask(settings, object, `/crm/properties/${VERSION}/${object}`),
     pipelines: () => ask(settings, "deals", `/crm/pipelines/${VERSION}/deals`),
     owners: (query) => ask(settings, null, `/crm/owners/${VERSION}?${new URLSearchParams(query)}`),
     // Forms have no dated version yet. HubSpot supports this older one until September 2027.

@@ -1,9 +1,9 @@
 // What we already hold about a deal's past. Some tools tell the past of only one
 // deal at a time, so asking for all of them every night would use up a company's
 // limit. What is saved here doesn't have to be asked for again.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { dealEvents, deals } from "../db/schema.ts";
+import { dealEvents, dealPeople, deals } from "../db/schema.ts";
 import type { DealChange } from "./types.ts";
 
 export type KnownPast = { /** When we last read this deal. */ readAt: Date; /** Oldest first, with the names of stages and owners. */ changes: DealChange[] };
@@ -26,4 +26,12 @@ export async function knownPast(db: Db, sourceId: string, ids: readonly string[]
 export function withNewest(changes: readonly DealChange[], refs: { stage: string | null; owner: string | null }): DealChange[] {
   const last = { stage: changes.findLastIndex(({ field }) => field === "stage"), owner: changes.findLastIndex(({ field }) => field === "owner") };
   return changes.map((one, i) => ((one.field === "stage" || one.field === "owner") && i === last[one.field] && one.value !== null && !one.ref ? { ...one, ref: refs[one.field] } : one));
+}
+
+/** How many people we have on each deal from the tool. A deal without any isn't in it. */
+export async function knownLinks(db: Db, sourceId: string, ids: readonly string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.select({ id: deals.externalId, people: count() }).from(dealPeople).innerJoin(deals, eq(deals.id, dealPeople.dealId))
+    .where(and(eq(deals.sourceId, sourceId), inArray(deals.externalId, [...ids]), eq(dealPeople.inCrm, true))).groupBy(deals.externalId);
+  return new Map(rows.map(({ id, people }) => [id, people]));
 }

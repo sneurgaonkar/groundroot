@@ -34,6 +34,7 @@ import { tidyPosthogKey } from "./posthog/key.ts";
 import { slackConnector, tidySlackAddress } from "./slack/index.ts";
 import { sheetConnector } from "./sheets/index.ts";
 import { teamsConnector, tidyTeamsAddress } from "./teams/index.ts";
+import { readSyncRules } from "./sync-rules.ts";
 import { TOOLS } from "./tools.ts";
 import { zoomConnector } from "./zoom/index.ts";
 import { tidyZoomKey } from "./zoom/key.ts";
@@ -71,10 +72,10 @@ export const openConnector: OpenConnector = async (context, source) => {
 function direct(context: ConnectorContext, kind: ToolKind, settings: ConnectionSettings, source: SourceRow): Omit<Connector, "describeAccess"> {
   const { db } = context;
   if (TOOLS[kind].sheet) return sheetConnector(context, { id: source.id, kind }, settings);
-  if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings)) };
-  if (kind === "salesforce") return salesforceConnector(db, settings);
-  if (kind === "attio") return attioConnector(db, settings, source.id);
-  if (kind === "pipedrive") return pipedriveConnector(db, settings, source.id);
+  if (kind === "hubspot") return { ...directLine(settings), read: hubspotReads(db, directApi(settings), readSyncRules(source.syncRulesJson)) };
+  if (kind === "salesforce") return salesforceConnector(db, settings, undefined, readSyncRules(source.syncRulesJson));
+  if (kind === "attio") return attioConnector(db, settings, source.id, readSyncRules(source.syncRulesJson));
+  if (kind === "pipedrive") return pipedriveConnector(db, settings, source.id, readSyncRules(source.syncRulesJson));
   if (GOOGLE.includes(kind)) return googleConnector(kind as GoogleKind, settings);
   if (kind === "fireflies") return firefliesConnector(settings);
   if (kind === "fathom") return fathomConnector(settings);

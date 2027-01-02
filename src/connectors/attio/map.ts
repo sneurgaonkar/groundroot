@@ -5,7 +5,8 @@ import { channelOf } from "../channels.ts";
 import { domainFrom } from "../csv/convert.ts";
 import { stageOutcome } from "../csv/values.ts";
 import { minorUnits } from "../money.ts";
-import { instantText, shortText } from "../records.ts";
+import { countryName, dayText, instantText, shortText } from "../records.ts";
+import type { PickedField } from "../sync-rules.ts";
 import type { DealChange } from "../types.ts";
 import type { AttioRecord, Member, Status, Value } from "./call.ts";
 import type { Attribute, FieldOf } from "./fields.ts";
@@ -21,6 +22,13 @@ export const refOf = (item: unknown): string | null => { const id = (item as Att
 export const first = ({ values }: AttioRecord, slug: string | undefined): Value | undefined => (slug ? values[slug]?.[0] : undefined);
 /** The words in a text, a select or a status. */
 const wordsOf = (value: Value | undefined): string | null => shortText(value?.value ?? (value?.option as Inner)?.title ?? (value?.status as Inner)?.title);
+/** For a field that an owner picked. All answers, if there are several. null where it is empty, and undefined where there is no such attribute. */
+export function rawOf(item: unknown, { name, type }: PickedField, all: readonly Attribute[]): unknown {
+  if (!all.some(({ slug }) => slug === name)) return undefined;
+  const values = (item as AttioRecord).values[name] ?? [];
+  if (type === "choice" || type === "text") return values.map(wordsOf).filter(Boolean).join(", ") || null;
+  return values[0]?.value ?? values[0]?.currency_value ?? null;
+}
 const linked = (value: Value | undefined): string | null => (isRecordId(value?.target_record_id) ? value.target_record_id : null);
 const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 /** A day without a time starts at midnight where the company is, as in a file. */
@@ -32,13 +40,18 @@ const dayOf = (value: Value | undefined, zone: string): string | null => {
 /** The colleague in an actor. Attio itself, an app or a token is none. */
 export const memberIn = (value: Value | undefined): string | null => (value?.referenced_actor_type === "workspace-member" ? shortText(value.referenced_actor_id) : null);
 
-export function toCompany(item: unknown, fields: Fields<"companies">): object {
+/** Where the company has no region of its own, the country of its address. */
+const countryOf = (one: AttioRecord): string | null => countryName(shortText(first(one, "primary_location")?.country_code));
+
+export function toCompany(item: unknown, fields: Fields<"companies">, zone: string): object {
   const one = item as AttioRecord;
   const name = first(one, "name")?.value, domain = domainFrom(shortText(first(one, "domains")?.domain) ?? ""), employees = first(one, fields.employees?.slug)?.value;
   return {
     externalId: refOf(one), name: name == null || name === "" ? domain ?? "Unnamed company" : typeof name === "string" ? shortText(name) : name, domain,
     // Not worth losing a company over.
     employees: Number.isSafeInteger(employees) && Number(employees) >= 0 ? employees : null, segment: wordsOf(first(one, fields.segment?.slug)),
+    ownerExternalId: memberIn(first(one, fields.owner?.slug)), region: wordsOf(first(one, fields.region?.slug)) ?? countryOf(one),
+    contractStartsOn: dayText(dayOf(first(one, fields.contractStart?.slug), zone)), renewsOn: dayText(dayOf(first(one, fields.renewal?.slug), zone)),
   };
 }
 
@@ -50,6 +63,9 @@ export function toContact(item: unknown, fields: Fields<"people">, zone: string)
     source: channelOf(wordsOf(first(one, fields.source?.slug))), campaign: wordsOf(first(one, fields.campaign?.slug)),
     // Attio adds everyone it finds in a connected mailbox or calendar by itself. They wrote to someone, which doesn't make them a new lead.
     createdByImport: first(one, "created_by")?.referenced_actor_type === "system", mergedFrom: [],
+    jobTitle: shortText(first(one, "job_title")?.value), ownerExternalId: memberIn(first(one, fields.owner?.slug)),
+    // Without a field for it, Attio can't tell. Then whatever a file said before stays.
+    optedOut: fields.optedOut ? first(one, fields.optedOut.slug)?.value === true : undefined,
   };
 }
 
@@ -115,6 +131,9 @@ export function toDeal(item: unknown, fields: Fields<"deals">, ends: ReadonlyMap
     amount: moneyOf(value, about.currency), currency: currencyOf(value, about.currency), createdAt,
     closedAt: ended.isOpen ? null : (cameClosed ? momentOf(close, about.timeZone) : null) ?? reached, closeDate: dayOf(close, about.timeZone),
     source: channelOf(wordsOf(first(one, fields.source?.slug))), ...ended,
+    closeReason: ended.isOpen ? null : wordsOf(first(one, (ended.isWon ? fields.wonReason : fields.lostReason)?.slug)),
+    // Attio has no buying roles.
+    people: one.values.associated_people && [...new Set(one.values.associated_people.flatMap((value) => linked(value) ?? []))].map((contactExternalId) => ({ contactExternalId, role: null })),
     history: history.toSorted((a, b) => Date.parse(a.happenedAt) - Date.parse(b.happenedAt)),
   };
 }

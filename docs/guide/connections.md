@@ -76,6 +76,7 @@ It is read again every night.
 - OpenAI, Anthropic and Perplexity charge you per question. Nothing is asked until an owner switches it on under **Signals**, **AI answers**.
 - Files don't update by themselves. A Google Sheet does, each night.
 - **Late** means nothing new came in when it should have. Press **Sync now**.
+- An owner can choose how often a tool syncs and what of a CRM counts, under **Manage**, **Sync settings**. [The steps for each tool](../connect.md) say how.
 - We haven't tried Google Ads with a real account yet, nor Google Sheets with a real sheet.
 
 ## More

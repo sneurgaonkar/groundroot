@@ -2,6 +2,7 @@
 // totals by channel, campaign or search come back.
 import { sql, type SQL } from "drizzle-orm";
 import { spansOf, type Cursor } from "./deals.ts";
+import { leadsFrom } from "./left-out.ts";
 import type { Span } from "./periods.ts";
 import { comesFrom, type Picked } from "./sources.ts";
 import type { MetricsContext, Period, SplitKind } from "./types.ts";
@@ -23,11 +24,11 @@ export const leadSums = ({ db }: Read, sourceId: string, date: LeadDate, spans: 
   with ${spansOf("spans", spans)}
   select s.i, coalesce(${leadLabel(by)}, '') as label, sum(not l.created_by_import) as counted, sum(l.created_by_import) as imported
   from spans s cross join leads l on l.${dateOf(date)} >= s.f and l.${dateOf(date)} < s.t
-  where +l.source_id = ${sourceId} group by 1, 2`);
+  where +l.source_id = ${sourceId} and l.created_on >= ${leadsFrom(sourceId)} group by 1, 2`);
 
 /** With the plus sign too, so that it takes the first one by date and doesn't sort them all. */
 export const firstLead = async ({ db }: Read, sourceId: string): Promise<number | null> =>
-  (await db.get<{ at: number } | undefined>(sql`select created_on as at from leads where +source_id = ${sourceId} order by created_on limit 1`))?.at ?? null;
+  (await db.get<{ at: number } | undefined>(sql`select created_on as at from leads where +source_id = ${sourceId} and created_on >= ${leadsFrom(sourceId)} order by created_on limit 1`))?.at ?? null;
 
 export type Row = { id: string; title: string; detail: string | null; at: number | string; value: number; total: number };
 
@@ -35,7 +36,7 @@ export type Row = { id: string; title: string; detail: string | null; at: number
 export const leadRows = ({ db }: Read, sourceId: string, date: LeadDate, span: Span, page: { label?: string; imports: boolean; after: Cursor | null; size: number }): Promise<Row[]> => {
   const { label, imports, after, size } = page;
   const on = dateOf(date);
-  const which = sql`l.source_id = ${sourceId} and l.${on} >= ${span.from} and l.${on} < ${span.to}
+  const which = sql`l.source_id = ${sourceId} and l.${on} >= ${span.from} and l.${on} < ${span.to} and l.created_on >= ${leadsFrom(sourceId)}
     ${imports ? sql`` : sql`and not l.created_by_import`} ${label === undefined ? sql`` : sql`and coalesce(l.source, '') = ${label}`}`;
   return db.all<Row>(sql`
   select l.id, coalesce(c.name, 'No company given') as title, l.campaign as detail, l.${on} as at, 1 as value, (select count(*) from leads l where ${which}) as total

@@ -9,6 +9,7 @@ export const JOBS: Record<string, Words> = {
   expire_crm_texts: { title: "Deleting old text from your CRM", does: "Deletes what was written in notes, meetings, calls and emails that are older than you chose to keep transcripts, and what you turned off." },
   sync_sources: { title: "Nightly sync", does: "Starts a sync of each connected tool. How each one went is in the list of runs." },
   sync_sources_monday: { title: "Monday sync", does: "The same as the nightly sync, an hour later on Mondays." },
+  sync_often: { title: "Hourly syncs", does: "Starts a sync of each tool that an owner set to every hour or every few hours, when its time has come." },
   save_weeks: { title: "Saving the finished weeks", does: "Counts the numbers of each week that is over, and keeps them." },
   search_by_meaning: { title: "Search by meaning", does: "Reads new quotes, so that a search also finds other words for the same thing." },
   check_facts: { title: "Nightly check of the facts", does: "Looks for facts that are due for a review or don't agree, and opens a question for each." },

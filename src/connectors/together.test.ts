@@ -24,7 +24,7 @@ async function send(method: string, path: string, body?: BodyInit, type = "appli
   expect(answer.error).toBeUndefined();
   return answer;
 }
-const page = async () => output.parse(await job.read({ db, env, now: new Date(), workspace: null as never, role: "owner" })).tools.find((tool) => tool.kind === "other_crm")!.connection;
+const page = async () => output.parse(await job.read({ db, env, now: new Date(), workspace: { timeZone: "America/New_York" } as never, role: "owner" })).tools.find((tool) => tool.kind === "other_crm")!.connection;
 
 beforeEach(async () => {
   await db.insert(workspace).values({ id: "workspace", name: "Quillmere Shifts" });

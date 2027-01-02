@@ -1,6 +1,6 @@
 // Starting a sync, or the removal of everything a source brought. The work
 // itself is in run.ts and remove.ts, and runs as a Workflow.
-import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, notExists, notLike, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNotNull, isNull, like, lte, max, notExists, notLike, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { NO_WRITES, routeOf, type SourceRow } from "../connectors/index.ts";
 import { readsSheet, syncs, TOOLS } from "../connectors/tools.ts";
@@ -13,6 +13,7 @@ import { jobs, sources, syncCursors, syncRuns } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { finishFailed, takeLock } from "../ops/locks.ts";
 import { DELETE, deleteLock, LOCK_MINUTES, SYNC, syncLock, type SyncParams } from "./locks.ts";
+import { isDue } from "./often.ts";
 import { LABELS, STOPPED_PARTWAY } from "./words.ts";
 
 export { deleteLock, syncLock, type SyncParams } from "./locks.ts";
@@ -78,15 +79,21 @@ export async function startDelete(env: Env, db: Db, sourceId: string, now = new 
   }
 }
 
-/** Starts a sync for every tool that syncs by itself. One that can't start doesn't stop the others. `only` picks one kind of tool. */
-export const syncAll = (env: Env, db: Db, now: Date, only?: ToolKind): Promise<void> => startEach(env, db, now, (source) => !only || source.kind === only);
+/** Starts those that an owner set to every hour or every few hours, once their time has come. One of these reads activity too. */
+export async function syncOften(env: Env, db: Db, now: Date): Promise<void> {
+  const last = new Map((await db.select({ id: syncRuns.sourceId, at: max(syncRuns.started) }).from(syncRuns).innerJoin(sources, eq(sources.id, syncRuns.sourceId)).where(gt(sources.syncHours, 0)).groupBy(syncRuns.sourceId)).map(({ id, at }) => [id, at?.getTime() ?? null]));
+  await startEach(env, db, now, (source) => isDue(source.syncHours, last.get(source.id) ?? null, now));
+}
+
+/** Starts a sync for every tool that syncs by itself. An owner can set one to only by hand. One that can't start doesn't stop the others. `only` picks one kind of tool. */
+export const syncAll = (env: Env, db: Db, now: Date, only?: ToolKind): Promise<void> => startEach(env, db, now, (source) => source.syncHours !== 0 && (!only || source.kind === only));
 /** In the early evening too, so that the briefs for tomorrow know what moved today. */
-export const syncCalendars = (env: Env, db: Db, now: Date): Promise<void> => startEach(env, db, now, (source) => isCalendar(source.kind));
+export const syncCalendars = (env: Env, db: Db, now: Date): Promise<void> => startEach(env, db, now, (source) => source.syncHours === null && isCalendar(source.kind));
 /** Signups come in every few hours too. PostHog is asked for all of them again, which is two questions for a small product. */
-export const syncSignups = (env: Env, db: Db, now: Date): Promise<void> => syncAll(env, db, now, "posthog");
+export const syncSignups = (env: Env, db: Db, now: Date): Promise<void> => startEach(env, db, now, (source) => source.syncHours === null && source.kind === "posthog");
 /** The same during the day, for the activity that an owner picked. */
 export const syncActivity = (env: Env, db: Db, now: Date): Promise<void> =>
-  startEach(env, db, now, (source) => TOOLS[source.kind as ToolKind].activity !== undefined && (source.activityKinds ?? []).length > 0, "activity");
+  startEach(env, db, now, (source) => source.syncHours === null && TOOLS[source.kind as ToolKind].activity !== undefined && (source.activityKinds ?? []).length > 0, "activity");
 
 async function startEach(env: Env, db: Db, now: Date, wanted: (source: SourceRow) => boolean, only?: SyncParams["only"]): Promise<void> {
   const connected = await db.select().from(sources).where(eq(sources.status, "connected"));

@@ -4,13 +4,14 @@ import { AppError } from "../../core/errors.ts";
 import { getWorkspace } from "../../core/settings.ts";
 import type { Db } from "../../db/index.ts";
 import { reader } from "../reader.ts";
+import { offered, pickedFields, pickedLack, withPicked, type FieldObject, type PickedField, type SyncRules } from "../sync-rules.ts";
 import { collect } from "../records.ts";
 import { stateOf } from "../status.ts";
 import { companyRecord, contactRecord, dealRecord, MissingRight, ownerRecord, pipelineRecord, type Connector, type ConnectionSettings, type ContactRecord, type ObjectName, type Page } from "../types.ts";
 import { activityReads } from "./activity.ts";
 import { every, howMany, idOf, moment, part, quoted } from "./ask.ts";
 import { checkAll, checkObject, NotVisible, salesforceApi, type Row, type SalesforceApi } from "./call.ts";
-import { NEEDED, type MainObject } from "./fields.ts";
+import { NEEDED, noObject, OPTIONAL, ownFields, type MainObject } from "./fields.ts";
 import { shortId } from "./ids.ts";
 import { link, refOf, toCompany, toContact, toDeal, toOwner, toPipeline } from "./map.ts";
 
@@ -20,7 +21,7 @@ const fieldsOf = (object: MainObject): string[] => Object.keys(NEEDED[object].fi
 const OPEN_LEADS = "IsConverted = false";
 type Position = { position: string | null };
 
-export function salesforceConnector(db: Db, settings: ConnectionSettings, now: () => Date = () => new Date()): Omit<Connector, "describeAccess"> {
+export function salesforceConnector(db: Db, settings: ConnectionSettings, now: () => Date = () => new Date(), rules: SyncRules = {}): Omit<Connector, "describeAccess"> {
   const api = salesforceApi(settings);
   const check = () => checkAll(api);
   let workspace: ReturnType<typeof getWorkspace> | undefined;
@@ -38,19 +39,39 @@ export function salesforceConnector(db: Db, settings: ConnectionSettings, now: (
   }
   const pageOf = (object: MainObject, fields: readonly string[], position: string | null, where: readonly string[] = []) => naming(object, () => part(api, { fields, from: object, where }, position, PAGE));
 
+  const visible = new Map<MainObject, ReadonlySet<string>>();
+  /** With the fields that aren't needed, as far as the user sees them. Salesforce refuses a whole question over one of them, so only then is each looked up. */
+  async function withOptional(object: MainObject, position: string | null, where: readonly string[] = [], more: readonly string[] = []) {
+    const picks = object === "Account" ? pickedFields("companies", rules).map(({ name }) => [name, "picked_companies"]) : [];
+    const wanted = [...Object.entries(OPTIONAL[object]), ...picks] as [string, string][];
+    const ask = (own: readonly string[]) => part(api, { fields: [...fieldsOf(object), ...more, ...own], from: object, where }, position, PAGE);
+    try {
+      if (!visible.has(object)) return { ...(await ask(wanted.map(([field]) => field))), lacks: [] };
+    } catch (error) {
+      if (!(error instanceof NotVisible)) throw error;
+      visible.set(object, await checkObject(api, object));
+    }
+    const seen = visible.get(object)!;
+    const page = await naming(object, () => ask(wanted.flatMap(([field]) => (seen.has(field) ? [field] : []))));
+    return { ...page, lacks: [...new Set(wanted.flatMap(([field, lack]) => (seen.has(field) ? [] : [lack])))] };
+  }
+  /** undefined if the user may not see it. A field that takes several answers has them with a semicolon between them. */
+  const rawOf = (item: unknown, { name, type }: PickedField) => { const value = (item as Row)[name]; return type === "choice" && typeof value === "string" ? value.split(";").filter(Boolean).join(", ") : value; };
+  const withOwn = async (object: FieldObject, make: (item: unknown) => object | null) => { const { timeZone } = await space(); return (item: unknown) => withPicked(object, rules, make(item), (one) => rawOf(item, one), timeZone); };
+
   /** `createdSince` leaves everyone else out. The places are IDs, which only grow, so someone new can't move the pages. */
   async function contacts({ position, createdSince }: Position & { createdSince?: string }): Promise<Page<ContactRecord>> {
     const { timeZone } = await space();
     const isNew = createdSince ? [`CreatedDate >= ${moment(createdSince)}`] : [];
     const [kind, at] = position === null ? ["lead", null] : [position.slice(0, position.indexOf(":")), position.slice(position.indexOf(":") + 1) || null];
     if (kind === "lead") {
-      const { rows, next } = await pageOf("Lead", fieldsOf("Lead"), at, [OPEN_LEADS, ...isNew]);
+      const { rows, next, lacks } = await withOptional("Lead", at, [OPEN_LEADS, ...isNew]);
       const merged = await mergedInto(api, "Lead", rows.map(idOf));
       const make = (item: unknown) => toContact({ ...(item as Row), AccountId: null }, timeZone, [], merged.get(shortId(idOf(item as Row))));
-      return { ...collect(rows, contactRecord, make, refOf), next: next ? `lead:${next}` : "contact:" };
+      return { ...collect(rows, contactRecord, make, refOf), next: next ? `lead:${next}` : "contact:", lacks };
     }
     if (kind !== "contact") throw new AppError("tool_bad_answer");
-    const { rows, next } = await pageOf("Contact", fieldsOf("Contact"), at, isNew);
+    const { rows, next, lacks } = await withOptional("Contact", at, isNew);
     const merged = await mergedInto(api, "Contact", rows.map(idOf));
     // A lead that became a contact which was merged later may still name the old one.
     const nowIn = new Map([...rows.map((one) => [shortId(idOf(one)), shortId(idOf(one))] as const), ...[...merged].flatMap(([id, old]) => old.map((one) => [one, id] as const))]);
@@ -65,24 +86,26 @@ export function salesforceConnector(db: Db, settings: ConnectionSettings, now: (
       const id = shortId(idOf(item as Row)), mine = leads.get(id) ?? [];
       return toContact(item, timeZone, mine, [...(merged.get(id) ?? []), ...mine.map(idOf)]);
     };
-    return { ...collect(rows, contactRecord, make, refOf), next: next && `contact:${next}` };
+    return { ...collect(rows, contactRecord, make, refOf), next: next && `contact:${next}`, lacks };
   }
 
   async function deals({ position }: Position) {
     const about = await space();
     // Only an account with several currencies has this field.
     const seen = await checkObject(api, "Opportunity");
-    const { rows, next } = await pageOf("Opportunity", [...fieldsOf("Opportunity"), ...(seen.has("CurrencyIsoCode") ? ["CurrencyIsoCode"] : [])], position);
+    const { rows, next } = await pageOf("Opportunity", [...fieldsOf("Opportunity"), ...(seen.has("CurrencyIsoCode") ? ["CurrencyIsoCode"] : []), ...pickedFields("deals", rules).flatMap(({ name }) => (seen.has(name) ? [name] : []))], position);
     const where = [`OpportunityId IN ${quoted(rows.map(idOf))}`];
-    const [history, owners] = rows.length === 0 ? [[], []] : await Promise.all([
+    const [history, owners, people] = rows.length === 0 ? [[], [], []] : await Promise.all([
       naming("Opportunity", () => every(api, { fields: ["OpportunityId", "StageName", "Amount", "CloseDate", "CreatedDate"], from: "OpportunityHistory", where })),
       orNothing(every(api, { fields: ["OpportunityId", "OldValue", "NewValue", "CreatedDate"], from: "OpportunityFieldHistory", where: [...where, "Field = 'Owner'"] })),
+      every(api, { fields: ["OpportunityId", "ContactId", "Role"], from: "OpportunityContactRole", where }).catch((error: unknown) => { if (error instanceof NotVisible) return null; throw error; }),
     ]);
+    const peopleOf = people && byLink(people, "OpportunityId");
     const historyOf = byLink(history, "OpportunityId");
     // Each change stands there twice, once with the names and once with the IDs.
     const ownersOf = byLink(owners.filter((row) => link(row.NewValue)?.startsWith("005")), "OpportunityId");
-    const make = (item: unknown) => { const id = shortId(idOf(item as Row)); return toDeal(item, about, historyOf.get(id) ?? [], ownersOf.get(id) ?? [], now()); };
-    return { ...collect(rows, dealRecord, make, refOf), next };
+    const make = (item: unknown) => { const id = shortId(idOf(item as Row)); return toDeal(item, about, historyOf.get(id) ?? [], ownersOf.get(id) ?? [], peopleOf && (peopleOf.get(id) ?? []), now()); };
+    return { ...collect(rows, dealRecord, await withOwn("deals", make), refOf), next, lacks: [...(people ? [] : ["deals_people"]), ...pickedLack("deals", rules, (name) => seen.has(name))] };
   }
 
   const optional = async <T>(work: Promise<T>): Promise<T> => work.catch((error: unknown) => { throw error instanceof NotVisible ? new MissingRight() : error; });
@@ -98,8 +121,8 @@ export function salesforceConnector(db: Db, settings: ConnectionSettings, now: (
     status: () => stateOf(check),
     read: reader({
       "companies.page": async ({ position }) => {
-        const { rows, next } = await pageOf("Account", fieldsOf("Account"), position);
-        return { ...collect(rows, companyRecord, toCompany, refOf), next };
+        const { rows, next, lacks } = await withOptional("Account", position);
+        return { ...collect(rows, companyRecord, await withOwn("companies", toCompany), refOf), next, lacks };
       },
       "contacts.page": contacts,
       "deals.page": deals,
@@ -113,6 +136,10 @@ export function salesforceConnector(db: Db, settings: ConnectionSettings, now: (
         return { ...collect(rows, ownerRecord, toOwner, refOf), next };
       },
       ...activityReads(api, async () => (await space()).timeZone),
+      fields: async () => {
+        const [companies, deals] = await Promise.all((["Account", "Opportunity"] as const).map(async (object) => { const all = await api.about(object); if (!all) throw new AppError(noObject(object)); return offered("salesforce", ownFields(object, all)); }));
+        return { companies: companies!, deals: deals! };
+      },
       count: async ({ object }) => (await COUNTED[object]?.()) ?? null,
     }),
     // Only Salesforce can end the app. The access note tells the owner where.

@@ -1,6 +1,7 @@
 // Accounts that suddenly get active. Everything our tools know a company did
 // in seven days, next to the eight weeks before. The rule is a simple one that
 // can be said in a sentence, and it stays quiet when the numbers are small.
+import { leadCounts } from "./left-out.ts";
 import { sql } from "drizzle-orm";
 import { addDays, daysBetween, localDay } from "../core/dates.ts";
 import { SAMPLE_PREFIX } from "../db/schema.ts";
@@ -40,7 +41,7 @@ const events = (sample: boolean) => {
   const mine = sql.raw(`GLOB '${SAMPLE_PREFIX}*'`);
   const which = sample ? sql`` : sql` not`;
   return sql`
-    select company_id as company, 'lead' as kind, created_on as at, id as ref from leads where company_id is not null and not created_by_import and company_id${which} ${mine}
+    select company_id as company, 'lead' as kind, created_on as at, id as ref from leads where company_id is not null and not created_by_import and ${sql.raw(leadCounts())} and company_id${which} ${mine}
     union all select company_id, 'call', started_at, id from calls where company_id is not null and company_id${which} ${mine}
     union all select company_id, 'meeting', starts_at, id from meetings where company_id is not null and company_id${which} ${mine}
     union all select d.company_id, 'deal', min(e.happened_at), d.id from deal_events e join deals d on d.id = e.deal_id

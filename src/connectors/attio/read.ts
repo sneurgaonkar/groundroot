@@ -5,13 +5,14 @@ import { getWorkspace } from "../../core/settings.ts";
 import type { Db } from "../../db/index.ts";
 import { knownPast, withNewest, type KnownPast } from "../known.ts";
 import { reader } from "../reader.ts";
+import { offered, pickedLack, withPicked, type FieldObject, type SyncRules } from "../sync-rules.ts";
 import { collect } from "../records.ts";
 import { stateOf } from "../status.ts";
 import { companyRecord, contactRecord, dealRecord, MissingRight, ownerRecord, pipelineRecord, type Connector, type ConnectionSettings, type DealChange, type DealRecord, type Page } from "../types.ts";
 import { activityReads } from "./activity.ts";
 import { attioApi, checkScopes, NotThere, type AttioRecord } from "./call.ts";
-import { findFields, type Attribute } from "./fields.ts";
-import { AT_ONCE_MS, endings, first, memberIn, refOf, startedAt, toChanges, toCompany, toContact, toDeal, toOwner, toPipeline } from "./map.ts";
+import { findFields, ownFields, type Attribute } from "./fields.ts";
+import { AT_ONCE_MS, endings, first, memberIn, rawOf, refOf, startedAt, toChanges, toCompany, toContact, toDeal, toOwner, toPipeline } from "./map.ts";
 import { pageFrom } from "./page.ts";
 
 /** Attio sends everything it knows of a record, so more would be a very large answer. */
@@ -22,7 +23,7 @@ const DEALS = 50;
 const AT_ONCE = 5;
 type Position = { position: string | null };
 
-export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = ""): Omit<Connector, "describeAccess"> {
+export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = "", rules: SyncRules = {}): Omit<Connector, "describeAccess"> {
   const api = attioApi(settings);
   let workspace: ReturnType<typeof getWorkspace> | undefined;
   const space = () => (workspace ??= getWorkspace(db));
@@ -48,6 +49,9 @@ export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = 
   }
   const missing = (prefix: string, fields: Record<string, Attribute | null>, names: readonly string[]) => names.filter((name) => !fields[name]).map((name) => `${prefix}_${name}`);
 
+  const withOwn = (object: FieldObject, all: readonly Attribute[], make: (item: unknown) => object, zone: string) => (item: unknown) => withPicked(object, rules, make(item), (one) => rawOf(item, one, all), zone);
+  const goneOf = (object: FieldObject, all: readonly Attribute[]) => pickedLack(object, rules, (name) => all.some(({ slug }) => slug === name));
+
   async function deals({ position }: Position): Promise<Page<DealRecord>> {
     const about = await space();
     const [all, stages, { rows, next }] = await ofDeals(() => Promise.all([api.attributes("deals"), api.stages(), pageFrom(api, "deals", position, DEALS)]));
@@ -57,7 +61,7 @@ export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = 
     const pasts = await inTurns(rows, AT_ONCE, (one) => needed(() => pastOf(one, fields.closeDate, known.get(one.id.record_id))));
     const pastOfRow = new Map(rows.map((one, i) => [one, pasts[i]!]));
     const make = (item: unknown) => toDeal(item, fields, ends, about, pastOfRow.get(item as AttioRecord)!);
-    return { ...collect(rows, dealRecord, make, refOf), next, asked: asks, lacks: missing("deals", fields, ["closeDate", "source"]) };
+    return { ...collect(rows, dealRecord, withOwn("deals", all, make, about.timeZone), refOf), next, asked: asks, lacks: [...missing("deals", fields, ["closeDate", "source"]), ...goneOf("deals", all)] };
 
     /** Only what we don't have yet is asked for. Each value says since when it has been so, and that tells. */
     async function pastOf(one: AttioRecord, closeDate: Attribute | null, saved: KnownPast | undefined): Promise<DealChange[]> {
@@ -85,9 +89,11 @@ export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = 
     status: () => stateOf(check),
     read: reader({
       "companies.page": async ({ position }) => {
+        const { timeZone } = await space();
         const [all, { rows, next }] = await needed(() => Promise.all([api.attributes("companies"), pageFrom(api, "companies", position, PAGE)]));
         const fields = findFields("companies", all);
-        return { ...collect(rows, companyRecord, (item) => toCompany(item, fields), refOf), next };
+        const lacks = goneOf("companies", all);
+        return { ...collect(rows, companyRecord, withOwn("companies", all, (item) => toCompany(item, fields, timeZone), timeZone), refOf), next, ...(lacks.length > 0 && { lacks }) };
       },
       "contacts.page": async ({ position, createdSince }: Position & { createdSince?: string }) => {
         const { timeZone } = await space();
@@ -102,6 +108,12 @@ export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = 
       },
       "owners.page": async () => ({ ...collect(await api.members(), ownerRecord, toOwner, (item) => (item as { id: { workspace_member_id: string } }).id.workspace_member_id), next: null }),
       ...activityReads(api, async () => (await space()).timeZone),
+      // Deals are off in Attio until an admin turns them on.
+      fields: async () => {
+        const hasDeals = (await needed(() => api.objects())).includes("deals");
+        const [companies, deals] = await needed(() => Promise.all([api.attributes("companies"), hasDeals ? api.attributes("deals") : []]));
+        return { companies: offered("attio", ownFields(companies)), deals: offered("attio", ownFields(deals)) };
+      },
       // Attio doesn't say how many there are.
       count: async () => null,
     }),

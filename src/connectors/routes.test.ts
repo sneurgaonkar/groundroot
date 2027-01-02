@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { API, nextStep } from "../core/contract.ts";
 import { buildApp, type Role } from "../core/http.ts";
 import { openDb } from "../db/index.ts";
-import { appErrors, auditEvents, companies, dailyMetrics, jobs, metricSnapshots, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { appErrors, auditEvents, changes, companies, dailyMetrics, deals, jobs, metricSnapshots, pipelines, signups, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { job } from "../modules/connections/job.ts";
 import { output } from "../modules/connections/output.ts";
 import { getToken, tidyGoogleKey } from "./google/key.ts";
@@ -59,7 +59,7 @@ const choose = (id: string, choiceId: string, brandWords?: string[]) => send("PO
 const codeOf = async (answer: ReturnType<typeof send>) => (await answer).body.error?.code;
 const only = async () => { const rows = await db.select().from(sources); expect(rows).toHaveLength(1); return { row: rows[0]!, settings: await openSettings(env, rows[0]!) }; };
 const actions = async () => (await db.select().from(auditEvents).orderBy(sql`rowid`)).map(({ action, result }) => (result === "ok" ? action : `${action} ${result}`));
-const shown = async (kind: string) => output.parse(await job.read({ db, env, now: new Date(), workspace: null as never, role: "owner" })).tools.find((tool) => tool.kind === kind)!.connection;
+const shown = async (kind: string) => output.parse(await job.read({ db, env, now: new Date(), workspace: { timeZone: "America/New_York" } as never, role: "owner" })).tools.find((tool) => tool.kind === kind)!.connection;
 async function existing(kind: string, route: SourceRow["route"], settings: ConnectionSettings, more: Partial<typeof sources.$inferInsert> = {}) {
   await db.insert(sources).values({ id: "s1", kind, route, label: kind, status: "connected", allowedActions: [], lastOkAt: new Date(), secretEncrypted: await sealSettings(env, "s1", settings), ...more });
 }
@@ -77,7 +77,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "sheet", "sheetTabs", "sheetColumns", "saveSheet", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "sheet", "sheetTabs", "sheetColumns", "saveSheet", "saveActivityKinds", "crmFields", "saveCrmFields", "syncNow", "reloadDays", "disconnect", "sendTestNote", "syncSettings", "previewCounting", "saveSyncSettings"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -244,7 +244,7 @@ test("a wrong file or address is refused before anything is sent, and the answer
 
 test("only an owner sees the account's address, and nobody ever gets the key", async () => {
   await connect("google_analytics", "direct", FILE);
-  const asRole = async (role: Role) => JSON.stringify(await job.read({ db, env, now: new Date(), workspace: null as never, role }));
+  const asRole = async (role: Role) => JSON.stringify(await job.read({ db, env, now: new Date(), workspace: { timeZone: "America/New_York" } as never, role }));
   expect(await asRole("owner")).toContain(GOOGLE_EMAIL);
   for (const role of ["editor", "reader"] as const) expect(await asRole(role)).not.toContain(GOOGLE_EMAIL);
   expect(await asRole("owner")).not.toContain("PRIVATE");
@@ -830,4 +830,129 @@ test("an AI company: the key, then the model, and nothing is loaded or asked. Di
   expect(await codeOf(send("POST", `/api/connections/${row.id}/sync`))).toBe("nothing_to_sync");
   expect((await send("DELETE", `/api/connections/${row.id}?data=keep`)).status).toBe(200);
   expect((await db.select().from(sources))[0]).toMatchObject({ status: "disconnected", allowedActions: ["choices"] });
+});
+
+describe("fields of the company's own", () => {
+  const one = (name: string, type: string, warning: string | null = null) => ({ name, label: name.toUpperCase(), type, warning });
+  const LIST = { companies: [one("area", "choice"), one("ends", "date"), one("boss_email", "text", "personal"), ...Array.from({ length: 21 }, (_, i) => one(`c${i}`, "number"))], deals: [one("why", "text"), one("seats", "number")] };
+  const save = (body: object) => send("POST", "/api/connections/s1/fields", { uses: {}, companies: [], deals: [], sure: false, ...body });
+  const rules = async () => { const { rev, ...rest } = (await only()).row.syncRulesJson as Record<string, unknown>; return { rev: typeof rev, rest }; };
+  beforeEach(() => { outside.choices = LIST as never; });
+
+  test("an owner sees what the CRM has and where each value comes from now", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    const { body } = await send("GET", "/api/connections/s1/fields");
+    expect(body.uses).toMatchObject([{ use: "region", picked: "", auto: "The country of the company" }, { use: "contractStart", picked: "-", auto: null, fitsTypes: ["date"] }, { use: "renewal", picked: "-" }, { use: "lostReason", of: "deals", picked: "" }, { use: "wonReason", picked: "" }]);
+    expect(body.companies).toHaveLength(LIST.companies.length);
+  });
+
+  test("a choice is checked against the CRM's own list, saved with a new version, noted in the log, and a sync starts", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    expect((await save({ uses: { region: "area", renewal: "ends", contractStart: "-", wonReason: "-" }, companies: ["c1"], deals: ["seats", "seats"] })).status).toBe(200);
+    const picked = (name: string, type: string) => ({ name, label: name.toUpperCase(), type });
+    expect(await rules()).toEqual({ rev: "string", rest: { companies: { region: picked("area", "choice"), renewal: picked("ends", "date") }, deals: { wonReason: null }, extra: { companies: [picked("c1", "number")], deals: [picked("seats", "number")] } } });
+    expect(startSync).toHaveBeenCalledTimes(1);
+    expect(await actions()).toEqual(["connection.fields"]);
+    expect((await shown("hubspot"))!.fields).toEqual({ names: ["AREA", "ENDS", "C1", "SEATS"], gone: false });
+    const before = (await only()).row.syncRulesJson as { rev: string };
+    // No field for the renewal any more: what it brought has to go, so that is saved as "none".
+    expect((await save({ uses: { renewal: "-" } })).body).toEqual({ ok: true });
+    expect((await rules()).rest).toEqual({ companies: { renewal: null }, deals: {}, extra: { companies: [], deals: [] } });
+    expect(((await only()).row.syncRulesJson as { rev: string }).rev).not.toBe(before.rev);
+  });
+
+  test("what doesn't fit is refused and nothing is saved", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    expect(await codeOf(save({ companies: ["made_up"] }))).toBe("field_gone");
+    expect(await codeOf(save({ companies: ["why"] }))).toBe("field_gone");
+    expect((await save({ uses: { renewal: "area" } })).body.error.fields).toEqual({ renewal: "Pick a field that holds a date." });
+    expect((await save({ uses: { lostReason: "seats" } })).body.error.fields).toEqual({ lostReason: "Pick a field that holds text or a list." });
+    expect((await save({ companies: ["area; DROP"] })).status).toBe(400);
+    expect((await save({ companies: LIST.companies.slice(3).map(({ name }) => name) })).status).toBe(400);
+    expect((await save({ companies: ["boss_email"] })).body.error).toMatchObject({ code: "field_is_private", fields: { sure: expect.any(String) } });
+    expect([(await only()).row.syncRulesJson, startSync.mock.calls.length]).toEqual([null, 0]);
+    expect((await save({ companies: ["boss_email"], sure: true })).status).toBe(200);
+  });
+
+  test("a field that is taken away goes from every record at once, and the others stay", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    await save({ companies: ["c1", "c2"] });
+    await db.insert(companies).values([{ id: "a", sourceId: "s1", externalId: "1", name: "Alder", extraJson: { c1: 1, c2: 2 }, updatedAt: new Date() }, { id: "b", sourceId: "s1", externalId: "2", name: "Birch", extraJson: { c1: 1 }, updatedAt: new Date() }]);
+    await save({ companies: ["c2"] });
+    expect((await db.select({ extra: companies.extraJson }).from(companies).orderBy(companies.id)).map(({ extra }) => extra)).toEqual([{ c2: 2 }, null]);
+  });
+
+  test("only for a CRM that is connected with a key, and a sync that can't start is said", async () => {
+    await existing("ad_spend", "csv", {});
+    expect([await codeOf(send("GET", "/api/connections/s1/fields")), await codeOf(save({}))]).toEqual(["not_found", "not_found"]);
+    await db.update(sources).set({ kind: "attio" });
+    expect(await codeOf(save({}))).toBe("not_connected");
+    await db.update(sources).set({ route: "direct" });
+    startSync.mockRejectedValue(new Error("down"));
+    expect(await codeOf(save({ deals: ["seats"] }))).toBe("sync_choice_not_started");
+    expect((await rules()).rest).toMatchObject({ extra: { deals: [{ name: "seats" }] } });
+  });
+});
+
+describe("how a tool syncs", () => {
+  const PATH = "/api/connections/s1/syncing";
+  const EVERYTHING = { leads: true, deals: true, leaveOut: [] as string[], from: null as string | null };
+  const save = (hours: number | null, counting: typeof EVERYTHING | null = null, role: Role = "owner") => send("POST", PATH, { hours, counting }, role);
+  const look = async () => (await send("GET", PATH)).body;
+  beforeEach(async () => {
+    await db.insert(workspace).values({ id: "workspace", name: "Harbor Lane Software", timeZone: "America/New_York" });
+    await existing("hubspot", "direct", { key: "k" }, { label: "HubSpot" });
+    await db.insert(pipelines).values([{ id: "pl1", sourceId: "s1", externalId: "direct", name: "Direct", position: 0 }, { id: "pl2", sourceId: "s1", externalId: "partners", name: "Partners", position: 1 }] as never);
+    await db.insert(deals).values([1, 2, 3].map((n) => ({ id: `d${n}`, sourceId: "s1", externalId: `d${n}`, name: `Deal ${n}`, stage: "Demo", currency: "USD", amount: 100, createdOn: new Date("2026-12-01T12:00:00Z"), isOpen: true, isWon: false, pipelineId: n === 1 ? "pl1" : "pl2" })) as never);
+  });
+
+  test("it shows what is set, what can be picked, and the pipelines with their deals", async () => {
+    expect(await look()).toMatchObject({ hours: null, last: null, next: expect.any(String), counting: EVERYTHING, pipelines: [{ id: "direct", name: "Direct", deals: 1 }, { id: "partners", name: "Partners", deals: 2 }], options: [{ hours: null, reason: null }, { hours: 4, reason: null }, { hours: 1, reason: null }, { hours: 0, reason: null }] });
+  });
+
+  test("leaving a pipeline out is counted first, saved with one line in the list of changes, and can be taken back", async () => {
+    const counting = { ...EVERYTHING, leaveOut: ["partners"] };
+    expect((await send("POST", `${PATH}/preview`, counting)).body.changes).toEqual(["2 deals from the pipeline Partners will no longer count."]);
+    expect([await db.select().from(changes), (await only()).row.syncRulesJson]).toEqual([[], null]);
+    expect((await save(null, counting)).status).toBe(200);
+    // A second press changes nothing, and writes nothing.
+    await save(null, counting);
+    expect((await db.select().from(changes)).map(({ title, kind, origin }) => ({ title, kind, origin }))).toEqual([{ title: "What counts of HubSpot was changed. 2 deals from the pipeline Partners no longer count.", kind: "other", origin: "connections" }]);
+    expect((await look()).counting).toEqual(counting);
+    expect((await shown("hubspot"))!.leftOut[0]).toContain("the pipeline Partners");
+    await save(null, EVERYTHING);
+    expect([(await only()).row.syncRulesJson, (await db.select().from(deals)).every((row) => row.deletedAt === null), (await db.select().from(changes)).length]).toEqual([null, true, 2]);
+    expect(await actions()).toEqual(["connection.counting", "connection.counting"]);
+    // Nothing has to be read again for it.
+    expect(startSync).not.toHaveBeenCalled();
+  });
+
+  test("the day keeps its first moment when someone saves again, and a pipeline that isn't there is refused", async () => {
+    await save(null, { ...EVERYTHING, from: "2027-01-01" });
+    const rules = (await only()).row.syncRulesJson;
+    expect(rules).toEqual({ counts: { from: { day: "2027-01-01", at: Date.parse("2027-01-01T05:00:00Z") } } });
+    await db.update(workspace).set({ timeZone: "America/Los_Angeles" });
+    await save(4, { ...EVERYTHING, from: "2027-01-01" });
+    expect((await only()).row).toMatchObject({ syncRulesJson: rules, syncHours: 4 });
+    expect((await send("POST", `${PATH}/preview`, { ...EVERYTHING, leaveOut: ["elsewhere"] })).body.error.code).toBe("sync_pipeline_gone");
+    expect((await send("POST", `${PATH}/preview`, { ...EVERYTHING, from: "1999-01-01" })).body.error.fields.from).toBe("Enter a day after 1999.");
+  });
+
+  test("hours that the tool doesn't allow are refused, also without the page", async () => {
+    expect((await save(1)).status).toBe(200);
+    expect([(await only()).row.syncHours, await actions()]).toEqual([1, ["connection.sync_hours"]]);
+    await db.update(sources).set({ kind: "google_analytics" });
+    expect(await codeOf(save(4))).toBe("sync_too_often");
+    expect((await look()).options[1].reason).toContain("one total for each day");
+    expect((await look()).counting).toBeNull();
+    expect(await codeOf(save(0, EVERYTHING))).toBe("bad_input");
+    expect((await save(0)).status).toBe(200);
+    expect(await look()).toMatchObject({ hours: 0, next: null });
+  });
+
+  test("an owner who lost that role a moment ago changes nothing", async () => {
+    await db.update(user).set({ role: "editor" }).where(eq(user.id, "u-owner"));
+    expect(await codeOf(save(1, { ...EVERYTHING, deals: false }))).toBe("no_access");
+    expect([(await only()).row.syncHours, await db.select().from(changes), (await db.select().from(deals)).some((row) => row.deletedAt !== null)]).toEqual([null, [], false]);
+  });
 });

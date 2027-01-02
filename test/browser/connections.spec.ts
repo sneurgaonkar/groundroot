@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import { type Answers, connection, connectionsPage, EDITOR, expect, NEVER, REFUSED, Refusal, syncRun, test, WITH_CONNECTIONS } from "./mock.ts";
 import { missingHelp } from "../../src/modules/connections/ways.ts";
-import { dark } from "./looks.ts";
+import { dark, looksRight } from "./looks.ts";
 
 const session = WITH_CONNECTIONS;
 const PATH = "/m/connections";
@@ -306,6 +306,119 @@ test("an owner picks the activity to copy, by keyboard, and an editor only sees 
   await page.reload();
   await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose activity: HubSpot" })).toHaveCount(0);
+});
+
+const FIELDS: Returns<"crmFields"> = {
+  companies: [{ name: "area", label: "Sales area", type: "choice", warning: null }, { name: "boss_email", label: "Boss email", type: "text", warning: "personal" }, { name: "ends_on", label: "Contract ends", type: "date", warning: null }, { name: "seats", label: "Seats", type: "number", warning: null }],
+  deals: [{ name: "portal_password", label: "Portal password", type: "text", warning: "secret" }, { name: "why_lost", label: "Why we lost", type: "choice", warning: null }],
+  uses: [
+    { use: "region", of: "companies", fitsTypes: ["text", "choice"], auto: "The country of the company", picked: "" }, { use: "contractStart", of: "companies", fitsTypes: ["date"], auto: null, picked: "-" }, { use: "renewal", of: "companies", fitsTypes: ["date"], auto: null, picked: "-" },
+    { use: "lostReason", of: "deals", fitsTypes: ["text", "choice"], auto: "HubSpot's own closed lost reason", picked: "" }, { use: "wonReason", of: "deals", fitsTypes: ["text", "choice"], auto: "HubSpot's own closed won reason", picked: "" },
+  ],
+  picked: { companies: ["seats"], deals: [] },
+};
+test("an owner picks fields of their own, by keyboard, and is warned about one that looks private", async ({ page, api }) => {
+  const own = (names: string[], gone = false) => connectionsPage({ hubspot: connection("hubspot", { route: "direct", fields: { names, gone } }) });
+  const server = await api({ session, module: own(["Seats"]), crmFields: FIELDS, saveCrmFields: REFUSED });
+  await page.goto(PATH);
+  await expect(tool(page, "HubSpot").getByText("Seats", { exact: true })).toBeVisible();
+  await manage(page, "HubSpot");
+  await page.getByRole("button", { name: "Choose fields: HubSpot" }).press("Enter");
+  await dialog(page).getByLabel("Renewal date").selectOption({ label: "Contract ends (ends_on)" });
+  // Only a date fits there.
+  await expect(dialog(page).getByLabel("Renewal date").locator("option")).toHaveText(["No field", "Contract ends (ends_on)"]);
+  await dialog(page).getByLabel("Find a field").fill("boss");
+  await dialog(page).getByLabel(/Boss email/).press("Space");
+  await expect(dialog(page)).toContainText("2 of 20 picked");
+  await expect(dialog(page)).toContainText("something about a person");
+  await expect(dialog(page)).toContainText("No field matches “boss”.");
+  await looksRight(page, "connections-fields", false);
+  await dialog(page).getByLabel(/Boss email/).scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connections-fields-below.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await button(page, "Save").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  await dialog(page).getByLabel("Copy it all the same").press("Space");
+  server.now({ saveCrmFields: { ok: true }, module: own(["Contract ends", "Seats", "Boss email"]) });
+  await button(page, "Save").press("Enter");
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveCrmFields").body).toEqual({ uses: { region: "", contractStart: "-", renewal: "ends_on", lostReason: "", wonReason: "" }, companies: ["seats", "boss_email"], deals: [], sure: true });
+  await expect(tool(page, "HubSpot").getByText("Contract ends, Seats, Boss email")).toBeVisible();
+  server.now({ session: EDITOR, module: own(["Seats"], true) });
+  await page.reload();
+  await expect(tool(page, "HubSpot")).toContainText("A field you picked can't be read any more.");
+  await expect(page.getByRole("button", { name: "Choose fields: HubSpot" })).toHaveCount(0);
+});
+
+const SYNCING = {
+  hours: null, last: "2027-03-01T08:10:00.000Z", next: "2027-03-02T08:00:00.000Z",
+  options: [{ hours: null, reason: null }, { hours: 4, reason: null }, { hours: 1, reason: "You have 640,000 records there. Reading them this often could use more than a quarter of the 15,000 requests that Salesforce's smallest plan allows in a day, and your other tools need some too. Every few hours works." }, { hours: 0, reason: null }],
+  counting: { leads: true, deals: true, leaveOut: [], from: null }, pipelines: [{ id: "direct", name: "Direct", deals: 1204 }, { id: "partners", name: "Partners", deals: 412 }],
+} as const;
+const syncing = (more: Parameters<typeof connection>[1] = {}) => connectionsPage({ salesforce: connection("salesforce", { route: "direct", often: { hours: null, next: SYNCING.next }, ...more }) });
+
+test("an owner leaves a pipeline out, by keyboard, and sees what changes before it is saved", async ({ page, api }) => {
+  const server = await api({ session, module: syncing(), syncSettings: SYNCING as never, previewCounting: { changes: ["412 deals from the pipeline Partners will no longer count."] }, saveSyncSettings: REFUSED });
+  await page.goto(PATH);
+  await manage(page, "Salesforce");
+  await page.getByRole("button", { name: "Sync settings: Salesforce" }).press("Enter");
+  await expect(dialog(page)).toContainText(/The last sync started .*The next one starts about /);
+  await expect(dialog(page).getByLabel("Every hour")).toBeDisabled();
+  await expect(dialog(page)).toContainText("You have 640,000 records there.");
+  await dialog(page).getByLabel("Every 4 hours").check();
+  await expect(button(page, "Save")).toBeVisible();
+  await dialog(page).getByLabel(/^Partners/).press("Space");
+  await button(page, "See what changes").press("Enter");
+  await expect(dialog(page).getByRole("status")).toContainText("412 deals from the pipeline Partners will no longer count.");
+  await looksRight(page, "connections-syncing", false);
+  await dialog(page).getByRole("status").scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connections-syncing-below.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Another choice has to be counted again.
+  await dialog(page).getByLabel("Leads").press("Space");
+  await expect(button(page, "See what changes")).toBeVisible();
+  await dialog(page).getByLabel("Leads").press("Space");
+  await button(page, "See what changes").click();
+  await button(page, "Save").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ saveSyncSettings: { ok: true }, module: syncing({ often: { hours: 4, next: SYNCING.next }, leftOut: ["Left out of Salesforce: the pipeline Partners. An owner chose that under Connections."] }) });
+  await button(page, "Save").press("Enter");
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveSyncSettings").body).toEqual({ hours: 4, counting: { leads: true, deals: true, leaveOut: ["partners"], from: null } });
+  await expect(tool(page, "Salesforce")).toContainText("Left out of Salesforce: the pipeline Partners.");
+  await expect(tool(page, "Salesforce")).toContainText("Every 4 hours, next about");
+  server.now({ session: EDITOR });
+  await page.reload();
+  await expect(tool(page, "Salesforce")).toContainText("Left out of Salesforce");
+  await expect(page.getByRole("button", { name: /^Sync settings/ })).toHaveCount(0);
+});
+
+test("only how often is saved at once, and settings that can't be loaded can be asked for again", async ({ page, api }) => {
+  const server = await api({ session, module: syncing(), syncSettings: REFUSED, saveSyncSettings: { ok: true } });
+  await page.goto(PATH);
+  await manage(page, "Salesforce");
+  await page.getByRole("button", { name: "Sync settings: Salesforce" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ syncSettings: { ...SYNCING, last: null, counting: null, pipelines: [] } as never });
+  await button(page, "Try again").click();
+  await expect(dialog(page)).toContainText("It hasn't synced yet.");
+  await expect(dialog(page).getByText("What counts")).toHaveCount(0);
+  await dialog(page).getByLabel("Only by hand").check();
+  await button(page, "Save").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveSyncSettings").body).toEqual({ hours: 0, counting: null });
+});
+
+test("fields that can't be loaded say so, and can be asked for again", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", fields: { names: [], gone: false } }) }), crmFields: REFUSED });
+  await page.goto(PATH);
+  await manage(page, "HubSpot");
+  await page.getByRole("button", { name: "Choose fields: HubSpot" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ crmFields: { ...FIELDS, companies: [], deals: [], picked: { companies: ["old_one"], deals: [] } } });
+  await button(page, "Try again").click();
+  await expect(dialog(page)).toContainText("HubSpot has no field of yours here that Groundroot can copy.");
+  await expect(dialog(page)).toContainText("old_one can't be read in HubSpot any more.");
 });
 
 test("an owner turns on what was written, one kind at a time, and reads first what that means", async ({ page, api }) => {

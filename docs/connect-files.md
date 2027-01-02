@@ -14,6 +14,8 @@ For a CRM, import companies first, then contacts, then deals. Contacts and deals
 
 To add newer data, upload a new file the same way. A record that is already there is updated, not doubled. A record that isn't in the new file stays.
 
+Add these columns if your CRM has them, and Groundroot uses them: the owner, the region and the renewal date of a company, the job title and owner of a contact and whether they unsubscribed, and for a deal why it was lost or won and the record IDs of its contacts, with a semicolon between them. A column that isn't in the file changes nothing. An empty cell empties what was there.
+
 ## What to export
 
 **HubSpot.** Open the list of companies, contacts or deals, show all records, and press Export. Choose CSV and all properties, with associations. HubSpot often sends a zip: open it and upload the .csv file inside. HubSpot's own column names are matched for you. Record IDs are the same as in a connection, so you can change between the two and keep your history. Don't open the file in Excel first, because Excel shortens long IDs.
@@ -22,7 +24,7 @@ To add newer data, upload a new file the same way. A record that is already ther
 
 **Salesforce.** Upload it at **Salesforce**. If you already upload these files at **Another CRM**, go on there: when you [connect Salesforce](connect.md#salesforce), they move with all their history. You need two reports, one of accounts and one of opportunities. In **Reports**, press **New Report**, pick the type, and add these columns:
 
-- Accounts: Account ID, Account Name, Website, Employees, Industry.
+- Accounts: Account ID, Account Name, Website, Employees, Industry. Account Owner and Billing Country if you want them.
 - Opportunities: Opportunity ID, Opportunity Name, Account ID, Opportunity Owner, Stage, Amount, Close Date, Created Date, Lead Source, Closed, Won. If your company uses several currencies, add Opportunity Currency.
 
 Set the filters so that the report shows all records and all dates, and run it. Then open the menu beside **Edit**, press **Export**, choose **Details Only** and the format .csv. Salesforce explains [exporting](https://help.salesforce.com/s/articleView?id=sf.reports_export.htm&type=5). The headings are matched for you. Without the opportunity ID, the import stops, because a second upload would double every deal. An ID can have 15 or 18 characters, depending on [how you export](https://help.salesforce.com/s/articleView?id=000385066&type=1). At **Salesforce**, both are the same record.
@@ -84,7 +86,7 @@ Your HubSpot key can read contacts, companies and deals. The results of marketin
 | First row | The column names. A few lines about the report above them are fine |
 | Dates | 2027-03-01, 3/1/2027 or Mar 1, 2027, with or without a time. The month comes first. A date without a zone is read in your workspace's time zone |
 | Amounts | 12400, 12,400.00 or $12,400.00. Without a currency, it is your workspace's |
-| Yes or no | Yes, No, True, False, 1 or 0 |
+| Yes or no | Yes, No, True, False, 1 or 0. For who doesn't want emails also Unsubscribed or Subscribed |
 
 If a file has dates with the day first, such as 25/12/2026, or amounts such as 12.400,00, Groundroot imports nothing and tells you what to change. Guessing would put wrong numbers on your pages.
 

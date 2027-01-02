@@ -1,6 +1,7 @@
 // What each campaign brought in: the contacts and the ad spend that carry its
 // link tag. Contacts come from the CRM and spend from the ad report, as in
 // every other number here.
+import { leadsFrom } from "./left-out.ts";
 import { sql } from "drizzle-orm";
 import { channelOf } from "../connectors/channels.ts";
 import type { Channel } from "../connectors/tools.ts";
@@ -52,7 +53,7 @@ const leadsByLabel = ({ db }: MetricsContext, sourceId: string, from: number, to
   select coalesce(campaign, '') as label,
     sum(created_on >= ${from} and created_on < ${to} and not created_by_import) as created, sum(created_on >= ${from} and created_on < ${to} and created_by_import) as imported,
     sum(coalesce(qualified_on >= ${from} and qualified_on < ${to}, 0)) as qualified
-  from leads where source_id = ${sourceId} and ((created_on >= ${from} and created_on < ${to}) or (qualified_on >= ${from} and qualified_on < ${to})) group by 1`);
+  from leads where source_id = ${sourceId} and created_on >= ${leadsFrom(sourceId)} and ((created_on >= ${from} and created_on < ${to}) or (qualified_on >= ${from} and qualified_on < ${to})) group by 1`);
 
 const newestOf = (source: Picked): string | null => allOf(source).map((one) => one.lastDay ?? "").sort().at(-1) || null;
 const spendByLabel = ({ db, workspace }: MetricsContext, source: Picked, period: Period) => db.all<SpendRow>(sql`

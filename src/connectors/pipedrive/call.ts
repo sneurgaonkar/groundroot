@@ -37,6 +37,10 @@ export type Activity = z.output<typeof activity>;
 const field = z.object({ field_name: z.string(), field_code: z.string(), field_type: z.string(), is_custom_field: z.boolean(), options: z.array(z.object({ id: z.union([z.string(), z.number(), z.boolean()]).optional(), label: z.string().optional() })).nullish() });
 const change = z.object({ field_key: z.string(), old_value: z.union([z.string(), z.number()]).nullish(), new_value: z.union([z.string(), z.number()]).nullish(), time: z.string() });
 export type Change = z.output<typeof change>;
+const participants = z.object({
+  data: z.array(z.object({ person_id: z.union([z.number(), z.object({ value: z.number() }).transform(({ value }) => value)]) })).nullable(),
+  additional_data: z.object({ pagination: z.object({ more_items_in_collection: z.boolean().nullish() }).nullish() }).nullish(),
+});
 const list = <T extends z.ZodType>(of: T) => z.object({ data: z.array(of).nullable(), additional_data: z.object({ next_cursor: text }).nullish() });
 
 /** The most that one answer may hold. */
@@ -67,6 +71,22 @@ export function pipedriveApi({ key }: ConnectionSettings) {
     if (status === 404 || status === 410) throw new NotThere();
     throw new AppError("tool_refused");
   }
+  /** Questions for one deal go out one after another, with a pause, because there can be many. */
+  async function pause(): Promise<void> {
+    const wait = free - Date.now();
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+    free = Date.now() + PAUSE_MS;
+  }
+  /** With one field that only some companies have. Pipedrive refuses the whole question where it isn't there, so then it is asked without. */
+  async function withExtra<T>(name: string | null, work: (params: Params) => Promise<T>): Promise<T> {
+    if (name === null) return work({});
+    try {
+      return await work({ include_fields: name });
+    } catch (error) {
+      if (!(error instanceof MissingRight) && !(error instanceof AppError && error.code === "tool_refused")) throw error;
+      return work({});
+    }
+  }
   async function part<T extends z.ZodType>(of: T, path: string, params: Params): Promise<PageOf<z.output<T>>> {
     const { data, additional_data } = expectShape(list(of), await ask(path, params));
     return { rows: data ?? [], next: additional_data?.next_cursor || null };
@@ -84,6 +104,8 @@ export function pipedriveApi({ key }: ConnectionSettings) {
       cursor = page.next;
     }
   }
+  /** Pipedrive takes up to 15 names. With more, or with none, it sends every custom field, and the others are dropped. */
+  const named = (own: readonly (Field | null)[]): string | null => { const codes = [...new Set(own.flatMap((one) => one?.slug ?? []))]; return codes.length > 0 && codes.length <= 15 ? codes.join(",") : null; };
   const FIELDS_OF: Record<PipedriveObject | "activities", string> = { activities: "activityFields", organizations: "organizationFields", persons: "personFields", deals: "dealFields" };
   return {
     /** Whose token this is, and that it belongs to the company whose address was given. */
@@ -98,18 +120,24 @@ export function pipedriveApi({ key }: ConnectionSettings) {
       .map((one) => ({ slug: one.field_code, title: one.field_name, type: one.field_type, custom: one.is_custom_field, options: new Map((one.options ?? []).flatMap(({ id, label }) => (id === undefined || !label ? [] : [[String(id), label] as const]))) })),
     /** `own`: the custom fields to send along. Without any, Pipedrive sends all of them, and they are dropped. */
     records: (object: Exclude<Listed, "activities">, limit: number, cursor: string | null, own: readonly (Field | null)[] = []): Promise<PageOf<Row>> =>
-      part(row, `v2/${object}`, { limit, cursor, sort_by: "id", sort_direction: "asc", custom_fields: own.flatMap((one) => one?.slug ?? []).join(",") || null }),
+      withExtra(object === "organizations" ? null : object === "persons" ? "marketing_status" : "participants_count", (extra) => part(row, `v2/${object}`, { limit, cursor, sort_by: "id", sort_direction: "asc", custom_fields: named(own), ...extra })),
     /** The newest first. Pipedrive can't leave out the others, so whoever reads this stops where they begin. */
     newPeople: (limit: number, cursor: string | null, own: readonly (Field | null)[]): Promise<PageOf<Row>> =>
-      part(row, "v2/persons", { limit, cursor, sort_by: "add_time", sort_direction: "desc", custom_fields: own.flatMap((one) => one?.slug ?? []).join(",") || null }),
+      withExtra("marketing_status", (extra) => part(row, "v2/persons", { limit, cursor, sort_by: "add_time", sort_direction: "desc", custom_fields: named(own), ...extra })),
     named: async (object: "organizations" | "persons" | "deals", ids: readonly string[]): Promise<Row[]> => (await part(row, `v2/${object}`, { ids: ids.join(","), limit: ids.length })).rows,
     activities: (limit: number, cursor: string | null, { since, doneOnly }: { since: string | null; doneOnly: boolean }): Promise<PageOf<Activity>> =>
       part(activity, "v2/activities", { limit, cursor, sort_by: "id", sort_direction: "asc", updated_since: since && `${new Date(since).toISOString().slice(0, 19)}Z`, done: doneOnly || null }),
-    /** Every change of one deal's fields. One after another, with a pause, because there is one question for each deal. */
+    /** Everyone on one deal. null if the deal is gone by now. */
+    participants: async (deal: string): Promise<{ ids: number[]; more: boolean } | null> => {
+      await pause();
+      const answer = await ask(`v1/deals/${deal}/participants`, { limit: MOST }).catch((error: unknown) => { if (error instanceof NotThere) return null; throw error; });
+      if (answer === null) return null;
+      const { data, additional_data } = expectShape(participants, answer);
+      return { ids: (data ?? []).map((one) => one.person_id), more: additional_data?.pagination?.more_items_in_collection === true };
+    },
+    /** Every change of one deal's fields. */
     past: async (deal: string): Promise<Change[]> => {
-      const wait = free - Date.now();
-      if (wait > 0) await new Promise((done) => setTimeout(done, wait));
-      free = Date.now() + PAUSE_MS;
+      await pause();
       return whole(change, `v1/deals/${deal}/changelog`);
     },
   };

@@ -62,7 +62,7 @@ export async function signups(ctx: MetricsContext): Promise<Report> {
     select m.show, p.i, count(*) as people from spans p cross join moments m on m.at >= p.f and m.at < p.t group by 1, 2`);
   const covers = periods.map((one, i) => {
     const cover = coverage(ctx, "signups", source, one, spans[i]!, without.signups);
-    if (!source && without.signups && rules.signup === null) return { ...cover, notes: [`${without.signups} is connected, and no event counts as a signup yet. An owner can pick one under Connections.`] };
+    if (!source && without.signups && rules.signup === null) return { ...cover, notes: [`${without.signups.label} is connected, and no event counts as a signup yet. An owner can pick one under Connections.`] };
     return first?.at && spans[i]!.to <= first.at ? { ...cover, known: false } : { ...cover, complete: cover.complete && !!first?.at && first.at <= spans[i]!.from };
   });
   const count = (show: SignupNumber, i: number) => (covers[i]!.known && !(show === "signups_set_up" && steps === 0) ? counts.find((row) => row.show === show && row.i === i)?.people ?? 0 : null);

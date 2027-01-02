@@ -114,11 +114,13 @@ Every night at 4:45, after the tools have sent their data, each finished week is
 
 "Not known" means that nothing was sent, which is not the same as zero.
 
+If an owner [leaves something of a CRM out](connect.md#choose-how-a-tool-syncs), past weeks are counted again without it, and every number it touches says what is left out. The weeks that were saved before stay as they are. They show again once everything counts again.
+
 ## When a number is late
 
 "Late" means one of two things, on every page and in every alert:
 
-1. The tool had no good sync for more than 26 hours.
+1. The tool had no good sync for more than 26 hours. A tool that an owner syncs only by hand is never late.
 2. Its syncs work, but the newest day in its data doesn't move.
 
 For the second one, the tool's answer looks the same whether nothing happened or something broke. So your own last eight weeks decide:

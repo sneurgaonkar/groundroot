@@ -16,11 +16,11 @@ export const standardReload = (kind: string): number => (kind === "google_ads" ?
 /** Can an owner choose it? Only daily numbers are added to later. Files and sheets are read whole. */
 export const reloads = ({ kind, route }: Pick<Source, "kind" | "route">): boolean => route === "direct" && !readsSheet({ kind, route }) && Object.hasOwn(TOOLS, kind) && TOOLS[kind as ToolKind].objects.includes("days");
 
-type Source = { id: string; kind: string; route: string; status: string; lastOkAt: Date | number | null; createdAt: Date | number };
+type Source = { id: string; kind: string; route: string; status: string; lastOkAt: Date | number | null; createdAt: Date | number; /** As in sources.sync_hours. 0 is only by hand. */ syncHours: number | null };
 
-/** Sample data and uploaded files don't sync by themselves, so they are never late. Slack is only written to. A new tool gets a day for its first load. */
+/** Sample data and uploaded files don't sync by themselves, so they are never late, and neither is a tool that an owner syncs by hand. Slack is only written to. A new tool gets a day for its first load. */
 export const isSyncLate = (source: Omit<Source, "id">, now: Date): boolean =>
-  syncs(source.kind) && source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" &&
+  syncs(source.kind) && source.route !== "sample" && source.route !== "csv" && source.status !== "disconnected" && source.syncHours !== 0 &&
   now.getTime() - Number(source.lastOkAt ?? source.createdAt) > LATE_AFTER_HOURS * 60 * 60_000;
 
 export const isLate = (source: Source, now: Date, days: NewestDays): boolean => isSyncLate(source, now) || days.get(source.id)?.stopped === true;

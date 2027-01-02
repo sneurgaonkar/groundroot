@@ -64,8 +64,8 @@ export function attioApi({ key }: ConnectionSettings) {
       return scope.split(/\s+/).filter(Boolean);
     },
     objects: async (): Promise<string[]> => expectShape(list(z.object({ api_slug: z.string() })), await ask("/objects")).data.map((one) => one.api_slug),
-    attributes: async (object: AttioObject): Promise<Attribute[]> => expectShape(list(z.object({ id: z.object({ attribute_id: z.string() }), title: z.string(), api_slug: z.string(), type: z.string() })), await ask(`/objects/${object}/attributes${query({ limit: 500 })}`))
-      .data.map(({ id, title, api_slug: slug, type }) => ({ id: id.attribute_id, title, slug, type })),
+    attributes: async (object: AttioObject): Promise<Attribute[]> => expectShape(list(z.object({ id: z.object({ attribute_id: z.string() }), title: z.string(), api_slug: z.string(), type: z.string(), is_archived: z.boolean().nullish() })), await ask(`/objects/${object}/attributes${query({ limit: 500 })}`))
+      .data.filter((one) => !one.is_archived).map(({ id, title, api_slug: slug, type }) => ({ id: id.attribute_id, title, slug, type })),
     /** In the order that people see. Also the ones no longer in use, because old deals show them. */
     stages: async (): Promise<Status[]> => expectShape(list(status), await ask(`/objects/deals/attributes/stage/statuses${query({ show_archived: true })}`)).data,
     records: async (object: AttioObject | "phone_calls", question: Question): Promise<AttioRecord[]> => expectShape(list(record), await ask(object === "phone_calls" ? "/activities/phone_calls/records/query" : `/objects/${object}/records/query`, question)).data,

@@ -3,6 +3,7 @@ import { openConnector, sameStage } from "../index.ts";
 import { BAD_REF, connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
 import { addWorkspace, answerWith, context, json, source, timeOut } from "../test-helpers.ts";
 import type { ContactRecord, DealRecord } from "../types.ts";
+import type { Json } from "../../db/schema.ts";
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -33,9 +34,11 @@ const DIRECT: Record<Fault, () => Response> = {
   slow_down: () => json({ policyName: "SECONDLY" }, 429, { "retry-after": "7" }), time_out: timeOut, wrong_key: () => json({ category: "INVALID_AUTHENTICATION" }, 401),
   no_permission: () => json({ category: "MISSING_SCOPES" }, 403),
 };
-const direct = (all: object[], fault?: Fault) => answerWith((sent) => {
+const direct = (all: object[], fault?: Fault, roles: object[] = [], properties: object[] = []) => answerWith((sent) => {
   if (fault) return DIRECT[fault]();
   if (sent.path === "/crm/pipelines/2026-09/deals") return json({ results: [{ id: "default", label: "Sales", stages: [{ id: "contractsent", label: "Paperwork" }, { id: "88123", label: "Pilot running" }] }] });
+  if (sent.path.startsWith("/crm/properties/2026-09/")) return json({ results: properties });
+  if (sent.path === "/crm/objects/2026-09/contacts/batch/read") return json({ results: roles });
   if (sent.method === "POST" && sent.path.endsWith("/search")) return json({ total: all.length, results: [] });
   const query = sent.url.searchParams;
   return listed(all, { limit: Number(query.get("limit")), after: query.get("after") ?? undefined, propertiesWithHistory: query.get("propertiesWithHistory") });
@@ -53,6 +56,28 @@ const read = async <T>(object: "contacts" | "deals", raw: object): Promise<T> =>
   expect(page.skipped).toEqual([]);
   return page.records[0] as T;
 };
+test("who belongs to a deal, with the buying role that HubSpot keeps on the contact", async () => {
+  await addWorkspace();
+  const sent = direct([{ ...FULL_DEAL, properties: { ...FULL_DEAL.properties, closed_won_reason: "Fast setup", closed_lost_reason: "Too expensive" }, associations: { contacts: { results: [{ id: "71", type: "deal_to_contact" }, { id: "72", type: "deal_to_contact" }, { id: "71", type: "deal_to_contact_unlabeled" }], paging: { next: { after: "72" } } } } }],
+    undefined, [{ id: "71", properties: { hs_buying_role: ";DECISION_MAKER;BUDGET_HOLDER" } }, { id: "72", properties: { hs_buying_role: null } }]);
+  const { records } = await (await openDirect()).read("deals.page", { position: null });
+  expect(records).toMatchObject([{ closeReason: "Fast setup", people: [{ contactExternalId: "71", role: "Decision maker, Budget holder" }, { contactExternalId: "72", role: null }], morePeople: true }]);
+  // One question for everyone on the page, and for nothing but the role.
+  expect(sent.filter(({ path }) => path.endsWith("/batch/read")).map(({ body }) => body)).toEqual([{ properties: ["hs_buying_role"], inputs: [{ id: "71" }, { id: "72" }] }]);
+});
+test("why a deal was lost, and nothing while it is open", async () => {
+  await addWorkspace();
+  const reasons = { closed_won_reason: "Fast setup", closed_lost_reason: "Too expensive" };
+  expect(await deal({ ...reasons, hs_is_closed: "true" })).toMatchObject({ isWon: false, closeReason: "Too expensive" });
+  expect(await deal(reasons)).toMatchObject({ closeReason: null });
+});
+test("the newer fields of a company and a contact, and nothing said where HubSpot says nothing", async () => {
+  expect(await contact({ jobtitle: "Head of Finance", hubspot_owner_id: "55", hs_email_optout: "true" })).toMatchObject({ jobTitle: "Head of Finance", ownerExternalId: "55", optedOut: true });
+  expect(await contact({ jobtitle: null, hubspot_owner_id: null, hs_email_optout: null })).toMatchObject({ jobTitle: null, ownerExternalId: null, optedOut: false });
+  expect(await contact({})).toMatchObject({ jobTitle: undefined, ownerExternalId: undefined, optedOut: undefined });
+  direct([{ id: "1", properties: { ...PROPERTIES.companies, hubspot_owner_id: "55", country: "FR" } }, { id: "2", properties: { ...PROPERTIES.companies, country: "United States" } }]);
+  expect((await (await openDirect()).read("companies.page", { position: null })).records).toMatchObject([{ ownerExternalId: "55", region: "France" }, { region: "United States" }]);
+});
 const contact = (properties: object) => read<ContactRecord>("contacts", { id: "7", properties: { ...PROPERTIES.contacts, ...properties } });
 const deal = (properties: object, extra: object = {}) => read<DealRecord>("deals", { id: "8", properties: { ...PROPERTIES.deals, ...properties }, ...extra });
 
@@ -73,6 +98,7 @@ describe("a HubSpot deal", () => {
     await addWorkspace();
     const expected: DealRecord = {
       externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, ownerExternalId: "55", stage: "Closed won", stageExternalId: "closedwon", pipelineExternalId: "default", amount: 150_000, currency: "USD", createdAt: CREATED,
+      people: [],
       // Late evening on June 1 in New York is already June 2 in London.
       closedAt: "2026-06-02T02:15:00.000Z", closeDate: "2026-06-01", source: "Google Ads", isOpen: false, isWon: true,
       history: [
@@ -197,5 +223,47 @@ describe("HubSpot with a service key", () => {
   test("stops when HubSpot points to the same page again", async () => {
     answerWith(() => json({ results: [], paging: { next: { after: "5" } } }));
     await expect((await openDirect()).read("companies.page", { position: "5" })).rejects.toMatchObject({ code: "tool_bad_answer" });
+  });
+});
+
+describe("fields that an owner picked", () => {
+  const property = (name: string, type: string, more: object = {}) => ({ name, label: name.replaceAll("_", " "), type, fieldType: "text", hidden: false, calculated: false, ...more });
+  const LIST = [
+    property("territory", "enumeration", { label: "Territory", options: [{ value: "emea_1", label: "Europe" }, { value: "na", label: "North America" }] }), property("contract_end", "datetime"), property("seats", "number"), property("is_partner", "enumeration", { fieldType: "booleancheckbox" }),
+    property("name", "string"), property("hs_score", "number", { calculated: true }), property("old", "string", { hidden: true }), property("health", "string", { dataSensitivity: "sensitive" }), property("main_contact_email", "string"), property("portal_password", "string"),
+  ];
+  const openWith = async (syncRulesJson: Json) => openConnector(context, { ...(await source("hubspot", "direct", { key: "pat-na1-made-up" })), syncRulesJson });
+  const pick = (name: string, type: string) => ({ name, label: name, type });
+
+  test("the list leaves out what is read anyway, hidden, worked out or sensitive, and warns about the rest", async () => {
+    await addWorkspace();
+    const sent = direct([], undefined, [], LIST);
+    const { companies } = await (await openDirect()).read("fields", {});
+    expect(companies.map(({ name, type, warning }) => [name, type, warning])).toEqual([["contract_end", "date", null], ["is_partner", "yesno", null], ["main_contact_email", "text", "personal"], ["portal_password", "text", "secret"], ["seats", "number", null], ["territory", "choice", null]]);
+    expect(sent.map(({ path }) => path)).toEqual(["/crm/properties/2026-09/companies", "/crm/properties/2026-09/deals"]);
+  });
+
+  test("come in as their own value, the words of a list, and empty where they are empty", async () => {
+    await addWorkspace();
+    const company = (id: string, own: object) => ({ id, properties: { ...PROPERTIES.companies, country: "France", ...own } });
+    const sent = direct([company("1", { territory: "emea_1;na", contract_end: "2027-06-01T02:00:00Z", seats: "40", is_partner: "true" }), company("2", { territory: null, contract_end: "", seats: "many", is_partner: null })], undefined, [], LIST);
+    const rules = { companies: { region: pick("territory", "choice"), renewal: pick("contract_end", "date") }, extra: { companies: [pick("seats", "number"), pick("is_partner", "yesno")], deals: [] } };
+    const page = await (await openWith(rules)).read("companies.page", { position: null });
+    // A moment is the day it was where the company is.
+    expect(page.records).toMatchObject([{ region: "Europe, North America", renewsOn: "2027-05-31", extra: { seats: 40, is_partner: true } }, { region: null, renewsOn: null, extra: null }]);
+    expect(page.records[0]).not.toHaveProperty("contractStartsOn", expect.anything());
+    expect(page.lacks).toBeUndefined();
+    expect(sent.find(({ path }) => path.endsWith("/companies") && path.includes("objects"))!.url.searchParams.get("properties")).toContain("territory");
+  });
+
+  test("the reason is the one for how the deal ended, and a field that is gone is named and changes nothing", async () => {
+    await addWorkspace();
+    const closed = (id: string, won: string, more: object) => ({ id, createdAt: CREATED, properties: { ...PROPERTIES.deals, hs_is_closed: "true", hs_is_closed_won: won, closed_lost_reason: "Standard", ...more }, propertiesWithHistory: {} });
+    direct([closed("1", "false", { why_lost: "Too slow" }), closed("2", "true", { why_lost: "Too slow" })], undefined, [], [property("why_lost", "string")]);
+    const rules = { deals: { lostReason: pick("why_lost", "text"), wonReason: null } };
+    expect((await (await openWith(rules)).read("deals.page", { position: null })).records.map(({ closeReason }) => closeReason)).toEqual(["Too slow", null]);
+    direct([closed("1", "false", {})]);
+    const page = await (await openWith(rules)).read("deals.page", { position: null });
+    expect([page.records[0]!.closeReason, page.lacks]).toEqual([undefined, ["picked_deals"]]);
   });
 });
