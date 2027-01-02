@@ -10,6 +10,7 @@ import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { Initial } from "./initial.tsx";
 import { Involved } from "./involved.tsx";
+import { CompanyNews } from "./news.tsx";
 import type { Body } from "./output.ts";
 import { Tickets } from "./tickets.tsx";
 import { CalendarNote } from "./Screen.tsx";
@@ -91,6 +92,7 @@ function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar
               ))}</ul>
             </Section>
           )}
+          <CompanyNews view={view.news} canEdit={briefed} reload={reload} />
           {view.promises.length > 0 && (
             <Section title="Promises from calls" note={`Picked out of what was said, by either side. We can't tell whether one was kept.${briefed ? " Tick it off when it was." : ""}`}>
               <ul className="said-list">{view.promises.map((one) => <li key={one.id} {...at(`quote-${one.id}`)}><PromiseLine one={one} canTick={briefed} onChanged={reload} /></li>)}</ul>

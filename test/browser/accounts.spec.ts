@@ -53,6 +53,7 @@ const ACCOUNT: Returns<"account"> = {
   ],
   older: false, involved: INVOLVED,
   plans: [{ dealId: "d1", deal: "Harborlane: all sites", key: "competitor.brindlecrew", name: "Brindlecrew", on: "2027-02-20" }],
+  news: { watched: true, last: { on: "2027-02-27", state: "ok", left: ["careers"] }, items: [{ id: "n1", kind: "place", title: "New office or region", sentence: "Harborlane opens a third location in Port Wexley.", url: "https://www.harborlane.example/news/third", day: "2027-02-24", dayFrom: "page", dismissed: false, sample: false }] },
 };
 const SOURCES = [{ id: "s1", label: "People at Harborlane Family Medicine", link: "/m/accounts?company=c1#people" }, { id: "s2", label: "Deal: Harborlane: all sites", link: "/m/accounts?company=c1#deal-d1" }, { id: "s3", label: "Demo with Harborlane Family Medicine, Feb 20, 2027", link: "/m/accounts?company=c1#quote-q4" }];
 type Brief = Returns<"briefs">["briefs"][number];
@@ -70,6 +71,25 @@ const NOT_YET: Brief = { ...BRIEF, meeting: { ...BRIEF.meeting, id: "m2", starts
 const CHANGED: Brief = { ...BRIEF, state: "changed", summary: [], questions: [], notes: ["Something changed since this brief was written."] };
 const DAY: Returns<"briefs"> = { day: "2027-03-02", briefs: [BRIEF, NOT_YET], unmatched: 1, more: false };
 const answers: Answers = { session, module: page_(), accounts: LIST, account: ACCOUNT, plan: PLAN, briefs: DAY };
+
+test("a company's news: the sentence, its day and its source, and nothing for a company nobody looks at", async ({ page, api }) => {
+  const server = await api({ ...answers, dismissNews: { ok: true } });
+  await page.goto("/m/accounts?company=c1#news-n1");
+  const news = page.getByRole("region", { name: "In the news" });
+  await expect(news.getByRole("article")).toContainText("New office or regionFeb 24, 2027, harborlane.example");
+  await expect(news).toContainText("Harborlane opens a third location in Port Wexley.");
+  await expect(news.getByRole("link", { name: /^harborlane\.example/ })).toHaveAttribute("href", "https://www.harborlane.example/news/third");
+  await expect(news).toContainText("Last looked Feb 27, 2027. It asks programs not to visit its careers page, so we left that alone.");
+  await expect(page.locator("#news-n1")).toBeFocused();
+  server.now({ account: { ...ACCOUNT, news: { watched: true, last: { on: "2027-02-27", state: "refused", left: [] }, items: [] } } });
+  await news.getByRole("button", { name: "Dismiss: New office or region" }).click();
+  await expect.poll(() => server.last("dismissNews")).toMatchObject({ params: { id: "n1" }, body: { dismissed: true } });
+  await expect(news).toContainText("Its website asks programs not to visit, so we leave it alone.");
+  server.now({ account: { ...ACCOUNT, news: { watched: false, last: null, items: [] } } });
+  await page.goto("/m/accounts?company=c1");
+  await expect(page.getByRole("region", { name: "Deals", exact: true })).toBeVisible();
+  await expect(news).toHaveCount(0);
+});
 
 test("the list: tomorrow's briefs first, then companies, search and pages", async ({ page, api }) => {
   const server = await api({ ...answers, accounts: ({ query }) => (query.search === "zzz" ? { accounts: [], page: 1, more: false } : { accounts: [row(7)], page: Number(query.page), more: false }) });

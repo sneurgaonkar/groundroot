@@ -1,5 +1,6 @@
 // Lists of companies to win, and companies like the ones you won. Part of the agreement in ../contract.ts.
 import { z } from "zod";
+import { newsWatch } from "./news.ts";
 
 export const MOST_ACCOUNT_LISTS = 50;
 export const MOST_ON_LIST = 500;
@@ -47,6 +48,8 @@ export const accountListView = z.object({
   weeks: z.array(z.object({ from: z.iso.date(), to: z.iso.date(), inTouch: z.string(), meetings: z.string(), newDeals: z.string(), running: z.boolean() })),
   /** What is missing and where to set it, in plain sentences. */
   notes: z.array(z.string()),
+  /** Whether Groundroot looks for news about these companies, and how that goes. */
+  news: newsWatch,
 });
 
 const trait = z.enum(["industry", "size", "source"]);

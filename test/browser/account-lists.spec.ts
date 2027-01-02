@@ -94,6 +94,31 @@ test("a reader sees everything and changes nothing", async ({ page, api }) => {
   for (const name of [/^Take off/, /^Change/, /^Delete/, /^Add/]) await expect(page.getByRole("button", { name })).toHaveCount(0);
 });
 
+test("only an owner turns news on, after reading what will be visited", async ({ page, api }) => {
+  const mine = { ...LIST, news: { ...LIST.news, canSwitch: true } };
+  const server = await api({ ...base, accountList: mine, watchAccountList: ok });
+  await page.goto(`${PATH}?list=l1`);
+  const news = page.getByRole("region", { name: "News about these companies" });
+  await expect(news).toContainText("It's off until you turn it on.");
+  await news.getByRole("button", { name: "Turn news on" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("100 pages a night at most");
+  expect(server.sent.filter((one) => one.key === "watchAccountList")).toEqual([]);
+  const on = { ...mine.news, on: true, looked: "2", waiting: "0", found: "1", refused: ["Aspenfield Clinic 2"], notes: ["No approved fact says which teams you serve."] };
+  server.now({ accountList: { ...mine, news: on } });
+  await looksRight(page, "target-list-news-dialog", false);
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect.poll(() => server.last("watchAccountList")).toMatchObject({ params: { id: "l1" }, body: { on: true } });
+  await expect(news).toContainText("2 looked at, 0 waiting for a first visit. 1 piece of news found.");
+  for (const words of ["Left alone, because their website asks programs not to visit: Aspenfield Clinic 2.", "No website in your CRM: Aspenfield Clinic 3.", "No approved fact says which teams you serve."]) await expect(news).toContainText(words);
+  await news.getByRole("button", { name: /^Turn news off/ }).click();
+  await expect.poll(() => server.last("watchAccountList")?.body).toEqual({ on: false });
+  server.now({ accountList: { ...LIST, news: { ...on, canSwitch: false, ai: "off" } } });
+  await page.goto(`${PATH}?list=l1`);
+  await expect(news).toContainText("The AI is switched off");
+  await expect(news.getByRole("button")).toHaveCount(0);
+});
+
 test("no list, an empty list, too few customers, loading and an error", async ({ page, api }) => {
   const server = await api({ ...base, subPage: listsAnswer({ ...LISTS, lists: [] }), accountLists: { ...LISTS, lists: [] }, accountList: NEVER });
   await page.goto(PATH);

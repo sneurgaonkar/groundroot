@@ -6,6 +6,7 @@ import { defineJob } from "../../core/module.ts";
 import { companies, outputs, SAMPLE_PREFIX, user, watchedPages } from "../../db/schema.ts";
 import { readActivity } from "../../metrics/index.ts";
 import { CHANGE, changeBody, HIDDEN, HIDDEN_DAYS, MODULE, dropOrphans } from "../../signals/store.ts";
+import { newsForSignals } from "../../news/show.ts";
 import { loadRecipe } from "../../signals/recipe.ts";
 import { checkAll, MISSES } from "../../signals/watch.ts";
 import { type Body, pageKind } from "./output.ts";
@@ -23,7 +24,7 @@ export const job = defineJob<Body>({
     const canEdit = role !== "reader";
     const recently = new Date(now.getTime() - HIDDEN_DAYS * DAY);
     const kindOf = (kind: string) => and(eq(outputs.module, MODULE), eq(outputs.kind, kind));
-    const [activity, ai, changeRows, pageRows, hiddenRows] = await Promise.all([
+    const [activity, ai, changeRows, pageRows, hiddenRows, news] = await Promise.all([
       readActivity({ db, now, workspace }),
       canEdit ? aiState(env, db, now) : null,
       // Not one batch(): there Drizzle mixes up two columns with the same name.
@@ -31,10 +32,11 @@ export const job = defineJob<Body>({
         .where(and(kindOf(CHANGE), canEdit ? undefined : eq(outputs.status, "approved"))).orderBy(desc(outputs.createdAt), desc(outputs.id)).limit(MOST_CHANGES),
       db.select().from(watchedPages).orderBy(watchedPages.createdAt, watchedPages.id).limit(100),
       db.select({ id: companies.id, name: companies.name, at: outputs.createdAt }).from(outputs).innerJoin(companies, eq(companies.id, outputs.subjectRef)).where(and(kindOf(HIDDEN), gte(outputs.createdAt, recently))).orderBy(companies.name).limit(200),
+      newsForSignals(db, workspace, now, canEdit),
     ]);
     const hidden = new Set(hiddenRows.map(({ id }) => id));
     return {
-      canEdit, ai,
+      canEdit, ai, news,
       changes: changeRows.map(({ row, kind, sharedBy }) => ({ id: row.id, pageId: row.subjectRef!, kind: pageKind.parse(kind), at: row.createdAt.toISOString(), status: row.status, sharedBy, sample: row.id.startsWith(SAMPLE_PREFIX), ...changeBody.parse(row.bodyJson) })),
       accounts: {
         period: activity.period, notes: activity.notes,

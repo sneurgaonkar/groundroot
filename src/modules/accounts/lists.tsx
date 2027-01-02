@@ -12,6 +12,7 @@ import { Button, Confirm, Dialog, Empty, Load, Section, Tag } from "../../web/pa
 import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { AddCompanies } from "./list-add.tsx";
+import { NewsSwitch } from "./news.tsx";
 import { SimilarCompanies } from "./similar.tsx";
 
 type All = Returns<"accountLists">;
@@ -173,6 +174,7 @@ function Page({ view, reload }: { view: View; reload: () => Promise<void> }) {
           </div>
         </Section>
       )}
+      {rows.length > 0 && <NewsSwitch id={view.id} view={view.news} reload={reload} />}
       {canEdit && <AddCompanies id={view.id} on={rows.map((row) => row.id)} onAdded={reload} />}
       <SimilarCompanies key={rows.length} id={view.id} canEdit={canEdit} onAdded={reload} />
       {open === "change" && <ChangeList view={view} reload={reload} onClose={() => setOpen(null)} />}

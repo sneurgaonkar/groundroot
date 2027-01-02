@@ -28,6 +28,7 @@ export const LIST: Returns<"accountList"> = {
     { from: "2027-03-01", to: "2027-03-07", inTouch: "0", meetings: "0", newDeals: "0", running: true }, { from: "2027-02-22", to: "2027-02-28", inTouch: "1", meetings: "1", newDeals: "1", running: false }, { from: "2027-02-15", to: "2027-02-21", inTouch: "1", meetings: "1", newDeals: "0", running: false },
   ],
   notes: ["1 company has no industry in your CRM. Fill it in there, and it shows up here after the next sync."],
+  news: { on: false, canSwitch: false, ai: "on", looked: "0", waiting: "2", found: "0", refused: [], failed: [], noWebsite: ["Aspenfield Clinic 3"], notes: [] },
 };
 export const SIMILAR: Returns<"similarCompanies"> = {
   state: "ok", won: 31, least: 3, total: 40,

@@ -493,6 +493,8 @@ One page per company: deal stage, timeline, quotes, open promises, and fit with 
 
 A page beside it holds lists of companies to win, each with an owner: made by hand, from a file, or from what companies have in common. Each line has fit, contacts, last contact, meetings and the open deal, and the totals are the sum of the lines. "More like the ones you won" lists companies in the CRM that never had a deal and share industry, size or source with won customers. It says what they share and has no score.
 
+An owner can turn on news for a list. Then the public news and careers pages of its companies are read once a week, if they allow it, for funding, new products, places, mergers, jobs in a team you serve and tools named in a job ad. Each piece has its day, its address and the exact sentence, and none names a person. It shows on the company's page, in its brief and in Signals.
+
 ### Follow-ups
 
 Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a new lead nobody got in touch with, a guest who didn't come, a meeting without a next step, an open deal without contact. The number of days, and of working hours for a lead, is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.
@@ -574,6 +576,7 @@ It answers with IDs in place of numbers: `"Qualified leads fell to {{f1}}, again
 | Build the Brain from a website, help docs, files and public pages of others | When someone starts it, one at a time | Keep what was found, and say which part is missing and why |
 | Read the list of our own website's pages, and up to 100 of them | Daily | Try tomorrow, and keep the last list |
 | Look for places for internal links, up to 200 pages a round | Daily until the round is done, a new one each month after someone started the first | The page waits for the next morning, and says what wasn't read |
+| Look for news about companies on a list, up to 100 pages a night | Nightly, each company once a week, once an owner turned it on | Try that company again a week later, and say so on its page. Stop when the AI is off or at its limit |
 | Check watched pages | Daily | Try tomorrow, then flag after three misses |
 | Ask AI models the buyer questions that this month still lacks | Daily, each question once a month | Try tomorrow, at most 40 calls a month for each company. Stop on a wrong key or no credit, and say so |
 | Back up to R2 as plain files | Weekly, keep 8 | Red banner |

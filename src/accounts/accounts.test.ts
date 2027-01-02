@@ -146,7 +146,7 @@ test("every line in the sample's briefs links to a source that is on the page it
     expect(brief).toMatchObject({ state: "ready", summary: [expect.anything()], questions: [expect.anything(), expect.anything(), expect.anything()] });
     expect(brief.who.length * brief.standing.length * brief.said.length).toBeGreaterThan(0);
     const account = API.account.returns.parse((await get(`/api/accounts/${brief.meeting.companyId}`)).body);
-    const anchors = new Set(["company", "people", ...account.deals.map((one) => `deal-${one.id}`), ...account.timeline.map((one) => `entry-${one.id}`), ...account.quotes.map((one) => `quote-${one.id}`)]);
+    const anchors = new Set(["company", "people", ...account.deals.map((one) => `deal-${one.id}`), ...account.timeline.map((one) => `entry-${one.id}`), ...account.quotes.map((one) => `quote-${one.id}`), ...account.news.items.map((one) => `news-${one.id}`)]);
     const facts = new Set(account.fit.map((one) => one.key));
     for (const line of [brief.summary, brief.who, brief.standing, brief.said, brief.questions].flat()) {
       const links = line.flatMap((part) => (part.source === null ? [] : [brief.sources.find((source) => source.id === part.source)!.link]));

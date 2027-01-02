@@ -61,6 +61,27 @@ Good to know:
 
 **More like the ones you won** lists companies in your CRM that never had a deal and aren't on the list. Each one shares at least two of these with customers you won: industry, size, and where it came from. You see what it shares, and how many of your customers have the same. At least three customers must have it, and at least one in ten. There is no score.
 
+## News about the companies on a list
+
+An owner can press **Turn news on** on a list's page. It's off until then. From the next night on, Groundroot visits each company's public website about once a week and keeps what the company says about itself:
+
+| You see | What it means |
+| --- | --- |
+| New funding | It raised money or got a loan |
+| New product | It brought out something new |
+| New office or region | It opens a place, or starts in a new region |
+| A merger or a purchase | It buys, joins or is bought |
+| New job in a team you serve | An open job has the name of a persona in Brain, such as `persona.office_manager` |
+| A job ad names a tool | The ad names a CRM or marketing tool that Groundroot knows, or a competitor in Brain |
+
+Each piece has its day, a link to the page, and the sentence word for word. News without a day on the page isn't shown, and neither is news older than 90 days. A job has the day on which we first saw it. You find news on the company's page, in the brief for its next meeting, and under **Signals**. **Dismiss** puts one away for good.
+
+- It reads the company's own website from your CRM, and its jobs on the job board Lever if the careers page leads there. Other job boards and public filings are left out, because they don't clearly allow it.
+- A page that asks programs not to visit is left alone. The list's page tells you which companies those are, and which have no website in your CRM.
+- At most 100 pages a night are opened for all lists together. With many companies, a round takes longer than a week.
+- It's about companies. Sentences that name a person are left out.
+- The AI decides which sentences are news, so nothing is visited while it is off or its limit is used up. Some websites build their pages in the browser, and we can't read those.
+
 ## A plan for a deal with a competitor
 
 When a customer names a competitor on a call, and the deal is open, the company's page shows **Competitors in an open deal**. Press **Open the plan**. It is one page:
@@ -86,3 +107,4 @@ Good to know:
 | Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Briefs, and plans against a competitor | Yes | No |
 | Target lists | Yes, and can change them | Can look at them |
+| News about companies | Yes, and can dismiss it. Only an owner turns it on | Yes |

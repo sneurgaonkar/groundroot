@@ -18,6 +18,7 @@ export { eventDay, keptId, readEventPeople, readEventSums, type EventCounts, typ
 export { readOutreach, type Outreach } from "./outreach.ts";
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
 export { LIST_WEEKS, readAccountList, type ListCompany, type ListNumbers, type ListWeek } from "./account-lists.ts";
+export { readNewsWatch, type NewsWatch } from "./company-news.ts";
 export { LEAST_ALIKE, readSimilar, type Similar, type Trait } from "./similar.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";

@@ -38,6 +38,7 @@ Cloudflare keeps the two databases in one region, near where your team works if 
 | Follow-ups: that someone pressed Done or Later, when, and the ID of the deal, meeting, email or lead. No names | Main database | 120 days, or until that night if the deal, meeting, email or lead is deleted. For a lost deal under **Lost deals**: for as long as the deal is here |
 | The rules for who could take a new lead: a name you give each, what it asks of a company, and the IDs of the people in your CRM who get these leads. Suggestions aren't kept | Main database | Until someone deletes the rule |
 | Lists of companies to win: a name you give each, who looks after it, what it was made from, and the IDs of the companies on it. No people. A file that you upload for a list is read and not kept | Main database | Until someone deletes the list, or the company is gone from your CRM |
+| News that companies on your lists published about themselves: what kind, the sentence word for word, its address and its day. Sentences that name a person are left out. Also when each website was visited, how that went, and fingerprints of what was read | Main database | News for a year, or until the company is gone from your CRM. The notes about visits until the company is on no list with news turned on |
 | Which person here an owner of the workspace picked for a name in the CRM | Main database | Until someone changes it, the person is removed, or you delete the connection's data |
 | Activity by week: counted fresh from the CRM's activity each time, for the person who looks. An owner gets team totals without names. Nothing extra is saved | Nowhere | Not kept |
 | From Google: daily totals of visits, visitors, key actions, search clicks and views, also by device and for the 25 pages where most visits start. A page with an email in its address, and what follows a question mark, is never saved. Nothing about single visitors | Main database | Until you delete the connection's data |
@@ -118,6 +119,8 @@ When an owner or editor looks for internal links, and once a month after that, u
 
 Pages you watch under Signals are opened once a day, and when you press "Check now". Each website sees the same kind of request from "Groundroot", and nothing about you. We read its rules for automated visits first, and leave the page alone if it says no.
 
+An owner can turn on news for a list of companies. Then, about once a week, Groundroot opens the website that your CRM has for each of them: the first page, the lists of news and of jobs, and a few pages below those. It opens up to 100 pages a night for all companies together. If a careers page leads to the job board Lever, the company's jobs there are read too. These websites see "Groundroot" and nothing about you, and pages that ask programs not to visit are left alone.
+
 Each tool you connect adds one or two more. Before you connect, the app shows the same list for that tool.
 
 | If you connect | It sees |
@@ -139,7 +142,7 @@ No other company stands in between. Groundroot only reads with a key, and an add
 
 ## What the AI sees
 
-Sixteen things use AI on Cloudflare. Six only when you start them: a question you type or pick as an example under Ask, facts from your website, your help docs and your files under Brain, your own names, suggested when you pick a website for Search Console, a draft under Write, the check of a draft, and the write-up of a call. Ten work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; one line about what changed on a page you watch; comparing what AI models say about you with your facts; and, once somebody has looked for internal links, your own public pages every four weeks. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
+Seventeen things use AI on Cloudflare. Six only when you start them: a question you type or pick as an example under Ask, facts from your website, your help docs and your files under Brain, your own names, suggested when you pick a website for Search Console, a draft under Write, the check of a draft, and the write-up of a call. Eleven work by themselves: each night, wording why an article needs something, reading new calls, comparing them with your facts, and looking for what may have to change in the Brain; once a week, the wording of the weekly review; once a month, the wording of the leadership summary; each evening while a calendar is connected and Accounts is on, the briefs for tomorrow's meetings; one line about what changed on a page you watch; once an owner turned it on for a list, which sentences on the websites of its companies are news; comparing what AI models say about you with your facts; and, once somebody has looked for internal links, your own public pages every four weeks. If your install has the search by meaning, a model also turns lines from calls into numbers for it. The questions marked "No AI" don't use it. To stop the reading of calls, switch both Voices and Brain off under Settings, or the AI as a whole.
 
 | Step | What is sent |
 | --- | --- |
@@ -154,6 +157,7 @@ Sixteen things use AI on Cloudflare. Six only when you start them: a question yo
 | Writing an email for a group after an event | The same as for a draft, with what you typed and the name and day of the event. Nobody on the lists |
 | Checking a draft | The text of the draft, without emails, phone numbers, card and account numbers, and without sentences that repeat a note for your team. For the doubtful buyer, also your approved public facts about buyers and personas |
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
+| Finding news about a company on a list | The company's name, and sentences from its public website that could be news. No sentence with a link, a contact detail or the name of someone in your CRM |
 | Wording why an article needs something | The article's title or address, what to do with it, its numbers, the search it is seen for and the address of a page of yours that does better. Public pages only, and no search with contact details |
 | Suggesting your own names | The text of your website's home page, and its address |
 | Wording the weekly review | The names of the numbers that moved, how far, and in which channel, campaign or segment, the titles of changes you logged at that time, and the name, status and budget of an ad campaign that changed then. No customer's name, quote or deal, unless you wrote a name into a campaign or a change |
@@ -247,6 +251,7 @@ What it can't do:
 - A page of **your own website** that names them comes back in the list of your pages when it is read again, about every four weeks. Take the name off the website first.
 - A **new search** that holds their name in other words, such as with a city, can come in with a later sync. Look them up again by name.
 - A **watched page** that still names them is read again the next morning. Stop watching it if you don't want that.
+- **News about a company** comes from its public website. We leave out sentences that name a person, but a name that we don't recognize as one can come in with a later visit. Dismiss it, or turn news off for the list.
 - An **uploaded transcript** often holds only names, so a new one that they speak in can come in later. Calls from a recorder are recognized by the email.
 - **Quotes whose transcript was deleted** no longer say who spoke. The page tells you how many there are, so you can read them.
 - Someone who **signs in to Groundroot** has to be removed under People first.

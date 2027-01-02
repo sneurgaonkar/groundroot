@@ -16,6 +16,7 @@ import type { Db } from "../db/index.ts";
 import { accountListCompanies, accountLists, owners, SAMPLE_PREFIX, user } from "../db/schema.ts";
 import { CONTACT_KINDS, formatValue, LEAST_ALIKE, onlySample, readAccountList, readKnowledge, readSimilar, type Knowledge, type Trait } from "../metrics/index.ts";
 import { dealIsThere } from "../metrics/left-out.ts";
+import { newsOfList } from "../news/show.ts";
 import { fitOf } from "./fit.ts";
 
 defineErrors({
@@ -26,6 +27,8 @@ defineErrors({
 });
 
 export type ListContext = { db: Db; workspace: Workspace; now: Date; role: Role };
+/** One list also says whether the AI is there to look for news. */
+type OneList = ListContext & { env: Env };
 const list = new Intl.ListFormat("en-US");
 const count = (value: number) => formatValue(value, "count", null);
 /** Real companies and the sample's never stand on one list. */
@@ -59,10 +62,10 @@ function contactNote({ state, missing, late }: Knowledge): string[] {
   return late ? ["Your CRM hasn't been read for over a day, so a newer contact may be missing. An owner can see why under Connections."] : [];
 }
 
-export async function showList({ db, workspace, now, role }: ListContext, id: string): Promise<Returns<"accountList">> {
-  const [[row], numbers, facts, knowledge] = await Promise.all([
+export async function showList({ env, db, workspace, now, role }: OneList, id: string): Promise<Returns<"accountList">> {
+  const [[row], numbers, facts, knowledge, news] = await Promise.all([
     db.select({ list: accountLists, owner: user.name, crmOwner: owners.name }).from(accountLists).leftJoin(user, eq(user.id, accountLists.ownerId)).leftJoin(owners, eq(owners.id, sql`${accountLists.filterJson} ->> '$.ownerId'`)).where(eq(accountLists.id, id)),
-    readAccountList({ db, workspace, now }, id), readFacts(db, { types: ["ideal_customer"] }), readKnowledge({ db, now }, CONTACT_KINDS),
+    readAccountList({ db, workspace, now }, id), readFacts(db, { types: ["ideal_customer"] }), readKnowledge({ db, now }, CONTACT_KINDS), newsOfList({ env, db, now, role }, id),
   ]);
   if (!row) throw new AppError("not_found");
   const { list: { name, ownerId, filterJson, createdAt }, owner } = row;
@@ -88,6 +91,7 @@ export async function showList({ db, workspace, now, role }: ListContext, id: st
       ...(facts.length === 0 ? ["No approved fact says who your ideal customer is, so there is nothing to compare these companies with. You can add one in Brain."] : []),
       ...(otherCurrency > 0 ? [`${otherCurrency === 1 ? "1 open deal is" : `${count(otherCurrency)} open deals are`} in another currency. They are counted, but their value isn't.`] : []),
     ],
+    news,
   };
 }
 

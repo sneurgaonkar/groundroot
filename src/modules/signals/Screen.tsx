@@ -10,6 +10,7 @@ import { Icon, type IconName } from "../../web/icons.tsx";
 import { Button, Confirm, Dialog, Empty, LateNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { Initial } from "../accounts/initial.tsx";
+import { News } from "../accounts/news.tsx";
 import { AnswersPage } from "./answers.tsx";
 import { type Body as Any, changes, type ChangesBody as Body } from "./output.ts";
 
@@ -18,6 +19,8 @@ type Watched = Body["pages"][number];
 type Kind = Watched["kind"];
 const KINDS: Record<Kind, string> = { competitor: "Competitor", partner: "Partner", own: "Our own page", other: "Something else" };
 const SIGNS: Record<Kind, IconName> = { competitor: "signals", partner: "crm", own: "home", other: "website" };
+
+const FIRST_NEWS = 4;
 
 type Page = { body: Body; done: (message: string) => Promise<void> };
 const PageContext = createContext<Page | null>(null);
@@ -48,9 +51,9 @@ function Signals({ body: first }: { body: Body }) {
   }, []);
   const done = useCallback(async (message: string) => { say(message); await reread(); }, [say, reread]);
   const page = useMemo(() => ({ body, done }), [body, done]);
-  const { canEdit, pages, accounts } = body;
+  const { canEdit, pages, accounts, news } = body;
   const add = <Button kind="main" onClick={() => setAdding(true)}>Watch a page</Button>;
-  const nothing = pages.length === 0 && accounts.active.length === 0 && accounts.hidden.length === 0;
+  const nothing = pages.length === 0 && accounts.active.length === 0 && accounts.hidden.length === 0 && news.items.length === 0 && !news.watching;
   return (
     <PageContext value={page}>
       {old && <LateNote title="This may be out of date.">Your change is saved, but we couldn't get the newest version of this page. <Button onClick={() => void reread()}>Try again</Button></LateNote>}
@@ -60,7 +63,7 @@ function Signals({ body: first }: { body: Body }) {
           {canEdit ? "Pick a public page, such as a competitor's prices. We look at it once a day and show you what changed." : "Once an owner or editor watches a web page and shares what changed, you'll find it here."}
         </Empty>
       )}
-      {pages.length > 0 ? <div className="columns"><div><Changes /></div><div><Accounts /><div className="watched"><Pages /></div></div></div> : <Accounts />}
+      {pages.length > 0 ? <div className="columns"><div><Changes /></div><div><CompaniesNews /><Accounts /><div className="watched"><Pages /></div></div></div> : <><CompaniesNews /><Accounts /></>}
       {adding && <AddPage onClose={() => setAdding(false)} />}
     </PageContext>
   );
@@ -147,6 +150,23 @@ function DraftFact({ change, onClose }: { change: Change; onClose: () => void })
         <TextAreaField name="statement" label="The fact" rows={4} defaultValue={start} />
       </Form>
     </Dialog>
+  );
+}
+
+/** From the lists under Accounts that an owner turned news on for. */
+function CompaniesNews() {
+  const canOpen = useCanOpen();
+  const { body: { news: { watching, items }, canEdit }, done } = usePage();
+  const [all, setAll] = useState(false);
+  if (!watching && items.length === 0) return null;
+  const open = items.filter((item) => !item.dismissed), away = items.filter((item) => item.dismissed);
+  const rows = (some: typeof items) => <ul className="feed">{some.map((item) => <li key={item.id}><News item={item} company={item.company} canEdit={canEdit} onChanged={done} /></li>)}</ul>;
+  return (
+    <Section title="News from companies on your lists" note={<>What they published about themselves, found in the last 30 days.{canOpen("accounts") && <> <Link to="/m/accounts/lists">Open your lists</Link></>}</>}>
+      {open.length === 0 ? <p className="muted">Nothing new. Each company gets a visit about once a week.</p> : rows(all ? open : open.slice(0, FIRST_NEWS))}
+      {!all && open.length > FIRST_NEWS && <p><Button onClick={() => setAll(true)}>Show all news</Button></p>}
+      {away.length > 0 && <details className="more"><summary>Show {away.length} dismissed</summary>{rows(away)}</details>}
+    </Section>
   );
 }
 

@@ -628,5 +628,5 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     ...website,
     tickets: ticketsFor(companyRows, SOURCE_ID, time(LAST_DAY - 1, 18 * 60)),
     forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
-  }, personName), time(LAST_DAY - 20, 10 * 60));
+  }, personName), time(LAST_DAY - 20, 10 * 60), time(LAST_DAY - 2, 4 * 60 + 15));
 }

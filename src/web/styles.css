@@ -1235,6 +1235,7 @@ ol.bullets { list-style: decimal; }
 
 /* Signals */
 .feed { display: grid; }
+.news-says { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--line); }
 .feed .signal { gap: 1rem; padding-block: 1.25rem 1.75rem; border-top: 1px solid var(--line); }
 .section > .section-body > .more > .feed { margin-top: 0.75rem; }
 .signal-head { display: flex; flex-wrap: wrap; align-items: start; gap: 0.5rem 0.75rem; }

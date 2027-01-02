@@ -29,6 +29,7 @@ import { MORNING, MORNING_TABLES, sendMorning } from "./morning.ts";
 import { tidyUp } from "./tidy.ts";
 import { askModel } from "../ai/index.ts";
 import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
+import { lookAtNight, NEWS_TABLES } from "../news/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
 import { keepHistories } from "../metrics/history.ts";
 import { dropOldEvents } from "../events/store.ts";
@@ -66,6 +67,8 @@ export const coreJobs: Job[] = [
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },
+  // Nothing happens unless an owner turned it on for a list.
+  { name: "company_news", schedule: { at: "04:15" }, tables: NEWS_TABLES, run: async (context) => { await lookAtNight(context, askModel); } },
   { name: "check_facts", schedule: { at: "05:30" }, tables: ["facts", "decisions", "deals", "stages", "leads", "daily_metrics", "sources"], run: ({ db, now, workspace }) => checkBrain(db, workspace, now) },
   // The company's own public pages, for whatever looks at them: the content report, page groups and links between pages.
   { name: "read_own_website", schedule: { at: "05:45" }, tables: SITE_TABLES, run: async ({ env, db, now }) => { await updateSitePages({ env, db, fetcher: (url, init) => fetch(url, init) }, now); } },
