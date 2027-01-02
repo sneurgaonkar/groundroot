@@ -21,6 +21,11 @@ export const isNoShow = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) = 
 /** A meeting that didn't take place. */
 export const isOff = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) in ('canceled', 'cancelled', 'rescheduled', ${NO_SHOW}), 0)`;
 
+/** A call that nobody picked up. It was an attempt, and nobody talked. */
+const isMissedCall = (outcome: SQL): SQL => sql`coalesce(lower(${outcome}) in ('no answer', 'left voicemail', 'left live message', 'busy', 'wrong number'), 0)`;
+/** They wrote, or a call or a meeting took place. An email that only we sent isn't a talk. `a` is a row of activities. */
+export const isTalk: SQL = sql`((a.kind = 'email' and a.direction = 'in' and not ${isNotice(sql`a.subject`)}) or (a.kind = 'call' and not ${isMissedCall(sql`a.outcome`)}) or (a.kind = 'meeting' and not ${isOff(sql`a.outcome`)}))`;
+
 export const CONTACT_KINDS = ["email", "call", "meeting"] as const;
 export type ContactKind = (typeof CONTACT_KINDS)[number];
 const LATE_MS = LATE_AFTER_HOURS * 60 * 60_000;

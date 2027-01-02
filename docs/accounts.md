@@ -29,6 +29,13 @@ Above the briefs is a link to the customers who [wait to hear from you](follow-u
 
 Companies with a meeting coming up are first, then those with an open deal, then those you called lately. Each company's page has its deals, quotes, promises made on calls, and what happened day by day.
 
+**Who is involved** lists the contacts on each open deal by what they do: decide, pay, use it, or check it. If no deal is open, you see the newest one.
+
+- **Who counts:** contacts that your CRM links to the deal or has an email, call or meeting with about it, those who were added here, and guests of the company's calendar meetings. Only people who are already in your CRM. Someone who is in there twice with the same email counts once.
+- **Where a role comes from:** what someone in your team set here comes first, then the buying role in your CRM, then a guess from the job title. A guess is marked as one and never saved. "Champion" and "Influencer" aren't one of the four roles, so they are shown in the CRM's words.
+- **Who is missing:** Groundroot compares the deal with the [personas in the Brain](brain.md). It says if nobody on the deal has the role of one, or if nobody has talked to them yet. A persona needs words such as "signs the contract", "holds the budget" or "uses it every day". An email that only you sent isn't a talk.
+- **Change** sets another role, and **Add a contact** puts someone from your CRM on the deal. Both are kept in Groundroot only. Nothing changes in your CRM.
+
 **Your ideal customer** compares the company with each approved fact in the [Brain](brain.md) that says who your best customers are. The answer is yes, no or unknown, with the reason. There is no score. If a fact is only a sentence, or your CRM doesn't have the detail, the answer is unknown and says why.
 
 **Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept. So an owner or editor presses **Mark as done** when it was, and **Undo** takes that back. It changes only this page, and a new brief no longer mentions the promise. The tick goes with the call. The name of the call opens it, with its [write-up](calls.md#write-up-a-call).
@@ -38,6 +45,6 @@ Companies with a meeting coming up are first, then those with an open deal, then
 | | Owner and editor | Reader |
 | --- | --- | --- |
 | Companies, deals, what happened | Yes | Yes, without the titles of meetings and calls |
-| Names of contacts | Yes | Only how many there are |
+| Names and job titles of contacts | Yes | Only how many there are, also for each role in a deal |
 | Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Briefs | Yes | No |

@@ -43,7 +43,7 @@ export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "a
 const NOTICED: Record<Trigger, [what: string, page: string]> = {
   standout: ["Unusual numbers last week", "/m/numbers"], sync_failed: ["Tools that stopped syncing", "/m/connections"], deal_stale: ["Large deals without a change for 60 days", "/m/clean-up"], deal_pushed: ["Large deals that moved to a later month", "/m/numbers"],
   page_changed: ["Changes on pages you watch", "/m/signals"], review_approved: ["Weekly reviews that were approved", "/m/weekly-review"], decision_opened: ["New questions", "/m/brain"], proposals_waiting: ["New clean-up suggestions", "/m/clean-up"],
-  lead_waiting: ["Times that new leads had waited too long for an answer", "/m/follow-ups"],
+  lead_waiting: ["Times that new leads had waited too long for an answer", "/m/follow-ups"], lead_unowned: ["Times that new leads came in without an owner", "/m/follow-ups/leads"],
 };
 /** Which question it is, without its words: those can hold a fact, and a fact can name a customer. */
 const QUESTIONS: Record<string, string> = {

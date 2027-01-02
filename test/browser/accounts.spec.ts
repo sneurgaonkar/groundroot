@@ -20,6 +20,19 @@ const BODY: Body = { briefs: { today: { day: "2027-03-01", meetings: 1 }, tomorr
 const page_ = (body: Partial<Body> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: accountsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { ...BODY, ...body }, ...more });
 
 const quote = (n: number, text: string, more = {}) => ({ id: `q${n}`, text, topic: "objection", saidOn: "2027-02-20", callTitle: "Demo with Harborlane Family Medicine", ...more });
+const INVOLVED: Returns<"account">["involved"] = {
+  deals: [{ id: "d1", name: "Harborlane: all sites", isOpen: true, count: 3,
+    roles: [{ role: "pays", count: 1 }, { role: "uses", count: 1 }, { role: null, count: 1 }],
+    people: [
+      { id: "p1", name: "Dana Reyes", title: "Office manager", role: "uses", from: "guess", crmRole: null, talked: true },
+      { id: "p2", name: "Lee Moss", title: "Finance manager", role: "pays", from: "crm", crmRole: "Budget holder", talked: false },
+      { id: "p3", name: null, title: null, role: null, from: null, crmRole: null, talked: true },
+    ],
+    missing: [{ role: "decides", why: "nobody", persona: { key: "persona.operations_lead", statement: "The operations lead signs the contract." } }, { role: "pays", why: "silent", persona: { key: "persona.finance", statement: "Finance pays for it." } }] }],
+  contacts: [{ id: "p1", name: "Dana Reyes", title: "Office manager" }, { id: "p2", name: "Lee Moss", title: "Finance manager" }, { id: "p4", name: "Ola Brandt", title: "Head nurse" }],
+  personas: true,
+};
+const INVOLVED_FOR_READERS: Returns<"account">["involved"] = { ...INVOLVED, deals: INVOLVED.deals.map((deal) => ({ ...deal, people: null })), contacts: null };
 const ACCOUNT: Returns<"account"> = {
   id: "c1", name: "Harborlane Family Medicine", domain: "harborlane.example", employees: "120", segment: "Clinic group",
   people: { count: 2, names: ["Dana Reyes", "Lee Moss"] },
@@ -36,7 +49,7 @@ const ACCOUNT: Returns<"account"> = {
     { id: "k1", kind: "call", day: "2027-02-20", title: "Demo with Harborlane Family Medicine", detail: "20 min" }, { id: "e1", kind: "deal", day: "2027-02-20", title: "Stage: Demo to Proposal", detail: "Harborlane: all sites" },
     ...Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, kind: "lead" as const, day: `2027-01-${19 - i}`, title: "New lead from LinkedIn", detail: null })),
   ],
-  older: false,
+  older: false, involved: INVOLVED,
 };
 const SOURCES = [{ id: "s1", label: "People at Harborlane Family Medicine", link: "/m/accounts?company=c1#people" }, { id: "s2", label: "Deal: Harborlane: all sites", link: "/m/accounts?company=c1#deal-d1" }, { id: "s3", label: "Demo with Harborlane Family Medicine, Feb 20, 2027", link: "/m/accounts?company=c1#quote-q4" }];
 type Brief = Returns<"briefs">["briefs"][number];
@@ -114,9 +127,10 @@ test("one company: what is coming, deals, words, promises, fit and what happened
   await expect(page.getByText("Our budget opens in spring.")).toBeVisible();
   await page.getByRole("button", { name: "Show 2 more days" }).click();
   await expect(page.getByText("Monday, Jan 11, 2027")).toBeVisible();
-  await expect(page.getByText("Dana Reyes")).toBeHidden();
+  const contacts = page.locator("#people");
+  await expect(contacts.getByText("Dana Reyes")).toBeHidden();
   await page.getByText("2 contacts in your CRM").click();
-  await expect(page.getByText("Dana Reyes")).toBeVisible();
+  await expect(contacts.getByText("Dana Reyes")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("link", { name: "Open tomorrow's briefs" })).toBeVisible();
 });
@@ -142,8 +156,39 @@ test("a promise is ticked off and back again, and leads to its call", async ({ p
   await expect(promises.getByRole("button")).toHaveCount(0);
 });
 
+test("who is involved in a deal: by role, what is a guess, who is missing, and a correction", async ({ page, api }) => {
+  const server = await api({ ...answers, setDealRole: { ok: true } });
+  await page.goto("/m/accounts?company=c1");
+  const involved = page.getByRole("region", { name: "Who is involved" });
+  await expect(involved).toContainText("3 contacts are on this deal.");
+  await expect(involved.getByRole("listitem").filter({ hasText: "Dana Reyes" })).toContainText("A guess from the title");
+  await expect(involved.getByRole("listitem").filter({ hasText: "Lee Moss" })).toContainText("Finance manager · “Budget holder” in your CRM · no talk with them yet that we can see");
+  await expect(involved).toContainText("Nobody on this deal decides yet, as far as we know.");
+  await expect(involved).toContainText("Nobody has talked yet to whoever pays, as far as we can see.");
+  await expect(involved.getByRole("link", { name: "The operations lead signs the contract." })).toHaveAttribute("href", "/m/brain?fact=persona.operations_lead");
+  await involved.getByRole("button", { name: "Change what Dana Reyes does" }).focus();
+  await page.keyboard.press("Enter");
+  await dialog(page).getByLabel("What they do").selectOption("decides");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. Nothing changed in your CRM.")).toBeVisible();
+  expect(server.last("setDealRole")).toMatchObject({ params: { id: "d1" }, body: { personId: "p1", role: "decides" } });
+  // Only people who aren't on the deal yet can be added.
+  server.now({ setDealRole: new Refusal(409, "deal_person_gone", "This contact isn't with this company in your CRM any more.", "Reload the page and pick someone else.") });
+  await involved.getByRole("button", { name: "Add a contact to Harborlane: all sites" }).click();
+  await expect(dialog(page).getByLabel("Who").locator("option")).toHaveText(["Ola Brandt, Head nurse"]);
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("This contact isn't with this company in your CRM any more.");
+});
+
+test("a deal with one contact says so, and without personas the page says what is missing", async ({ page, api }) => {
+  await api({ ...answers, account: { ...ACCOUNT, involved: { ...INVOLVED, personas: false, deals: [{ ...INVOLVED.deals[0]!, count: 1, roles: [{ role: "uses", count: 1 }], people: INVOLVED.deals[0]!.people!.slice(0, 1), missing: [] }] } } });
+  await page.goto("/m/accounts?company=c1");
+  await expect(page.getByText("Only one contact is on this deal. If they leave, you know nobody there.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add the people you sell to in Brain" })).toBeVisible();
+});
+
 test("a company without anything says so, and one that is gone leads back", async ({ page, api }) => {
-  const server = await api({ ...answers, account: { ...ACCOUNT, domain: null, segment: null, employees: null, people: { count: 0, names: [] }, fit: [], deals: [], meetings: [], quotes: [], promises: [], timeline: [] } });
+  const server = await api({ ...answers, account: { ...ACCOUNT, domain: null, segment: null, employees: null, people: { count: 0, names: [] }, fit: [], deals: [], meetings: [], quotes: [], promises: [], timeline: [], involved: { deals: [], contacts: [], personas: false } } });
   await page.goto("/m/accounts?company=c1");
   for (const text of ["Your CRM has no more details.", "Your CRM has no deals with this company.", "Quotes come from calls whose recording was agreed to.", "No fact says who your ideal customer is yet.", "Nothing yet.", "0 contacts in your CRM."]) await expect(page.getByText(text).first()).toBeVisible();
   await expect(page.getByText("Promises")).toHaveCount(0);
@@ -154,13 +199,15 @@ test("a company without anything says so, and one that is gone leads back", asyn
 });
 
 test("a reader sees the account without names, and no briefs", async ({ page, api }) => {
-  const server = await api({ ...answers, session: withAccounts(READER), module: page_({ briefs: null }), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true, meetings: [{ ...ACCOUNT.meetings[0]!, title: null }] } });
+  const server = await api({ ...answers, session: withAccounts(READER), module: page_({ briefs: null }), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true, involved: INVOLVED_FOR_READERS, meetings: [{ ...ACCOUNT.meetings[0]!, title: null }] } });
   await page.goto("/m/accounts");
   await expect(page.getByRole("link", { name: "Harborlane Family Medicine" })).toBeVisible();
   await expect(page.locator("#main").getByRole("link", { name: /brief/ })).toHaveCount(0);
   await page.goto("/m/accounts?company=c1");
   await expect(page.getByText("2 contacts in your CRM.")).toBeVisible();
   await expect(page.getByText("your role sees only the ones marked safe to use")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Who is involved" })).toContainText("3 contacts are on this deal.");
+  await expect(page.getByRole("region", { name: "Who is involved" }).getByRole("button")).toHaveCount(0);
   await expect(page.locator("#main").getByRole("link", { name: /brief/ })).toHaveCount(0);
   await page.goto("/m/accounts?day=2027-03-02");
   await expect(page.getByRole("heading", { name: "Briefs are for owners and editors" })).toBeVisible();
@@ -291,7 +338,8 @@ type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 const looks: [name: string, path: string, answers?: Answers, open?: (page: Page) => Promise<void>][] = [
   ["accounts", "/m/accounts"], ["accounts without a calendar", "/m/accounts", { module: page_({ calendar: "none" }) }],
   ["one account", "/m/accounts?company=c1#deal-d1"], ["briefs", "/m/accounts?day=2027-03-02"], ["briefs that changed", "/m/accounts?day=2027-03-02", { briefs: { ...DAY, briefs: [CHANGED] } }],
-  ["an account for a reader", "/m/accounts?company=c1", { session: withAccounts(READER), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true } }],
+  ["an account for a reader", "/m/accounts?company=c1", { session: withAccounts(READER), account: { ...ACCOUNT, people: { count: 2, names: null }, quotes: [], promises: [], quotesHidden: true, involved: INVOLVED_FOR_READERS } }],
+  ["who does what dialog", "/m/accounts?company=c1", {}, async (page) => { await page.getByRole("button", { name: "Change what Dana Reyes does" }).click(); await dialog(page).getByLabel("What they do").waitFor(); }],
   ["briefs for an editor on an empty day", "/m/accounts?day=2027-03-02", { session: withAccounts(EDITOR), briefs: { day: "2027-03-02", briefs: [], unmatched: 0, more: false } }],
   ["calendars dialog", "/m/connections", { ...calendarAnswers, module: connectionsPage({ google_calendar: connection("google_calendar", { state: "needs_choice" }) }), calendars: { email: EMAIL, calendars: [{ address: "dev@harborlane.example", shared: false }] } }, async (page) => { await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button").first().click(); await dialog(page).getByLabel("Calendars to read").waitFor(); }],
   ["calendar file dialog", "/m/connections", calendarAnswers, async (page) => { await page.getByRole("region", { name: "Google Calendar", exact: true }).getByRole("button", { name: /file/i }).click(); await dialog(page).getByLabel("Calendar file").waitFor(); }],

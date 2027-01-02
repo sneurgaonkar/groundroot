@@ -155,7 +155,7 @@ test("their place in a deal, at an event, in email results and on the list of wh
   await addTraces();
   const [hash, other] = await Promise.all([EMAIL, "bram@larkhollow.example"].map((email) => emailFingerprint(env.ENCRYPTION_SECRET, email)));
   await db.insert(schema.deals).values({ id: "d9", sourceId: "s1", externalId: "ext-d9", name: "New clinic", stage: "Demo", createdOn: new Date(), isOpen: true, isWon: false });
-  await db.insert(schema.dealPeople).values([{ id: "dp1", dealId: "d9", personId: "p1", inCrm: true, crmRole: "Decision maker" }, { id: "dp2", dealId: "d9", personId: "p2", inCrm: true }]);
+  await db.insert(schema.dealPeople).values([{ id: "dp1", dealId: "d9", personId: "p1", inCrm: true, crmRole: "Decision maker", role: "pays" }, { id: "dp2", dealId: "d9", personId: "p2", inCrm: true }]);
   await db.insert(schema.campaigns).values({ id: "k9", name: "Dinner", channel: "event", status: "ended" });
   const expiresAt = new Date(Date.now() + 86_400_000);
   // One of them isn't linked to the record, and is found by the email alone.
@@ -164,6 +164,9 @@ test("their place in a deal, at an event, in email results and on the list of wh
   await db.insert(schema.optOuts).values([{ id: "x1", emailHash: hash!, origin: "person", optedOutAt: new Date() }, { id: "x2", emailHash: other!, origin: "person", optedOutAt: new Date() }]);
   await env.DB.prepare("UPDATE leads SET person_id = 'p1' WHERE id = 'l1'").run();
 
+  await env.DB.prepare("UPDATE people SET job_title = 'Chief of splints' WHERE id = 'p1'").run();
+  expect((await whereIs(["Chief of splints", "Decision maker"])).length).toBe(2);
+
   const seen = await lookUp();
   expect(seen.body.counts.records).toBe(4);
   expect((await forget()).body).toEqual({ counts: seen.body.counts });
@@ -171,6 +174,7 @@ test("their place in a deal, at an event, in email results and on the list of wh
     expect((await env.DB.prepare(`SELECT id FROM ${table}`).all<{ id: string }>()).results, table).toEqual([{ id: left }]);
   }
   expect(await env.DB.prepare("SELECT person_id FROM leads WHERE id = 'l1'").first("person_id")).toBeNull();
+  expect(await whereIs(["Chief of splints", "Decision maker"])).toEqual([]);
 });
 
 test("a watched page that names them loses its saved text, its changes lose the name, and a page about them goes", async () => {

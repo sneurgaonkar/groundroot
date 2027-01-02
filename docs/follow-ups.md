@@ -49,13 +49,55 @@ Under **Clean-up**, **Automations**, you can add one that posts to Slack or Team
 
 How fast new leads hear back, by source and by week, is in the [Funnel report](reports.md#funnel).
 
+## Deals at risk
+
+**Deals at risk** lists the open deals that need a look, the biggest first. Each has its reasons, and each reason opens the record that says so. There is no score and no forecast. It works with every CRM, also with uploaded files.
+
+- **It was due to close.** The close date is over and the deal is still open.
+- **They named a competitor.** The customer said the name of a competitor on a recorded call since the deal began. The [Brain](brain.md) has to know the name, and everyone on the call must have agreed to the recording. A call that names no deal counts only if the company has one open deal.
+- **No next meeting is booked,** in your calendars or in the CRM. If neither is connected, the page says that it can't know this.
+- **Only one person from the customer is involved.** Who counts is the same as under [Who is involved](accounts.md#companies) on the company's page. If your CRM links nobody to a deal, that is unknown, and it isn't a reason.
+- **The close date moved to a later day** twice or more.
+- **Longer in its stage than most won deals were.** It has been there longer than at least three in four won deals stayed in that stage of that pipeline. It takes five won deals to say so.
+- **Nothing has changed for 60 days.** This and the passed close date follow the same rules as [Clean-up](clean-up.md), so the two pages never disagree.
+
+Below the reasons is one next step for the most pressing one, and **Start a draft** opens the recipe in [Write](write.md) that fits. The steps are fixed sentences. No AI picks them.
+
+A reason goes away by itself once your tools show that it no longer holds. There is no **Done** here, because nothing is settled by pressing a button.
+
+## New leads without an owner
+
+**New leads** lists the new leads of the last 30 days that nobody owns in your CRM, each with who could take it and the rule that says so. It only suggests. If you agree, set the owner in your CRM, and the lead leaves the list after the next sync. Groundroot never writes an owner.
+
+The rules are tried from top to bottom, and the first that fits counts:
+
+1. **The owner of the company** always comes first, if your CRM names one who is still there.
+2. **Your own rules,** in the order you put them. Each can ask for a region, an industry or kind of company, and a number of staff, and names one person or several. A rule that asks for nothing fits every lead, so put it last.
+
+If no rule fits, the page says so.
+
+**Taking turns:** a rule with several people gives each lead a fixed draw among them. So a lead keeps its suggestion however often you look, and nothing has to be saved. Over many leads each person gets about the same number, but it isn't strictly one after the other. Leads from one company all go to the same person. If someone leaves, only their leads move.
+
+Good to know:
+
+- A lead counts as free if neither the lead nor its contact has an owner. Imports aren't listed.
+- A detail that your CRM doesn't have, such as the region, never fits a rule that asks for it.
+- If your CRM names no owner for any contact or company, the page says that it can't know which leads are free, and lists none.
+- Owners and editors can change the rules. They are kept in Groundroot only.
+
+Under **Clean-up**, **Automations**, you can add a note for Slack or Teams when new leads come in that nobody owns. It says how many, with a link to this page, and never who.
+
 ## Who sees what
 
 Everyone sees their own list: the customers of the CRM owner with their email address. If the addresses differ, an owner of the workspace picks the right person under **Who is who**. A customer that nobody owns in the CRM is only on the list of everyone.
 
-Groundroot doesn't copy who owns a contact or a lead in your CRM. So a new lead is on someone's own list only if their company has an open deal, and then it is on the list of the deal's owner. All others are on the list of everyone, which owners of the workspace see.
+The list of who waits for an answer goes by who owns the deal, and not by who owns a contact. So a new lead is on someone's own list only if their company has an open deal, and then it is on the list of the deal's owner. All others are on the list of everyone, which owners of the workspace see.
 
 Owners can open anyone's list, or everyone's. There is no count per person anywhere, and no ranking. Editors see their own. Readers see their own without the titles of emails and meetings and without contacts' names, and can't press **Done**.
+
+**Deals at risk** follows the same rule: everyone sees the deals they own, and owners of the workspace can open anyone's or everyone's. Readers don't get the link to a draft. If readers may not open calls, they see a named competitor only from a quote that was marked safe to use.
+
+**New leads** is the same list for everyone, because nobody owns these yet. Readers see the company and not the contact's name, and can't change the rules.
 
 Your own count is on Home and above the briefs.
 

@@ -25,5 +25,5 @@ test("the address picks whose list it is, for an owner only", async () => {
 });
 test("without a person there is no list, and nobody else's either", async () => {
   const { env, db, workspace } = await as("owner");
-  for (const page of [undefined, "activity", "setup"]) expect(await job.read({ env, db, workspace, now: NOW, role: "owner", page })).toEqual({ list: null, setup: null, own: null, team: null });
+  for (const page of [undefined, "activity", "setup"]) expect(await job.read({ env, db, workspace, now: NOW, role: "owner", page })).toEqual({ list: null, setup: null, own: null, team: null, atRisk: null, leads: null });
 });

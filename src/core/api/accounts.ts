@@ -11,6 +11,29 @@ const everyone = ["owner", "editor", "reader"] as const;
 /** Briefs name the guests and quote calls, so readers don't get them. */
 const team = ["owner", "editor"] as const;
 
+/** What someone does in a deal. */
+export const DEAL_ROLES = ["decides", "pays", "uses", "checks"] as const;
+export type DealRole = (typeof DEAL_ROLES)[number];
+const dealRole = z.enum(DEAL_ROLES);
+/** `from`: set by a person here, said by the CRM, or guessed from the job title. A guess is never saved. */
+const dealPerson = z.object({ id, name: z.string().nullable(), title: z.string().nullable(), role: dealRole.nullable(), from: z.enum(["person", "crm", "guess"]).nullable(), crmRole: z.string().nullable(), /** null if the tools can't tell. */ talked: z.boolean().nullable() });
+export const involvedView = z.object({
+  /** Open deals, or the newest one if none is open. */
+  deals: z.array(z.object({
+    id, name: z.string(), isOpen: z.boolean(), count: z.number(),
+    /** How many have each role. null is for those without one. */
+    roles: z.array(z.object({ role: dealRole.nullable(), count: z.number() })),
+    /** null for a role that may not see names. */
+    people: z.array(dealPerson).nullable(),
+    /** Roles that a persona in Brain has. "nobody": no contact on the deal has it. "silent": someone has it, and we see no talk with them. */
+    missing: z.array(z.object({ role: dealRole, why: z.enum(["nobody", "silent"]), persona: z.object({ key: z.string(), statement: z.string() }) })),
+  })),
+  /** The company's contacts, each once. null for a role that may not see names. */
+  contacts: z.array(z.object({ id, name: z.string().nullable(), title: z.string().nullable() })).nullable(),
+  /** Does Brain say who you sell to, in words that name a role? */
+  personas: z.boolean(),
+});
+
 /** One company in the list, with what decides its place in it. */
 const accountRow = z.object({
   id, name: z.string(), domain: z.string().nullable(), nextMeeting: instant.nullable(),
@@ -49,7 +72,9 @@ export const briefView = z.object({
 
 export const accountsApi = {
   accounts: { method: "GET", path: "/api/accounts", access: everyone, query: z.object({ search: z.string().trim().max(100, "Use 100 characters or fewer.").optional(), page: z.coerce.number().int().min(1).max(2_000).optional() }), returns: z.object({ accounts: z.array(accountRow), page: z.number(), more: z.boolean() }) },
-  account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView },
+  account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView.extend({ involved: involvedView }) },
+  /** What someone does in a deal, as your team knows it. null goes back to what the CRM says. Nothing changes in the CRM. */
+  setDealRole: { method: "POST", path: "/api/deals/:id/people", access: team, body: z.object({ personId: id, role: dealRole.nullable() }), returns: z.object({ ok: z.literal(true) }) },
   /** Ticks off something your side promised on a call, or takes the tick back. Nothing is sent, and nothing changes in the CRM. */
   markPromise: { method: "POST", path: "/api/promises/:id", access: team, body: z.object({ done: z.boolean() }), returns: z.object({ ok: z.literal(true) }) },
   /** The briefs of one local day, in order. `unmatched` counts the meetings whose company isn't known. */
@@ -65,6 +90,7 @@ export const accountsApi = {
 
 /** Each action in the activity log: as it reads when it worked, and after "Tried to". */
 export const accountsActions: Record<string, [done: string, tried: string]> = {
+  "deal.role": ["Set who does what in a deal", "set who does what in a deal"],
   "promise.done": ["Ticked off a promise from a call", "tick off a promise from a call"],
   "promise.undo": ["Took back the tick on a promise", "take back the tick on a promise"],
   "brief.make": ["Made a meeting brief", "make a meeting brief"],

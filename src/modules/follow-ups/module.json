@@ -11,6 +11,18 @@
   "menu": { "group": "customers", "note": "Who waits to hear from you" },
   "pages": [
     {
+      "name": "at-risk",
+      "title": "Deals at risk",
+      "section": "Look ahead",
+      "description": "Open deals that need a look, each with plain reasons and one next step. There is no score."
+    },
+    {
+      "name": "leads",
+      "title": "New leads",
+      "section": "Look ahead",
+      "description": "New leads that nobody owns yet, each with who could take it and the rule that says so. Nothing changes in your CRM."
+    },
+    {
       "name": "activity",
       "title": "Your activity",
       "section": "Look back",

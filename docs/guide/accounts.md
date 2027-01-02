@@ -25,7 +25,8 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 
 1. Open **Accounts**, type a name into **Find a company**, and press **Find**.
 2. Open the company to see its deals, what they said, promises from calls and what happened day by day.
-3. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
+3. Look at **Who is involved** to see who decides, pays, uses it and checks it, and who is missing. Press **Change** to correct a role.
+4. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
 
 ### Work through your follow-ups
 
@@ -36,6 +37,18 @@ This needs HubSpot or Salesforce, connected with a key, with emails, calls and m
 3. Press **Done**. Or press **Later** and pick a day, up to 90 days ahead.
 
 If the page says it doesn't know who you are in the CRM, an owner can link you under **Follow-ups**, **Who is who**.
+
+### Look at the deals at risk
+
+1. Open **Follow-ups**, then **Deals at risk**. Each deal says why it is there.
+2. Press a reason to see the record behind it.
+3. Do the next step, or press **Start a draft**. A reason goes away once your CRM or calendar shows that it no longer holds.
+
+### Find someone for each new lead
+
+1. Open **Follow-ups**, then **New leads**. Each lead without an owner has a suggestion and the rule behind it.
+2. Press **Add a rule** to say who gets which leads, by region, size or kind of company. Pick several people to let them take turns.
+3. If you agree with a suggestion, set the owner in your CRM. Groundroot doesn't do it for you.
 
 ## Good to know
 

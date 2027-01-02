@@ -53,6 +53,56 @@ export const setupView = z.object({
   people: z.array(z.object({ id, name: z.string() })),
 });
 
+export const MOST_AT_RISK = 100;
+export const atRiskView = z.object({
+  sample: z.boolean(), linked: z.boolean(), who: z.string(), people: z.array(z.object({ id, name: z.string() })).nullable(),
+  /** All open deals on this list, and how many of them have a reason. */
+  open: z.number(), total: z.number(),
+  /** Can we know whether a meeting is booked, and does Brain name any competitor? Without it, that reason is never given. */
+  meetings: z.boolean(), competitors: z.boolean(),
+  late: z.boolean(), through: z.iso.datetime().nullable(),
+  /** The biggest first. Each has at least one reason, the most pressing first. */
+  deals: z.array(z.object({
+    id, name: z.string(), stage: z.string(), company: z.object({ id, name: z.string() }).nullable(), value: z.string().nullable(), closeDate: z.iso.date().nullable(),
+    /** Only on the list of everyone, and null if nobody owns it. */
+    owner: z.string().nullable(),
+    reasons: z.array(z.object({
+      kind: z.enum(["late", "competitor", "no_meeting", "one_contact", "moved", "slow", "stale"]),
+      day: z.iso.date().nullable(), times: z.number().nullable(), stay: z.object({ days: z.number(), longerThan: z.number(), won: z.number() }).nullable(), /** The competitor. */ name: z.string().nullable(),
+      /** The record that says so: a call, or a place on the company's page. null for a deal without a company. */
+      row: z.object({ in: z.enum(["account", "call"]), id: z.string() }).nullable(),
+    })).min(1),
+  })),
+});
+
+export const MOST_UNOWNED = 100;
+export const MOST_ROUTING_RULES = 20;
+const wordList = z.array(z.string().trim().min(1).max(80, "Use 80 letters or fewer for each.")).max(20, "Use 20 or fewer.");
+const people = z.number("Enter a whole number, or leave it empty.").int("Enter a whole number, or leave it empty.").min(0, "Enter 0 or more.").max(10_000_000, "That is too large.").nullable();
+/** What a lead's company has to be. An empty list or null asks nothing. */
+const conditions = z.object({ regions: wordList, segments: wordList, minEmployees: people, maxEmployees: people });
+const routingRule = conditions.extend({
+  name: z.string().trim().min(1, "Give the rule a name.").max(80, "Use 80 letters or fewer."), enabled: z.boolean(),
+  /** Owners in the CRM. Several take turns. */
+  ownerIds: z.array(id).min(1, "Pick at least one person.").max(50, "Pick 50 people or fewer."),
+}).refine((rule) => rule.minEmployees === null || rule.maxEmployees === null || rule.minEmployees <= rule.maxEmployees, { path: ["maxEmployees"], error: "This has to be at least as large as the other number." });
+export const newLeadsView = z.object({
+  /** "none": no tool brings leads. "silent": none of them says who owns one, so we can't know which are free. */
+  state: z.enum(["ok", "none", "silent"]), sample: z.boolean(),
+  /** Tools that don't say who owns a lead. Theirs aren't listed. */
+  silent: z.array(z.string()),
+  total: z.number(), canEdit: z.boolean(),
+  /** The newest first. */
+  leads: z.array(z.object({
+    id, day: z.iso.date(), channel: z.string().nullable(), /** null for a reader. */ person: z.string().nullable(), company: z.object({ id, name: z.string() }).nullable(),
+    /** null if no rule fits. `rule` is null if it is the owner of the company. */
+    suggestion: z.object({ owner: z.string(), rule: z.object({ id, name: z.string() }).nullable(), turns: z.boolean() }).nullable(),
+  })),
+  /** From top to bottom, as they are tried. `gone`: how many of its people left the CRM. */
+  rules: z.array(z.object({ id, name: z.string(), enabled: z.boolean(), ownerIds: z.array(id), owners: z.array(z.string()), gone: z.number(), /** null if this version can't read them. */ conditions: conditions.nullable() })),
+  owners: z.array(z.object({ id, name: z.string() })), regions: z.array(z.string()), segments: z.array(z.string()),
+});
+
 const counts = { email: z.number().nullable(), call: z.number().nullable(), meeting: z.number().nullable() };
 const seen = { sample: z.boolean(), late: z.boolean(), through: z.iso.datetime().nullable(), kinds: z.array(z.object({ kind: z.enum(["email", "call", "meeting"]), state })) };
 /** One's own weeks, whoever asks. A value is null when that kind can't be known. */
@@ -66,6 +116,12 @@ export const teamActivity = z.object({ least: z.number(), ...seen, weeks: z.arra
 
 export const followupsApi = {
   followups: { method: "GET", path: "/api/followups", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: followupsView },
+  dealsAtRisk: { method: "GET", path: "/api/followups/at-risk", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: atRiskView },
+  newLeads: { method: "GET", path: "/api/followups/leads", access: everyone, returns: newLeadsView },
+  /** The page makes the ID of a new one. Nothing changes in the CRM. */
+  saveRoutingRule: { method: "POST", path: "/api/followups/rules/:id", access: ["owner", "editor"], body: routingRule, returns: ok },
+  removeRoutingRule: { method: "DELETE", path: "/api/followups/rules/:id", access: ["owner", "editor"], returns: ok },
+  orderRoutingRules: { method: "POST", path: "/api/followups/rules-order", access: ["owner", "editor"], body: z.object({ ids: z.array(id).max(MOST_ROUTING_RULES) }), returns: ok },
   /** For Home and the briefs. `all` is null unless an owner asks who has no list of their own. */
   followupCount: { method: "GET", path: "/api/followups/count", access: everyone, returns: z.object({ mine: z.number().nullable(), all: z.number().nullable() }) },
   /** `until` is a day, not a number of days, so that asking twice puts nothing off twice. */
@@ -84,5 +140,8 @@ export const followupsActions: Record<string, [done: string, tried: string]> = {
   "followup.done": ["Marked a follow-up as done", "mark a follow-up as done"],
   "followup.snooze": ["Put off a follow-up", "put off a follow-up"],
   "followup.undo": ["Put a follow-up back on the list", "put a follow-up back on the list"],
+  "routing.save": ["Saved a rule for new leads", "save a rule for new leads"],
+  "routing.remove": ["Deleted a rule for new leads", "delete a rule for new leads"],
+  "routing.order": ["Changed the order of the rules for new leads", "change the order of the rules for new leads"],
   "followup.link": ["Changed who someone is in the CRM", "change who someone is in the CRM"],
 };

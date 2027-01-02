@@ -62,6 +62,9 @@ describe("a write needs an approval", () => {
       "it is another tool": () => db.update(sources).set({ kind: "other_crm" }),
       "it is about a contact": () => db.update(proposals).set({ recordKind: "contact" }),
       "it is about another field": () => db.update(proposals).set({ field: "amount" }),
+      // A new lead's owner is only ever suggested, so not even an approved row may write one.
+      "it is the owner of a deal": () => db.update(proposals).set({ field: "hubspot_owner_id", newValue: "1" }),
+      "it is the owner of a contact": () => db.update(proposals).set({ recordKind: "contact", field: "hubspot_owner_id", newValue: "1" }),
       "the new value isn't a time": () => db.update(proposals).set({ newValue: "2027-13-45" }),
       "the record's ID isn't HubSpot's": () => db.update(proposals).set({ externalId: "../contacts/1" }),
     };

@@ -87,10 +87,16 @@ jobs:
         run: npm run evals
 
   browser:
-    name: browser and accessibility tests
+    name: browser and accessibility tests, part ${{ matrix.part }} of 3
     if: github.repository == 'sneurgaonkar/groundroot'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # On three machines, because one took up to 17 of the 20 minutes. The
+      # tests of the whole app share a database and stay together in one part.
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,7 +116,7 @@ jobs:
       - name: Build the screens
         run: npm run build
       - name: Run the browser tests
-        run: npm run test:browser
+        run: npm run test:browser -- --shard=${{ matrix.part }}/3
 
   dry-run:
     name: dry-run deploys
