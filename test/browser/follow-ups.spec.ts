@@ -2,6 +2,7 @@
 import type { Returns } from "../../src/core/contract.ts";
 import { looksRight } from "./looks.ts";
 import { EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers, type Api_, type Asked } from "./mock.ts";
+import { REOPENS, reopenPage, withReopen } from "./reopen-answers.ts";
 
 type List = Returns<"followups">;
 const setupPage = { name: "setup", title: "Who is who", description: "Which person here is which owner in the CRM.", section: "Set up", needs: [], reads: [], dataReady: true };
@@ -25,8 +26,8 @@ const starts = Array.from({ length: 13 }, (_, i) => new Date(Date.parse("2026-12
 const seen = { sample: false, late: false, through: "2027-03-01T14:10:00.000Z", kinds: (["email", "call", "meeting"] as const).map((kind) => ({ kind, state: "ok" as const })) };
 const OWN: Returns<"ownActivity"> = { linked: "yes", ...seen, weeks: starts.map((weekStart, i) => ({ weekStart, complete: i < 12, email: 10 + i, call: i % 4, meeting: 2, won: i === 11 ? 1 : 0 })) };
 const TOTALS: Returns<"teamActivity"> = { least: 4, ...seen, weeks: starts.slice(0, 12).map((weekStart, i) => ({ weekStart, email: 90 + i, call: i === 11 ? null : 40, meeting: null })) };
-type Body = { list: List | null; setup: Returns<"followupSetup"> | null; own: Returns<"ownActivity"> | null; team: Returns<"teamActivity"> | null };
-const page_ = (name: string | undefined, body: Partial<Body>): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: { list: null, setup: null, own: null, team: null, ...body } });
+type Body = { list: List | null; setup: Returns<"followupSetup"> | null; own: Returns<"ownActivity"> | null; team: Returns<"teamActivity"> | null; reopen: null };
+const page_ = (name: string | undefined, body: Partial<Body>): Returns<"module"> => ({ module: followUps, page: name === "setup" ? setupPage : name ? activityPage : undefined, state: "ready", asOf: null, sample: false, body: { list: null, setup: null, own: null, team: null, reopen: null, ...body } });
 const answers: Answers = { session: withFollowUps(EDITOR), followups: LIST, followupSetup: SETUP, followupCount: { mine: 3, all: null }, ownActivity: OWN, teamActivity: TOTALS };
 type Start = (given?: Answers) => Promise<Api_>;
 /** Each page comes with what it starts with. Here it is the same as what it gets when it asks again. */
@@ -240,3 +241,54 @@ for (const [name, path] of [["follow-ups", "/m/follow-ups"], ["follow-ups-setup"
     await looksRight(page, name, true);
   });
 }
+
+test("lost deals: what changed, a draft to start from, Done and Later, by keyboard", async ({ page, api }) => {
+  const server = await api({ session: withReopen(OWNER), subPage: reopenPage(), reopens: REOPENS, markFollowup: ok, unmarkFollowup: ok, draftReopen: { id: "draft-1" } });
+  await page.goto("/m/follow-ups/reopen");
+  await expect(page.getByText("3 lost deals worth another look.")).toBeVisible();
+  const first = page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 1" });
+  for (const words of ["Aspenfield 1: all sites, $18,400, lost Oct 2, 2026", "Shift trades is live now", "They got active again: 6 leads", "The reason then: Missing feature: shift trades", "Last quote, Sep 24, 2026", "Ari Falk"]) await expect(first).toContainText(words);
+  await expect(page.getByRole("listitem").filter({ hasText: "Aspenfield Clinic 3" })).toContainText("Your CRM has no reason for it.");
+  await expect(page.getByText("4 lost deals are left out, because the feature they missed isn't live")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pick the field that holds it, in the settings of your CRM" })).toHaveAttribute("href", "/m/connections");
+  await looksRight(page, "lost-deals", true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  server.now({ reopens: { ...REOPENS, total: 2, items: REOPENS.items.slice(1) } });
+  await page.getByRole("button", { name: "Done: Aspenfield Clinic 1" }).press("Enter");
+  await expect(page.getByRole("group", { name: "Aspenfield Clinic 1: done." })).toBeFocused();
+  await expect(page.getByText("2 lost deals worth another look.")).toBeVisible();
+  server.now({ reopens: REOPENS });
+  await page.getByRole("button", { name: "Put it back: Aspenfield Clinic 1" }).press("Enter");
+  await expect(page.getByText("3 lost deals worth another look.")).toBeVisible();
+  await page.getByRole("button", { name: "Later: Aspenfield Clinic 2" }).press("Enter");
+  await expect(page.getByLabel("Back on the list on")).toHaveValue("2027-03-31");
+  await page.getByRole("button", { name: "Take it off until then" }).press("Enter");
+  await expect(page.getByRole("group", { name: /^Aspenfield Clinic 2: off the list until Mar 31, 2027/ })).toBeVisible();
+  await page.getByRole("button", { name: "Start a draft: Aspenfield Clinic 1" }).press("Enter");
+  await expect(page).toHaveURL(/\/m\/write\?draft=draft-1$/);
+  expect(server.sent.filter((one) => /markFollowup|unmarkFollowup|draftReopen/.test(one.key)).map((one) => [one.key, one.body])).toEqual([
+    ["markFollowup", { item: "reopen:d1", action: "done", until: null }], ["unmarkFollowup", { item: "reopen:d1" }], ["markFollowup", { item: "reopen:d2", action: "snooze", until: "2027-03-31" }], ["draftReopen", { item: "reopen:d1" }],
+  ]);
+});
+
+test("lost deals: for a reader, for someone the CRM doesn't know, when there are none, while it loads and when it fails", async ({ page, api }) => {
+  const asReader = { ...REOPENS, canMark: false, all: null, items: REOPENS.items.map((one) => ({ ...one, reason: null, reasonHidden: true, quote: null, owner: null })) };
+  const server = await api({ session: withReopen(READER), subPage: reopenPage(asReader), reopens: asReader });
+  await page.goto("/m/follow-ups/reopen");
+  await expect(page.getByText("Your role doesn't see the reason.").first()).toBeVisible();
+  await expect(page.getByText("To mark one as done, you need the editor role.")).toBeVisible();
+  await expect(page.locator("#main").getByRole("button")).toHaveCount(0);
+  server.now({ session: withReopen(EDITOR), subPage: reopenPage({ ...asReader, linked: false, total: 0, items: [] }) });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "We don't know yet who you are in the CRM" })).toBeVisible();
+  server.now({ session: withReopen(OWNER), subPage: reopenPage({ ...REOPENS, total: 0, items: [], all: { lost: 0, noReason: 0, notLive: 0, optedOut: 0 } }) });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No lost deal is worth another look now" })).toBeVisible();
+  server.now({ subPage: NEVER });
+  await page.reload();
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ subPage: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+});

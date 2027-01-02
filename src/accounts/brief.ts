@@ -16,7 +16,7 @@ type Source = Brief["sources"][number];
 export type Meeting = { id: string; startsAt: Date; title: string; companyId: string; company: string };
 export type Guests = { known: { id: string; name: string | null }[]; count: number };
 
-const MOST = { deals: 2, quotes: 3, summary: 3, questions: 3, guests: 8 };
+const MOST = { deals: 2, quotes: 3, summary: 3, questions: 3, guests: 8, rivals: 2 };
 
 /** What the AI adds. It is kept with IDs in place of facts and quotes, so no customer's words or names are stored twice. */
 export const written = z.object({ summary: z.array(z.string().max(500)).max(MOST.summary), questions: z.array(z.object({ about: z.string().max(8), ask: z.string().max(250) })).max(MOST.questions) });
@@ -29,8 +29,8 @@ export type Draft = {
   uses: string[];
 };
 
-/** The facts of a brief, which need no AI. Nothing here depends on the time of day, so the same records always give the same brief. */
-export function draftBrief(meeting: Meeting, account: Account, guests: Guests): Draft {
+/** The facts of a brief, which need no AI. `records` says how earlier deals against a competitor ended, by its key. Nothing here depends on the time of day, so the same records always give the same brief. */
+export function draftBrief(meeting: Meeting, account: Account, guests: Guests, records: ReadonlyMap<string, string> = new Map()): Draft {
   const page = `/m/accounts?${new URLSearchParams({ company: account.id })}`;
   const sources: Source[] = [];
   const uses = new Set<string>([meeting.id, account.id]);
@@ -71,6 +71,13 @@ export function draftBrief(meeting: Meeting, account: Account, guests: Guests): 
     fact(`${which}, value`, deal.value, source);
     fact(`${which}, ${deal.isOpen ? "planned close date" : "closed on"}`, deal.day && formatDay(deal.day), source);
   });
+  // The AI may name no other company, so these are only shown.
+  for (const { dealId, deal, key, name, on } of account.plans.slice(0, MOST.rivals)) {
+    uses.add(dealId);
+    const plan = () => cite(unsafe(deal) ? "The plan for this deal" : `Plan: ${deal}`, `/m/accounts?${new URLSearchParams({ company: account.id, plan: dealId })}`);
+    fact("Competitor that came up", `${name}, last on ${formatDay(on)}`, plan, false);
+    fact(`Your record against ${name}`, records.get(key) ?? null, plan, false);
+  }
   const change = account.timeline.find((entry) => entry.kind === "deal" && entry.title.includes(": "));
   if (change) {
     uses.add(change.id);

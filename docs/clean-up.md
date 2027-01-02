@@ -67,6 +67,7 @@ An automation is one sentence: when something happens, do one small thing. **Tes
 | A weekly review is approved | Post to your team's chat |
 | A new lead has waited too long for an answer, by the hours set under [Follow-ups](follow-ups.md) | Post to your team's chat |
 | New leads come in that [nobody owns](follow-ups.md#new-leads-without-an-owner) | Post to your team's chat |
+| A [competitor from your Brain](accounts.md#a-plan-for-a-deal-with-a-competitor) comes up on an open deal for the first time | Post to your team's chat, ask your team |
 | A new question or new suggestions are waiting | Post to your team's chat |
 
 - Each acts once for each event, and only on what happens after you turn it on. It checks every 15 minutes, so one started by a tool's data acts after the night's sync.

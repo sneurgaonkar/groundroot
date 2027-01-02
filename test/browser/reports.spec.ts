@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { abPage, allReports, ASSISTANTS, BEHIND, CONTENT, EMAIL, EVENTS, FUNNEL, GROUP, groupsPage, NO_WEBSITE, PAID, PIPELINE, reportPage, SEARCH, SIGNUPS, WEBSITE, withReports } from "./report-answers.ts";
+import { abPage, allReports, ASSISTANTS, BEHIND, CONTENT, EMAIL, EVENTS, FUNNEL, GROUP, groupsPage, LOST_BEHIND, NO_WEBSITE, PAID, PIPELINE, QUOTES_BEHIND, reportPage, SEARCH, SIGNUPS, WEBSITE, WIN_LOSS, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -278,6 +278,7 @@ for (const [name, path, answers] of [
   ["assistants", "/m/reports/assistants", { subPage: reportPage(ASSISTANTS) }],
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
+  ["win and loss", "/m/reports/win-loss", { subPage: reportPage(WIN_LOSS) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],
   ["product events", "/m/reports/events", { subPage: reportPage(EVENTS) }],
   ["rows", "/m/reports/website?show=sessions&part=LinkedIn&from=2027-02-01&to=2027-02-28", { subPage: reportPage(WEBSITE), reportRows: BEHIND }],
@@ -290,6 +291,27 @@ for (const [name, path, answers] of [
     await looksRight(page, `report-${name.replaceAll("/", "")}`, true);
   });
 }
+
+test("Win and loss opens the deals and the quotes behind a number, by keyboard, and comes back", async ({ page, api }) => {
+  const server = await api({ session, subPage: reportPage(WIN_LOSS), reportRows: LOST_BEHIND });
+  await page.goto("/m/reports/win-loss");
+  await expect(page.locator(".report-main")).toContainText("39 of 103 deals");
+  await expect(page.getByText("next to the 182 days before")).toBeVisible();
+  // It has no usual week to stand out from, and no verdict where there are too few deals.
+  await expect(page.getByRole("heading", { name: "What stands out" })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Pellorota/ })).toContainText("Too few deals for a rate");
+  await page.getByRole("link", { name: "17, Price, Lost deals" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Lost deals" })).toBeFocused();
+  await expect(page.getByRole("cell", { name: /Aspen Clinic: all sites/ })).toContainText("Lost · $21,100 · 44 days to close · Price");
+  server.now({ session, subPage: reportPage(WIN_LOSS), reportRows: QUOTES_BEHIND });
+  await page.getByRole("link", { name: "Back to the win and loss report" }).click();
+  await page.getByRole("link", { name: "18, Price, Quotes" }).click();
+  await expect(page.getByRole("columnheader", { name: "Quote", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Count" })).toHaveCount(0);
+  await expect(page.getByText("You can read this once an owner or editor clears it for use.")).toBeVisible();
+  await looksRight(page, "report-win-loss-quotes", true);
+});
 
 test("Funnel and Pipeline show the targets for their numbers, and how much of the time has passed", async ({ page, api }) => {
   const server = await api({ session: { ...session, modules: [...session.modules, { ...session.modules[0]!, name: "brain", title: "Brain" }] }, subPage: reportPage(FUNNEL) });

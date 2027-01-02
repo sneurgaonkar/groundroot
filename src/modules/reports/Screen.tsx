@@ -22,10 +22,12 @@ type Report = Saved["report"];
 type Opens = Report["numbers"][number]["opens"];
 type Table = Report["tables"][number];
 
-const TITLES = { website: "Website", paid: "Paid media", email: "Email", search: "Search", content: "Content", assistants: "AI assistants", pipeline: "Pipeline", funnel: "Funnel", signups: "Signups", events: "Product events" } as const;
+const TITLES = { website: "Website", paid: "Paid media", email: "Email", search: "Search", content: "Content", assistants: "AI assistants", pipeline: "Pipeline", funnel: "Funnel", "win-loss": "Win and loss", signups: "Signups", events: "Product events" } as const;
 const ONE_EACH = "One row for each email, with its own rate. Large emails weigh more in the number above.";
 /** For numbers that the rows don't simply add up to. */
-const ABOUT_ROWS: Record<string, string> = { win_rate: "Every deal won or lost in the 90 days.", paid_cost: "The ad spend. The people it is divided by are behind Leads from ads.", email_click_rate: ONE_EACH, email_reply_rate: ONE_EACH, email_unsubscribe_rate: ONE_EACH, email_arrived_rate: ONE_EACH };
+const ABOUT_ROWS: Record<string, string> = {
+  wl_win_rate: "Every deal that was won or lost.", wl_size: "Every deal with an amount. The number above is the one in the middle.", wl_quotes: "One deal can have several.",
+  win_rate: "Every deal won or lost in the 90 days.", paid_cost: "The ad spend. The people it is divided by are behind Leads from ads.", email_click_rate: ONE_EACH, email_reply_rate: ONE_EACH, email_unsubscribe_rate: ONE_EACH, email_arrived_rate: ONE_EACH };
 /** Someone else may be making the new copy. After this many looks the button is there for it. */
 const LOOKS = 6, LOOK_AGAIN_MS = 10_000;
 
@@ -98,7 +100,7 @@ function One({ first }: { first: Saved }) {
           <WeekColumns card={{ definition: report.trend, currency: report.trend.currency, trend: report.trend.points, comparison: report.trend }} />
         </Section>
       )}
-      <Standouts of={report.standouts} to={(id) => byId.get(id) ?? null} />
+      {report.report !== "win-loss" && <Standouts of={report.standouts} to={(id) => byId.get(id) ?? null} />}
       {report.tables.map((table) => <Section key={table.id} title={table.title} note={table.note ?? undefined}>{table.rows.length > 0 && <Parts table={table} currency={report.currency} back={back} />}</Section>)}
       <Section title="What the numbers mean">
         <p>Select a number to see what it means and the rows behind it.</p>

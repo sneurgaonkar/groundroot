@@ -89,6 +89,13 @@
       "reads": ["deals"]
     },
     {
+      "name": "win-loss",
+      "title": "Win and loss",
+      "section": "Sales",
+      "description": "Which deals were won and lost in half a year, by reason, industry, size, source and competitor, and what came up on their calls.",
+      "needs": ["deals"]
+    },
+    {
       "name": "signups",
       "title": "Signups",
       "section": "Marketing",

@@ -23,6 +23,12 @@
       "description": "New leads that nobody owns yet, each with who could take it and the rule that says so. Nothing changes in your CRM."
     },
     {
+      "name": "reopen",
+      "title": "Lost deals",
+      "section": "Look back",
+      "description": "Lost deals worth another look: what they missed is live now, the date they named has come, or the company got active again."
+    },
+    {
       "name": "activity",
       "title": "Your activity",
       "section": "Look back",

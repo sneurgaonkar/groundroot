@@ -16,6 +16,7 @@ import type { Db } from "../db/index.ts";
 import { followupMarks } from "../db/schema.ts";
 import { lastContacts, onlySample, readFollowups, type Followup, type Followups } from "../metrics/index.ts";
 import { nameOfOwner, ownNumbers, readOwners, type CrmOwner } from "./people.ts";
+import { findReopen, REOPEN } from "./reopen.ts";
 
 defineErrors({
   // The same words for something that is gone and for something on another person's list.
@@ -79,7 +80,8 @@ export async function countFollowups(ctx: ListContext): Promise<Returns<"followu
 }
 
 /** Finds it among all there is, also what is marked already, so that asking twice works. */
-async function findItem(ctx: ListContext, item: string, marked: boolean) {
+async function findItem(ctx: ListContext, item: string, marked: boolean): Promise<{ item: string; covers: string[] } | undefined> {
+  if (item.startsWith(REOPEN)) return findReopen(ctx, item, marked);
   const seen = await look(ctx, "all", marked);
   return seen.items.find((one) => (one.item === item || one.covers.includes(item)) && (ctx.person.role === "owner" || isOn(one, seen.own)));
 }
@@ -118,7 +120,8 @@ const RECORD = sql.raw("substr(followup_marks.item, instr(followup_marks.item, '
 const ofPromise = sql.raw("followup_marks.item glob 'promise:*'");
 /**
  * Marks that ran out, or whose record is gone: deleted in the CRM, with its tool, or because someone asked to be forgotten.
- * A promise that was ticked off stays so for as long as its call is here. Its quote can be missing for a night, while the call is read again.
+ * A lost deal that was dealt with stays so for as long as it is here. A promise that was ticked off does for as long as its call is here. Its quote can be missing for a night, while the call is read again.
  */
 export const oldMarks = (db: Db, now: Date) => db.delete(followupMarks).where(sql`case when ${ofPromise} then coalesce((select id from utterances where id = ${RECORD}), (select id from quotes where id = ${RECORD})) is null
+  when followup_marks.item glob ${`${REOPEN}*`} then (select id from deals where id = ${RECORD}) is null
   else ${followupMarks.updatedAt} < ${now.getTime() - KEEP_DAYS * 24 * 60 * 60_000} or coalesce((select id from deals where id = ${RECORD}), (select id from leads where id = ${RECORD}), (select id from activities where id = ${RECORD}), (select id from meetings where id = ${RECORD})) is null end`);

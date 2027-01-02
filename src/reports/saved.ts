@@ -90,7 +90,7 @@ const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
   const visits = kind === "google_analytics", searches = kind === "search_console" || kind === "seo_files";
   const emails = kind === "email_files", ads = kind === "google_ads" || kind === "ad_spend", crm = objects.includes("deals") || objects.includes("contacts");
-  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, email: emails || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, signups: objects.includes("signups") || crm, events: objects.includes("events") };
+  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, email: emails || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, "win-loss": crm, signups: objects.includes("signups") || crm, events: objects.includes("events") };
   return REPORTS.filter((id) => fed[id]);
 };
 

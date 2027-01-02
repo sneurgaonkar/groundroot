@@ -1,8 +1,8 @@
 # The reports
 
-Website, Paid media, Email if you upload its results, Search, Content, AI assistants, Pipeline and Funnel, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Email if you upload its results, Search, Content, AI assistants, Pipeline, Funnel and Win and loss, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
-Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
+Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. Win and loss covers 26 weeks, because few companies end enough deals in a month to say anything. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
 ## Website
 
@@ -157,6 +157,26 @@ A company counts once for each step, on the first day it got there. Five contact
 - Whoever still waits counts as the longest wait. So leads that nobody answers can't make the time look better, and there is a dash where too few have an answer.
 - It is for the whole team. Who answered is never looked at, and there is no ranking of people.
 - It needs emails and calls from HubSpot, and meetings from there or from a calendar. Without them it says that it can't know.
+
+## Win and loss
+
+Needs your CRM. Which deals ended in the last 26 weeks, how many of them were won, how large they were and how long they took. You see it by reason, industry, company size, source and competitor, and by what came up on calls.
+
+**Every row starts with its number of deals.** A group with fewer than 10 has too few for a rate, so the page shows only the number. Select a number to open its deals, or the quotes from their calls.
+
+**Where to do more, and where to stop** is decided by one written rule, never by AI. A group is named if all three are true:
+
+1. It has at least 10 deals, and so do all others together.
+2. Its win rate is at least 10 points away from that of all other deals.
+3. Luck alone would do that less than once in twenty times.
+
+It shows what **went together** with winning or losing, and never what made the difference. With many groups on one page, one can still stand out by chance. Read the deals first.
+
+**The reason** is a field in your CRM. If the page says that none came in, an owner can pick the field under **Connections**, in the settings of your CRM. A reason that was used once or twice can be a sentence about a person. Such reasons are in one row, "Rarer reasons", and readers don't see their words.
+
+**A competitor** is one you approved in the [Brain](brain.md). It counts for a deal if a customer named it on a call before the deal ended, or if the reason names it. **Topics** come from the quotes in Voices. Both look only at deals with something to read, because silence says nothing.
+
+The win rate here is for 26 weeks. Numbers and Pipeline show 90 days, so theirs differs. Deals in another currency are left out, and the page says how many.
 
 ## Targets in Pipeline and Funnel
 

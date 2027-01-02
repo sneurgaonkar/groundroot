@@ -50,6 +50,17 @@ If the page says it doesn't know who you are in the CRM, an owner can link you u
 2. Press **Add a rule** to say who gets which leads, by region, size or kind of company. Pick several people to let them take turns.
 3. If you agree with a suggestion, set the owner in your CRM. Groundroot doesn't do it for you.
 
+### Look at lost deals again
+
+1. Open **Follow-ups**, **Lost deals**. Each deal says what changed: a feature they missed is live, the date they named has come, or the company got active again.
+2. Press **Start a draft** for an outline to fill in. Nothing is sent.
+3. Press **Done** or **Later**.
+
+### Get ready for a competitor
+
+1. Open the company. If a customer named a competitor on a call and the deal is open, you see **Competitors in an open deal**.
+2. Press **Open the plan** for three questions to ask, where you win and lose, what was said, and how earlier deals ended.
+
 ## Good to know
 
 - No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.

@@ -35,8 +35,9 @@ test("50,000 contacts, 20,000 companies and 10,000 deals with history load withi
     expect(d1.most.sqlBytes).toBeLessThan(100_000);
     expect(d1.most.valueBytes).toBeLessThan(2_000_000);
     expect(perStep).toBeLessThanOrEqual(6);
-    // Once a sync, not once a page.
-    expect(forReports).toBeLessThanOrEqual(40);
+    // Once a sync, not once a page. Each report asks about nine questions, however large the company is. This is our own limit,
+    // far below Cloudflare's, so that a report that asks more with every record is noticed.
+    expect(forReports).toBeLessThan(50);
     // One Workflow may take 10,000 steps, and make 10,000 requests in all: D1's, and at most four per page to the tool.
     expect(ran.steps.length).toBeLessThan(2_000);
     expect(d1.queries() + 4 * ran.steps.length).toBeLessThan(10_000);

@@ -12,6 +12,7 @@ import { formatDay, localDay } from "../core/dates.ts";
 import type { JobContext } from "../core/module.ts";
 import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX, sources } from "../db/schema.ts";
 import { METRICS, presetPeriod, readBoard, readFollowups, readOwnerlessLeads } from "../metrics/index.ts";
+import { newlyNamed } from "../metrics/deal-rivals.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
 import type { Happened } from "./words.ts";
 
@@ -118,6 +119,10 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
         next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: "/m/follow-ups/leads",
       }));
     }
+    case "competitor_named":
+      return (await newlyNamed({ db, now, keepDays: workspace.transcriptDays }, look)).slice(0, MOST_EVENTS).map(({ deal, rival, at, name, amount: value, currency }) => ({
+        key: `competitor_named:${deal}:${rival}`, at, say: `A competitor came up on an open deal${value === null ? "" : ` of ${formatValue(value, "money", currency)}`}.`, name, next: "Open the company under Accounts in Groundroot to see the plan for it.",
+      }));
   }
 }
 

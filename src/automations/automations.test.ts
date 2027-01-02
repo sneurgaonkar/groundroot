@@ -8,7 +8,7 @@ import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { activities, alerts, appErrors, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, owners, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { activities, alerts, appErrors, auditEvents, automationRuns, automations, calls, changes, dailyMetrics, dealEvents, deals, decisions, facts, leads, moduleSettings, outputs, owners, people, proposals, sources, syncCursors, user, utterances, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
@@ -73,7 +73,17 @@ const happen: Record<AutomationInput["when"], () => Promise<unknown>> = {
     await db.update(leads).set({ createdAt: ago(1) });
     await db.update(leads).set({ ownerId: "o1" }).where(eq(leads.id, "l-owned"));
   },
+  competitor_named: async () => {
+    await deal(1, 5000);
+    await db.insert(facts).values({ id: "f1", key: "competitor.tern", type: "competitor", statement: "Tern is large.", valueJson: { name: "Tern & Co" }, sourceType: "person", sourceRef: "person-owner", status: "approved", version: 1 } as never);
+    await said("k1", ago(20), ago(1));
+  },
 };
+/** A customer names a competitor on a call, which came in later. */
+async function said(id: string, startedAt: Date, createdAt: Date) {
+  await db.insert(calls).values({ id, sourceId: "s1", externalId: id, dealId: "deal-1", title: "Demo", startedAt, consentConfirmed: true });
+  await db.insert(utterances).values({ id: `${id}-1`, callId: id, position: 1, speakerRef: "s1", isCustomer: true, text: "We look at Tern & Co too.", createdAt });
+}
 async function newLead(name: string, createdOn: Date) {
   const own = { id: `l-${name}`, sourceId: "s1", externalId: name };
   await db.update(sources).set({ activityKinds: ["email", "call", "meeting"] });
@@ -92,6 +102,7 @@ const SAYS: Record<AutomationInput["when"], [key: string, text: RegExp]> = {
   proposals_waiting: ["proposals_waiting:2027-03-03", /^2 clean-up suggestions are waiting\. /],
   lead_waiting: [`lead_waiting:${Date.parse("2027-03-03T14:00:00Z") / 3_600_000}`, /^A new lead has waited more than 4 working hours without an answer, as far as your CRM showed when it was last read\. Open Follow-ups in Groundroot to see who it is\.$/],
   lead_unowned: [`lead_unowned:${Math.floor(ago(1).getTime() / 3_600_000)}`, /^2 new leads have come in that nobody owns in your CRM\. Open New leads under Follow-ups in Groundroot to see who could take them\.$/],
+  competitor_named: ["competitor_named:deal-1:competitor.tern", /^A competitor came up on an open deal of \$5,000\. Open the company under Accounts in Groundroot to see the plan for it\.$/],
 };
 
 describe("each trigger", () => {
@@ -112,7 +123,7 @@ describe("each trigger", () => {
     expect(posted[0]).not.toMatch(/Tern|Ada|Our own label|Ignore/);
   });
 
-  test.each(["standout", "deal_stale", "deal_pushed", "lead_waiting", "lead_unowned"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
+  test.each(["standout", "deal_stale", "deal_pushed", "lead_waiting", "lead_unowned", "competitor_named"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
     await db.delete(sources);
     await loadSample(env, { timeZone: "America/New_York" }, NOW);
     await on(rule(when), "a1", ago(400 * DAYS));
@@ -188,6 +199,25 @@ test("the job that runs them may read all that the list of leads needs", async (
   expect(await db.select().from(appErrors)).toEqual([]);
   // There is no Slack here. That it got this far is the point.
   expect(await runs()).toEqual([[SAYS.lead_waiting[0], "failed", "automation_no_slack"]]);
+});
+
+test("a competitor that comes up again on the same deal is no news, not even for a new automation", async () => {
+  await happen.competitor_named();
+  await on(rule("competitor_named"));
+  await run();
+  await said("k2", ago(2), ago(0.5));
+  await run();
+  expect(posted).toHaveLength(1);
+  await on(rule("competitor_named"), "a2", ago(0.75));
+  await run();
+  expect([posted.length, (await runs()).length]).toEqual([1, 1]);
+});
+
+test("the job that runs them may read the calls and facts that a competitor is found in", async () => {
+  await happen.competitor_named();
+  await on(rule("competitor_named"));
+  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never });
+  expect([await db.select().from(appErrors), await runs()]).toEqual([[], [[SAYS.competitor_named[0], "failed", "automation_no_slack"]]]);
 });
 
 test("nothing is said about leads when the CRM doesn't tell who got an email", async () => {

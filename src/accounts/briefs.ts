@@ -11,9 +11,12 @@ import { addDays, dayRange, localDay } from "../core/dates.ts";
 import { AppError, defineErrors } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { companies, meetings, moduleSettings, outputs, people } from "../db/schema.ts";
+import { companies, deals, meetings, moduleSettings, outputs, people } from "../db/schema.ts";
+import { recordsAgainst, type RivalRecord } from "../metrics/deal-rivals.ts";
+import { readRivals } from "../metrics/said-on-deals.ts";
 import { readAccount } from "./account.ts";
 import { BRIEF_RULES, checkedFor, draftBrief, inputsOf, materialOf, showBrief, written, type Brief, type Draft, type Meeting } from "./brief.ts";
+import { isSample } from "./plans.ts";
 
 defineErrors({
   meeting_no_company: { status: 409, what: "We don't know which company this meeting is with, so we made no brief.", next: "Add the guest's company to your CRM, with its website. After the next update from your calendar, try again." },
@@ -22,7 +25,7 @@ defineErrors({
 export const MODULE = "accounts";
 const KIND = "brief";
 /** All that making briefs reads and changes, for the two jobs that do it. */
-export const BRIEF_TABLES = ["meetings", "outputs", "companies", "people", "deals", "deal_events", "leads", "calls", "utterances", "quotes", "followup_marks", "facts", "decisions", "module_settings", "ai_runs", "workspace"];
+export const BRIEF_TABLES = ["meetings", "outputs", "companies", "people", "deals", "deal_events", "leads", "calls", "utterances", "quotes", "followup_marks", "facts", "decisions", "module_settings", "ai_runs", "workspace", "sources", "activities", "activity_text"];
 /** What is stored. `inputs` is a fingerprint of the facts it was written from. `words` is null when the AI had no part in it. */
 const stored = z.object({ inputs: z.string(), words: written.nullable(), ai: z.enum(["written", "nothing", "off", "limit", "failed"]) });
 type Stored = z.output<typeof stored>;
@@ -63,8 +66,24 @@ async function draft(ctx: BriefContext, meeting: Known): Promise<{ made: Draft; 
     .where(and(inArray(people.emailHash, listed(meeting.guests)), eq(people.isInternal, false))).orderBy(sql`${people.name} IS NULL`, asc(people.name), asc(people.id)).limit(100);
   // Someone can be in the CRM twice.
   const guests = known.filter((one, i) => known.findIndex((other) => other.email === one.email) === i);
-  const made = draftBrief(meeting, account, { known: guests, count: Math.max(guests.length, new Set(meeting.guests).size) });
+  const made = draftBrief(meeting, account, { known: guests, count: Math.max(guests.length, new Set(meeting.guests).size) }, account.plans.length > 0 ? await recordsOnce(ctx, account.plans[0]!.dealId) : undefined);
   return { made, inputs: await fingerprint(ctx.env.ENCRYPTION_SECRET, "brief", inputsOf(meeting, made)) };
+}
+
+const recordsKept = new WeakMap<BriefContext, Map<boolean, Promise<Map<string, string>>>>();
+/** Your record against each competitor, in a few words. It is the same for all briefs of one run, so it is counted once. */
+function recordsOnce(ctx: BriefContext, dealId: string): Promise<Map<string, string>> {
+  const kept = recordsKept.get(ctx) ?? new Map<boolean, Promise<Map<string, string>>>(), sample = isSample(dealId);
+  recordsKept.set(ctx, kept);
+  const known = kept.get(sample);
+  if (known) return known;
+  const counted = (async () => {
+    const [rivals, [deal]] = await Promise.all([readRivals(ctx.db, sample), ctx.db.select({ sourceId: deals.sourceId }).from(deals).where(eq(deals.id, dealId))]);
+    const records = deal ? await recordsAgainst(ctx, deal.sourceId, rivals) : new Map<string, RivalRecord>();
+    return new Map([...records].map(([key, one]) => [key, one.won + one.lost === 0 ? "none yet" : `won ${one.won} of ${one.won + one.lost}`]));
+  })();
+  kept.set(sample, counted);
+  return counted;
 }
 
 type Row = Pick<typeof outputs.$inferSelect, "bodyJson" | "updatedAt">;

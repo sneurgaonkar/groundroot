@@ -34,6 +34,8 @@ export type CrmTextStore = {
   save(at: { env: Keys; sourceId: string; tool: string; keepDays: number; now: Date }, rows: readonly TextRow[]): Promise<D1PreparedStatement[]>;
   /** Best match first. `finished` is false while new texts are still being added to the search. */
   find(env: Databases, question: Question): Promise<{ texts: FoundText[]; finished: boolean }>;
+  /** The texts that hold one of these words, on these deals or on their company while they were open. Newest first. Small and capital letters count as the same. */
+  named(env: Pick<Env, "DB">, question: { words: readonly string[]; /** The deal, its company, and the moment it was made. */ deals: readonly (readonly [id: string, companyId: string | null, createdOn: number])[]; keepDays: number; now: Date }): Promise<{ deal: string; id: string; kind: TextKind; text: string; happenedAt: Date }[]>;
   /** Deletes some of what has run out, and of what an owner no longer wants. Returns whether there may be more. */
   drop(env: Databases, at: { keepDays: number; now: Date; sourceId?: string }): Promise<boolean>;
   /** How many texts name this person, besides those of their own activity, and which answers `forget` will delete. */
@@ -150,6 +152,14 @@ async function find(env: Databases, { phrases, from, to, deals, keepDays, now }:
   return { texts: results.map((row) => ({ ...row, happenedAt: new Date(row.happenedAt) })), finished };
 }
 
+async function named({ DB }: Pick<Env, "DB">, { words, deals, keepDays, now }: Parameters<CrmTextStore["named"]>[1]): ReturnType<CrmTextStore["named"]> {
+  const on = (join: string) => `SELECT j.value ->> 0 AS deal, t.id, a.kind, t.text, a.happened_at AS happenedAt FROM json_each(?1) j JOIN activities a ON ${join} JOIN activity_text t ON t.activity_id = a.id
+    WHERE ${WANTED} AND a.happened_at + ?3 > ?4 AND a.happened_at <= ?4 AND EXISTS (SELECT 1 FROM json_each(?2) w WHERE instr(lower(t.text), w.value) > 0)`;
+  const { results } = await DB.prepare(`${on("a.deal_id = j.value ->> 0")} UNION ALL ${on("a.company_id = j.value ->> 1 AND a.deal_id IS NULL AND a.happened_at >= j.value ->> 2")} ORDER BY 5 DESC, 2 LIMIT ${MOST}`)
+    .bind(JSON.stringify(deals), JSON.stringify(words.map((word) => word.toLowerCase())), keepDays * DAY, now.getTime()).all<{ deal: string; id: string; kind: TextKind; text: string; happenedAt: number }>();
+  return results.map((row) => ({ ...row, happenedAt: new Date(row.happenedAt) }));
+}
+
 const ROUNDS = 20;
 async function drop({ DB }: Databases, { keepDays, now, sourceId }: Parameters<CrmTextStore["drop"]>[1]): Promise<boolean> {
   // An owner may have changed how long texts are kept. The nights see to that.
@@ -219,7 +229,7 @@ async function clear({ SEARCH }: Databases): Promise<boolean> {
   return true;
 }
 
-export const crmText: CrmTextStore = { save, find, drop, theirs, forget, tidy, clear };
+export const crmText: CrmTextStore = { save, find, named, drop, theirs, forget, tidy, clear };
 
 /** Is the text of any kind turned on, in any CRM? */
 export const textsAreOn = async ({ DB }: Pick<Env, "DB">): Promise<boolean> =>

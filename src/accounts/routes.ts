@@ -9,6 +9,7 @@ import { readAccount } from "./account.ts";
 import { makeBrief, readBriefs } from "./briefs.ts";
 import { readInvolved, setDealRole } from "./involved.ts";
 import { listAccounts } from "./list.ts";
+import { readPlan } from "./plans.ts";
 
 /** In 15 minutes. Each brief can cost a little AI. */
 const BRIEFS_PER_PERSON = 30;
@@ -25,6 +26,14 @@ export const accountsRoutes: Route[] = [
     },
   }),
   route({ ...API.setDealRole, handler: async ({ db, actor, ipHash, params, body }) => { await setDealRole(db, { id: actor.id, ipHash }, params.id!, body.personId, body.role, new Date()); return { ok: true }; } }),
+  route({
+    ...API.plan,
+    handler: async ({ db, params }) => {
+      const plan = await readPlan({ db, workspace: await getWorkspace(db), now: new Date() }, params.id!);
+      if (!plan) throw new AppError("not_found");
+      return plan;
+    },
+  }),
   route({ ...API.markPromise, handler: async ({ db, actor, ipHash, params, body }) => { await markPromise(db, { id: actor.id, role: actor.role, ipHash }, params.id!, body.done, new Date()); return { ok: true }; } }),
   route({ ...API.briefs, handler: async ({ env, db, query }) => readBriefs({ env, db, workspace: await getWorkspace(db), now: new Date() }, query.day) }),
   route({

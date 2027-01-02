@@ -12,6 +12,7 @@ import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMEN
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
 import { addDealPeople, type DealPeopleRows } from "./deal-people.ts";
 import { addEmails } from "./email.ts";
+import { addOutcomes } from "./outcomes.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
@@ -597,9 +598,12 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       : { kind: "document", ref: documentRows[doc]!.id!, quote: fact.statement, seenAt: approvedOn }) });
   });
 
+  const everyone = [...staff, ...contacts, ...duplicates];
+  addOutcomes({ deals: dealRows, companies: companyRows, people: everyone, calls: callRows, lines });
+
   return addDealPeople({
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
-    companies: companyRows, people: [...staff, ...contacts, ...duplicates],
+    companies: companyRows, people: everyone,
     campaigns: CAMPAIGNS.map(({ starts, ends, steps, page, ...campaign }) => ({
       ...campaign, currency: "USD", startsOn: dayText(starts), endsOn: ends === null ? null : dayText(ends),
       checklistJson: steps && steps.map(([text, done], i) => ({ id: `step_${i + 1}`, text, done })),

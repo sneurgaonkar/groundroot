@@ -34,7 +34,7 @@ export const PAGES: { name: string; path: string; shows: string }[] = [
 /** What came after the first release. They aren't measured on the first day, because they don't wait for the finished weeks. */
 export const LATER: typeof PAGES = [
   { name: "Reports, all of them", path: "/m/reports", shows: "#main li a" },
-  ...(["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "signups", "events"] as const).map((id) => ({ name: `Report, saved copy: ${id}`, path: `/m/reports/${id}`, shows: "#main table tbody tr" })),
+  ...(["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"] as const).map((id) => ({ name: `Report, saved copy: ${id}`, path: `/m/reports/${id}`, shows: "#main table tbody tr" })),
   { name: "Report: page groups", path: "/m/reports/groups", shows: "#main table tbody tr, #main li a" },
   { name: "Report: one page group", path: `/m/reports/groups?group=${idOf("group", 2)}`, shows: ".report-numbers .card" },
   { name: "Report: pipeline and the deals in a stage", path: `/m/reports/pipeline?show=stage_open&part=${idOf("stage1-", 4)}&from=${dayOf(Date.now() - 28 * DAY)}&to=${dayOf(Date.now() - DAY)}`, shows: '[aria-label="Rows"] tbody tr' },
@@ -49,6 +49,7 @@ export const LATER: typeof PAGES = [
   { name: "Campaign: its plan", path: `/m/campaigns?campaign=${idOf("campaign", 3)}`, shows: ".section-body > *" },
   { name: "Campaign: its report", path: `/m/campaigns?campaign=${idOf("campaign", 3)}&view=report`, shows: ".report-table tbody tr" },
   { name: "Follow-ups", path: "/m/follow-ups", shows: ".section-body li" },
+  { name: "Follow-ups: lost deals", path: "/m/follow-ups/reopen", shows: "details.more" },
   { name: "Follow-ups: activity", path: "/m/follow-ups/activity", shows: "article.card" },
   { name: "Follow-ups: who is who", path: "/m/follow-ups/setup", shows: ".section-body > *" },
   { name: "Clean-up", path: "/m/clean-up", shows: "#automations li" },

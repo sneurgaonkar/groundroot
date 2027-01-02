@@ -14,7 +14,7 @@ type Read = { name: string; method?: "POST"; path: string; /** `person` is their
 
 /** Making a report anew is as much work as opening its page without a copy, so it has the time of a page. */
 const REFRESH_MS = 1_500;
-export const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "signups", "events"] as const;
+export const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"] as const;
 
 const READY = ["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"] as const;
 
@@ -49,6 +49,7 @@ async function listReads(owner: Person, calls: number): Promise<Read[]> {
     { name: "Accounts: search", path: "/api/accounts?search=clinics" },
     { name: "Accounts: search without a match", path: "/api/accounts?search=zzzz" },
     { name: "Accounts: one company", path: `/api/accounts/${idOf("company", 1)}` },
+    { name: "Accounts: the plan for a deal", path: `/api/deals/${idOf("deal", 1)}/plan` },
     ...[["4 weeks", ""], ["half a year", "?when=26w"], ["one topic", "?when=26w&topic=price"], ["a common word", "?when=26w&words=price"], ["three words", "?when=26w&words=evening%20shift%20schedule"], ["a rare word in 4 weeks", "?words=payroll"]].map(([name, query]): Read => ({ name: `Voices: ${name}`, path: `/api/voices${query}`, who: "owners" })),
     { name: "Activity log, newest", path: "/api/audit" },
     { name: "Activity log, a year back", path: `/api/audit?before=${middle}` },

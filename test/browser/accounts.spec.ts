@@ -3,12 +3,10 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/accounts/output.ts";
-import { connection, connectionsPage, EDITOR, expect, HOME, homePage, NEVER, OWNER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
-import { dark } from "./looks.ts";
+import { connection, connectionsPage, EDITOR, expect, HOME, homePage, NEVER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
+import { PLAN, accountsModule, withAccounts } from "./account-answers.ts";
+import { dark, looksRight } from "./looks.ts";
 
-const accountsModule = { ...OWNER.modules[0]!, name: "accounts", title: "Accounts", description: "What you know about each company, and a half-page brief before each meeting.", menu: { group: "work" as const, note: "Companies and meeting briefs" }, release: 3, needs: ["companies"] };
-const brainModule = { ...OWNER.modules[0]!, name: "brain", title: "Brain", description: "What your company agreed on." };
-const withAccounts = (session: Returns<"session">): Returns<"session"> => ({ ...session, modules: [OWNER.modules[0]!, accountsModule, brainModule] });
 const session = withAccounts({ ...WITH_CONNECTIONS, sampleLoaded: false });
 
 const row = (n: number, more: Partial<Returns<"accounts">["accounts"][number]> = {}) => ({ id: `c${n}`, name: `Aspenfield Clinic ${n}`, domain: `aspenfield${n}.example`, nextMeeting: null, deal: null, lastCall: null, ...more });
@@ -50,6 +48,7 @@ const ACCOUNT: Returns<"account"> = {
     ...Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, kind: "lead" as const, day: `2027-01-${19 - i}`, title: "New lead from LinkedIn", detail: null })),
   ],
   older: false, involved: INVOLVED,
+  plans: [{ dealId: "d1", deal: "Harborlane: all sites", key: "competitor.brindlecrew", name: "Brindlecrew", on: "2027-02-20" }],
 };
 const SOURCES = [{ id: "s1", label: "People at Harborlane Family Medicine", link: "/m/accounts?company=c1#people" }, { id: "s2", label: "Deal: Harborlane: all sites", link: "/m/accounts?company=c1#deal-d1" }, { id: "s3", label: "Demo with Harborlane Family Medicine, Feb 20, 2027", link: "/m/accounts?company=c1#quote-q4" }];
 type Brief = Returns<"briefs">["briefs"][number];
@@ -66,7 +65,7 @@ const BRIEF: Brief = {
 const NOT_YET: Brief = { ...BRIEF, meeting: { ...BRIEF.meeting, id: "m2", startsAt: "2027-03-02T19:30:00.000Z", company: "Aspenfield Clinic 2" }, state: "none", writtenAt: null, summary: [], questions: [] };
 const CHANGED: Brief = { ...BRIEF, state: "changed", summary: [], questions: [], notes: ["Something changed since this brief was written."] };
 const DAY: Returns<"briefs"> = { day: "2027-03-02", briefs: [BRIEF, NOT_YET], unmatched: 1, more: false };
-const answers: Answers = { session, module: page_(), accounts: LIST, account: ACCOUNT, briefs: DAY };
+const answers: Answers = { session, module: page_(), accounts: LIST, account: ACCOUNT, plan: PLAN, briefs: DAY };
 
 test("the list: tomorrow's briefs first, then companies, search and pages", async ({ page, api }) => {
   const server = await api({ ...answers, accounts: ({ query }) => (query.search === "zzz" ? { accounts: [], page: 1, more: false } : { accounts: [row(7)], page: Number(query.page), more: false }) });
@@ -111,6 +110,45 @@ test("the list while it loads, when it fails, and without a calendar", async ({ 
   await page.reload();
   await expect(page.getByText("The uploaded calendar file is over a week old.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the briefs for Monday, Mar 8, 2027" })).toBeVisible();
+});
+
+test("the plan for a deal with a competitor in it: from the company's page, and when there is nothing to plan", async ({ page, api }) => {
+  const server = await api(answers);
+  await page.goto("/m/accounts?company=c1");
+  await page.getByRole("link", { name: "Open the plan against Brindlecrew for Harborlane: all sites" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Against Brindlecrew", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ask them about Brindlecrew" }).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "What was said about Brindlecrew" })).toContainText("The newest 3 of 9.");
+  await expect(page.getByText("so it isn't shown.")).toBeVisible();
+  const record = page.getByRole("region", { name: "Your record against Brindlecrew" });
+  await expect(record).toContainText("You won 5 of 13 deals against Brindlecrew");
+  await expect(record.getByRole("link", { name: "Aspenfield Clinic 2" })).toHaveAttribute("href", "/m/accounts?company=c2");
+  await expect(page.getByText("We sign for one year at a time.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "See the whole card in the Brain" })).toHaveAttribute("href", "/m/brain?fact=competitor.brindlecrew");
+  await looksRight(page, "plan", true);
+  const [rival] = PLAN.rivals;
+  server.now({ plan: { ...PLAN, crm: false, rivals: [{ ...rival!, record: { says: "No deal against Brindlecrew has ended yet.", won: 0, lost: 0, past: [] }, card: { ...rival!.card, questioned: true, ask: [] } }] } });
+  await page.reload();
+  await expect(page.getByText("The card for Brindlecrew doesn't say what to ask.")).toBeVisible();
+  await expect(page.getByText("The card is in question.")).toBeVisible();
+  await expect(page.getByText("because no owner turned that on")).toBeVisible();
+  server.now({ plan: { ...PLAN, rivals: [] } });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No competitor came up on this deal" })).toBeVisible();
+  server.now({ plan: { ...PLAN, rivals: [], deal: { ...PLAN.deal, isOpen: false } } });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "This deal is over" })).toBeVisible();
+  server.now({ plan: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ plan: NEVER });
+  await page.reload();
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  const asked = () => server.sent.filter((item) => item.key === "plan").length, before = asked();
+  server.now({ plan: PLAN, session: withAccounts({ ...READER, sampleLoaded: false }) });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Plans are for owners and editors" })).toBeVisible();
+  expect(asked()).toBe(before);
 });
 
 test("one company: what is coming, deals, words, promises, fit and what happened", async ({ page, api }) => {

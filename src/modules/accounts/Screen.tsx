@@ -13,6 +13,7 @@ import { Account } from "./account.tsx";
 import { Briefs } from "./briefs.tsx";
 import { Initial } from "./initial.tsx";
 import type { Body } from "./output.ts";
+import { Plan } from "./plan.tsx";
 import { longDay } from "./words.ts";
 
 type Page = Returns<"accounts">;
@@ -20,7 +21,11 @@ type Page = Returns<"accounts">;
 export default function Screen({ body }: ScreenProps<Body>) {
   const [query] = useSearchParams();
   const { person } = useSignedIn();
-  const company = query.get("company"), day = query.get("day");
+  const company = query.get("company"), day = query.get("day"), plan = query.get("plan");
+  if (company && plan) {
+    if (person.role === "reader") return <Empty icon="deal" title="Plans are for owners and editors" action={<Link className="button plain" to={`/m/accounts?${new URLSearchParams({ company })}`}>See the company</Link>}>They quote calls, and hold what your team says about a competitor.</Empty>;
+    return <Plan key={plan} deal={plan} company={company} />;
+  }
   if (company) return <Account key={company} id={company} calendar={body.calendar} />;
   if (day) {
     if (person.role === "reader") return <Empty icon="calendar" title="Briefs are for owners and editors" action={<Link className="button plain" to="/m/accounts">See all accounts</Link>}>They name the guests and quote calls. Everything else about a company is on its page.</Empty>;

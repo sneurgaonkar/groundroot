@@ -3,13 +3,15 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { ACCOUNTS_PAGE, PLAN, withAccounts } from "./account-answers.ts";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS, STRANGER } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { atRiskAnswer, LEADS, leadsAnswer, TEAM_RISKS, withLists } from "./follow-ups-answers.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers, WITH_CONNECTIONS } from "./mock.ts";
 import { dark } from "./looks.ts";
-import { abPage, EMAIL, reportPage, withReports } from "./report-answers.ts";
+import { REOPENS, reopenPage, withReopen } from "./reopen-answers.ts";
+import { abPage, EMAIL, reportPage, WIN_LOSS, withReports } from "./report-answers.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -51,6 +53,9 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["one number", "/m/numbers?metric=leads", { session: withNumbers() }],
   ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],
   ["the email report", "/m/reports/email", { session: withReports(), subPage: reportPage(EMAIL) }],
+  ["the win and loss report", "/m/reports/win-loss", { session: withReports(), subPage: reportPage(WIN_LOSS) }],
+  ["a plan against a competitor", "/m/accounts?company=c1&plan=d1", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, plan: PLAN }, async (page) => { await page.getByRole("heading", { name: "Where you win" }).waitFor(); }],
+  ["lost deals worth another look", "/m/follow-ups/reopen", { session: withReopen(OWNER), subPage: reopenPage(), reopens: REOPENS }],
   ["an A/B test", "/m/reports/ab", { session: withReports(), subPage: abPage() }, async (page) => { for (const [name, value] of [["Delivered, A", "40"], ["Clicks, A", "3"], ["Delivered, B", "40"], ["Clicks, B", "5"]] as const) await page.getByRole("textbox", { name, exact: true }).fill(value); await click("Compare")(page); await page.getByRole("heading", { name: "Verdict" }).waitFor(); }],
   ["an A/B test with mistakes", "/m/reports/ab", { session: withReports(), subPage: abPage([]) }, click("Compare")],
   ["ask", "/m/ask", { session: withAsk() }],

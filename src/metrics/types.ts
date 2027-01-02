@@ -43,7 +43,7 @@ export type MetricValue = {
 };
 export type WeekPoint = { weekStart: string; value: number | null; complete: boolean; definitionVersion: number };
 /** One row behind a number. `value` is in the metric's own unit. */
-export type BehindRow = { id: string; kind: "lead" | "deal" | "day" | "company" | "signup"; title: string; detail: string | null; on: string; value: number };
+export type BehindRow = { id: string; kind: "lead" | "deal" | "day" | "company" | "signup" | "quote"; title: string; detail: string | null; on: string; value: number };
 export type RowPage = { rows: BehindRow[]; total: number; next: string | null };
 
 export const BRIDGE_PARTS = ["new", "raised", "lowered", "won", "lost"] as const;
