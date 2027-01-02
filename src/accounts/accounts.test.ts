@@ -154,6 +154,7 @@ test("every line in the sample's briefs links to a source that is on the page it
       for (const link of links) {
         const url = new URL(link, "https://hub.example");
         if (url.pathname === "/m/brain") expect(facts).toContain(url.searchParams.get("fact"));
+        else if (url.searchParams.has("plan")) expect(account.plans.map((one) => one.dealId)).toContain(url.searchParams.get("plan"));
         else { expect(url.searchParams.get("company")).toBe(brief.meeting.companyId); expect(anchors).toContain(url.hash.slice(1)); }
       }
     }

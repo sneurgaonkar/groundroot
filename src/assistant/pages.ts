@@ -41,7 +41,7 @@ const plural = (count: number, one: string) => `${formatValue(count, "count", nu
 /** What each report answers, so that an assistant picks the right one. */
 const REPORTS: Record<z.output<typeof reportId>, string> = {
   website: "visitors, channels and landing pages", paid: "ad spend, clicks and cost per lead", email: "emails that were sent", search: "clicks from Google search", content: "what to do for each article",
-  assistants: "visits from AI assistants", pipeline: "open deals by stage and source", funnel: "how many companies got to each step", signups: "who signs up for the product", events: "events in the product",
+  assistants: "visits from AI assistants", pipeline: "open deals by stage and source", "win-loss": "why deals were won and lost: reasons, groups, competitors and topics on calls", funnel: "how many companies got to each step", signups: "who signs up for the product", events: "events in the product",
 };
 
 export const PAGE_TOOLS: readonly Tool[] = [

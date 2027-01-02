@@ -139,6 +139,8 @@ describe("what stays with the team", () => {
       "/src/learn/read.ts", "/src/metrics/definitions.ts", "/src/metrics/followups.ts", "/src/metrics/moves.ts", "/src/metrics/reports/words.ts", "/src/metrics/targets.ts", "/src/modules/home/job.ts", "/src/review/draft.ts", "/src/review/view.ts", "/src/site/address.ts", "/src/sync/fake-connector.ts", "/src/voices/against.ts", "/src/voices/names.ts", "/src/write/material.ts",
       // Deals at risk: only the names of competitors, to see that a customer named one on a call.
       "/src/followups/at-risk.ts",
+      // A plan against a competitor, which only owners and editors open, and the names of competitors to look for on deals.
+      "/src/accounts/plans.ts", "/src/metrics/said-on-deals.ts",
     ].toSorted());
   });
 });

@@ -160,13 +160,13 @@ export const FACTS: FactText[] = [
   fact("price.page_is_clear", "Our price page is clear: a buyer can work out the full cost without a call."),
   fact("competitor.brindlecrew", "Brindlecrew has a large calendar view and asks for a three-year contract.", {
     name: COMPETITORS[0], good_at: ["A large calendar view that managers like in a demo.", "Many managers know it from an earlier job."], stops: ["One plan, and only on a three-year contract."],
-    our_edge: ["We sign for one year at a time."], not_an_edge: ["Their calendar view is as good as ours."], ask_them: ["How sure are you of your staff numbers three years from now?"],
+    our_edge: ["We sign for one year at a time."], not_an_edge: ["Their calendar view is as good as ours."], ask_them: ["How sure are you of your staff numbers three years from now?", "What would you pay if you left after the first year?", "Who would use the large calendar view each day?"],
   }),
   fact("competitor.ovelshift", "Ovelshift is built for hospitals and takes about three months to set up.", {
     name: COMPETITORS[1], good_at: ["Hospitals with many departments."], stops: ["It takes about three months to set up."], our_edge: ["A typical clinic is live nine days after it signs."],
-    not_an_edge: ["They check licenses too."], ask_them: ["Who on your side would run a three-month project?"],
+    not_an_edge: ["They check licenses too."], ask_them: ["Who on your side would run a three-month project?", "When do you need the first site to be live?", "Which of the hospital functions would a clinic of your size use?"],
   }),
-  fact("competitor.pellorota", "Pellorota is cheaper, and it doesn't check licenses.", { name: COMPETITORS[2], good_at: ["The price."], stops: ["It doesn't check licenses."], our_edge: ["An open shift alert only goes to people with the right license."], ask_them: ["What happens when someone without the right license takes a shift?"] }),
+  fact("competitor.pellorota", "Pellorota is cheaper, and it doesn't check licenses.", { name: COMPETITORS[2], good_at: ["The price."], stops: ["It doesn't check licenses."], our_edge: ["An open shift alert only goes to people with the right license."], ask_them: ["What happens when someone without the right license takes a shift?", "Who checks licenses today, and how long does it take?", "What did the last shift with the wrong person cost you?"] }),
   fact("proof.setup_time", "A typical clinic is live nine days after it signs.", { days: 9 }),
   fact("definition.lead", "A lead is a contact created in the CRM. Contacts that came from an import are left out.", { crm_field: "createdate", leave_out: "imports" }),
   fact("definition.qualified_lead", "A qualified lead is a contact that sales has accepted, dated on the day the stage was first set.", { crm_field: "lifecycle_stage", equals: "sales_qualified" }),

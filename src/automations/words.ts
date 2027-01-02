@@ -16,6 +16,7 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
   proposals_waiting: () => "new clean-up suggestions are waiting",
   lead_waiting: () => "a new lead has waited too long for an answer, by the hours set under Follow-ups",
   lead_unowned: () => "new leads come in that nobody owns",
+  competitor_named: () => "a competitor comes up on an open deal for the first time",
 };
 /** After "then". Saved sentences hold these words, so a screen names the connected chat with inChat. */
 export const THEN: Record<Reaction, string> = {

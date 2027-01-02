@@ -10,6 +10,7 @@ A brief has:
 
 - **Who's coming.** The guests who are contacts in your CRM. The others are only counted.
 - **Where things stand.** The open deal's stage, value and planned close date, the last change, the last call, and which of your approved facts about your ideal customer it fits.
+- **A competitor,** if one came up on an open deal: which, when last, your record against it, and a link to the [plan](#a-plan-for-a-deal-with-a-competitor).
 - **What they last said.** Up to three quotes, word for word, from calls whose recording was agreed to.
 - **A summary and three questions.** The AI writes these from the facts above.
 
@@ -40,6 +41,22 @@ Companies with a meeting coming up are first, then those with an open deal, then
 
 **Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept. So an owner or editor presses **Mark as done** when it was, and **Undo** takes that back. It changes only this page, and a new brief no longer mentions the promise. The tick goes with the call. The name of the call opens it, with its [write-up](calls.md#write-up-a-call).
 
+## A plan for a deal with a competitor
+
+When a customer names a competitor on a call, and the deal is open, the company's page shows **Competitors in an open deal**. Press **Open the plan**. It is one page:
+
+- **Three questions to ask**, **where you win** and **where you lose**, word for word from the competitor's card in the [Brain](brain.md). If the card doesn't say, the plan tells you, and you can add it there.
+- **What was said**, newest first, with a link to the call.
+- **Your record**: how many deals against this competitor you won and lost in the last 24 months, and the newest five. A win rate is there only from ten deals on. With no such deal yet, it says so.
+
+Good to know:
+
+- Only competitors that someone approved in the Brain are looked for, by their exact name.
+- Each competitor has one plan for a deal, however often it comes up.
+- If an owner turned on [notes, meetings, calls or emails from your CRM](connect.md), those are looked at too.
+- A past deal counts if a customer named the competitor on a call before it ended, or if the won or lost reason in your CRM does. Deals where nobody wrote it down are missing.
+- No AI has a part in it. To hear when a competitor comes up, add an [automation](clean-up.md#automations).
+
 ## Who sees what
 
 | | Owner and editor | Reader |
@@ -47,4 +64,4 @@ Companies with a meeting coming up are first, then those with an open deal, then
 | Companies, deals, what happened | Yes | Yes, without the titles of meetings and calls |
 | Names and job titles of contacts | Yes | Only how many there are, also for each role in a deal |
 | Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
-| Briefs | Yes | No |
+| Briefs, and plans against a competitor | Yes | No |

@@ -79,6 +79,16 @@ function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar
             )}
           </Section>
           <Involved view={view.involved} at={at} canSet={briefed} reload={reload} />
+          {view.plans.length > 0 && (
+            <Section title="Competitors in an open deal" note="Named by the customer on a call, or in a text in your CRM.">
+              <ul className="rows">{view.plans.map((one) => (
+                <li key={`${one.dealId} ${one.key}`}>
+                  <div className="row-main"><span className="row-title">{one.name}</span><span className="muted">{one.deal}, last on {day(one.on)}</span></div>
+                  <div className="row-aside"><Link to={`/m/accounts?${new URLSearchParams({ company: view.id, plan: one.dealId })}`} aria-label={`Open the plan against ${one.name} for ${one.deal}`}>Open the plan</Link></div>
+                </li>
+              ))}</ul>
+            </Section>
+          )}
           {view.promises.length > 0 && (
             <Section title="Promises from calls" note={`Picked out of what was said, by either side. We can't tell whether one was kept.${briefed ? " Tick it off when it was." : ""}`}>
               <ul className="said-list">{view.promises.map((one) => <li key={one.id} {...at(`quote-${one.id}`)}><PromiseLine one={one} canTick={briefed} onChanged={reload} /></li>)}</ul>

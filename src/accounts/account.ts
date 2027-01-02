@@ -10,7 +10,9 @@ import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { calls, companies, dealEvents, deals, followupMarks, leads, meetings, people, quotes, utterances } from "../db/schema.ts";
 import { formatValue } from "../metrics/index.ts";
+import { readRivals } from "../metrics/said-on-deals.ts";
 import { fitOf } from "./fit.ts";
+import { isSample, plansOn } from "./plans.ts";
 
 export type Account = z.output<typeof accountView>;
 type Quote = Account["quotes"][number];
@@ -40,7 +42,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
   const mine = db.select({ id: deals.id }).from(deals).where(eq(deals.companyId, id));
 
   // The quotes stay out of the batch: it loses columns that share a name, and they join three tables.
-  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows], said, promised, facts] = await Promise.all([
+  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows], said, promised, facts, rivals] = await Promise.all([
     db.batch([
       db.select().from(companies).where(eq(companies.id, id)),
       db.select({ rows: count() }).from(people).where(and(eq(people.companyId, id), eq(people.isInternal, false))),
@@ -54,12 +56,13 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
         .where(inArray(dealEvents.dealId, mine)).orderBy(desc(dealEvents.happenedAt), desc(dealEvents.id)).limit(MOST.timeline * 2),
     ]),
     saidIn(false), saidIn(true),
-    readFacts(db, { types: ["ideal_customer"] }),
+    readFacts(db, { types: ["ideal_customer"] }), mayName ? readRivals(db, isSample(id)) : [],
   ]);
   if (!company) return null;
 
   const quote = ({ id: quoteId, text, topic, startedAt, day, title }: Omit<(typeof said)[number], "cleared">): Quote => ({ id: quoteId, text, topic, saidOn: day ?? (startedAt && dayOf(startedAt)), callTitle: all ? title : null });
   const allowed = (rows: typeof said) => rows.filter((row) => all || row.cleared);
+  const planned = plansOn({ db, workspace, now }, dealRows.filter((deal) => deal.isOpen), rivals);
   let shown = allowed(said).map(quote);
   const newest = callRows.find((call) => call.agreed);
   if (said.length === 0 && all && newest) {
@@ -68,6 +71,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
     shown = lines.reverse().map((line) => ({ ...line, topic: null, saidOn: dayOf(newest.startedAt), callTitle: newest.title }));
   }
 
+  const plans = await planned;
   const dealOf = new Map(dealRows.map((deal) => [deal.id, deal]));
   const entries: (Entry & { at: number })[] = [
     ...eventRows.flatMap((event) => { const deal = dealOf.get(event.dealId); const title = deal && eventTitle(event, deal.currency); return title ? [{ id: event.id, kind: "deal" as const, day: dayOf(event.at), title, detail: deal.name, at: event.at.getTime() }] : []; }),
@@ -86,7 +90,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
     meetings: coming.map((meeting) => ({ id: meeting.id, startsAt: meeting.startsAt.toISOString(), title: mayName ? meeting.title : null })),
     quotes: shown, promises: allowed(promised).map((row) => ({ ...quote(row), done: row.done === 1, callId: all ? row.callId : null })),
     quotesHidden: !all && [...said, ...promised].some((row) => !row.cleared),
-    timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline,
+    timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline, plans,
   };
 }
 

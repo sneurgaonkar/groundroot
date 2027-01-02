@@ -56,6 +56,23 @@ export const accountView = z.object({
   timeline: z.array(z.object({ id, kind: z.enum(["deal", "call", "meeting", "lead"]), day: z.iso.date(), title: z.string(), detail: z.string().nullable() })),
   /** True when older entries were left out. */
   older: z.boolean(),
+  /** Competitors that came up on an open deal, once for each deal and competitor, and when last. Empty for a reader: a competitor card is for the team. */
+  plans: z.array(z.object({ dealId: id, deal: z.string(), key: z.string(), name: z.string(), on: z.iso.date() })),
+});
+/** The plan for one deal. `rivals` is empty when no competitor came up, or the deal is over. */
+export const planView = z.object({
+  company: z.object({ id, name: z.string() }).nullable(),
+  deal: z.object({ id, name: z.string(), stage: z.string(), value: z.string().nullable(), isOpen: z.boolean(), day: z.iso.date().nullable() }),
+  /** True if we may read a kind of text in the CRM, such as notes. */
+  crm: z.boolean(),
+  rivals: z.array(z.object({
+    key: z.string(), name: z.string(), times: z.number(),
+    /** `text` is null when what was written may not be shown. */
+    said: z.array(z.object({ id, text: z.string().nullable(), on: z.iso.date(), from: z.enum(["call", "crm_note", "crm_meeting", "crm_call", "crm_email"]), callId: z.string().nullable(), title: z.string().nullable() })),
+    record: z.object({ says: z.string(), won: z.number(), lost: z.number(), past: z.array(z.object({ id, companyId: z.string().nullable(), company: z.string().nullable(), won: z.boolean(), on: z.iso.date(), reason: z.string().nullable() })) }),
+    /** Word for word from the approved card. An empty list means that the card doesn't say. */
+    card: z.object({ statement: z.string(), questioned: z.boolean(), win: z.array(z.string()), lose: z.array(z.string()), ask: z.array(z.string()) }),
+  })),
 });
 
 /** Every line points at the record it came from: a part's `source` is the ID of one of `sources`. */
@@ -75,6 +92,8 @@ export const accountsApi = {
   account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView.extend({ involved: involvedView }) },
   /** What someone does in a deal, as your team knows it. null goes back to what the CRM says. Nothing changes in the CRM. */
   setDealRole: { method: "POST", path: "/api/deals/:id/people", access: team, body: z.object({ personId: id, role: dealRole.nullable() }), returns: z.object({ ok: z.literal(true) }) },
+  /** What to do about the competitors that came up on one open deal. */
+  plan: { method: "GET", path: "/api/deals/:id/plan", access: team, returns: planView },
   /** Ticks off something your side promised on a call, or takes the tick back. Nothing is sent, and nothing changes in the CRM. */
   markPromise: { method: "POST", path: "/api/promises/:id", access: team, body: z.object({ done: z.boolean() }), returns: z.object({ ok: z.literal(true) }) },
   /** The briefs of one local day, in order. `unmatched` counts the meetings whose company isn't known. */

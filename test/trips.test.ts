@@ -19,7 +19,7 @@ const AWAY_MS = 2;
 
 /** Without the query, a page that can show one thing of many shows its list. */
 const MORE = ["/api/modules/numbers?metric=leads", "/api/modules/numbers?bridge=new", "/api/numbers?period=last_4_weeks", "/api/modules/voices?when=26w"];
-const BESIDE = ["/api/calls/smp_call_0001/write-up", "/api/session", "/api/alerts", "/api/followups", "/api/followups?who=all", "/api/followups/count", "/api/followups/at-risk?who=all", "/api/followups/leads", "/api/accounts/smp_company_0001", "/api/followups/setup", "/api/followups/activity", "/api/followups/activity/team", "/api/health", "/api/people", "/api/sessions", "/api/runs", "/api/your-data", "/api/audit", "/api/backups", "/api/chats", "/api/answers", "/api/calls", "/api/calls/state", "/api/voices", "/api/accounts", "/api/page-groups", "/api/brain/learn", "/api/assistant", "/api/copy-out"];
+const BESIDE = ["/api/calls/smp_call_0001/write-up", "/api/accounts/smp_company_0001", "/api/session", "/api/alerts", "/api/followups", "/api/followups?who=all", "/api/followups/count", "/api/followups/at-risk?who=all", "/api/followups/leads", "/api/accounts/smp_company_0001", "/api/followups/setup", "/api/followups/activity", "/api/followups/activity/team", "/api/health", "/api/people", "/api/sessions", "/api/runs", "/api/your-data", "/api/audit", "/api/backups", "/api/chats", "/api/answers", "/api/calls", "/api/calls/state", "/api/voices", "/api/accounts", "/api/page-groups", "/api/brain/learn", "/api/assistant", "/api/copy-out"];
 const PAGES = manifests.flatMap(({ manifest }) => [`/api/modules/${manifest.name}`, ...(manifest.pages ?? []).filter((page) => !page.only_if).map((page) => `/api/modules/${manifest.name}/${page.name}`)]);
 
 async function tripsOf(browser: Browser, path: string) {
