@@ -7,9 +7,10 @@ import { auditInsert } from "../src/core/audit.ts";
 import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
-import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, user, utterances, workspace } from "../src/db/schema.ts";
+import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, tickets, user, utterances, workspace } from "../src/db/schema.ts";
 import { sealSettings } from "../src/connectors/index.ts";
 import * as attio from "../src/connectors/attio/test-fake.ts";
+import * as intercom from "../src/connectors/intercom/test-fake.ts";
 import * as pipedrive from "../src/connectors/pipedrive/test-fake.ts";
 import { onSalesforce, settings as SALESFORCE, sfId, type Options, type Records } from "../src/connectors/salesforce/test-fake.ts";
 import { json } from "../src/connectors/test-helpers.ts";
@@ -361,6 +362,37 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
     expect(fine).toMatch(/"(ok|partial)"/);
     expect((await db.select().from(companies)).filter(({ sourceId }) => sourceId === "pipedrive")).toHaveLength(1);
     expect((await db.select().from(activities)).filter(({ sourceId }) => sourceId === "pipedrive")).toHaveLength(3);
+  });
+
+  test("Intercom itself, with customers in every field and in every refusal", async () => {
+    await seed();
+    const db = openDb(env), said = `${NAME} <${EMAIL}>: ${LINE}`, company = { name: NAME, website: "leakprobe.example" };
+    await db.insert(sources).values({ id: "intercom", kind: "intercom", route: "direct", label: "Intercom", status: "connected", allowedActions: [], secretEncrypted: await sealSettings(env, "intercom", intercom.settings) });
+    const words = { topics: { topics: [{ name: said }] }, tags: { tags: [{ name: NAME }] }, company };
+    const data = { said, companies: { a: company }, conversations: [intercom.conversation("1", said, words), intercom.conversation(said, said, words), intercom.conversation("2", said, { created_at: said })], tickets: [intercom.ticket("3", said, { company_id: "a", ticket_type: { name: said } })] };
+    const refused = (status: number) => () => json({ type: "error.list", errors: [{ code: said, message: said }] }, status);
+    const ways: intercom.Options[] = [{}, ...[400, 401, 403, 404, 429, 500].map((status) => ({ instead: refused(status) })), { instead: () => new Response(said) }, { instead: () => json({ conversations: said }) }, { instead: () => { throw new Error(said); } }];
+    let now = new Date("2027-02-08T09:00:00Z").getTime(), fine = "";
+    expect(await leaksFrom(async () => {
+      const steps: Steps = { sleep: async () => {}, run: async (name, work) => {
+        try { const result = await work(); console.log(name, JSON.stringify(result)); return result; } catch (error) { throw new Error((error as { code?: string }).code ?? "internal"); }
+      } };
+      for (const way of ways) {
+        intercom.onIntercom(data, way);
+        now += 2 * 60 * 60_000;
+        const started: SyncParams[] = [];
+        await db.update(sources).set({ status: "connected" });
+        await startSync({ ...env, SYNC: { create: async ({ params }: { params: SyncParams }) => void started.push(params) } } as unknown as Env, db, "intercom", new Date(now));
+        expect(started).toHaveLength(1);
+        await runSync(env, started[0]!, steps, undefined, () => new Date(now)).then((result) => { fine ||= JSON.stringify(result); console.log(JSON.stringify(result)); }, (error: unknown) => console.error(error));
+      }
+    })).toEqual([]);
+    vi.restoreAllMocks();
+    expect(fine).toMatch(/"(ok|partial)"/);
+    // The tickets did come in, and nothing that anyone wrote is in the table either.
+    const rows = await db.select().from(tickets);
+    expect(rows.map(({ externalId }) => externalId).sort()).toEqual(["1", "3"]);
+    for (const mark of MARKS) expect(JSON.stringify(rows).toLowerCase()).not.toContain(mark);
   });
 
   test("the queue, with messages nobody expects", async () => {

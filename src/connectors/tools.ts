@@ -258,6 +258,10 @@ export const TOOLS: Record<ToolKind, Tool> = {
     brings: "What customers say on calls, in their own words.",
     routes: [], objects: [], choice: null, uploads: [],
   },
+  intercom: {
+    kind: "intercom", title: "Intercom", description: "Your support: conversations and tickets, by company.",
+    brings: TICKETS_BRING, routes: ["direct", "csv"], objects: ["tickets"], choice: null, uploads: TICKET_UPLOADS,
+  },
   ticket_files: {
     kind: "ticket_files", title: "Another support tool", description: "Support tickets from any tool that can save them as a file.",
     brings: TICKETS_BRING,

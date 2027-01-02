@@ -50,6 +50,8 @@ export function isZoomTranscript(address: string): boolean {
 /** The ID of a meeting, with the three signs it can hold written in code once or twice. */
 const zoom = (path: string) => new RegExp(`^https://api\\.zoom\\.us/v2/${path.replace("ID", "(?:[\\w-]|%(?:25)?(?:2F|2B|3D)){1,300}")}$`);
 
+const intercom = (path: string) => new RegExp(`^https://api\\.(?:eu\\.|au\\.)?intercom\\.io/${path}$`);
+
 const HUBSPOT_ROLES = /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/contacts\/batch\/read$/;
 const rolesQuestion = z.strictObject({ properties: z.tuple([z.literal("hs_buying_role")]), inputs: z.array(z.strictObject({ id: z.string().regex(/^\d{1,30}$/) })).min(1).max(100) });
 
@@ -146,6 +148,11 @@ const ALLOWED = {
     ["GET", zoom("meetings/ID/transcript")],
     ["GET", zoom("past_meetings/ID/participants")],
     ["GET", ZOOM_TRANSCRIPT],
+  ],
+  // Two searches, which are a POST only because the question is long, and companies. No conversation is ever opened by itself. What is asked is checked too: see onlyAsksIntercom.
+  intercom: [
+    ["POST", intercom("(?:conversations|tickets)/search")],
+    ["GET", intercom(String.raw`companies(?:/[\w-]{1,100})?`)],
   ],
   // The list of notes, one note, and the lines of a long one.
   granola: [["GET", /^https:\/\/public-api\.granola\.ai\/v1\/notes(?:\/not_[A-Za-z0-9]{14}(?:\/transcript)?)?$/]],
@@ -252,6 +259,22 @@ function onlyAsksPipedrive(address: string, url: URL, body: unknown): boolean {
   return body === undefined && [...url.searchParams].every(([name, value], i, all) => Object.hasOwn(PIPEDRIVE_PARAMS, name) && PIPEDRIVE_PARAMS[name]!.test(value) && all.findIndex(([other]) => other === name) === i);
 }
 
+/** Open ones, or closed ones that changed since a day. No word can be searched for, because what people wrote is none of our business. */
+const INTERCOM_QUESTION = z.strictObject({
+  query: z.strictObject({ operator: z.literal("AND"), value: z.union([
+    z.tuple([z.strictObject({ field: z.literal("open"), operator: z.literal("="), value: z.literal(true) })]),
+    z.tuple([z.strictObject({ field: z.literal("open"), operator: z.literal("="), value: z.literal(false) }), z.strictObject({ field: z.literal("updated_at"), operator: z.literal(">"), value: z.number().int().positive() })]),
+  ]) }),
+  pagination: z.strictObject({ per_page: z.number().int().min(1).max(150), starting_after: z.string().min(1).max(1_000).optional() }),
+  sort: z.strictObject({ field: z.literal("created_at"), order: z.literal("ascending") }),
+});
+function onlyAsksIntercom(method: string, address: string, url: URL, body: unknown): boolean {
+  if (address.split("?")[0] !== url.origin + url.pathname) return false;
+  if (method === "POST") return !address.includes("?") && INTERCOM_QUESTION.safeParse(body).success;
+  // Of the list only its start, to see that companies may be read.
+  return body === undefined && url.search === (url.pathname === "/companies" ? "?page=1&per_page=1" : "");
+}
+
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
   const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
@@ -286,7 +309,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "intercom" && !onlyAsksIntercom(method, address, url, body)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

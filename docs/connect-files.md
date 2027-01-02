@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Salesforce, Attio, Pipedrive, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results and Another support tool take only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Salesforce, Attio, Pipedrive, Intercom, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results and Another support tool take only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -79,7 +79,7 @@ Your HubSpot key can read contacts, companies and deals. The results of marketin
 
 ### Support tickets as a file
 
-Connect it at **Another support tool**. Groundroot then shows on a company's page, and in meeting briefs, how many tickets are open, since when, and what they are about. **It never reads what someone wrote, not even a subject.**
+Connect it at **Another support tool**, or at **Intercom** if it comes from there. Groundroot then shows on a company's page, and in meeting briefs, how many tickets are open, since when, and what they are about. **It never reads what someone wrote, not even a subject.**
 
 | Column | Needed | Good to know |
 | --- | --- | --- |

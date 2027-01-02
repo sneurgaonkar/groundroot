@@ -8,8 +8,8 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
-| **A file** (HubSpot, Salesforce, Attio, Pipedrive, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Intercom, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
+| **A file** (HubSpot, Salesforce, Attio, Pipedrive, Intercom, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -436,6 +436,29 @@ Gong can limit an [app with a sign-in of its own](https://help.gong.io/docs/crea
 Download the transcripts you need in Gong and [upload them as files](calls.md#upload-files).
 
 [Bring in your calls](calls.md) says how, for any other recorder too, and how calls find their company and deal.
+
+## Intercom
+
+Groundroot shows on a company's page, and in meeting briefs, how many tickets are open, how many are urgent, since when, and what they are about. **It keeps nothing that someone wrote, not even a subject.**
+
+You make a private app in your own workspace and paste [its token](https://developers.intercom.com/docs/build-an-integration/learn-more/authentication):
+
+1. Sign in to Intercom as someone who can see all conversations. [The token sees only what that person sees](https://developers.intercom.com/docs/build-an-integration/learn-more/authentication/oauth-scopes).
+2. Open **Settings**, **Integrations**, **Developer Hub**, and press **New app**. Name it Groundroot and choose your workspace.
+3. In the app, open **Configure**, **Authentication**, and press **Edit**. Tick these four and nothing else: **Read conversations**, **Read tickets**, **Read one user and one company**, and **Read and list users and companies**.
+4. Copy the access token on that page.
+5. In Groundroot, open **Connections** and **Intercom**. Paste the token, and the address of your Intercom from the browser. The address says if your data is in the US, Europe or Australia.
+
+Good to know:
+
+- **The token can read more than Groundroot does.** Intercom has no right that leaves out the text, and sends it along with each conversation. Groundroot drops it at once, before anything is saved. If that is too much for you, [use a file](connect-files.md#support-tickets-as-a-file) without the text.
+- **What counts:** conversations that a customer began, or that began with your bot, and customers' tickets. A message that your team sent to many people doesn't count. All that are open come in, and the closed ones that changed in the last year.
+- **Waiting for the customer** means that your team wrote last, or snoozed it.
+- **Urgent** means the priority Urgent. High doesn't count.
+- **The topic** is the type of a ticket, or a topic that you set up in Intercom. Anyone can type a tag, so a tag counts only if it is a common word such as Billing.
+- **The company** is found by its website or its exact name in your CRM.
+- **Did you upload Intercom's tickets as a file under Another support tool?** Delete that data first, or each ticket counts twice. A file that you uploaded under Intercom itself is no problem.
+- We have read Intercom's documentation, and haven't tried a real account yet.
 
 ## Slack
 

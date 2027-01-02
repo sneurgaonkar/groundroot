@@ -9,7 +9,7 @@ import { earlierIds } from "./earlier.ts";
 import { topicWord } from "./tickets.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
+export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
@@ -18,7 +18,7 @@ export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS 
 /** Where meetings come from. Each can also take a calendar file. */
 export const CALENDAR_KINDS = ["google_calendar", "outlook_calendar"] as const satisfies readonly ToolKind[];
 /** Where support tickets come from. */
-export const TICKET_KINDS = ["ticket_files"] as const satisfies readonly ToolKind[];
+export const TICKET_KINDS = ["intercom", "ticket_files"] as const satisfies readonly ToolKind[];
 export const isTickets = (kind: string): boolean => (TICKET_KINDS as readonly string[]).includes(kind);
 export const isCalendar = (kind: string): boolean => (CALENDAR_KINDS as readonly string[]).includes(kind);
 /** What Google calls a spreadsheet by, in the middle of its address. */
@@ -133,12 +133,14 @@ export const messageRecord = z.object({ externalId, channel: short.min(1), text:
 export const SIGNUP_STEPS = ["s1", "s2", "s3", "s4", "s5", "s6", "use"] as const;
 /** Someone who signed up for the product. Of the ID and the email only fingerprints are kept. */
 export const signupRecord = z.object({ externalId, email: z.string().max(254).nullable(), signedUpAt: instant, lastSeenAt: instant.nullable(), steps: z.partialRecord(z.enum(SIGNUP_STEPS), instant) });
+/** One word, so it can be shown in a list of what was left out. */
+export const TICKET_ID = /^[\w.:#/-]{1,64}$/;
 /**
  * One support ticket, without a word that a customer wrote. An ID has no space in it, so that no subject fits there.
  * `domain` and `companyName` are there to find the company, and aren't kept with the ticket.
  */
 export const ticketRecord = z.strictObject({
-  externalId: z.string().regex(/^[\w.:#/-]{1,64}$/), openedAt: instant, closedAt: instant.nullable(), state: z.enum(["open", "waiting", "closed"]), isUrgent: z.boolean(),
+  externalId: z.string().regex(TICKET_ID), openedAt: instant, closedAt: instant.nullable(), state: z.enum(["open", "waiting", "closed"]), isUrgent: z.boolean(),
   topic: z.string().refine((word) => topicWord(word) === word).nullable(), domain: z.string().regex(/^[^\s@]{1,253}$/).nullable(), companyName: z.string().max(200).nullable(),
 });
 const place = z.number().int();

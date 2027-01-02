@@ -20,6 +20,7 @@ const ZOOM = "https://api.zoom.us/v2", ZOOM_FILE = "https://us02web.zoom.us/rec/
 const SF = "https://harborlane.my.salesforce.com/services";
 const ATTIO = "https://api.attio.com/v2";
 const PD = "https://harborlane.pipedrive.com/api";
+const IC = "https://api.intercom.io";
 const ONE = "0d1e2f3a-0000-4000-8000-000000000001";
 const asking = (question: string, path = "query") => `${SF}/data/v68.0/${path}?${new URLSearchParams({ q: question })}`;
 /** What each tool offers that changes, creates or deletes something, or that shows more than we need. */
@@ -125,12 +126,20 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     `GET ${OUTLOOK_LINK.replace("@harborlane.example", "@harborlane.example%2f..")}`, `GET ${OUTLOOK_LINK.replace("@harborlane.example", "")}`, `GET ${OUTLOOK_LINK.replace(/[0-9a-f]{40}/, "short")}`,
     "GET https://outlook.office365.com/owa/calendar/maya@harborlane.example/Calendar/calendar.ics", "GET https://outlook.office.com/api/v2.0/me/events", "GET https://graph.microsoft.com/v1.0/me/calendarView", "GET https://graph.microsoft.com/v1.0/users", "POST https://login.microsoftonline.com/common/oauth2/v2.0/token",
   ],
+  intercom: [
+    // One conversation or one ticket brings every message in it, and the lists without a question bring all.
+    ...["conversations", "tickets"].flatMap((what) => [`GET ${IC}/${what}`, `POST ${IC}/${what}`, `GET ${IC}/${what}/1`, `PUT ${IC}/${what}/1`, `DELETE ${IC}/${what}/1`, `POST ${IC}/${what}/1/reply`, `GET ${IC}/${what}/search`, `POST ${IC}/${what}/search?x=1`, `POST ${IC}/${what}/1/tags`]),
+    ...["conversations/1/parts", "conversations/1/convert", "companies", "companies/list", "companies/scroll", "messages", "notes", "contacts", "contacts/search", "events", "articles", "export/content/data", "ticket_types", "tags"].map((path) => `POST ${IC}/${path}`),
+    ...["companies", "companies?page=1&per_page=60", "companies?page=2&per_page=1", "companies?page=1&per_page=1&x=1", "companies/1/contacts", "companies/1/notes", "companies/1?x=1", "companies/a%2Fb", "contacts", "contacts/1", "me", "admins", "tags", "articles", "data_attributes", "ticket_types", "download/content/data/1"].map((path) => `GET ${IC}/${path}`),
+    ...["PUT", "PATCH", "DELETE"].map((method) => `${method} ${IC}/companies/1`), "POST https://api.us.intercom.io/conversations/search", "POST https://app.intercom.com/conversations/search", "POST https://API.intercom.io/conversations/search", "POST https://api.intercom.io:443/conversations/search",
+  ],
   openai: ["GET https://api.openai.com/v1/responses/1", "DELETE https://api.openai.com/v1/models/x", "POST https://api.openai.com/v1/files", "POST https://api.openai.com/v1/chat/completions", "GET https://api.openai.com/v1/files", "POST https://api.openai.com/v1/models"],
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, intercom: `POST ${IC}/conversations/search`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
+const OPEN_ONES = { query: { operator: "AND", value: [{ field: "open", operator: "=", value: true }] }, pagination: { per_page: 150 }, sort: { field: "created_at", order: "ascending" } };
 const ASKED = { limit: 200, offset: 0, sorts: [{ attribute: "created_at", direction: "asc" }] };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
@@ -141,7 +150,7 @@ const QUESTION = {
 };
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service === "attio" && method === "POST" && { body: ASKED }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service === "attio" && method === "POST" && { body: ASKED }), ...(service === "intercom" && method === "POST" && { body: OPEN_ONES }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -168,6 +177,19 @@ describe("what may leave", () => {
     for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
     expect(sent).toHaveLength(1);
   });
+});
+
+test("Intercom is asked for what is open or changed lately, and never for a word that someone wrote", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (body: object, where = "api.eu.intercom.io/tickets") => send("intercom", `https://${where}/search`, { method: "POST", key: "made-up", body, intercomVersion: "2.19" }).then(() => null, (error: { code: string }) => error.code);
+  const closed = [{ field: "open", operator: "=", value: false }, { field: "updated_at", operator: ">", value: 1_700_000_000 }], where = (...value: object[]) => ({ ...OPEN_ONES, query: { operator: "AND", value } });
+  expect(await ask(OPEN_ONES)).toBeNull();
+  expect(await ask({ ...where(...closed), pagination: { per_page: 50, starting_after: "made-up" } }, "api.au.intercom.io/conversations")).toBeNull();
+  expect(sent.map(({ url, headers }) => [url.host, headers.get("intercom-version"), headers.get("authorization")])).toEqual([["api.eu.intercom.io", "2.19", "Bearer made-up"], ["api.au.intercom.io", "2.19", "Bearer made-up"]]);
+  const body = { field: "source.body", operator: "~", value: "x" };
+  for (const other of [{}, where(body), where(closed[0]!), where(...closed, body), where(closed[0]!, { ...closed[1], operator: "<" }), where(closed[0]!, { ...closed[1], field: "title" }), { ...OPEN_ONES, query: { ...OPEN_ONES.query, operator: "OR" } }, { ...OPEN_ONES, pagination: { per_page: 151 } }, { ...OPEN_ONES, sort: { field: "title", order: "ascending" } }, { ...OPEN_ONES, title: "x" }])
+    expect(await ask(other), JSON.stringify(other)).toBe("tool_action_refused");
+  expect(sent).toHaveLength(2);
 });
 
 test("a model gets one short question and nothing else", async () => {

@@ -108,6 +108,16 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: ["Meetings with a transcript: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept, and for meetings of only your team the transcript isn't asked for", "Never asked for: video, sound, chat, and what Zoom's AI wrote about a meeting"],
     wider: "The app sees the meetings of your whole Zoom account. With the three rights in the steps it can change nothing, whoever has its key. To end the access for good, also delete the app in Zoom.",
   },
+  intercom: {
+    company: "Intercom",
+    reads: [
+      "Conversations that customers began, and customers' tickets: the number, when it was opened and closed, whether it is open, whether it is urgent, and one topic. All that are open, and the closed ones that changed in the last year",
+      "The topic is the type of a ticket or a topic that your team set up in Intercom. A tag counts only if it is a common word such as Billing",
+      "The name and website of the company behind each one, to find it in your CRM. It isn't kept with the ticket",
+      "Intercom always sends subjects, messages and names along. Groundroot drops them at once. They are never saved and never logged",
+    ],
+    wider: "Whatever you tick for the app. The right to read conversations shows all that was ever written in them to whoever has the token. Intercom has none that leaves out the text. To end the access for good, also delete the app in Intercom's Developer Hub.",
+  },
   granola: {
     company: "Granola",
     reads: ["Meetings: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept", "Granola sends its summary along with each note. It isn't kept"],

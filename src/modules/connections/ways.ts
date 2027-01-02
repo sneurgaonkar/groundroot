@@ -396,6 +396,25 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "Zoom doesn't show me Build an app", text: "Your role in Zoom lacks the right to make such apps. Ask the owner of your Zoom account to add it to your role, or to do these steps.", links: [] },
     ],
   },
+  // https://developers.intercom.com/docs/build-an-integration/learn-more/authentication
+  intercom: {
+    label: "Access token", heading: "Make an app that can only read, then paste its token", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a small app in your own Intercom workspace and paste its token here. Each night Groundroot reads how many tickets a company has open, since when and about what. Intercom can't leave out what people wrote, so it sends that along, and Groundroot drops it at once. It takes about 5 minutes.",
+    steps: [
+      "Sign in to Intercom as someone who can see all conversations. The token sees only what that person sees.",
+      "In Intercom, open Settings, then Integrations and Developer Hub. Press New app, name it Groundroot, and choose your workspace.",
+      "In the app, open Configure, then Authentication, and press Edit. Tick these four and nothing else: Read conversations, Read tickets, Read one user and one company, and Read and list users and companies. Save.",
+      "Copy the access token on the same page, and paste it below.",
+      "Copy the address of your Intercom from the browser. It tells where your data is kept.",
+    ],
+    links: [{ title: "Read Intercom's guide", url: "https://developers.intercom.com/docs/build-an-integration/learn-more/authentication" }],
+    address: { label: "Address of your Intercom", hint: "Such as https://app.intercom.com, https://app.eu.intercom.com or https://app.au.intercom.com." },
+    trouble: [
+      { title: "We don't want to give a token for conversations", text: "Close this and use a file instead. Export your conversations without their text. You can change to the connection at any time.", links: [] },
+      { title: "A company shows no tickets", text: "Groundroot finds the company by its website or its exact name. In Intercom, check that the customer belongs to a company, and that it has the same website as in your CRM.", links: [] },
+      { title: "The numbers look too low", text: "The token sees only the conversations that the person who made the app may see. Conversations that your team began, such as a message to many people, don't count as tickets.", links: [] },
+    ],
+  },
   // https://docs.granola.ai/help-center/sharing/integrations/granola-api
   granola: {
     label: "Granola workspace key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,
