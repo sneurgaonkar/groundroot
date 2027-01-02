@@ -10,6 +10,8 @@ import { domainOf } from "../core/domains.ts";
 import { newId } from "../core/ids.ts";
 import { jsonChunks, markSeen, saveKnown, saveRows } from "../db/bulk.ts";
 import { activities, companies, dailyMetrics, dealEvents, deals, forms, leads, meetings, owners, people, pipelines, settingsSnapshots, stages } from "../db/schema.ts";
+import { openDb } from "../db/index.ts";
+import { markDeals } from "../metrics/left-out.ts";
 import { saveSignups } from "../signups/save.ts";
 import { guardActivity, guardContacts, guardGuests, guardNames, guardOwners, guardWords } from "../your-data/forgotten.ts";
 import { saveDealPeople, movePeople } from "./deal-people.ts";
@@ -160,7 +162,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
   const saved = await readSaved<SavedDeal>(DB, "SELECT external_id, stage, amount, close_date, owner_ref, (SELECT o.external_id FROM owners o WHERE o.id = deals.owner_id) AS owner, is_open, is_won, deleted_at FROM deals", sourceId, ids);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
-    createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
+    createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon,
     ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null, closeReason: one.closeReason, extraJson: one.extra,
   }));
   const eventId = (deal: DealRecord, { field, happenedAt }: Pick<Change, "field" | "happenedAt">) => `${deal.externalId}|${field}|${happenedAt.toISOString()}`;
@@ -176,7 +178,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     DB.prepare(`DELETE FROM deal_events WHERE ${where} AND deal_id IN (SELECT id FROM deals WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2)))`).bind(sourceId, chunk));
   return [
     // A deal that is back was never really gone.
-    ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at)),
+    ...removeEvents("field = 'deleted'", ids.filter((id) => saved.get(id)?.deleted_at != null)),
     // What an upload could only guess at gives way to the tool's own history.
     ...removeEvents("origin = 'upload' AND field <> 'owner'", all.filter((one) => one.history && saved.has(one.externalId)).map((one) => one.externalId)),
     ...removeEvents("origin = 'upload' AND field = 'owner'", all.filter((one) => one.history && one.ownerHistory === undefined && saved.has(one.externalId)).map((one) => one.externalId)),
@@ -191,6 +193,8 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
     }),
     ...(await guardNames(context.env, context.tool, "deals", sourceId, ids)), ...(await guardWords(context.env, tool, "deals", sourceId, ids)),
     ...saveDealPeople(DB, sourceId, all),
+    // Back if it was deleted, and left out if that is what an owner chose.
+    ...[...jsonChunks(ids)].map((chunk) => { const { sql, params } = markDeals(openDb(context.env), sourceId, chunk).toSQL(); return DB.prepare(sql).bind(...params); }),
     // A tool may send only the newest part of a long history. Then the first change has no old value, and the saved one is better.
     ...saveRows(DB, dealEvents, events, { links: { dealId: deals }, keepIfEmpty: ["oldValue"] }),
   ];

@@ -39,7 +39,8 @@ const SHOWN = 10, CAMPAIGNS_SHOWN = 20;
 /** A platform counts as one you advertise on if it had spend in this many days. A lead can come some days after the last of it. */
 const ACTIVE_DAYS = 26 * 7;
 
-type Setup = { ads: Picked | undefined; crm: Picked | undefined; without: Partial<Record<"leads" | "spend", string>>; half: boolean; imports: boolean; few: string | null; groups: Group[]; plans: { name: string; linkTag: string | null; matchRules: string[] | null }[] };
+type Sourced = Awaited<ReturnType<typeof pickSources>>;
+type Setup = { ads: Picked | undefined; crm: Picked | undefined; without: Sourced["without"]; half: boolean; imports: boolean; few: string | null; groups: Group[]; plans: { name: string; linkTag: string | null; matchRules: string[] | null }[] };
 /** One row of the table by platform: a channel, and the platforms that belong to it. The CRM often knows only "Other ads", so those stay together. */
 type Group = { label: string; channel: string; platforms: string[] };
 

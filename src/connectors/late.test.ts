@@ -89,7 +89,7 @@ test("one rule: late by its last sync or by its newest day", async () => {
   await add();
   await visits(6, 70);
   const days = await newestDays(db);
-  const source = { id: "s", kind: "google_analytics", route: "direct", status: "connected", lastOkAt: NOW, createdAt: NOW };
+  const source = { id: "s", kind: "google_analytics", route: "direct", status: "connected", lastOkAt: NOW, createdAt: NOW, syncHours: null };
   expect([isSyncLate(source, NOW), isLate(source, NOW, days), isLate(source, NOW, new Map())]).toEqual([false, true, false]);
   const { sources: picked } = await pickSources({ db }, ["visits"]);
   expect(picked.visits).toMatchObject({ lastDay: back(6), stopped: true });

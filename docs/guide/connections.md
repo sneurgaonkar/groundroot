@@ -78,6 +78,8 @@ It is read again every night.
 - **Late** means nothing new came in when it should have. Press **Sync now**.
 - We haven't tried Google Ads with a real account yet, nor Google Sheets with a real sheet.
 
+- An owner can choose how often a tool syncs and what of a CRM counts, under **Manage**, **Sync settings**. See [Choose how a tool syncs](../connect.md#choose-how-a-tool-syncs).
+
 ## More
 
 - [The steps for each tool](../connect.md)

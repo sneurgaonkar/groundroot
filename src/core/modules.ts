@@ -77,7 +77,7 @@ export async function freshness(db: Db, needs: readonly DataKind[], now: Date): 
   const tables = needs.flatMap((kind) => (kind in SYNCED ? [SYNCED[kind as keyof typeof SYNCED]] : []));
   if (needs.length > 0 && tables.length === 0) return { asOf: null, late: false };
   const [found, days] = await Promise.all([db
-    .select({ id: sources.id, kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt })
+    .select({ id: sources.id, kind: sources.kind, route: sources.route, status: sources.status, lastOkAt: sources.lastOkAt, createdAt: sources.createdAt, syncHours: sources.syncHours })
     .from(sources)
     .where(or(...tables.map((table) => exists(db.select({ one: sql`1` }).from(table).where(eq(table.sourceId, sources.id)))))), newestDays(db)]);
   // A chat for notes brings no data, nor does a connection that was never finished.

@@ -8,6 +8,9 @@
 // as facts, notes, drafts and reviews. What a customer did or said, unless an
 // owner ticks one of the two options.
 
+// What an owner left out of the numbers isn't in the copy either, so that both agree.
+import { leadCounts } from "../metrics/left-out.ts";
+
 /** How a value is written there. */
 export type CopyType = "STRING" | "INTEGER" | "FLOAT" | "BOOLEAN" | "TIMESTAMP";
 /** Both are off until an owner ticks them. */
@@ -30,12 +33,12 @@ const CLEARED = `approved_for_use = 1
 export const COPIED: Readonly<Record<string, Listed>> = {
   sources: table({ text: "id kind route", time: "last_ok_at" }, { where: "kind <> 'bigquery_copy'" }),
   companies: table({ text: "id source_id external_id name domain segment", whole: "employees" }),
-  leads: table({ text: "id source_id company_id source campaign", time: "created_on qualified_on", yes: "created_by_import" }),
+  leads: table({ text: "id source_id company_id source campaign", time: "created_on qualified_on", yes: "created_by_import" }, { where: leadCounts() }),
   pipelines: table({ text: "id source_id external_id name", whole: "position", yes: "is_active" }),
   stages: table({ text: "id source_id external_id pipeline_id name", whole: "position", yes: "is_open is_won is_active" }),
-  deals: table({ text: "id source_id external_id company_id name stage currency close_date source pipeline_id stage_id", whole: "amount", time: "created_on closed_at deleted_at", yes: "is_open is_won" }),
+  deals: table({ text: "id source_id external_id company_id name stage currency close_date source pipeline_id stage_id", whole: "amount", time: "created_on closed_at deleted_at", yes: "is_open is_won" }, { where: "deleted_at IS NOT 0" }),
   // A change of owner names two people.
-  deal_events: table({ text: "id source_id deal_id field old_value new_value origin", time: "happened_at" }, { where: "field <> 'owner'" }),
+  deal_events: table({ text: "id source_id deal_id field old_value new_value origin", time: "happened_at" }, { where: "field <> 'owner' AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.id = deal_events.deal_id AND d.deleted_at = 0)" }),
   daily_metrics: table({ text: "id source_id day source metric dimensions_json", number: "value", yes: "is_final" }),
   metric_snapshots: table({ text: "id week_start metric dimensions_json", whole: "definition_version", number: "value", yes: "complete" }),
   settings_snapshots: table({ text: "id source_id day campaign_ref name status currency", whole: "budget" }),

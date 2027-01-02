@@ -17,10 +17,11 @@ import { PickFields } from "./fields.tsx";
 import { LOGO } from "./logos.ts";
 import { output, type Body, type Connection, type ToolShown } from "./output.ts";
 import { Rejected } from "./rejected.tsx";
+import { oftenWords, SyncChoices } from "./syncing.tsx";
 import { asRunning, choiceWords, bringsData, chatOf, GROUPS, isAsked, isRunning, isUploadedCalls, readsSheets, secretWord, SIGN } from "./words.ts";
 
 const POLL_MS = 3000;
-type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | "fields" | Start };
+type Open = { kind: ToolShown["kind"]; what: "disconnect" | "delete" | "rejected" | "activity" | "fields" | "syncing" | Start };
 
 /** Asks again every few seconds while something is loading, and not while nobody is looking. */
 function useFresh(first: Body, waiting: boolean) {
@@ -95,6 +96,7 @@ export default function Screen({ body: first, sample }: ScreenProps<Body>) {
         open.what === "disconnect" || open.what === "delete" ? <Disconnect tool={opened} startWith={open.what === "delete" ? "delete" : "keep"} onClose={close} refresh={refresh} />
         : open.what === "rejected" ? <Rejected id={opened.connection!.id} sheet={opened.connection!.sheet !== null} onClose={close} />
         : open.what === "activity" ? <PickActivity tool={opened} activity={opened.connection!.activity!} onClose={close} refresh={refresh} />
+        : open.what === "syncing" ? <SyncChoices tool={opened} onClose={close} refresh={refresh} />
         : open.what === "fields" ? <PickFields tool={opened} onClose={close} refresh={refresh} />
         : <Connect tool={opened} start={open.what} onClose={close} refresh={refresh} wait={setWaiting} />
       )}
@@ -239,19 +241,20 @@ function Updated({ tool }: { tool: ToolShown }) {
 
 /** What it shares now, what is loading, and anything that went wrong. */
 function State({ tool, connection, deleting, act }: { tool: ToolShown; connection: Connection; deleting: boolean; act: ToolProps["act"] }) {
-  const { isOwner } = useSignedIn();
-  const { sync, problem, state, missing, activity, fields } = connection;
+  const { isOwner, workspace } = useSignedIn();
+  const { sync, problem, state, missing, activity, fields, often, leftOut } = connection;
   const copied = activity?.filter((one) => one.chosen).map((one) => one.label);
   const written = activity?.filter((one) => one.chosen && one.text).map((one) => one.label) ?? [];
   if (deleting) return <p>Everything that came from {tool.title} is being deleted. This can take a few minutes, and you can leave this page. After that, you can connect it again.</p>;
   return (
     <>
-      {(connection.choice || connection.sheet || connection.email || connection.newestDay || copied || (fields?.names.length ?? 0) > 0) && (
+      {(connection.choice || connection.sheet || connection.email || connection.newestDay || copied || often && often.hours !== null || (fields?.names.length ?? 0) > 0) && (
         <dl className="tool-facts">
           {connection.choice && <div><dt>{choiceWords(tool).label}</dt><dd>{connection.choice}</dd></div>}
           {connection.choice && connection.brandWords && <div><dt>Your own names</dt><dd>{connection.brandWords.join(", ")}</dd></div>}
           {copied && <div><dt>Activity it copies</dt><dd>{copied.length > 0 ? copied.join(", ") : "None"}</dd></div>}
           {written.length > 0 && <div><dt>What was written, for Ask</dt><dd>{written.join(", ")}</dd></div>}
+          {often && often.hours !== null && <div><dt>Syncs</dt><dd>{oftenWords(often.hours)}{often.next && `, next about ${when(often.next, workspace.timeZone)}`}</dd></div>}
           {fields && fields.names.length > 0 && <div><dt>Fields of your own</dt><dd>{fields.names.join(", ")}</dd></div>}
           {connection.sheet && <div><dt>Google Sheet</dt><dd>{connection.sheet.name}, tab {connection.sheet.tab}</dd></div>}
           {connection.email && <div><dt>Service account</dt><dd>{connection.email}</dd></div>}
@@ -265,6 +268,7 @@ function State({ tool, connection, deleting, act }: { tool: ToolShown; connectio
       )}
       {problem && <LateNote title={problem.what}>{problem.next}</LateNote>}
       {state === "needs_choice" && <p>{readsSheets(tool) ? "The key works. Pick the sheet, and loading starts." : choiceWords(tool).left}{connection.route === "csv" && " Until then, your file stays in use."}</p>}
+      {leftOut.map((one) => <p key={one}>{one.replace(" An owner chose that under Connections.", "").replace(" That is under Connections.", "")}</p>)}
       {state === "needs_file" && <p>No file has been read yet.</p>}
       {state === "disconnected" && !problem && <p>What it brought before is still here. Nothing new comes in.</p>}
       {sync?.status === "running" && <Loading sync={sync} first={connection.lastOkAt === null} />}
@@ -350,6 +354,7 @@ function Actions({ tool, act, refresh, managing = false, manage, children }: Too
       {(state === "connected" || state === "needs_attention") && (tool.choice?.what === "steps" || connection!.choice && (connection!.email || connection!.channels) || isAsked(tool)) && !loading && <Button kind="quiet" label={`${change}: ${title}`} onClick={() => act({ step: "choose" })}>{change}</Button>}
       {sheet && (state === "connected" || state === "needs_attention") && !loading && <Button kind="quiet" label={`Change the sheet: ${title}`} onClick={() => act({ step: "sheet" })}>Change the sheet</Button>}
       {state === "connected" && connection!.activity && <Button kind="quiet" label={`Choose activity: ${title}`} onClick={() => act("activity")}>Choose activity</Button>}
+      {(state === "connected" || state === "needs_attention") && connection!.often && <Button kind="quiet" label={`Sync settings: ${title}`} onClick={() => act("syncing")}>Sync settings</Button>}
       {state === "connected" && connection!.fields && <Button kind="quiet" label={`Choose fields: ${title}`} onClick={() => act("fields")}>Choose fields</Button>}
       {(state === "connected" || sheet && state === "needs_attention") && route === "direct" && !loading && <Button kind="quiet" label={`Replace the ${secretWord(tool)}: ${title}`} onClick={() => act({ step: "paste" })}>Replace the {secretWord(tool)}</Button>}
       {others.map((way) => <Button key={way.route} kind="quiet" label={`${instead(tool, way.route)}: ${title}`} onClick={() => act(begin(way.route))}>{instead(tool, way.route)}</Button>)}

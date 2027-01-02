@@ -1,6 +1,7 @@
 // The Funnel report. A company counts once at each step, on the first day it got
 // there, whatever it does later. So the steps can be compared, and no company
 // makes one of them look larger by coming back.
+import { leadsFrom } from "../left-out.ts";
 import { sql, type SQL } from "drizzle-orm";
 import { addDays, formatDay, localDay } from "../../core/dates.ts";
 import { middleWait, readAnswerTimes, type AnswerTimes } from "../answer-times.ts";
@@ -32,8 +33,8 @@ export async function funnelSources(ctx: MetricsContext) {
 /** One row for each company and step, with the moment it first got there. */
 const firsts = ({ leads, deals, imports }: FunnelSources): SQL => sql`
   firsts as materialized (
-    select company_id as company, 'funnel_lead' as step, min(created_on) as at from leads where source_id = ${leads} and company_id is not null ${imports ? sql`` : sql`and not created_by_import`} group by 1
-    union all select company_id, 'funnel_qualified', min(qualified_on) from leads where source_id = ${leads} and company_id is not null and qualified_on is not null group by 1
+    select company_id as company, 'funnel_lead' as step, min(created_on) as at from leads where source_id = ${leads} and created_on >= ${leadsFrom(leads)} and company_id is not null ${imports ? sql`` : sql`and not created_by_import`} group by 1
+    union all select company_id, 'funnel_qualified', min(qualified_on) from leads where source_id = ${leads} and created_on >= ${leadsFrom(leads)} and company_id is not null and qualified_on is not null group by 1
     union all select company_id, 'funnel_deal', min(created_on) from deals where source_id = ${deals} and company_id is not null and deleted_at is null group by 1
     union all select company_id, 'funnel_won', min(closed_at) from deals where source_id = ${deals} and company_id is not null and deleted_at is null and is_won and not is_open and closed_at is not null group by 1)`;
 
@@ -67,8 +68,8 @@ export async function funnel(ctx: MetricsContext): Promise<Report> {
   const [{ sources, without, from }, words, known] = await Promise.all([funnelSources(ctx), wordsOf(ctx, STEPS), knowsAnswers(ctx)]);
   const [counts, starts, unnamed, answers] = await Promise.all([
     db.all<{ step: Step; i: number; companies: number }>(sql`with ${firsts(from)}, ${spansOf("spans", spans)} select f.step, s.i, count(*) as companies from spans s cross join firsts f on f.at >= s.f and f.at < s.t group by 1, 2`),
-    db.get<{ leads: number | null; deals: number | null }>(sql`select (select min(created_on) from leads where source_id = ${from.leads}) as leads, (select min(created_on) from deals where source_id = ${from.deals}) as deals`),
-    db.get<{ leads: number; deals: number }>(sql`select (select count(*) from leads where source_id = ${from.leads} and company_id is null ${from.imports ? sql`` : sql`and not created_by_import`} and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as leads,
+    db.get<{ leads: number | null; deals: number | null }>(sql`select (select min(created_on) from leads where source_id = ${from.leads} and created_on >= ${leadsFrom(from.leads)}) as leads, (select min(created_on) from deals where source_id = ${from.deals} and deleted_at is not 0) as deals`),
+    db.get<{ leads: number; deals: number }>(sql`select (select count(*) from leads where source_id = ${from.leads} and created_on >= ${leadsFrom(from.leads)} and company_id is null ${from.imports ? sql`` : sql`and not created_by_import`} and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as leads,
       (select count(*) from deals where source_id = ${from.deals} and company_id is null and deleted_at is null and created_on >= ${spans[0]!.from} and created_on < ${spans[0]!.to}) as deals`),
     from.leads ? readAnswerTimes(ctx, { sourceId: from.leads, imports: from.imports }, spanOf({ from: weeks[0]!.from, to: period.to }, timeZone), known) : null,
   ]);

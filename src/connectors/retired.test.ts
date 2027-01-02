@@ -19,7 +19,7 @@ afterEach(() => { expect(sent).toEqual([]); vi.restoreAllMocks(); });
 
 const KEY_ROW = async (): Promise<SourceRow> => ({ ...(await oldSource("hubspot", { key: "old-service-key", url: "https://old.example" }, "platform")), kind: RETIRED_KEY_KIND, label: "Connection platform", status: "disconnected" });
 const row = async (id: string) => (await db.select().from(sources).where(eq(sources.id, id)))[0]!;
-const shown = async () => output.parse(await job.read({ db, env, now: new Date(), workspace: null as never, role: "owner" })).tools;
+const shown = async () => output.parse(await job.read({ db, env, now: new Date(), workspace: { timeZone: "America/New_York" } as never, role: "owner" })).tools;
 const started = "2027-01-04T10:00:00.000Z";
 
 async function oldInstall() {

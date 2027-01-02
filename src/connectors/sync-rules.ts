@@ -1,6 +1,7 @@
 // What an owner chose about how a tool syncs, as it is saved with the
 // connection (sources.sync_rules_json). Names of fields and no customer's data.
 import { z } from "zod";
+import { counting } from "../metrics/left-out.ts";
 import { AppError } from "../core/errors.ts";
 import { localDay } from "../core/dates.ts";
 import { OWN_FIELD } from "./allowed.ts";
@@ -38,6 +39,8 @@ export const syncRules = z.object({
   deals: z.object({ lostReason: purpose, wonReason: purpose }).optional(),
   /** Left out: nobody ever picked any. Empty: they were taken away again. */
   extra: z.object({ companies: z.array(field), deals: z.array(field) }).refine((all) => all.companies.length + all.deals.length <= MOST_EXTRA).optional(),
+  /** What counts. It is read by SQL too, see metrics/left-out.ts. Left out: everything does. */
+  counts: counting.optional(),
 });
 export type SyncRules = z.output<typeof syncRules>;
 

@@ -15,9 +15,11 @@ import { METRICS, type MetricId, type MetricsContext, type MetricValue, type Wee
 /** As far back as the first load of a new source goes. */
 const WEEKS_KEPT = 26;
 
-/** A copy holds only for the same currency, time zone and source. After a change of any of them it is counted anew. */
+/** A copy holds only for the same currency, time zone, source and choice of what counts. After a change of any of them it is counted anew. */
 function madeWith(ctx: MetricsContext, { sources }: Setup, id: MetricId): Record<string, string> {
-  return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => allOf(sources[family]).map((one) => one.id).join("+") || "none").join("+"), zone: ctx.workspace.timeZone };
+  // What an owner leaves out makes other numbers. The copies from before stay, and hold again once that choice is taken back.
+  const left = [...new Set(CATALOG[id].families)].flatMap((family) => allOf(sources[family]).flatMap(({ leftOut }) => (leftOut ? [`${family}:${leftOut.key}`] : [])));
+  return { currency: ctx.workspace.currency, source: CATALOG[id].families.map((family) => allOf(sources[family]).map((one) => one.id).join("+") || "none").join("+"), zone: ctx.workspace.timeZone, ...(left.length > 0 && { left: left.join(" ") }) };
 }
 /** Drops the copies that a source had a part in: its data is removed, or it now stands for another website. Returns a statement that hasn't run. */
 export const forgetWeeks = (db: Db, sourceId: string) => db.delete(metricSnapshots).where(sql`${sourceId} in (select value from json_each('["' || replace(${metricSnapshots.dimensionsJson} ->> 'source', '+', '","') || '"]'))`);

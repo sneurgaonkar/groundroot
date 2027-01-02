@@ -134,6 +134,22 @@ To move to a different Attio workspace, disconnect first and choose **Delete it*
 
 To move to a different Pipedrive company, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
 
+## Choose how a tool syncs
+
+For every tool that is connected with a key and brings data. An owner does this.
+
+1. Under **Connections**, press **Manage** at the tool, then **Sync settings**. At the top you see when the last sync started and when the next one does.
+2. Pick how often: **Each night**, **Every 4 hours**, **Every hour** or **Only by hand**.
+3. For HubSpot, Salesforce, Attio and Pipedrive, also pick what counts: leads, deals, single pipelines, and only what was created from a day on.
+4. If you changed what counts, press **See what changes**. You see how many deals and leads stop counting, or count again. Then press **Save**.
+
+- **If you can't pick one, it says why.** Tools with one total for each day, such as Google Analytics, have nothing newer to read during the day. Google charges for each read from BigQuery. Fireflies allows 500 requests a day on its free plan. For a CRM it goes by how many records you have: a sync may use at most a quarter of what the tool's smallest plan allows in a day, and half of what Cloudflare's paid plan includes for the database.
+- **On Cloudflare's free plan,** stay with each night. Hourly syncs of more than about a thousand records can use up what it allows in a day.
+- **Only by hand** means that nothing comes in until an owner presses **Sync now**. Pages don't call the tool late then.
+- **What you leave out isn't deleted.** It still comes in and only stops counting. Choose it again, and the numbers are as they were, also the saved weeks from before.
+- The choice goes into the list of changes, and every number it touches says what is left out. Companies and people stay on their pages.
+- A pipeline that is new in your CRM counts until you untick it.
+
 ## Pick your own fields from a CRM
 
 For HubSpot, Salesforce, Attio and Pipedrive, when they are connected with a key. An owner does this.

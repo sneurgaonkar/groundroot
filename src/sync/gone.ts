@@ -3,6 +3,7 @@ import { isActivity, type ActivityKind, type ObjectName } from "../connectors/ty
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { addDays, utcRange } from "../core/dates.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
+import { dealIsThere } from "../metrics/left-out.ts";
 
 type Read = { started: string; from: string; to: string; rowsIn: number };
 type Table = { table: string; present: string; removable: string };
@@ -17,7 +18,8 @@ const EVENT_ROWS = "t.metric IN ('event_count', 'event_people')";
 const TABLES: Record<ObjectName, Table> = {
   companies: { table: "companies", present: "1", removable: UNUSED_COMPANY },
   contacts: { table: "people", present: "1", removable: "1" },
-  deals: { table: "deals", present: "t.deleted_at IS NULL", removable: "1" },
+  // One that an owner left out of the numbers is still there.
+  deals: { table: "deals", present: dealIsThere("t"), removable: "1" },
   days: { table: "daily_metrics", present: "1", removable: "1" },
   searches: { table: "search_rows", present: "1", removable: "1" },
   // These are kept with the page they are about, so none of them can be missing. See dropGone.
@@ -80,7 +82,8 @@ export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, obje
         DB.prepare(`INSERT INTO deal_events (id, source_id, external_id, deal_id, field, happened_at, origin)
           SELECT lower(hex(randomblob(16))), ?1, d.external_id || '|deleted|' || ?3, d.id, 'deleted', ?3, 'crm' FROM deals d WHERE d.id IN (${some})
           ON CONFLICT (source_id, external_id) DO NOTHING`).bind(...bound, now.getTime()),
-        DB.prepare(`UPDATE deals SET deleted_at = ?3 WHERE id IN (${some})`).bind(...bound, now.getTime()),
+        // The ones that were just written down. One that is left out keeps its mark, and its history knows the day.
+        DB.prepare("UPDATE deals SET deleted_at = ?3 WHERE source_id = ?1 AND updated_at < ?2 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM deal_events e WHERE e.deal_id = deals.id AND e.field = 'deleted' AND e.happened_at = ?3)").bind(...bound, now.getTime()),
       ]
     : NAMES.includes(object)
     ? [

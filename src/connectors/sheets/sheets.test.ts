@@ -73,7 +73,7 @@ async function use(kind: string, tab: string, object: string, more: object = {})
 const sync = (id: string, minutes = 0) => runIt({ open: openConnector, reads: [] }, { id, now: new Date(NOW.getTime() + minutes * 60_000) });
 /** In cents, as it is stored. */
 const spend = async () => (await db.select().from(dailyMetrics).where(eq(dailyMetrics.metric, "ad_spend")).orderBy(dailyMetrics.day)).map(({ day, value }) => [day, value]);
-const shown = async (kind: string, role: "owner" | "editor" = "owner") => output.parse(await job.read({ db, env, now: NOW, workspace: null as never, role })).tools.find((tool) => tool.kind === kind)!.connection;
+const shown = async (kind: string, role: "owner" | "editor" = "owner") => output.parse(await job.read({ db, env, now: NOW, workspace: { timeZone: "America/New_York" } as never, role })).tools.find((tool) => tool.kind === kind)!.connection;
 
 beforeEach(async () => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });

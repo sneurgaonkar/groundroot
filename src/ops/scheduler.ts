@@ -19,7 +19,7 @@ import { moduleRuns, moduleSettings, workspace } from "../db/schema.ts";
 import { retireOldConnections } from "../connectors/index.ts";
 import { dropOldFiles } from "../learn/files.ts";
 import { modules } from "../modules/index.gen.ts";
-import { handleDeadRuns, syncActivity, syncAll, syncCalendars, syncSignups } from "../sync/index.ts";
+import { handleDeadRuns, syncActivity, syncAll, syncCalendars, syncOften, syncSignups } from "../sync/index.ts";
 import { checkAlerts, closeAlert, openAlert, sendAlerts } from "./alerts.ts";
 import { startBackup } from "./backup.ts";
 import { codeOf, recordError } from "./errors.ts";
@@ -54,7 +54,7 @@ const isMondaysTurn = ({ now, workspace: { timeZone } }: Context): boolean => we
 
 const SYNC = ["sources", "jobs", "sync_runs", "sync_cursors"];
 /** What the Numbers page counts from. */
-const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "stages", "deals", "deal_events", "deal_histories", "deal_steps", "daily_metrics", "campaigns", "changes", "facts", "metric_snapshots"];
+const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "pipelines", "stages", "deals", "deal_events", "deal_histories", "deal_steps", "daily_metrics", "campaigns", "changes", "facts", "metric_snapshots"];
 
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
@@ -62,7 +62,7 @@ export const coreJobs: Job[] = [
   { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "utterances", "quotes", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); await dropLooseLists({ env, now }); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "outputs", "search_text", "vectors"], run: expireCalls },
   // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
-  { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
+  { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "deal_events", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
   { name: "sync_sources", schedule: NIGHTLY, tables: SYNC, run: async (context) => { if (!isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "sync_sources_monday", schedule: MONDAY, tables: SYNC, run: async (context) => { if (isMondaysTurn(context)) await syncAll(context.env, context.db, context.now); } },
   { name: "save_weeks", schedule: { at: "04:45" }, tables: NUMBERS, run: async (context) => { await saveWeeks(context); } },
@@ -92,6 +92,8 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   { name: "old_events", tables: ["event_people", "campaigns", "people", "companies", "deals", "meetings", "calls", "activities", "outputs"], run: dropOldEvents },
   { name: "old_exports", tables: ["jobs"], run: ({ env, db, now }) => tidyExports(env, db, now) },
   { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
+  // Only for tools that an owner set to every hour or every few hours.
+  { name: "sync_often", tables: SYNC, run: ({ env, db, now }) => syncOften(env, db, now) },
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },
   { name: "resume_copy", tables: ["sources", "jobs"], run: ({ env, db, now }) => resumeCopy(env, db, now) },
   { name: "check_alerts", tables: ["alerts", "sources", "sync_runs", "jobs", "workspace", "audit_events", "ai_runs", "daily_metrics"], run: ({ env, db, now }) => checkAlerts(env, db, now) },

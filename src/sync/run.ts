@@ -11,6 +11,7 @@ import { newestDays, RELOAD_DAYS, standardReload } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
+import { afterSync } from "./after.ts";
 import { readSyncRules } from "../connectors/sync-rules.ts";
 import { readsSheet, TOOLS } from "../connectors/tools.ts";
 import { isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
@@ -205,6 +206,13 @@ async function readAll(job: Job): Promise<SyncResult> {
   if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
   // A run that failed would only fail again.
   // This one reads everything, activity too. So it goes first.
+  if (job.params.only === undefined && status !== "failed") {
+    const objects = outcomes.filter((one) => one.code === null && !one.noRight).map(({ object }) => object);
+    await steps.run("after sync", async () => {
+      const kind = await kindFor(job), { env, db, params: { sourceId, runId } } = job, now = job.now();
+      return kind === null ? 0 : afterSync({ env, db, now }, { sourceId, kind, runId, status, objects, at: now.toISOString() });
+    });
+  }
   if (job.params.only === undefined) await steps.run("rules since", () => readByNewRules(job, plan.rules));
   if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity), outcomes.filter((one) => one.code === null && !one.noRight).map(({ object }) => object)));
   return { status };

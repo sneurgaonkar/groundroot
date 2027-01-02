@@ -12,7 +12,7 @@ import { KEY_HOME, readsSheets } from "./words.ts";
 
 const db = openDb(env);
 const NOW = new Date("2027-03-01T15:00:00Z");
-const read = async () => output.parse(await job.read({ db, env, now: NOW, workspace: null as never, role: "editor" }));
+const read = async () => output.parse(await job.read({ db, env, now: NOW, workspace: { timeZone: "America/New_York" } as never, role: "editor" }));
 const source = (id: string, kind: string, more: Partial<typeof sources.$inferInsert> = {}) => ({ id, kind, route: "direct" as const, label: "HubSpot", status: "connected" as const, allowedActions: [], createdAt: new Date(0), ...more });
 
 test("a new install lists every tool, how to connect it, and nothing as connected", async () => {

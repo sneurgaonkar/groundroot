@@ -4,16 +4,17 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Row } from "./days.ts";
 import { spansOf, type Cursor } from "./deals.ts";
+import { leadsFrom } from "./left-out.ts";
 import type { Span } from "./periods.ts";
 import type { MetricsContext } from "./types.ts";
 
 type From = { sourceId: string; /** Does an import count as a new contact? The workspace decides. */ imports: boolean; /** Only contacts with one of these, as the CRM writes them. */ campaigns?: readonly string[] };
-/** The plus sign keeps it off the index on the source, which would read every contact. */
+/** Someone who was known before the first day that counts is still not new. The plus sign keeps it off the index on the source, which would read every contact. */
 export const firstContacts = ({ sourceId, imports, campaigns }: From, { from, to }: Span): SQL => sql`
   new_people as materialized (
     select l.id, l.company_id, l.created_on as at, p.id as person, p.email_hash, coalesce(l.source, '') as channel, coalesce(l.campaign, '') as campaign
     from leads l left join people p on p.source_id = l.source_id and p.external_id = l.external_id
-    where +l.source_id = ${sourceId} and l.created_on >= ${from} and l.created_on < ${to} ${imports ? sql`` : sql`and not l.created_by_import`} ${campaigns ? sql`and l.campaign in (select value from json_each(${JSON.stringify(campaigns)}))` : sql``}
+    where +l.source_id = ${sourceId} and l.created_on >= ${from} and l.created_on < ${to} and l.created_on >= ${leadsFrom(sourceId)} ${imports ? sql`` : sql`and not l.created_by_import`} ${campaigns ? sql`and l.campaign in (select value from json_each(${JSON.stringify(campaigns)}))` : sql``}
       and (p.email_hash is null or not exists (
         select 1 from people o join leads e on e.source_id = o.source_id and e.external_id = o.external_id
         where o.email_hash = p.email_hash and +o.source_id = l.source_id ${imports ? sql`` : sql`and not e.created_by_import`} and (e.created_on < l.created_on or (e.created_on = l.created_on and e.id < l.id)))))`;

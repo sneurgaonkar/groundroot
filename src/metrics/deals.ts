@@ -13,6 +13,7 @@
 //   "lowered". It wasn't lost to anyone.
 // - A deal both created and deleted within the period is left out of it.
 // - An amount changed after a deal closed changes nothing.
+// - A deal that an owner left out (left-out.ts) isn't in the ledger at all, in no period.
 //
 // Putting the ledger together takes longer than all the rest, so its steps are
 // kept in the database (history.ts). Every read below decides inside its own
@@ -61,7 +62,7 @@ export function counted({ workspace }: Read, sourceId: string, when: SQL, by?: S
   -- Deals go by their row number in here, because a number sorts and joins faster than an id.
   mine as materialized (
     select rowid as id, id as deal, created_on, closed_at, deleted_at, stage, pipeline_id as pipeline, amount, ${by === "segment" ? sql`coalesce((select segment from companies c where c.id = deals.company_id), '')` : sql`coalesce(source, '')`} as channel, ${state} as state
-    from deals where source_id = ${sourceId} and currency = ${workspace.currency}),
+    from deals where source_id = ${sourceId} and currency = ${workspace.currency} and deleted_at is not 0),
   traced as materialized (select *, (select origin from deal_events e where e.deal_id = mine.deal order by happened_at limit 1) as origin from mine where ${when}),
   changes as (
     -- An upload only sees that something changed since the last one. The tool's own close date is closer to the truth.
