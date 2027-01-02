@@ -82,6 +82,31 @@ Each piece has its day, a link to the page, and the sentence word for word. News
 - It's about companies. Sentences that name a person are left out.
 - The AI decides which sentences are news, so nothing is visited while it is off or its limit is used up. Some websites build their pages in the browser, and we can't read those.
 
+## Customers and their renewals
+
+Open **Accounts**, then **Customers**. A company is a customer once your CRM has a won deal or a contract with it, or your [billing tool](connect.md) has a subscription. Someone whose subscriptions have all ended isn't one any more.
+
+For each customer you see since when, what they bought, when it renews, the last contact, and how many promises from calls are open. If PostHog or a file of another product tool says who uses your product, you see that too.
+
+**Renewal dates are never guessed.** They come from a field in your CRM that an owner [picks](connect.md#pick-your-own-fields-from-a-crm), or from a [file](connect-files.md). A customer without one is listed as **Date missing**, and one whose date is over as **Date has passed**. The end of a billing period isn't used, because many pay by the month and sign for a year.
+
+Two short lists come first. There is no score. Each reason opens what it stands on.
+
+**Renewal coming, and something is wrong:** the renewal is in the next 90 days, and at least one of these is true:
+
+- An urgent ticket is open.
+- A payment is late.
+- Nobody was in contact for 60 days. Emails, calls and meetings have to be copied from your CRM for this. If they aren't, the page says that it can't tell.
+- Nobody there used the product for 30 days, although some did before.
+- They named a problem, a missing feature or a competitor on a call in the last 90 days.
+- A promise from a call isn't ticked off after two weeks.
+
+**May be ready for more:** they talked about a new place, team or region in the last 180 days, or at least three of their people signed up in 30 days and that is at least twice as many as in the 30 before. Nobody is on this list with whom something is wrong, whenever they renew.
+
+What someone said before they bought doesn't count for either list. It was about the sale.
+
+**The renewal brief** is half a page: what to do, what is wrong, what works for them, and the open promises. Press **Open the brief** from 90 days before the renewal. In the last 30 days, its steps are about settling the terms. If something is wrong, it says how to put that right first, and nothing about selling more. Code puts it together from your records each time you open it. No AI has a part in it.
+
 ## A plan for a deal with a competitor
 
 When a customer names a competitor on a call, and the deal is open, the company's page shows **Competitors in an open deal**. Press **Open the plan**. It is one page:
@@ -105,6 +130,7 @@ Good to know:
 | Companies, deals, what happened | Yes | Yes, without the titles of meetings and calls |
 | Names and job titles of contacts | Yes | Only how many there are, also for each role in a deal |
 | Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
-| Briefs, and plans against a competitor | Yes | No |
+| Customers, renewal dates and the reasons | Yes | Yes, without the words from calls |
+| Briefs, also before a renewal, and plans against a competitor | Yes | No |
 | Target lists | Yes, and can change them | Can look at them |
 | News about companies | Yes, and can dismiss it. Only an owner turns it on | Yes |

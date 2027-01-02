@@ -8,6 +8,7 @@ import { call } from "../../web/api.ts";
 import { Button, ErrorNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
+import { lastContactOf, Renewal } from "./customers.tsx";
 import { Initial } from "./initial.tsx";
 import { Involved } from "./involved.tsx";
 import { CompanyNews } from "./news.tsx";
@@ -107,6 +108,22 @@ function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar
           </Section>
         </div>
         <div>
+          {view.customer && (
+            <div {...at("customer")}>
+              <Section title="As a customer" note={view.customer.use ? undefined : "No tool says who of them uses your product."}>
+                <dl className="key-facts">
+                  {view.customer.since && <div><dt>Since</dt><dd>{day(view.customer.since)}</dd></div>}
+                  <div><dt>Bought</dt><dd>{view.customer.bought.length > 0 ? view.customer.bought.join("; ") : "Not in your tools"}</dd></div>
+                  <div><dt>Renewal</dt><dd><Renewal one={view.customer} /></dd></div>
+                  <div><dt>Last contact</dt><dd>{lastContactOf(view.customer)}</dd></div>
+                  {view.customer.use && <div><dt>Use</dt><dd>{view.customer.use}</dd></div>}
+                  {view.customer.urgentTickets > 0 && <div><dt>Urgent tickets</dt><dd>{number(view.customer.urgentTickets)} open{view.customer.urgentSince && `, the oldest since ${day(view.customer.urgentSince)}`}</dd></div>}
+                  {view.customer.late && <div><dt>Payment</dt><dd>Late</dd></div>}
+                </dl>
+                {view.customer.brief && briefed && <p><Link to={`/m/accounts?${new URLSearchParams({ renewal: view.id })}`}>Open the renewal brief</Link></p>}
+              </Section>
+            </div>
+          )}
           <Section title="Details">
             {facts.length > 0 ? <dl className="key-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl> : <p className="muted">Your CRM has no more details.</p>}
             <div {...at("people")}>

@@ -74,7 +74,17 @@ test("who may open what", async () => {
     expect((await get("/api/accounts/c1", role)).status).toBe(role ? 200 : 401);
     expect((await get(`/api/briefs?day=${TOMORROW}`, role)).status).toBe(team);
     expect((await get("/api/meetings/m1/brief", role, "POST")).status).toBe(team);
+    expect((await get("/api/customers", role)).status).toBe(role ? 200 : 401);
+    expect((await get("/api/customers/c1/renewal", role)).status).toBe(role === "reader" ? 403 : role ? 404 : 401);
   }
+  // Nobody's customer yet, so there is nothing to get ready for. And no made-up ask is taken.
+  expect((await get("/api/customers/c1/renewal")).body.error.code).toBe("no_renewal");
+  for (const bad of ["show=all", "show=missing&page=0", "page=two"]) expect((await get(`/api/customers?${bad}`)).status, bad).toBe(400);
+  // With a date a month away there is a brief, and only for those who may read calls.
+  await db.update(companies).set({ renewsOn: "2027-04-01" }).where(eq(companies.id, "c1"));
+  for (const role of ROLES_AND_NOBODY) expect((await get("/api/customers/c1/renewal", role)).status).toBe(role === "reader" ? 403 : role ? 200 : 401);
+  expect(JSON.stringify((await get("/api/customers", "reader")).body)).not.toMatch(/Dana|Lee Moss|lose a full day|never meant/);
+  expect(JSON.stringify((await get("/api/customers/c1/renewal")).body)).not.toContain("never meant");
   expect((await get("/api/accounts/nobody")).status).toBe(404);
   expect((await get("/api/briefs?day=soon")).status).toBe(400);
 });

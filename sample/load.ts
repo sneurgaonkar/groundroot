@@ -11,6 +11,7 @@ import { openDb } from "../src/db/index.ts";
 import { keptDays } from "../src/events/store.ts";
 import * as schema from "../src/db/schema.ts";
 import { forgetOrphans } from "../src/voices/vectors.ts";
+import { customerRows } from "./customers.ts";
 import { localDay } from "./dates.ts";
 import { generateSample, SOURCE_ID } from "./generate.ts";
 
@@ -76,7 +77,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, emailResults, eventPeople, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, emailResults, eventPeople, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone), older = customerRows(today, workspace.timeZone, SOURCE_ID);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
@@ -90,7 +91,8 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const kept = new Set(papers.map((row) => row.slug));
 
   const rows: Partial<Record<(typeof TABLES)[number], readonly object[]>> = {
-    ...rest,
+    ...rest, activities: [...rest.activities, ...older.activities], // Rows are saved with the columns of the first one, so each needs the day.
+    quotes: [...rest.quotes.map((quote) => ({ ...quote, saidOn: null })), ...older.quotes],
     sources: sources.map((source) => ({ ...source, lastOkAt: now })),
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,
