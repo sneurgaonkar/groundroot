@@ -153,3 +153,37 @@ export function emailKey(rows: SampleRows, timeZone: string, { from, to }: { fro
 }
 /** Of the last four weeks, a person who read the numbers would look at this email first, and at its words: it arrived like the others, as few people left, and a third as many clicked. */
 export const EMAIL_LOOK = { email: "Shift tips: A word about our new logo", title: "The message" };
+
+/** Six months of whole weeks, as the Win and loss report covers them. */
+export const halfYear = (today: string) => { const to = addDays(mondayOf(today), -1); return { from: addDays(to, 1 - 26 * 7), to }; };
+type Outcome = { deals: number; won: number; lost: number; rate: number | null; size: number | null; days: number | null; quotes: number };
+const half = (values: number[]) => { const all = values.sort((a, b) => a - b), n = all.length; return n === 0 ? null : Math.round(n % 2 ? all[(n - 1) / 2]! : (all[n / 2 - 1]! + all[n / 2]!) / 2); };
+/** What became of the deals that ended in these days, in every group the Win and loss report shows. Found by walking through the rows one by one. */
+export function winLossKey(rows: SampleRows, timeZone: string, { from, to }: { from: string; to: string }) {
+  const ended = rows.deals.filter((deal) => !deal.isOpen && localDay(deal.closedAt!, timeZone) >= from && localDay(deal.closedAt!, timeZone) <= to);
+  const before = (deal: (typeof ended)[number]) => rows.calls.filter((call) => call.dealId === deal.id && call.consentConfirmed && !call.leftOut && call.startedAt <= deal.closedAt!);
+  const said = (deal: (typeof ended)[number]) => before(deal).flatMap((call) => rows.utterances.filter((line) => line.callId === call.id && line.isCustomer));
+  const quotes = (deal: (typeof ended)[number]) => { const lines = new Set(said(deal).map((line) => line.id)); return rows.quotes.filter((quote) => lines.has(quote.utteranceId!) && quote.topic !== "promise"); };
+  const sum = (deals: typeof ended, topic?: string): Outcome => {
+    const won = deals.filter((deal) => deal.isWon).length, few = deals.length < 10;
+    return {
+      deals: deals.length, won, lost: deals.length - won, rate: few ? null : won / deals.length,
+      size: half(deals.map((deal) => deal.amount!)), days: half(deals.map((deal) => Math.round((deal.closedAt!.getTime() - deal.createdOn.getTime()) / 86_400_000))),
+      quotes: deals.flatMap(quotes).filter((quote) => topic === undefined || quote.topic === topic).length,
+    };
+  };
+  const by = (groups: (deal: (typeof ended)[number]) => string[], among = ended) => Object.fromEntries([...new Set(among.flatMap(groups))].map((group) => [group, sum(among.filter((deal) => groups(deal).includes(group)))]));
+  const company = (deal: (typeof ended)[number]) => rows.companies.find((one) => one.id === deal.companyId)!;
+  const size = (people: number) => (people < 50 ? "Under 50 people" : people < 100 ? "50 to 99 people" : people < 250 ? "100 to 249 people" : people < 1_000 ? "250 to 999 people" : "1,000 people or more");
+  const named = (deal: (typeof ended)[number]) => ["Brindlecrew", "Ovelshift", "Pellorota"].filter((name) => said(deal).some((line) => line.text.includes(name)) || deal.closeReason?.includes(name));
+  const heard = ended.filter((deal) => said(deal).length > 0), times = (deal: (typeof ended)[number]) => ended.filter((one) => one.closeReason === deal.closeReason).length;
+  return {
+    all: sum(ended), heard: heard.length,
+    reasons: by((deal) => [deal.closeReason === null || deal.closeReason === undefined ? "No reason given" : times(deal) < 3 ? "Rarer reasons" : deal.closeReason]),
+    industries: by((deal) => [company(deal).segment!]), sizes: by((deal) => [size(company(deal).employees!)]), sources: by((deal) => [deal.source!]),
+    competitors: by((deal) => (named(deal).length > 0 ? named(deal) : ["No competitor named"]), ended.filter((deal) => heard.includes(deal) || named(deal).length > 0)),
+    topics: Object.fromEntries([...new Set(heard.flatMap((deal) => quotes(deal).map((quote) => quote.topic)))].map((topic) => [topic, sum(heard.filter((deal) => quotes(deal).some((quote) => quote.topic === topic)), topic)])),
+    /** The only groups that stand out. They were planted in outcomes.ts. */
+    verdicts: ["Do more: 50 to 99 people", "Stop, or change how you sell: 100 to 249 people"],
+  };
+}

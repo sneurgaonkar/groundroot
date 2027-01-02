@@ -21,6 +21,22 @@ export function chanceOf(count: number, usual: number): number {
   return 2 * Math.min(1 - below, below + term);
 }
 
+/**
+ * Two groups of deals, each with how many were won. How likely is a split at least this uneven if both had the same chance?
+ * This is Fisher's exact test, which also holds for small groups.
+ */
+export function chanceOfDifference(won: number, of: number, wonRest: number, ofRest: number): number {
+  const all = of + ofRest, wins = won + wonRest;
+  const logs = [0];
+  for (let k = 1; k <= all; k++) logs.push(logs[k - 1]! + Math.log(k));
+  const ways = (n: number, k: number) => logs[n]! - logs[k]! - logs[n - k]!;
+  const chance = (k: number) => Math.exp(ways(of, k) + ways(ofRest, wins - k) - ways(all, wins));
+  const seen = chance(won) * (1 + 1e-9);
+  let sum = 0;
+  for (let k = Math.max(0, wins - ofRest); k <= Math.min(of, wins); k++) { const one = chance(k); if (one <= seen) sum += one; }
+  return Math.min(1, sum);
+}
+
 export type Move = { state: "above" | "below" | "usual" | "too_early"; usual: number | null };
 
 /** `value` and `usual` cover `weeks` weeks. A level, such as the open pipeline, is always compared as it is. */

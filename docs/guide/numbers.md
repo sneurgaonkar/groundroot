@@ -38,7 +38,7 @@ Everyone can open these pages: owners, editors and readers.
 
 ### Read a report
 
-1. Open **Reports** and pick one: **Website**, **Paid media**, **Email**, **Search**, **Content**, **Page groups**, **AI assistants**, **Pipeline** or **Funnel**. **Signups** and **Product events** are for products that people can start by themselves.
+1. Open **Reports** and pick one: **Website**, **Paid media**, **Email**, **Search**, **Content**, **Page groups**, **AI assistants**, **Pipeline**, **Funnel** or **Win and loss**. **Signups** and **Product events** are for products that people can start by themselves.
 2. Read the sentence at the top, then the numbers and **What stands out**.
 3. Select a number to see the rows behind it. Press **Refresh** if you want a new copy now.
 

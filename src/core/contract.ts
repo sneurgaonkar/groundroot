@@ -160,7 +160,7 @@ export const bridgePart = z.enum(["new", "raised", "lowered", "won", "lost", "pu
 export const rowsView = z.object({
   /** The number's definition, or null for a part of the bridge. */
   definition: definitionView.nullable(), period: periodView, currency: z.string(),
-  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company", "signup"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
+  rows: z.array(z.object({ id: z.string(), kind: z.enum(["lead", "deal", "day", "company", "signup", "quote"]), title: z.string(), detail: z.string().nullable(), on: z.iso.date(), value: z.number() })),
   total: z.number(), next: z.string().nullable(),
 });
 const rowsQuery = z.object({ from: z.iso.date("Pick a first day."), to: z.iso.date("Pick a last day."), after: z.string().max(200).optional() });

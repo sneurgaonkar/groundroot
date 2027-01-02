@@ -7,7 +7,7 @@ import { presetPeriod } from "../periods.ts";
 import type { Judged, Standouts } from "../standouts.ts";
 import type { MetricsContext, MetricValue, Period, Unit, WeekPoint } from "../types.ts";
 
-export const REPORTS = ["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "signups", "events"] as const;
+export const REPORTS = ["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Which rows a number opens. */

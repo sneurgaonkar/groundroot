@@ -27,7 +27,7 @@ export const reportRoutes: Route[] = [
     handler: async ({ db, actor, params, query: { from, to, ...more } }): Promise<z.output<typeof reportRowsView>> => {
       if (!mayLookUp(actor.role, params.show!)) throw new AppError("not_found");
       const ctx = await open(db);
-      return { period: { from, to }, currency: ctx.workspace.currency, ...await reportRows(ctx, params.show!, { from, to }, more) };
+      return { period: { from, to }, currency: ctx.workspace.currency, ...await reportRows(ctx, params.show!, { from, to }, { ...more, sees: actor.role !== "reader" || ctx.workspace.readersSeeTranscripts }) };
     },
   }),
 ];
