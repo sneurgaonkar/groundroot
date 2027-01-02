@@ -516,7 +516,7 @@ Check a short list of pages the owner picks, such as competitor pricing pages, o
 ### Clean-up and automations
 
 - **Clean-up** finds duplicates, missing fields, stale deals and broken stage orders, and writes a proposal for each. A person approves, one by one or as a reviewed batch.
-- **Automations** have a page of their own since January 2027 (#147): one trigger, up to five conditions and up to three steps from a short list: send a note, start a draft, ask a question, add a change. The last step may wait and looks again first. Each can be downloaded and loaded as a skill file.
+- **Automations** have a page of their own since January 2027 (#147): one trigger, up to five conditions and up to three steps from a short list: send a note, start a draft, ask a question, add a change. The last step may wait and looks again first. Each can be downloaded and loaded as a skill file. A routine is the second kind: an instruction in plain words that the AI follows at a set time, after a sync or after an event, with lookups of Ask that someone ticked, the role of whoever made it and a limit for each day. A box turns plain words into either one.
 - This is the only release that writes to other tools. It MUST stay off until the owner turns it on, use a separate permission, show old and new values, cap a batch at 100 records, and offer undo from the saved old values.
 
 ### Your own AI assistant

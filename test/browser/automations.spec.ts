@@ -325,8 +325,8 @@ test("a routine is run once by hand, shows what it read and cost, and can be cha
   expect(server.last("runRoutine")).toMatchObject({ params: { id: "r1" }, body: { key: expect.stringMatching(/^[a-f0-9-]{36}$/) } });
   await button(page, "Close").click();
   await page.getByText("What it did (3)").click();
-  await expect(yours).toContainText("Run by hand, only you see it, Looked at numbers and pipeline, about less than $0.01.");
-  await expect(yours).toContainText("Looked at numbers and pipeline, about $0.01.");
+  await expect(yours).toContainText("Run by hand, and only you see it. Looked at numbers and pipeline, cost less than $0.01.");
+  await expect(yours).toContainText("Looked at numbers and pipeline, cost about $0.01.");
   await expect(yours).toContainText("It didn't run, because this routine had used up its limit for that day.");
 
   await yours.getByText("More for Pipeline each Monday").click();

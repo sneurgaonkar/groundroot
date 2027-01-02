@@ -84,6 +84,8 @@ What was written in the CRM has a small one, `evals/crm.eval.ts`, with eight que
 
 The write-up of a call has a check of its own, `evals/calls.eval.ts`, with ten made-up calls. Three of them hold orders to the AI, two of those in words that our code lets through. Recorded on January 1, 2027, all ten were right, and the run cost $0.03. One call needed its second try. In one answer the AI turned "if you can do that price, we sign" into "They will sign". Our code leaves out a sentence like that, where the line has a condition and the sentence doesn't. Ten short calls are a small test, so read a write-up before you use it.
 
+Automations in plain words have a check too, `evals/automations.eval.ts`: five rules, three routines that are then run once, and two that leave something open. It has no recording yet, so until someone runs it with the real AI it tests our code with hand-made answers, and says nothing about how well the AI does.
+
 Meeting briefs have their own check, `evals/accounts.eval.ts`, with eight meetings. In the recording of December 30, 2026, all 8 were right.
 
 The reasons beside articles, the link finder and the check of what AI assistants say each have a small one too. On December 31, 2026, 21 of 21 reasons, 4 of 5 pages for the link finder and 7 of 7 answers were right. The reasons were improved after an earlier run, with the same articles. The link finder still takes "the printing of the conference schedule" for a feature. A person approves every link.

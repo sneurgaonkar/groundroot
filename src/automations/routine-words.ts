@@ -23,14 +23,14 @@ export const daysWords = (days: readonly number[]): string => (all(days, EVERY_D
 
 /** How it starts: "Every Monday at 9:00 AM" or "When a deal is won". */
 export function startWords({ when, days, move, at, tool, only }: Pick<Routine, "when" | "days" | "move" | "at" | "tool" | "only">, names: Names): string {
-  if (when === "set_time") return at ? `Every ${daysWords(at.weekdays)} at ${clockWords(at.clock)}` : "At a set time";
+  if (when === "set_time") return at && at.weekdays.length > 0 ? `Every ${daysWords(at.weekdays)} at ${clockWords(at.clock)}` : "At a set time";
   if (when === "after_sync") return `After ${tool ? names.tool(tool) : "any of your tools"} was read`;
   // The same words as for a rule, without what follows.
   return ruleSentence({ when, days, move, at: null, only, steps: [], anytime: false }, names).replace(/,? $/, "");
 }
 export const targetWords = (to: Routine["to"], when: RoutineWhen, names: Names): string => (to.to === "draft" ? "keep the result here for your team" : placeWords(to, isEvent(when) ? when : "standout", names));
 export const routineSentence = (one: Omit<Routine, "title" | "instruction">, names: Names): string =>
-  `${startWords(one, names)}, the AI looks at ${readsWords(one.reads)}. Then ${targetWords(one.to, one.when, names)}${one.names && one.to.to !== "draft" ? ", with names" : ""}.`;
+  `${startWords(one, names)}, the AI looks at ${one.reads.length > 0 ? readsWords(one.reads) : "what you tick below"}. Then ${targetWords(one.to, one.when, names)}${one.names && one.to.to !== "draft" ? ", with names" : ""}.`;
 
 type Answer = Returns<"routineResult">["answer"];
 /** Under every result that leaves Groundroot. */

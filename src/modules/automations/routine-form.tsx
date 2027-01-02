@@ -24,7 +24,7 @@ export function RoutineForm(props: Props) {
 type Draft = { title: string; instruction: string; when: RoutineWhen; days: string; move: Move; weekdays: number[]; clock: string; tool: string; only: DraftCondition[]; reads: Read[]; stays: boolean; to: Place; names: boolean; limit: string; anytime: boolean };
 const toDraft = (one: Routine, places: Places, isNew: boolean): Draft => ({
   title: one.title, instruction: one.instruction, when: one.when, days: String(one.days ?? 14), move: one.move ?? "any", weekdays: one.at?.weekdays ?? [1], clock: one.at?.clock ?? "09:00", tool: one.tool ?? "", only: toConditions(one.only),
-  reads: one.reads, stays: one.to.to === "draft", to: one.to.to === "draft" ? BY_ADDRESS : isNew ? placeFor(one.to, places) : one.to, names: one.names, limit: String(one.limit), anytime: one.anytime,
+  reads: one.reads, stays: one.to.to === "draft", to: one.to.to === "draft" ? BY_ADDRESS : isNew ? placeFor(one.to, places) : one.to, names: one.names, limit: one.limit.toFixed(2), anytime: one.anytime,
 });
 const dollars = (typed: string) => (/^\$?\d{1,3}(\.\d{1,2})?$/.test(typed.trim()) ? Number(typed.trim().replace("$", "")) : NaN);
 const asRoutine = ({ when, stays, to, ...one }: Draft): Routine => ({

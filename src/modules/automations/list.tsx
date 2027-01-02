@@ -102,10 +102,10 @@ function One({ row, onBuild }: { row: AutomationRow; onBuild: (what: string) => 
 
 /** Each run says what it read and what that cost. */
 function Looked({ run: { byHand, reads, cost } }: { run: NonNullable<AutomationRow["runs"][number]["routine"]> }) {
-  const parts = [...(byHand ? ["Run by hand, only you see it"] : []), reads.length > 0 ? `Looked at ${readsWords(reads)}` : "Looked at nothing", ...(cost !== null ? [`about ${usd(cost)}`] : [])];
-  return <span className="muted">{parts.join(", ")}.</span>;
+  const parts = [reads.length > 0 ? `Looked at ${readsWords(reads)}` : "Looked at nothing", ...(cost !== null ? [usd(cost)] : [])];
+  return <span className="muted">{byHand && "Run by hand, and only you see it. "}{parts.join(", ")}.</span>;
 }
-const usd = (cost: number) => (cost === 0 ? "$0" : cost < 0.01 ? "less than $0.01" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cost));
+const usd = (cost: number) => (cost === 0 ? "cost nothing" : cost < 0.01 ? "cost less than $0.01" : `cost about ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cost)}`);
 
 function Versions({ row: { id, title }, onClose }: { row: AutomationRow; onClose: () => void }) {
   const list = useLoad("automationVersions", { params: { id } });

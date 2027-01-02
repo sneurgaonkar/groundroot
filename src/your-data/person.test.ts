@@ -17,6 +17,8 @@ import { API } from "../core/contract.ts";
 import { newId } from "../core/ids.ts";
 import { crmText } from "../crm-text/store.ts";
 import * as schema from "../db/schema.ts";
+import { routineColumns } from "../automations/routine.ts";
+import type { Routine } from "../core/api/routines.ts";
 import { addWorkspace, allTables, as, db, fillEveryTable, freshInstall, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { activity as crmActivity, company, contact, deal, owner as crmOwner, pipeline } from "../sync/fake-connector.ts";
 import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.ts";
@@ -559,4 +561,17 @@ test("if it stops anywhere partway, the same button finishes it, and nothing typ
   expect(tries).toBeGreaterThan(2);
   expect(await whereIs([NAME, EMAIL, "two days a week to the old", "ext-p1"])).toEqual([]);
   expect(JSON.stringify([...logged.mock.calls, ...errors.mock.calls])).not.toMatch(/vantrell/i);
+});
+
+test("they are gone from routines too: the instruction, its versions, what it wrote and a note that waits", async () => {
+  await addTraces();
+  const routine = { title: "Weekly", instruction: `Write what ${NAME} said last week.`, when: "set_time", days: null, move: null, at: { weekdays: [1], clock: "09:00" }, tool: null, only: [], reads: ["quotes" as const], to: { to: "chat" as const }, names: true, limit: 0.5, anytime: false } satisfies Routine;
+  await db.insert(schema.automations).values({ id: "r1", ...routineColumns(routine, "https://hub.example", "USD"), enabled: false });
+  await db.insert(schema.automationVersions).values({ id: "v1", automationId: "r1", version: 1, bodyJson: { mode: "routine", ...routine } });
+  const body = (text: string) => ({ kind: "answer", lines: [[{ kind: "text", text, source: null }]], sawCalls: true, looked: [], note: text });
+  await db.insert(schema.outputs).values([["r-theirs", `${NAME} was unhappy.`], ["r-quote", LINE], ["r-others", "12 leads last week."]].map(([id, text]) => ({ id: id!, module: "automations", kind: "routine_result", subjectRef: "automation:r1", bodyJson: body(text!), sourcesJson: [], status: "draft" as const })));
+  await db.insert(schema.notesWaiting).values({ id: "n1", automationId: "r1", eventKey: "set_time:x@0", targetKind: "channel", targetRef: "chat", text: `${NAME} was unhappy.`, dueAt: later(1), status: "waiting" });
+  expect((await forget()).status).toBe(200);
+  expect(await whereIs([NAME, LINE])).toEqual([]);
+  expect((await db.select().from(schema.outputs)).filter(({ module }) => module === "automations").map(({ id }) => id)).toEqual(["r-theirs", "r-others"]); // the first one without the name
 });

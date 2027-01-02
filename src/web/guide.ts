@@ -20,7 +20,7 @@ export const GUIDE: readonly { name: string; title: string; about: readonly stri
   { name: "campaigns", title: "Plan campaigns, and watch the market", about: ["/m/campaigns", "/m/signals"], words: "tagged links utm launch signals competitors watch" },
   { name: "write", title: "Write first drafts", about: ["/m/write"], words: "draft email post topics voice recipe library" },
   { name: "clean-up", title: "Clean up your CRM", about: ["/m/clean-up"], words: "deals close dates duplicates undo" },
-  { name: "automations", title: "Automations", about: ["/m/automations"], words: "automation rule notify alert note reminder owner channel mute ready-made skill file" },
+  { name: "automations", title: "Automations", about: ["/m/automations"], words: "automation rule routine instruction AI notify alert note reminder owner channel mute ready-made skill file" },
   { name: "team", title: "Your team, and who may do what", about: ["/people", "/settings", "/activity"], words: "roles owner editor reader invite password two-step dark keyboard" },
   { name: "privacy", title: "Your data and the AI", about: ["/your-data"], words: "delete export forget backup stored security" },
   { name: "common-questions", title: "Common questions", about: ["/health", "/runs"], words: "faq cost price broken trouble problem help" },

@@ -53,6 +53,8 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Uploads, exports, backups, syncs, imports, reading a website | Mostly 5 to 40 in 15 minutes, set in each route | A person |
 | Close dates changed in one approval | 100. Each approval counts for one hour | A batch |
 | Times that an automation acts | 100 notes a day, or 10 a day if it asks, drafts or writes something down. 10 a day for one from before January 2027 | An automation |
+| Routines: how often one runs, and what it costs | 24 times a day, and $0.50 a day unless someone sets $0.05 to $20. Inside the limit for all AI | A routine |
+| Running a routine by hand, and describing an automation in words | 10 and 20 in 15 minutes | A person |
 | Messages that automations send | 5 a day to a person, 10 to a channel, an hour apart | The person or channel |
 | Making a meeting brief | 30 in 15 minutes, and 40 a day by itself | A person, and the workspace |
 | Having a call written up | 30 in 15 minutes | A person |
@@ -144,6 +146,8 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Turning assistants on or off for the workspace | Yes | No | No |
 | Clean-up: approving changes, undo | Yes | Yes | No |
 | Automations: making, changing, testing, switching, loading a file | Yes | Yes | No |
+| Automations: describing one in words, making and changing routines, seeing what they wrote | Yes | Yes | No |
+| Automations: running a routine once by hand, and seeing that result | Their own | Their own | No |
 | Automations: seeing which ones write to you, and turning those off for yourself | Yes | Yes | Yes |
 | Clean-up: letting Groundroot change close dates | Yes, with the password | No | No |
 | Problems and waiting work on Home | Yes | Some | No |

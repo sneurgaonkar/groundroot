@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { loadSample } from "../../sample/load.ts";
 import { connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
+import type { Place } from "../core/api/automations.ts";
 import { READS, type Routine } from "../core/api/routines.ts";
 import { METRICS } from "../metrics/index.ts";
 import type { Workspace } from "../core/module.ts";
@@ -15,6 +16,7 @@ import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { AFTER_SYNC } from "../sync/after.ts";
 import { DROPPED, WAITS } from "./errors.ts";
 import { readAutomations } from "./read.ts";
+import { peopleRoutes } from "../core/auth/people.ts";
 import { automationsRoutes } from "./routes.ts";
 import { runRoutines } from "./routine-round.ts";
 import type { Setting } from "./routine-run.ts";
@@ -317,4 +319,13 @@ test("old results go after 90 days, or sooner where calls are kept for less", as
     expect([age, await kept()]).toEqual([age, left]);
     await db.delete(jobs);
   }
+});
+
+test("what someone ran by hand goes with their account", async () => {
+  await on({ to: { to: "draft" } });
+  expect((await ask("POST", "/api/routines/r1/run", { key: "the-same-key-again" }, "editor", fine().env)).status).toBe(200);
+  await db.insert(outputs).values({ id: "shared", module: "automations", kind: "routine_result", subjectRef: "automation:r1", bodyJson: {}, sourcesJson: [], status: "draft", createdBy: "person-editor" });
+  const removed = await request("DELETE", "/api/people/person-editor", "owner", {}, env, peopleRoutes);
+  expect(removed.status).toBe(200);
+  expect((await db.select().from(outputs).where(eq(outputs.module, "automations"))).map(({ id }) => id)).toEqual(["shared"]);
 });
