@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
-import { ASSISTANT_OFF, MADE, NO_KEYS } from "./assistant-answers.ts";
+import { ASSISTANT_OFF, MADE, NO_KEYS, STRANGER } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers } from "./mock.ts";
 import { dark } from "./looks.ts";
@@ -69,6 +69,10 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["your AI assistant, switched off", "/assistant", { assistant: ASSISTANT_OFF }],
   ["your AI assistant, for a reader without keys", "/assistant", { session: READER, assistant: NO_KEYS }],
   ["turn on assistants dialog", "/assistant", { assistant: ASSISTANT_OFF }, click("Turn on AI assistants")],
+  ["disconnect dialog", "/assistant", {}, click("Disconnect claude.ai")],
+  ["the address for assistants in a browser", "/assistant/connect", {}],
+  ["an assistant asks", "/assistant/allow?client_id=x", {}],
+  ["an assistant we don't know asks", "/assistant/allow?client_id=x", { lookAtProgram: STRANGER }],
   ["make a key dialog", "/assistant", {}, click("Make a key")],
   ["a key that was made", "/assistant", { makeKey: MADE }, async (page) => { await click("Make a key")(page); await page.getByLabel("What is it for?").fill("Claude"); await password(page); await click("Make the key")(page); await page.getByLabel("Your key", { exact: true }).waitFor(); }],
   ["end a key dialog", "/assistant", {}, click("End the key Claude on my laptop")],

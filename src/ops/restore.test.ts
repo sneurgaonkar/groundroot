@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { aiRuns, appErrors, auditEvents, automations, companies, facts, jobs, moduleSettings, session, sharedLinks, user, watchedPages, workspace } from "../db/schema.ts";
+import { aiRuns, appErrors, auditEvents, automations, companies, facts, jobs, moduleSettings, oauthClients, oauthConsents, oauthTokens, session, sharedLinks, user, watchedPages, workspace } from "../db/schema.ts";
 import { sealFrame, type Frame } from "./backup-format.ts";
 import { recordError } from "./errors.ts";
 import { clearUnfinishedRestore } from "./restore.ts";
@@ -52,7 +52,7 @@ test("every table comes back with the same rows and the same content", async () 
     if (table !== "audit_events") expect(body.counts[table], table).toBe(content.count);
   }
   expect(body.counts.audit_events).toBe(260);
-  expect(await db.select().from(session)).toHaveLength(0);
+  for (const table of [session, oauthTokens, oauthConsents, oauthClients]) expect(await db.select().from(table)).toHaveLength(0);
   expect(await events()).toEqual(["ok"]);
 }, 60_000);
 

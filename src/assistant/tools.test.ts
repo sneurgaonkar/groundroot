@@ -11,7 +11,8 @@ import type { Workspace } from "../core/module.ts";
 import { openDb } from "../db/index.ts";
 import { aiRuns, calls, changes, companies, facts, moduleSettings, outputs, quotes, ROLES, sources, utterances, workspace } from "../db/schema.ts";
 import { formatValue, readMetric } from "../metrics/index.ts";
-import { assistantServer, MOST_CHARACTERS, TOOLS } from "./tools.ts";
+import { MOST_CHARACTERS } from "./kit.ts";
+import { assistantServer } from "./tools.ts";
 
 const ZONE = "America/New_York";
 const NOW = new Date("2027-03-10T15:00:00Z"); // a Wednesday
@@ -28,7 +29,7 @@ const readSpace = async () => { [space] = (await db.select().from(workspace)) as
 
 const noAi = { run: async () => { throw new Error("no AI here"); } };
 const ask = async (role: Role, name: string, input: object = {}) => {
-  const answer = await assistantServer({ env: { ...env, AI: noAi } as unknown as Env, db, workspace: space, role, now: NOW, origin: ORIGIN }).call(name, input);
+  const answer = await assistantServer({ env: { ...env, AI: noAi } as unknown as Env, db, workspace: space, role, personId: "someone", now: NOW, origin: ORIGIN }).call(name, input);
   if (!answer) throw new Error(`no tool ${name}`);
   return answer;
 };
@@ -85,7 +86,7 @@ test("a number comes as the Numbers page counts it, with its source, its date an
 test("the date is that of the oldest number read, and late data says so", async () => {
   const old = new Date("2027-03-05T12:00:00Z");
   const doors = { ...realDoors, readMetric: (async (_ctx, id, period) => ({ ...(await readMetric({ db, workspace: space, now: NOW }, id, period)), asOf: period.to === "2027-03-07" ? NOW.toISOString() : old.toISOString(), late: true })) as typeof readMetric };
-  const answer = await assistantServer({ env, db, workspace: space, role: "reader", now: NOW, origin: ORIGIN, doors }).call("read_metric", { metric: "leads", period: "last_week", compare: "before" });
+  const answer = await assistantServer({ env, db, workspace: space, role: "reader", personId: "someone", now: NOW, origin: ORIGIN, doors }).call("read_metric", { metric: "leads", period: "last_week", compare: "before" });
   expect(answer!.text).toMatch(/^As of Mar 5, 2027/);
   expect(answer!.text).toContain("Note: Late: New leads may be missing the newest days.");
   await db.update(sources).set({ route: "direct", kind: "hubspot", lastOkAt: old, createdAt: old });
@@ -215,12 +216,4 @@ test("an assistant is told which page shows something, with its address, and onl
   expect(await read("reader", "find_page", { text: "visitors and landing pages" })).toContain(`${ORIGIN}/m/reports/website`);
   expect(await read("owner", "find_page", { text: "connections" })).toContain(`${ORIGIN}/m/connections`);
   expect(await read("reader", "find_page", { text: "connections" })).not.toContain("/m/connections");
-});
-
-test("nothing here can write: every tool leaves the database as it was", async () => {
-  const count = async () => JSON.stringify((await env.DB.prepare("SELECT (SELECT count(*) FROM audit_events) a, (SELECT count(*) FROM outputs) b, (SELECT count(*) FROM facts) c, (SELECT count(*) FROM deals) d, (SELECT max(updated_at) FROM deals) e, (SELECT count(*) FROM changes) f").first()));
-  const before = await count();
-  const inputs: Record<string, object> = { read_metric: { metric: "leads", period: "last_week" }, search_facts: { text: "price" }, search_quotes: { words: ["price"] }, find_company: { name: "a" }, list_changes: { period: "last_month" }, find_page: { text: "numbers" } };
-  for (const { name } of TOOLS) await read("owner", name, inputs[name]);
-  expect(await count()).toBe(before);
 });

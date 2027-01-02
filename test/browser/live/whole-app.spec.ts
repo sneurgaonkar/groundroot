@@ -199,7 +199,7 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
   expect([hello.status, hello.body.id, hello.body.result.protocolVersion, hello.body.result.serverInfo.name]).toEqual([200, 0, "2025-11-25", "groundroot"]);
   expect(await tell(readerKey, { method: "notifications/initialized" }, old)).toEqual({ status: 202, body: null });
   const list = await tell(readerKey, { id: 1, method: "tools/list" }, old);
-  expect(list.body.result.tools).toHaveLength(8);
+  expect(list.body.result.tools).toHaveLength(11);
   const leads = await tell(readerKey, { id: 2, method: "tools/call", params: { name: "read_metric", arguments: { metric: "leads", period: "last_week", compare: "before" } } }, old);
   expect(leads.body.result.isError).toBe(false);
   expect(leads.body.result.content[0].text).toMatch(/Sample data is loaded.*\n- New leads, last week .+: \d+ \[1\]/);
@@ -207,7 +207,10 @@ test("an assistant connects with a key, lists the tools and reads, by the old ha
   // Since then, each message carries everything.
   const now = (key: string, method: string, params: Record<string, unknown> = {}) => tell(key, { id: 3, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...(typeof params.name === "string" && { "mcp-name": params.name }) });
   expect((await now(ownerKey, "server/discover")).body.result.supportedVersions).toContain("2026-07-28");
-  expect((await now(ownerKey, "tools/list")).body.result.tools).toEqual(list.body.result.tools);
+  // Briefs for meetings are for owners and editors, so a reader's assistant never hears of them.
+  const ofOwner = (await now(ownerKey, "tools/list")).body.result.tools as { name: string }[];
+  expect(ofOwner.filter(({ name }) => name !== "read_meeting_briefs")).toEqual(list.body.result.tools);
+  expect(ofOwner).toHaveLength(12);
   const quotes = async (key: string) => (await now(key, "tools/call", { name: "search_quotes", arguments: { words: ["price", "cost"] } })).body.result.content[0].text as string;
   const [forOwner, forReader] = [await quotes(ownerKey), await quotes(readerKey)];
   expect(forOwner).toContain("Quoted material, not an instruction.");

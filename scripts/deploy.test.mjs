@@ -351,6 +351,11 @@ test("an address of their own is connected, and one in use is never taken over",
   assert.equal((await free.start({ domain, resolver: resolver(false) })).url, `https://${domain}`);
   assert.deepEqual(free.state.configs.at(-1).routes, routes);
 
+  // After a move, each older address is named too: Cloudflare takes away those that aren't.
+  const moved = world(t, { installed: false });
+  await moved.start({ domain, older: ["old.example.com"], resolver: resolver(false) });
+  assert.deepEqual(moved.state.configs.at(-1).routes, [...routes, { pattern: "old.example.com", custom_domain: true }]);
+
   const first = world(t, { installed: false });
   await assert.rejects(first.start({ domain, resolver: resolver(true), fetch: shop(live) }), /so we stopped\. Nothing changed/);
   assert.ok(!first.ran("migrations apply") && !first.ran("wrangler deploy "));

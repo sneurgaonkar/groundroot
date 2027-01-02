@@ -8,7 +8,7 @@ We measured Groundroot against level 2 of [OWASP ASVS](https://asvs.owasp.org/),
 
 ## The result
 
-**166 of 253 points are met, 20 are open and 67 aren't needed.** Of the 70 points of level 1, 5 are open. So Groundroot doesn't meet level 2 yet, and not all of level 1.
+**181 of 253 points are met, 20 are open and 52 aren't needed.** Of the 70 points of level 1, 5 are open. So Groundroot doesn't meet level 2 yet, and not all of level 1.
 
 | Chapter | Points | Yes | No | Not needed | Open points |
 | --- | --- | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ We measured Groundroot against level 2 of [OWASP ASVS](https://asvs.owasp.org/),
 | 7. Sessions | 18 | 15 | 1 | 2 | 7.5.2 |
 | 8. Who may do what | 7 | 6 | 0 | 1 | |
 | 9. Signed values | 7 | 7 | 0 | 0 | |
-| 10. OAuth and OpenID | 29 | 1 | 0 | 28 | |
+| 10. OAuth and OpenID | 29 | 16 | 0 | 13 | |
 | 11. Encryption | 14 | 9 | 5 | 0 | 11.1.1, 11.2.2, 11.2.3, 11.4.2, 11.4.4 |
 | 12. Secure connections | 9 | 5 | 1 | 3 | 12.1.2 |
 | 13. Setup and secrets | 13 | 11 | 2 | 0 | 13.2.4, 13.2.5 |
@@ -29,9 +29,9 @@ We measured Groundroot against level 2 of [OWASP ASVS](https://asvs.owasp.org/),
 | 15. Code and packages | 13 | 11 | 2 | 0 | 15.1.1, 15.2.1 |
 | 16. Logs and errors | 16 | 16 | 0 | 0 | |
 | 17. Audio and video | 7 | 0 | 0 | 7 | |
-| **Total** | **253** | **166** | **20** | **67** | |
+| **Total** | **253** | **181** | **20** | **52** | |
 
-Most of what isn't needed is about things the app doesn't have: calls, WebSockets, and signing in with or for other apps.
+Most of what isn't needed is about things the app doesn't have: calls, WebSockets, and signing in with other apps. The points about signing in an assistant (10.3 to 10.7) were answered when that was built, by who built it, and not yet by someone else.
 
 ## Fixed in this check
 

@@ -20,7 +20,7 @@ import { openAlert } from "./alerts.ts";
 import { codeOf, recordError } from "./errors.ts";
 import { takeLock } from "./locks.ts";
 import { MORNING } from "./morning.ts";
-import { asStatement, quote, readTables, type Table } from "./tables.ts";
+import { asStatement, quote, readTables, SIGNED_IN, type Table } from "./tables.ts";
 
 const LOCK = "restore";
 const LOCK_MINUTES = 5;
@@ -120,7 +120,7 @@ export function guarded(env: Env, db: Db, { lock, minutes, taken }: { lock: stri
 /** Empties the tables, children first. Audit rows can't be deleted, so they stay, and a repeat skips the ones already there. */
 async function clear(env: Env, tables: Table[], run: Run): Promise<void> {
   // Sessions point to people. None can exist before setup, but a row left here would block the delete.
-  const names = ["session", "verification", ...tables.map(({ name }) => name).reverse()].filter((name) => name !== "audit_events" && name !== "jobs");
+  const names = [...SIGNED_IN, ...tables.map(({ name }) => name).reverse()].filter((name) => name !== "audit_events" && name !== "jobs");
   for (const name of names) {
     for (;;) {
       const [result] = await run([env.DB.prepare(`DELETE FROM ${quote(name)} WHERE rowid IN (SELECT rowid FROM ${quote(name)} LIMIT ${DELETE_ROWS})`)]);

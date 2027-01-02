@@ -106,7 +106,7 @@ export async function checkHealth({ url, version, fetch, sleep, tries, inARow = 
  * `run(command, args, { env, quiet })` answers { code, output, stdout }. Everything that
  * touches the outside comes in as a parameter, so the tests can play each failure.
  */
-export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, /** Where the team works, or null for "not sure". Without it, TEAM_REGION in wrangler.jsonc says so. */ region, /** An address of their own, beside the free one. */ domain = null, /** A person said yes to taking over an address that is in use. */ mayReplace = false, resolver, run, fetch, sleep, say }) {
+export async function deploy({ root, environment = "", withSmoke = false, secrets = {}, /** Where the team works, or null for "not sure". Without it, TEAM_REGION in wrangler.jsonc says so. */ region, /** An address of their own, beside the free one. */ domain = null, /** Their addresses from before, which keep working. Cloudflare takes away each one that isn't named. */ older = [], /** A person said yes to taking over an address that is in use. */ mayReplace = false, resolver, run, fetch, sleep, say }) {
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const config = readConfig(join(root, "wrangler.jsonc"));
   const settings = section(config, environment);
@@ -357,6 +357,10 @@ export async function deploy({ root, environment = "", withSmoke = false, secret
     }
     own = `https://${domain}`;
     settings.routes = [{ pattern: domain, custom_domain: true }];
+    for (const host of older) {
+      if (await addressState({ host, isOurs: isApp, fetch, resolver }) === "taken") say(`${host} leads to something else now, so Groundroot no longer answers there.`);
+      else settings.routes.push({ pattern: host, custom_domain: true });
+    }
     useChangedConfig();
   }
 

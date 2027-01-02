@@ -38,6 +38,7 @@ describe("pages", () => {
       expect([response.headers.get("content-security-policy"), response.headers.get("cache-control"), response.headers.get("x-robots-tag")]).toEqual(["default-src 'none'", "no-cache", null]);
     }
     expect((await from("/shared", files({ "/": start }, { "x-robots-tag": "noindex" }))).headers.get("x-robots-tag")).toBe("noindex");
+    expect((await from("/assistant/allow", files({ "/": start }, { "cross-origin-opener-policy": "unsafe-none" }))).headers.get("cross-origin-opener-policy")).toBe("unsafe-none");
   });
   test("a browser that has the start page already isn't sent it again", async () => {
     const response = await from("/people", files({ "/": new Response(null, { status: 304 }) }), { headers: { "if-none-match": '"a"' } });

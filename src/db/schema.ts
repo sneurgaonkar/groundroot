@@ -1097,6 +1097,43 @@ export const personalKeys = sqliteTable("personal_keys", {
   revokedAt: time("revoked_at"),
 }, (t) => [index("personal_keys_user").on(t.userId)]);
 
+/** Programs that asked to connect, such as Claude: what each one says about itself at its own web address. Nothing secret. */
+export const oauthClients = sqliteTable("oauth_clients", {
+  ...base(),
+  /** The https address of that description. It is also the program's name in the sign-in. */
+  clientId: text("client_id").notNull().unique(),
+  name: text("name").notNull(),
+  /** Where it may be sent back to. Compared letter by letter. */
+  redirectUrisJson: json<string[]>("redirect_uris_json").notNull(),
+  fetchedAt: time("fetched_at").notNull(),
+});
+
+/** One program that one person let in. It reads as that person until it ends. */
+export const oauthConsents = sqliteTable("oauth_consents", {
+  ...base(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  /** The address that this is for. Nothing given out here opens another one. */
+  resource: text("resource").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  lastUsedAt: time("last_used_at"),
+  endedAt: time("ended_at"),
+}, (t) => [index("oauth_consents_user").on(t.userId), index("oauth_consents_client").on(t.clientId)]);
+
+/** What a program holds for a connection: a code for a minute, then access for an hour and a renewal code. Only fingerprints. */
+export const oauthTokens = sqliteTable("oauth_tokens", {
+  ...base(),
+  consentId: text("consent_id").notNull().references(() => oauthConsents.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["code", "access", "refresh"] }).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: time("expires_at").notNull(),
+  /** A code works once. Kept after that, because a second use means that someone else has it. */
+  usedAt: time("used_at"),
+  /** Only for the first code: what its exchange must show, and repeat. */
+  challenge: text("challenge"),
+  redirectUri: text("redirect_uri"),
+}, (t) => [index("oauth_tokens_consent").on(t.consentId), index("oauth_tokens_expires").on(t.expiresAt)]);
+
 export const aiRuns = sqliteTable("ai_runs", {
   ...base(),
   module: text("module").notNull(),

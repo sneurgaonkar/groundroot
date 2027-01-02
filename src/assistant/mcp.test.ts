@@ -11,7 +11,7 @@ async function start(): Promise<string> {
   await switchOn(owner);
   return makeKey(owner);
 }
-const NAMES = ["list_metrics", "read_metric", "search_facts", "search_quotes", "find_company", "list_changes", "find_page", "read_weekly_review"];
+const NAMES = ["list_metrics", "read_metric", "search_facts", "search_quotes", "find_company", "list_changes", "find_page", "read_weekly_review", "read_report", "list_campaigns", "list_signals", "read_meeting_briefs"];
 const META = "io.modelcontextprotocol/";
 
 test("the newest revision: discover, list and call, without a handshake", async () => {
@@ -109,6 +109,14 @@ test("bad messages get an error they can read, and never their own words back", 
   expect((await post("{\"secret words")).text).not.toContain("secret");
 });
 
+test("a browser gets a page that says how to connect, and a program never does", async () => {
+  const key = await start();
+  const page = await send("GET", "/mcp", { accept: "text/html,application/xhtml+xml,*/*;q=0.8" });
+  expect([page.status, page.headers.get("location"), page.headers.get("cache-control")]).toEqual([303, "/assistant/connect", "no-store"]);
+  for (const headers of [{ accept: "text/event-stream" }, { accept: "*/*" }, {}, { accept: "text/html", authorization: `Bearer ${key}` }] as Record<string, string>[]) expect((await send("GET", "/mcp", headers)).status).toBe(405);
+  expect((await send("DELETE", "/mcp", { accept: "text/html" })).status).toBe(405);
+});
+
 test("no stream, no session, and no other website", async () => {
   const key = await start();
   for (const method of ["GET", "DELETE"]) {
@@ -129,7 +137,8 @@ test("no stream, no session, and no other website", async () => {
     expect([headers.get("cache-control"), headers.get("x-content-type-options")]).toEqual(["no-store", "nosniff"]);
     expect(headers.get("content-security-policy")).toContain("default-src 'none'");
   }
-  // There is nothing to sign in to, and a page here would send programs in circles.
-  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) expect([(await send("GET", path)).status, (await send("GET", path)).code]).toEqual([404, "not_found"]);
+  // How to sign in is told for this door, and for nothing else here.
+  expect([(await send("GET", "/.well-known/oauth-protected-resource")).status, (await send("GET", "/.well-known/openid-configuration")).status]).toEqual([404, 404]);
+  for (const path of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) expect((await send("GET", path)).status).toBe(200);
   expect((await send("POST", "/mcp", { "content-type": "application/json", authorization: `Bearer ${key}` }, "{}")).status).toBe(400);
 });

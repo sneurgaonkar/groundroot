@@ -55,7 +55,7 @@ npm ci
 npm run put-online -- --yes --region "Western Europe" --domain groundroot.example.com --docs docs.example.com
 ```
 
-`--yes` asks nothing. `--region` takes one of the names [below](#where-your-data-is-kept), and without it Cloudflare picks. `--domain free` and `--docs free` use free addresses, and `--no-docs` leaves the docs out. Sign in first with `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs, under Account: Workers Scripts, D1, Queues, Workers R2 Storage and Vectorize (Edit), and Account Settings (Read). For your own address, add under Zone: Workers Routes (Edit) and Zone (Read).
+`--yes` asks nothing. `--region` takes one of the names [below](#where-your-data-is-kept), and without it Cloudflare picks. `--domain free` and `--docs free` use free addresses, and `--no-docs` leaves the docs out. If you change the address later, the one from before keeps working until you run it with `--only-this-address`. Sign in first with `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs, under Account: Workers Scripts, D1, Queues, Workers R2 Storage and Vectorize (Edit), and Account Settings (Read). For your own address, add under Zone: Workers Routes (Edit) and Zone (Read).
 
 ### The Deploy button
 

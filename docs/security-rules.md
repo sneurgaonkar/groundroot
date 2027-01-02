@@ -13,6 +13,7 @@ There are eight, and no others. None has a default account or a default password
 | Sign in | Email and password. Then a code, for everyone who has two-step sign-in |
 | Invite link | A random link from an owner. Works once, for 7 days |
 | Reset link | A random link from another owner. Works once, for 24 hours. It sets a password and doesn't skip the code |
+| Access of a connected assistant | The same as a personal key, for an hour, after the person pressed Allow on our page |
 | Personal key, for an AI assistant | A key that a person made for themselves, in a header. It opens only `/mcp`, which only reads, and only after an owner turned assistants on. Off by default |
 | Private link to a review | A random link from an owner or editor. It shows one approved review, for 14 days, and nothing else. It signs nobody in |
 | Private link to a leadership summary | The same, from an owner only, for one approved summary. A link to a review can't open a summary, or the other way round |
@@ -42,8 +43,10 @@ A try is counted before it is checked, so that many sent at once can't get past.
 | Opening private links | 30 in 15 minutes | An address |
 | Opening a review or a leadership summary through a private link | 60 in 15 minutes, and 300, for each of the two | An address, and a link |
 | Ask | 20 in 15 minutes and 100 a day, and 100 in 15 minutes | A person, and an address |
-| Wrong keys for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
-| Questions from an assistant | 300 in 15 minutes, and 1,000 | A key, and an address |
+| Wrong keys, codes and access for assistants | 30 in 15 minutes | An address. Right keys don't count, because customers of one AI company share its addresses |
+| Questions from an assistant | 300 in 15 minutes, and 1,000 | A key or a connected assistant, and an address |
+| Opening our page for an assistant, and pressing Allow | 60 in 15 minutes, of which 30 may be for programs that we haven't seen in the last hour | A person |
+| Renewing access | 30 in 15 minutes, and 1,000 | A connected assistant, and an address |
 | Drafts by the AI, and outlines without it | 15, and 60, in 15 minutes | A person |
 | Files saved in the library | 60 in 15 minutes | A person |
 | Searching in Voices, and reading new calls | 200 in 15 minutes each | A person |
@@ -85,6 +88,27 @@ A try is counted before it is checked, so that many sent at once can't get past.
 - A cookie counts for nothing at `/mcp`, and a key counts for nothing anywhere else. A key in an address isn't read. A call from another website's page is refused, and no header allows one.
 - A restored backup brings no keys back, because one that was ended since would work again. Cloudflare's undo does bring them back, so [Get your data back](restore.md) says to check.
 
+## Assistants that someone signed in to
+
+Instead of copying a key, a person can sign in from their assistant and press **Allow** on our page. Why it works this way is in [the decision](decisions/0016-signing-in-an-assistant.md).
+
+| Rule | Value | Why |
+| --- | --- | --- |
+| The code from our page | 1 minute, once, and only together with a secret that the program made for it (PKCE with S256) | Whoever catches it on its way can't use it |
+| Access | 1 hour, for reading only | The most that a thief of it gets |
+| Renewal code | Once, 30 days without use | A second use means that two parties have it, so the connection ends for both |
+| Longest life | 1 year, then the person presses Allow again | The same as for a key |
+| At the same time | 20 for each person | One for each assistant |
+| The password again | If the person signed in more than 10 minutes ago | Someone else could be at the screen |
+
+- Only owners decide whether assistants work at all, and nothing is given while they are off.
+- Our page shows the program's real web address, what it can read and where the answer goes. What the program calls itself is marked as such. It warns about a program that isn't in our guide, and about one on the person's own computer. A click in the first second doesn't count.
+- The program has to describe itself at a public https address. Groundroot reads at most 5,000 characters there within 5 seconds, follows no redirect, and never opens an address inside a network. Only someone who is signed in can cause that.
+- The return address has to be on the program's own list, letter for letter. If it isn't, nobody is sent anywhere, not even with a no.
+- Access names one address. A Groundroot with two addresses has two of everything, and one doesn't open the other.
+- Everything that ends a person's keys ends these too, at the next question. So does a restored backup, which brings none back.
+- The start of each value says what it is: `grc_` for the code, `gra_` for access, `grr_` for a renewal code. Only fingerprints are kept.
+
 ## Who may do what
 
 Every route names its roles in `src/core/contract.ts`. A route without a rule refuses everyone.
@@ -115,7 +139,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 | Transcripts, matching a call to its deal, uploading or deleting a call | Yes | Yes | No. Readers see that a call took place, and its words only if an owner opens calls to them |
 | Confirming consent for calls, and how long they stay | Yes | No | No |
 | Which tools are connected | Yes, and change them | Yes | No |
-| Making and ending their own keys for an assistant | Yes, and end anyone's | Yes | Yes |
+| Connecting an assistant, making their own keys, and ending both | Yes, and end anyone's | Yes | Yes |
 | Turning assistants on or off for the workspace | Yes | No | No |
 | Clean-up: approving changes, undo, automations | Yes | Yes | No |
 | Clean-up: letting Groundroot change close dates | Yes, with the password | No | No |
@@ -124,7 +148,7 @@ Every route names its roles in `src/core/contract.ts`. A route without a rule re
 
 Whose follow-ups someone sees is decided by the CRM owner they are linked to: the one with the same email, or the one that an owner of the workspace picked. Being linked opens that name's list, so only an owner can do it, and it is in the activity log. Nobody can open a colleague's activity by week. An owner's own shows only for the name in the CRM with their own email, never for one they picked, or they could pick a colleague's. Ask and assistants can't read follow-ups or activity. The one exception is Ask: if an owner turns it on, it finds what was written in notes, meetings, calls, and emails that belong to a deal, and never says who in your team wrote it. An export leaves out who did an activity.
 
-An assistant gets what its person's role gets in Ask, through the same code. A weekly review comes out only once someone approved it, whatever the role.
+An assistant gets what its person's role gets in Ask, through the same code. Reports, campaigns, signals and meeting briefs it reads as their pages do, through the same door, so a page that is closed to a role or switched off is closed there too. Names of guests, what our AI wrote in a brief or a signal, and changes that nobody shared are left out. A weekly review comes out only once someone approved it, whatever the role.
 
 A module can be closed to a role, and so can one page inside it, with `min_role` in its settings file. To that role the page doesn't exist: the menu, search, Ask and an assistant never name it, sources don't link to it, and its address answers like one that was never there. Closed today are Connections and Clean-up, which readers don't have, and the leadership summary, which only owners have. A private link to a review works only while every role may open the weekly review. The leadership summary is the one exception: it is closed to everyone but owners, and a private link from an owner is how it is shared. The whole export and the activity log are for owners only.
 
@@ -166,11 +190,11 @@ One secret, `ENCRYPTION_SECRET`, lives only in Cloudflare's secret store. The pe
 | Saved keys of tools, contact emails, files, exports, backups, two-step setup | AES-256-GCM, a random start value each time, tied to its place |
 | Asking Google for a token | RS256 (RSA with SHA-256), signed with the pasted key. Good for an hour, for reading only, and never saved |
 | Two-step keys and backup codes | XChaCha20-Poly1305, from Better Auth |
-| Sessions, signed answers, private links, personal keys, addresses, forgotten people | HMAC with SHA-256 |
+| Sessions, signed answers, private links, personal keys, codes of assistants, addresses, forgotten people | HMAC with SHA-256 |
 | Passwords | scrypt, N 16,384, r 16, p 1, with a random salt, from Better Auth |
 | Codes from the phone | TOTP: HMAC with SHA-1, a 160-bit key, 6 digits. One is taken for up to 30 seconds before and after its own half minute |
 | Backup codes | 10 of 50 bits each |
-| Private links, personal keys and session values | 256 random bits, or 32 random letters and digits |
+| Private links, personal keys, codes of assistants and session values | 256 random bits, or 32 random letters and digits |
 
 Never use these keys for anything outside the app, and never use one secret for two environments.
 
@@ -203,6 +227,7 @@ Never use these keys for anything outside the app, and never use one secret for 
 | Cloudflare's AI, databases, files, queues | Ask, suggestions, everything | Fixed. Inside Cloudflare, without addresses or passwords |
 | A public website | An owner or editor asks for facts from it, or an owner picks it for Search Console | **The person.** Only https, public names, no address numbers, and each redirect is checked again |
 | A watched page | Once when an owner or editor adds it, then once a day, or when one of them presses "Check now" | **The person**, by the same rules. At most 20 pages. Its `robots.txt` is read first each time. A page that says no, there or by refusing us, is left alone until a person asks again. A redirect may not leave the website |
+| The web address of an assistant | Someone who is signed in opens the page that asks whether to let it in. At most once an hour for each | **The program.** Only https, a public name, no address number, no redirect, no cookie. Nothing about the workspace is sent |
 
 Nothing else goes out by itself. An assistant that a person connected asks for what it gets, and takes it to the company behind it. No page loads anything from another website.
 
@@ -210,7 +235,7 @@ Nothing else goes out by itself. An assistant that a person connected asks for w
 
 | Level | What | Rules |
 | --- | --- | --- |
-| Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, personal keys, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
+| Secret | Passwords, two-step keys, keys and webhook addresses of tools, private links, personal keys, codes of assistants, session values | Hashed or encrypted. Never in an answer after the first time, a log, an export or an address |
 | Personal | Contacts, emails, calls, quotes, what was written in the CRM, uploads, accounts | Only to the roles above. Never in a log or an error. Emails of contacts, uploads, exports and backups are encrypted. "Forget a person" removes them |
 | Company | Numbers, facts, documents, deals, settings | Only to people signed in. Never in a log |
 | Record | Activity log, errors, job results | Codes and IDs only |
