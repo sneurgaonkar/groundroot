@@ -248,7 +248,7 @@ test("in plain words: a question first, then the builder filled in with what is 
   await expect(page.getByRole("heading", { name: "New automation" })).toBeFocused();
   await expect(page.getByRole("status").filter({ hasText: "Check before you turn it on" })).toContainText("Nobody here is called");
   await button(page, "Save, switched off").click();
-  await expect(page.getByText("Pick someone.")).toBeVisible();
+  await expect(page.getByText("Pick someone.", { exact: true })).toBeVisible();
   expect(server.sent.some(({ key }) => key === "addAutomation")).toBe(false);
   // Going back keeps what was typed.
   await button(page, "Cancel").click();
@@ -266,7 +266,7 @@ test("in plain words: a routine opens in its form, and every mistake is marked",
   await page.getByLabel(BOX).fill(WEEKLY_ROUTINE.instruction);
   await button(page, "Show me").click();
   await expect(page.getByRole("heading", { name: "New routine" })).toBeFocused();
-  await expect(says(page)).toHaveText("Every Monday at 8:30 AM, the AI looks at numbers and pipeline. Then tell #sales in Slack.");
+  await expect(says(page)).toHaveText("Every Monday at 8:30 AM, the AI looks at numbers and pipeline. Then send Maya Okafor a direct message in Slack.");
   await expect(page.getByLabel("Name companies, deals and people")).not.toBeChecked();
   for (const name of ["Numbers", "Pipeline", "Monday"]) await page.getByLabel(name, { exact: true }).uncheck();
   await page.getByLabel("Most it may cost in a day, in USD").fill("lots");
