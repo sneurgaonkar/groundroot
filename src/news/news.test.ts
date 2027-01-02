@@ -128,6 +128,7 @@ describe("when it stays at home", () => {
   const stays = async (using: Env = env) => { const fetcher = watching(); await lookAtNight({ ...asJob({ env: using, db }, "company_news", NEWS_TABLES), now: NOW, workspace: await getWorkspace(db) }, yesToAll() as unknown as AskModel, fetcher); expect(fetcher).not.toHaveBeenCalled(); };
   test("while no owner turned it on", async () => { await db.update(accountLists).set({ watchNews: false }); await stays(); });
   test("without the AI, because nobody could say what is news", () => stays({ ...env, AI: undefined } as unknown as Env));
+  test("when a company's website in the CRM is only a mailbox", async () => { await db.update(companies).set({ domain: "gmail.com" }); await stays(); });
   test("while Accounts is switched off", async () => { await db.insert(moduleSettings).values({ id: "accounts", enabled: false }); await stays(); });
   test("for the sample's companies", async () => {
     await db.delete(accountLists);

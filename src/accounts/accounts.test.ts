@@ -332,9 +332,10 @@ test("the busiest evening stays well inside the 1,000 questions that D1 answers 
   const using = { ...env, DB };
   expect(await makeBriefsFor(await context({ env: using, db: openDb(using) }), "2027-03-14")).toMatchObject({ inputIds: { length: 30 } });
   expect(calledWith).toHaveLength(30);
-  // The AI's own questions, about five for each, come on top.
+  // The AI's own questions, about five for each, come on top. Together they stay below 1,000, which is the limit on Cloudflare's
+  // free plan. Tickets and news are two more questions for each company.
   expect(asked).toBeGreaterThan(200);
-  expect(asked).toBeLessThan(650);
+  expect(asked).toBeLessThan(750);
 });
 
 test("a brief says how many tickets are open, and the AI gets none of it", async () => {

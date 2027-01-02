@@ -9,6 +9,7 @@ import { gate, publicAddress, type Fetch } from "../brain/website.ts";
 import { phrase } from "../ai/verify.ts";
 import { PAGES_A_COMPANY, PAGES_A_NIGHT, type NewsKind } from "../core/api/news.ts";
 import { localDay } from "../core/dates.ts";
+import { FREE_MAIL } from "../core/domains.ts";
 import { idFrom } from "../core/ids.ts";
 import type { JobContext } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
@@ -83,7 +84,8 @@ const before = ({ body }: Company): Visit => visitBody.catch({ state: "ok", left
 async function lookAt(tools: Tools, company: Company, about: About): Promise<{ pages: number; found: number }> {
   const { db, now, fetcher } = tools;
   const old = before(company), deadline = Date.now() + COMPANY_MS;
-  const start = publicAddress(company.domain), mine = ownPages(start?.hostname ?? "");
+  // A CRM can hold the address of someone's mailbox as the company's website. What Gmail publishes isn't news about that company.
+  const start = FREE_MAIL.has(company.domain.toLowerCase().replace(/^www\./, "")) ? null : publicAddress(company.domain), mine = ownPages(start?.hostname ?? "");
   const door = gate(fetcher, undefined, deadline);
   let pages = 0;
   const readOne = async (url: URL, may: (url: URL) => boolean) => {
