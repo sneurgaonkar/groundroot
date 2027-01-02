@@ -332,3 +332,17 @@ describe("Salesforce, where every company has an address of its own", () => {
     }
   });
 });
+
+test("a field that an owner picked is one plain word of its own record, and nothing sensitive is asked for", async () => {
+  const sent = answerWith(() => json({}));
+  const fine: [Service, string][] = [["hubspot", `${HUB}/companies?limit=100&properties=name,my_region`], ["hubspot", "https://api.hubapi.com/crm/properties/2026-09/deals"], ["salesforce", asking("SELECT Id, My_Region__c FROM Account ORDER BY Id LIMIT 9")], ["salesforce", asking("SELECT Id, Acme2__Why__c FROM Opportunity ORDER BY Id LIMIT 9")]];
+  for (const [service, address] of fine) expect(await attempt(service, `GET ${address}`), address).toBeNull();
+  const no: [Service, string][] = [
+    ...["properties=name,my%20region", "properties=Name", "properties=a&properties=b", "dataSensitivity=sensitive", "properties=a%26x"].map((query): [Service, string] => ["hubspot", `${HUB}/companies?${query}`]),
+    ["hubspot", "https://api.hubapi.com/crm/properties/2026-09/companies?dataSensitivity=sensitive"], ["hubspot", "https://api.hubapi.com/crm/properties/2026-09/contacts"], ["hubspot", "https://api.hubapi.com/crm/properties/2026-09/deals/groups"],
+    ...["Id, Body__c FROM Lead", "Id, Region__c FROM Contact", "Id, Notes__c FROM Task", "Id, Owner__r.Email FROM Account", "Id, _x FROM Account", "Id, TextBody FROM Account"].map((question): [Service, string] => ["salesforce", asking(`SELECT ${question} ORDER BY Id LIMIT 9`)]),
+  ];
+  for (const [service, address] of no) expect(await attempt(service, `GET ${address}`), address).toBe("tool_action_refused");
+  for (const method of ["POST", "PATCH", "DELETE"]) expect(await attempt("hubspot", `${method} https://api.hubapi.com/crm/properties/2026-09/deals`)).toBe("tool_action_refused");
+  expect(sent).toHaveLength(fine.length);
+});

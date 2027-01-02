@@ -20,11 +20,13 @@ import { learnActions } from "../core/api/learn.ts";
 import { automationsActions } from "../core/api/automations.ts";
 import { assistantActions } from "../core/api/assistant.ts";
 import { askActions } from "../core/api/ask.ts";
+import { syncingActions } from "../core/api/syncing.ts";
 import { opsActions } from "../core/api/ops.ts";
 
 /** Each action as it reads when it worked, and after "Tried to". One that isn't here still shows, from its code. */
 export const ACTIONS: Record<string, [done: string, tried: string]> = {
   ...callsActions,
+  ...syncingActions,
   ...voicesActions,
   ...reviewActions,
   ...leadershipActions,

@@ -39,6 +39,8 @@ Your key doesn't have to change for these, which come in since version 0.1.2: wh
 
 You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot knows each stage by HubSpot's own ID, so a new name isn't a change, and a deal keeps its whole history.
 
+**Your own fields:** see [Pick your own fields from a CRM](#pick-your-own-fields-from-a-crm).
+
 ### Activity from HubSpot
 
 Groundroot can note when someone wrote, called or met: emails, calls, meetings, notes and tasks. This is off. An owner presses **Manage** at the tool, then **Choose activity**, and ticks what to copy. [Follow-ups](follow-ups.md) needs emails and calls, and meetings unless a calendar is connected.
@@ -83,6 +85,7 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 - **Earlier owners** of an opportunity come in only if your company tracks that field, and only as far back as Salesforce keeps it. Otherwise a new owner shows from the next night on.
 - **Activity:** emails, calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Never what was written. Notes aren't offered, because Salesforce keeps most of them as files. Emails that Einstein Activity Capture shows aren't stored in Salesforce, so they can't come in either.
 - **New leads and contacts** come in every few hours along with the activity, so that [Follow-ups](follow-ups.md) can say who waits for a first answer. Everything else comes in at night.
+- **Pick your own fields,** such as a renewal date: see [below](#pick-your-own-fields-from-a-crm).
 - **Clean-up never changes anything in Salesforce.** It lists what it finds.
 - **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/salesforce.md#when-you-used-files-before).
 
@@ -102,6 +105,7 @@ To move to a different Salesforce, disconnect first and choose **Delete it**. Ot
 - **People that Attio added by itself,** from a mailbox or a calendar, don't count as leads.
 - **Earlier values** of stage, owner, value and close date come in for every deal, with the day of each change.
 - **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Of a task not even the title, because Attio has only its text. Emails and notes don't come in.
+- **Pick your own fields,** such as a renewal date: see [below](#pick-your-own-fields-from-a-crm).
 - **Clean-up never changes anything in Attio.** It lists what it finds.
 - **New people** come in every few hours along with the activity, if an owner picked any. Everything else comes in at night.
 - **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/attio.md#when-you-used-files-before).
@@ -124,10 +128,26 @@ To move to a different Attio workspace, disconnect first and choose **Delete it*
 - **Earlier values** of stage, status, owner, value and close date come in for every deal, with the day of each change. Pipedrive limits how much all your tools may ask in a day. With many deals, the first sync takes some nights.
 - **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and the outcome. Emails and notes don't come in.
 - **New people** come in every few hours along with the activity, if an owner picked any. Everything else comes in at night.
+- **Pick your own fields,** such as a renewal date: see [below](#pick-your-own-fields-from-a-crm).
 - **Clean-up never changes anything in Pipedrive.** It lists what it finds.
 - **Files from before** keep their history, also files and a Google Sheet under Another CRM. See [the guide](guide/pipedrive.md#when-you-used-files-before).
 
 To move to a different Pipedrive company, disconnect first and choose **Delete it**. Otherwise records of both end up side by side.
+
+## Pick your own fields from a CRM
+
+For HubSpot, Salesforce, Attio and Pipedrive, when they are connected with a key. An owner does this.
+
+1. Under **Connections**, press **Manage** at your CRM, then **Choose fields**.
+2. Say which field holds the region of a company, the start of its contract, its renewal date, and why a deal was lost or won. **Standard** means what Groundroot takes by itself. **No field** leaves it empty.
+3. Tick up to 20 more fields of companies and deals, for filters, lists and conditions. Type a part of the name to find one.
+4. Press **Save**. An update starts, and brings the fields for old records too.
+
+- The list comes fresh from your CRM each time. It has only fields that your key can read. Fields that link to other records, files and what HubSpot marks as sensitive aren't in it. From Pipedrive, people, addresses, phone numbers and sums with a currency aren't either.
+- If a name sounds private or secret, such as "Date of birth" or "Password", Groundroot warns you, and copies it only if you tick a box. It looks only at the name, so check for yourself too.
+- A field you untick is deleted here at once. Your CRM keeps its own.
+- If a field is deleted or renamed in the CRM, everything else still comes in, and the card says so. A region, a date or a reason from that field stays as it was.
+- Files and Google Sheets have columns for the region, the two dates and the reason. They can't bring fields of your own.
 
 ## Google Analytics, Search Console, Ads and Calendar
 

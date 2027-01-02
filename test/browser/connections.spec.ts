@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import type { Returns } from "../../src/core/contract.ts";
 import { type Answers, connection, connectionsPage, EDITOR, expect, NEVER, REFUSED, Refusal, syncRun, test, WITH_CONNECTIONS } from "./mock.ts";
 import { missingHelp } from "../../src/modules/connections/ways.ts";
-import { dark } from "./looks.ts";
+import { dark, looksRight } from "./looks.ts";
 
 const session = WITH_CONNECTIONS;
 const PATH = "/m/connections";
@@ -306,6 +306,60 @@ test("an owner picks the activity to copy, by keyboard, and an editor only sees 
   await page.reload();
   await expect(tool(page, "HubSpot").getByText("Emails, Calls")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose activity: HubSpot" })).toHaveCount(0);
+});
+
+const FIELDS: Returns<"crmFields"> = {
+  companies: [{ name: "area", label: "Sales area", type: "choice", warning: null }, { name: "boss_email", label: "Boss email", type: "text", warning: "personal" }, { name: "ends_on", label: "Contract ends", type: "date", warning: null }, { name: "seats", label: "Seats", type: "number", warning: null }],
+  deals: [{ name: "portal_password", label: "Portal password", type: "text", warning: "secret" }, { name: "why_lost", label: "Why we lost", type: "choice", warning: null }],
+  uses: [
+    { use: "region", of: "companies", fitsTypes: ["text", "choice"], auto: "The country of the company", picked: "" }, { use: "contractStart", of: "companies", fitsTypes: ["date"], auto: null, picked: "-" }, { use: "renewal", of: "companies", fitsTypes: ["date"], auto: null, picked: "-" },
+    { use: "lostReason", of: "deals", fitsTypes: ["text", "choice"], auto: "HubSpot's own closed lost reason", picked: "" }, { use: "wonReason", of: "deals", fitsTypes: ["text", "choice"], auto: "HubSpot's own closed won reason", picked: "" },
+  ],
+  picked: { companies: ["seats"], deals: [] },
+};
+test("an owner picks fields of their own, by keyboard, and is warned about one that looks private", async ({ page, api }) => {
+  const own = (names: string[], gone = false) => connectionsPage({ hubspot: connection("hubspot", { route: "direct", fields: { names, gone } }) });
+  const server = await api({ session, module: own(["Seats"]), crmFields: FIELDS, saveCrmFields: REFUSED });
+  await page.goto(PATH);
+  await expect(tool(page, "HubSpot").getByText("Seats", { exact: true })).toBeVisible();
+  await manage(page, "HubSpot");
+  await page.getByRole("button", { name: "Choose fields: HubSpot" }).press("Enter");
+  await dialog(page).getByLabel("Renewal date").selectOption({ label: "Contract ends (ends_on)" });
+  // Only a date fits there.
+  await expect(dialog(page).getByLabel("Renewal date").locator("option")).toHaveText(["No field", "Contract ends (ends_on)"]);
+  await dialog(page).getByLabel("Find a field").fill("boss");
+  await dialog(page).getByLabel(/Boss email/).press("Space");
+  await expect(dialog(page)).toContainText("2 of 20 picked");
+  await expect(dialog(page)).toContainText("something about a person");
+  await expect(dialog(page)).toContainText("No field matches “boss”.");
+  await looksRight(page, "connections-fields", false);
+  await dialog(page).getByLabel(/Boss email/).scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connections-fields-below.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await button(page, "Save").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  await dialog(page).getByLabel("Copy it all the same").press("Space");
+  server.now({ saveCrmFields: { ok: true }, module: own(["Contract ends", "Seats", "Boss email"]) });
+  await button(page, "Save").press("Enter");
+  await expect(dialog(page)).toBeHidden();
+  expect(server.last("saveCrmFields").body).toEqual({ uses: { region: "", contractStart: "-", renewal: "ends_on", lostReason: "", wonReason: "" }, companies: ["seats", "boss_email"], deals: [], sure: true });
+  await expect(tool(page, "HubSpot").getByText("Contract ends, Seats, Boss email")).toBeVisible();
+  server.now({ session: EDITOR, module: own(["Seats"], true) });
+  await page.reload();
+  await expect(tool(page, "HubSpot")).toContainText("A field you picked can't be read any more.");
+  await expect(page.getByRole("button", { name: "Choose fields: HubSpot" })).toHaveCount(0);
+});
+
+test("fields that can't be loaded say so, and can be asked for again", async ({ page, api }) => {
+  const server = await api({ session, module: connectionsPage({ hubspot: connection("hubspot", { route: "direct", fields: { names: [], gone: false } }) }), crmFields: REFUSED });
+  await page.goto(PATH);
+  await manage(page, "HubSpot");
+  await page.getByRole("button", { name: "Choose fields: HubSpot" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ crmFields: { ...FIELDS, companies: [], deals: [], picked: { companies: ["old_one"], deals: [] } } });
+  await button(page, "Try again").click();
+  await expect(dialog(page)).toContainText("HubSpot has no field of yours here that Groundroot can copy.");
+  await expect(dialog(page)).toContainText("old_one can't be read in HubSpot any more.");
 });
 
 test("an owner turns on what was written, one kind at a time, and reads first what that means", async ({ page, api }) => {

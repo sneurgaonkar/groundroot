@@ -30,6 +30,8 @@ export type SalesforceApi = {
   ask(question: string, deleted?: boolean): Promise<Found>;
   /** The fields that the user may see. null if they may not read this kind of record at all. */
   fields(object: MainObject): Promise<Set<string> | null>;
+  /** The same with what people call each one and what it holds. */
+  about(object: MainObject): Promise<Described[] | null>;
 };
 
 const tokenAnswer = z.object({ access_token: z.string().min(1).max(5000), instance_url: z.string().max(300) });
@@ -75,7 +77,8 @@ function refuse({ status, body, waitSeconds }: Answer): never {
   throw new AppError("tool_refused");
 }
 
-const described = z.object({ queryable: z.boolean(), fields: z.array(z.object({ name: z.string() })) });
+export type Described = { name: string; label?: string | null; type?: string | null };
+const described = z.object({ queryable: z.boolean(), fields: z.array(z.object({ name: z.string(), label: z.string().nullish(), type: z.string().nullish() })) });
 
 export function salesforceApi({ key }: ConnectionSettings): SalesforceApi {
   let token: Promise<string> | null = null;
@@ -96,17 +99,19 @@ export function salesforceApi({ key }: ConnectionSettings): SalesforceApi {
       if (token === mine) token = null;
     }
   };
+  async function about(object: MainObject): Promise<Described[] | null> {
+    try {
+      const { queryable, fields } = expectShape(described, await get(`/sobjects/${object}/describe`));
+      return queryable ? fields : null;
+    } catch (error) {
+      if (error instanceof NotVisible) return null;
+      throw error;
+    }
+  }
   return {
     ask: async (question, deleted = false) => expectShape(found, await get(`/${deleted ? "queryAll" : "query"}?${new URLSearchParams({ q: question })}`)),
-    fields: async (object) => {
-      try {
-        const { queryable, fields } = expectShape(described, await get(`/sobjects/${object}/describe`));
-        return queryable ? new Set(fields.map(({ name }) => name)) : null;
-      } catch (error) {
-        if (error instanceof NotVisible) return null;
-        throw error;
-      }
-    },
+    fields: async (object) => { const all = await about(object); return all && new Set(all.map(({ name }) => name)); },
+    about,
   };
 }
 

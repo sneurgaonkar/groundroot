@@ -51,7 +51,7 @@ async function saveCompanies(context: SaveContext, records: CompanyRecord[]): Pr
   const all = once(records, (one) => one.externalId), { refOf, save } = await ownersByName(context, all);
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), name: one.name, domain: one.domain, employees: one.employees, segment: one.segment,
-    ownerId: refOf(one), region: one.region, contractStartsOn: one.contractStartsOn, renewsOn: one.renewsOn,
+    ownerId: refOf(one), region: one.region, contractStartsOn: one.contractStartsOn, renewsOn: one.renewsOn, extraJson: one.extra,
   }));
   const ids = rows.map((row) => row.externalId);
   return [
@@ -161,7 +161,7 @@ async function saveDeals(context: SaveContext, records: DealRecord[]): Promise<D
   const rows = all.map((one) => ({
     ...synced(context, one.externalId), companyId: one.companyExternalId, name: one.name, ownerRef: one.ownerRef, stage: one.stage, amount: one.amount, currency: one.currency,
     createdOn: new Date(one.createdAt), closedAt: one.closedAt && new Date(one.closedAt), closeDate: one.closeDate, source: one.source, isOpen: one.isOpen, isWon: one.isWon, deletedAt: null,
-    ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null, closeReason: one.closeReason,
+    ownerId: one.ownerExternalId ?? null, pipelineId: one.pipelineExternalId ?? null, stageId: one.stageExternalId ?? null, closeReason: one.closeReason, extraJson: one.extra,
   }));
   const eventId = (deal: DealRecord, { field, happenedAt }: Pick<Change, "field" | "happenedAt">) => `${deal.externalId}|${field}|${happenedAt.toISOString()}`;
   const events = all.flatMap((deal) => {

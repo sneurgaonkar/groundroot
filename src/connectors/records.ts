@@ -9,7 +9,7 @@ const LABELS: Record<string, string> = {
   externalId: "ID", name: "name", domain: "website domain", employees: "number of employees", segment: "segment", email: "email address",
   companyExternalId: "company", createdAt: "created date", qualifiedAt: "qualified date", source: "source", campaign: "campaign", ownerRef: "owner",
   stage: "stage", amount: "amount", currency: "currency", closedAt: "closed date", closeDate: "close date", history: "history", day: "day", value: "number",
-  ownerExternalId: "owner", ownerName: "owner", region: "region", contractStartsOn: "contract start", renewsOn: "renewal date", jobTitle: "job title", optedOut: "opt-out", closeReason: "reason", people: "contacts",
+  ownerExternalId: "owner", ownerName: "owner", region: "region", contractStartsOn: "contract start", renewsOn: "renewal date", jobTitle: "job title", optedOut: "opt-out", closeReason: "reason", people: "contacts", extra: "own fields",
   title: "title", startedAt: "start time", minutes: "length", happenedAt: "time", subject: "title", outcome: "outcome", stages: "stages", guests: "guest list", lines: "transcript",
 };
 

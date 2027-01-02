@@ -4,6 +4,7 @@ import { openConnector, tidyKey } from "../index.ts";
 import { connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
 import { addWorkspace, context, db, json, source, timeOut } from "../test-helpers.ts";
 import type { Action, Page } from "../types.ts";
+import type { Json } from "../../db/schema.ts";
 import { MAIN_OBJECTS, NEEDED, noField, noObject } from "./fields.ts";
 import { longId, shortId } from "./ids.ts";
 import { salesforceConnector } from "./read.ts";
@@ -258,4 +259,32 @@ test("the short and the long form of an ID are the same record", () => {
   expect(longId("001aaaaaaaaaaaa")).toBe("001aaaaaaaaaaaaAAA");
   expect(shortId(longId("006Kx00000abCDe"))).toBe("006Kx00000abCDe");
   expect([shortId("deal-12"), shortId("12345678901234567")]).toEqual(["deal-12", "12345678901234567"]);
+});
+
+describe("fields that an owner picked", () => {
+  const own = {
+    Account: [{ name: "Region__c", label: "Region", type: "multipicklist" }, { name: "Renewal_Date__c", label: "Renewal date", type: "date" }, { name: "Parent__c", label: "Parent", type: "reference" }, { name: "Secret__c", label: "Secret", type: "encryptedstring" }, { name: "Billing_Email__c", label: "Billing", type: "email" }, { name: "Long_Description", label: "Long", type: "textarea" }],
+    Opportunity: [{ name: "Loss_Reason__c", label: "Loss reason", type: "picklist" }, { name: "Seats__c", label: "Seats", type: "double" }],
+  };
+  const records = { Account: [{ Id: sfId("001", 1), Name: "Brightwave", BillingCountry: "France", Region__c: "North;West", Renewal_Date__c: "2027-06-01" }, { Id: sfId("001", 2), Name: "Alder", BillingCountry: "France", Region__c: null, Renewal_Date__c: null }], Opportunity: [deal(1, { IsClosed: true, Loss_Reason__c: "Price", Seats__c: 40 }), deal(2, { Loss_Reason__c: "Price", Seats__c: null })] };
+  const pick = (name: string, type: string) => ({ name, label: name, type });
+  const rules = { companies: { region: pick("Region__c", "choice"), renewal: pick("Renewal_Date__c", "date") }, deals: { lostReason: pick("Loss_Reason__c", "choice") }, extra: { companies: [], deals: [pick("Seats__c", "number")] } };
+  const openWith = async (syncRulesJson: Json) => openConnector(context, { ...(await source("salesforce", "direct", settings)), syncRulesJson });
+
+  test("the list has only fields that we can read and that the address check lets through", async () => {
+    onSalesforce({}, { own });
+    const { companies, deals } = await (await open()).read("fields", {});
+    expect(companies.map(({ name, type, warning }) => [name, type, warning])).toEqual([["Billing_Email__c", "text", "personal"], ["Region__c", "choice", null], ["Renewal_Date__c", "date", null]]);
+    expect(deals.map(({ name }) => name)).toEqual(["Loss_Reason__c", "Seats__c"]);
+  });
+
+  test("come in with the rest, and one that the user may not see any more is named", async () => {
+    onSalesforce(records, { own });
+    const connector = await openWith(rules);
+    expect((await connector.read("companies.page", { position: null })).records).toMatchObject([{ region: "North, West", renewsOn: "2027-06-01", extra: null }, { region: null, renewsOn: null }]);
+    expect((await connector.read("deals.page", { position: null })).records).toMatchObject([{ closeReason: "Price", extra: { Seats__c: 40 } }, { extra: null }]);
+    onSalesforce(records, { own, hidden: ["Account.Region__c", "Opportunity.Seats__c"] });
+    const less = await openWith(rules), companies = await less.read("companies.page", { position: null }), deals = await less.read("deals.page", { position: null });
+    expect([companies.records[0]!.region, companies.records[0]!.renewsOn, companies.lacks, deals.records[0]!.closeReason, deals.lacks]).toEqual([undefined, "2027-06-01", ["picked_companies"], "Price", ["picked_deals"]]);
+  });
 });

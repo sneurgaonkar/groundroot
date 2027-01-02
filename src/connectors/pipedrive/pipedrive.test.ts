@@ -3,6 +3,7 @@ import { openConnector, tidyKey } from "../index.ts";
 import { connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
 import { addWorkspace, context, db, json, source, timeOut } from "../test-helpers.ts";
 import type { Action, Page } from "../types.ts";
+import type { Json } from "../../db/schema.ts";
 import { findFields, WANTED, type Field as Own } from "./fields.ts";
 import { hostOf } from "./key.ts";
 import { pipedriveConnector } from "./read.ts";
@@ -245,4 +246,30 @@ test("an answer in another form, or a refusal nobody expects, stops with words o
   // A list that never ends would go on for hours.
   onPipedrive(world(), { instead: ({ path }) => (path.endsWith("Fields") ? json({ data: [], additional_data: { next_cursor: "same" } }) : undefined) });
   expect(await codeOf(readAll("companies.page"))).toBe("tool_bad_answer");
+});
+
+describe("fields that an owner picked", () => {
+  const field = (n: number, name: string, type: string, more: object = {}) => ({ code: code(n), name, type, custom: true, ...more });
+  const AREAS = { options: [{ id: 1, label: "North" }, { id: 2, label: "West" }] };
+  const fields = { ...STANDARD, organizations: [...STANDARD.organizations, field(21, "Area", "set", AREAS), field(22, "Ends", "date"), field(23, "Boss", "people"), field(24, "Home phone", "phone")], deals: [...STANDARD.deals, ...Array.from({ length: 16 }, (_, i) => field(30 + i, `Number ${i}`, "double"))] };
+  const pick = (n: number, type: string) => ({ name: code(n), label: `Field ${n}`, type });
+  const openWith = async (syncRulesJson: Json) => openConnector(context, { ...(await source("pipedrive", "direct", settings)), syncRulesJson });
+
+  test("the list has only the company's own fields, without people and phone numbers", async () => {
+    onPipedrive(world({ fields }));
+    const all = await (await open()).read("fields", {});
+    expect([all.companies.map(({ label, type }) => [label, type]), all.deals.length]).toEqual([[["Area", "choice"], ["Ends", "date"]], 16]);
+  });
+
+  test("come in by name, or with all the others if there are more than Pipedrive takes", async () => {
+    const organizations = [company(1, { custom_fields: { [code(21)]: [1, 2], [code(22)]: "2027-06-01" } }), company(2, { custom_fields: {} })], deals = [deal(1, { custom_fields: { [code(30)]: 7 } })];
+    const sent = onPipedrive(world({ fields, organizations, deals }));
+    const rules = { companies: { region: pick(21, "choice"), renewal: pick(22, "date"), contractStart: pick(99, "date") }, extra: { companies: [], deals: Array.from({ length: 16 }, (_, i) => pick(30 + i, "number")) } };
+    const connector = await openWith(rules), page = await connector.read("companies.page", { position: null });
+    expect(page.records).toMatchObject([{ region: "North, West", renewsOn: "2027-06-01" }, { region: null, renewsOn: null }]);
+    expect([page.records[0]!.contractStartsOn, page.lacks]).toEqual([undefined, ["picked_companies"]]);
+    expect((await connector.read("deals.page", { position: null })).records[0]!.extra).toEqual({ [code(30)]: 7 });
+    const asked = (what: string) => sent.find(({ path }) => path.endsWith(what))!.url.searchParams.get("custom_fields");
+    expect([asked("/v2/organizations"), asked("/v2/deals")]).toEqual([[code(21), code(22)].join(","), null]);
+  });
 });

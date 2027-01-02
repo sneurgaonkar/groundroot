@@ -104,6 +104,8 @@ export function pipedriveApi({ key }: ConnectionSettings) {
       cursor = page.next;
     }
   }
+  /** Pipedrive takes up to 15 names. With more, or with none, it sends every custom field, and the others are dropped. */
+  const named = (own: readonly (Field | null)[]): string | null => { const codes = [...new Set(own.flatMap((one) => one?.slug ?? []))]; return codes.length > 0 && codes.length <= 15 ? codes.join(",") : null; };
   const FIELDS_OF: Record<PipedriveObject | "activities", string> = { activities: "activityFields", organizations: "organizationFields", persons: "personFields", deals: "dealFields" };
   return {
     /** Whose token this is, and that it belongs to the company whose address was given. */
@@ -118,10 +120,10 @@ export function pipedriveApi({ key }: ConnectionSettings) {
       .map((one) => ({ slug: one.field_code, title: one.field_name, type: one.field_type, custom: one.is_custom_field, options: new Map((one.options ?? []).flatMap(({ id, label }) => (id === undefined || !label ? [] : [[String(id), label] as const]))) })),
     /** `own`: the custom fields to send along. Without any, Pipedrive sends all of them, and they are dropped. */
     records: (object: Exclude<Listed, "activities">, limit: number, cursor: string | null, own: readonly (Field | null)[] = []): Promise<PageOf<Row>> =>
-      withExtra(object === "organizations" ? null : object === "persons" ? "marketing_status" : "participants_count", (extra) => part(row, `v2/${object}`, { limit, cursor, sort_by: "id", sort_direction: "asc", custom_fields: own.flatMap((one) => one?.slug ?? []).join(",") || null, ...extra })),
+      withExtra(object === "organizations" ? null : object === "persons" ? "marketing_status" : "participants_count", (extra) => part(row, `v2/${object}`, { limit, cursor, sort_by: "id", sort_direction: "asc", custom_fields: named(own), ...extra })),
     /** The newest first. Pipedrive can't leave out the others, so whoever reads this stops where they begin. */
     newPeople: (limit: number, cursor: string | null, own: readonly (Field | null)[]): Promise<PageOf<Row>> =>
-      withExtra("marketing_status", (extra) => part(row, "v2/persons", { limit, cursor, sort_by: "add_time", sort_direction: "desc", custom_fields: own.flatMap((one) => one?.slug ?? []).join(",") || null, ...extra })),
+      withExtra("marketing_status", (extra) => part(row, "v2/persons", { limit, cursor, sort_by: "add_time", sort_direction: "desc", custom_fields: named(own), ...extra })),
     named: async (object: "organizations" | "persons" | "deals", ids: readonly string[]): Promise<Row[]> => (await part(row, `v2/${object}`, { ids: ids.join(","), limit: ids.length })).rows,
     activities: (limit: number, cursor: string | null, { since, doneOnly }: { since: string | null; doneOnly: boolean }): Promise<PageOf<Activity>> =>
       part(activity, "v2/activities", { limit, cursor, sort_by: "id", sort_direction: "asc", updated_since: since && `${new Date(since).toISOString().slice(0, 19)}Z`, done: doneOnly || null }),

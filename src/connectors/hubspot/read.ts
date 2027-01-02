@@ -9,6 +9,8 @@ import { reader } from "../reader.ts";
 import { collect, expectShape } from "../records.ts";
 import { companyRecord, contactRecord, dealRecord, type Connector, type ContactRecord, type ObjectName, type Page } from "../types.ts";
 import { activityReads, type ActivityPath } from "./activity.ts";
+import { ownFields, rawOf, wordsBehind } from "./own.ts";
+import { offered, pickedFields, pickedLack, withPicked, type FieldObject, type SyncRules } from "../sync-rules.ts";
 import { formsPage, ownersPage, pipelinesOf, pipelinesPage } from "./lists.ts";
 import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, peopleIn, refOf, roleOf, toCompany, toContact, toDeal, type DealContext } from "./map.ts";
 
@@ -21,6 +23,8 @@ export type HubspotApi = {
   search(object: HubspotObject): Promise<unknown>;
   /** A search for contacts who are new. The question names the fields it wants. */
   newContacts(question: object): Promise<unknown>;
+  /** What fields these records have. No record is in the answer. */
+  fields(object: FieldObject): Promise<unknown>;
   /** All pipelines for deals with their stages. */
   pipelines(): Promise<unknown>;
   /** The buying role of these contacts, and nothing else of them. */
@@ -42,7 +46,7 @@ const list = z.object({ results: z.array(z.unknown()), paging: z.object({ next: 
 const found = z.object({ results: z.array(z.looseObject({ id: z.string().regex(/^\d{1,30}$/) })) });
 const total = z.object({ total: z.number().int().nonnegative() });
 
-export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
+export function hubspotReads(db: Db, api: HubspotApi, rules: SyncRules = {}): Connector["read"] {
   // One sync reads many pages, and these don't change in between.
   let context: Promise<DealContext> | undefined;
   const dealContext = () => (context ??= (async () => {
@@ -54,11 +58,27 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
   }));
 
   async function page<T>(object: HubspotObject, position: string | null, query: Omit<ListQuery, "after">, schema: z.ZodType<T>, prepare: (items: readonly unknown[]) => Promise<(item: unknown) => object | null>): Promise<Page<T>> {
-    const answer = expectShape(list, await api.list(object, position ? { ...query, after: position } : query));
+    const own = object === "contacts" ? [] : pickedFields(object, rules).map(({ name }) => name);
+    const asked = { ...query, properties: [...new Set([...query.properties, ...own])] };
+    const answer = expectShape(list, await api.list(object, position ? { ...asked, after: position } : asked));
     const next = answer.paging?.next?.after ?? null;
     // The same place again would never end.
     if (next !== null && next === position) throw new AppError("tool_bad_answer");
-    return { ...collect(answer.results, schema, await prepare(answer.results), refOf), next };
+    const made = await prepare(answer.results);
+    const { make, lacks } = object === "contacts" ? { make: made, lacks: [] } : await picking(object, answer.results, made);
+    return { ...collect(answer.results, schema, make, refOf), next, ...(lacks.length > 0 && { lacks }) };
+  }
+
+  /** With what an owner picked. A list field holds short names, and the words that people see are looked up. */
+  async function picking(object: FieldObject, items: readonly unknown[], make: (item: unknown) => object | null) {
+    const wanted = pickedFields(object, rules);
+    if (wanted.length === 0) return { make: (item: unknown) => withPicked(object, rules, make(item), () => undefined, "UTC"), lacks: [] };
+    const [words, { timeZone }] = await Promise.all([wanted.some(({ type }) => type === "choice") ? api.fields(object).then(wordsBehind) : null, getWorkspace(db)]);
+    return {
+      make: (item: unknown) => withPicked(object, rules, make(item), (one) => rawOf(item, one, words?.get(one.name)), timeZone),
+      // HubSpot leaves a field that isn't there out of every record.
+      lacks: items.length === 0 ? [] : pickedLack(object, rules, (name) => items.some((item) => rawOf(item, { name, label: name, type: "text" }) !== undefined)),
+    };
   }
 
   async function rolesOf(ids: readonly string[]): Promise<Map<string, string>> {
@@ -94,6 +114,10 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
     "owners.page": ({ position }: { position: string | null }) => ownersPage(api, position),
     "forms.page": ({ position }: { position: string | null }) => formsPage(api, position),
     ...activityReads(api),
+    fields: async () => {
+      const [companies, deals] = await Promise.all([api.fields("companies"), api.fields("deals")]);
+      return { companies: offered("hubspot", ownFields(companies, COMPANY_FIELDS)), deals: offered("hubspot", ownFields(deals, DEAL_FIELDS)) };
+    },
     count: async ({ object }: { object: ObjectName }) => (object === "companies" || object === "contacts" || object === "deals" ? expectShape(total, await api.search(object)).total : null),
   };
   return reader(reads);

@@ -15,7 +15,7 @@ export const idOf = (kind: keyof typeof KIND, n: number): string => id(KIND[kind
 
 type Obj = Record<string, unknown>;
 export type Row = { id: string; created_at: string; values: Record<string, Obj[]>; /** What an attribute of a deal has been, oldest first. The last one is what it is now. */ past?: Record<string, Obj[]> };
-export type Attribute = { slug: string; title?: string; type: string };
+export type Attribute = { slug: string; title?: string; type: string; archived?: boolean };
 export type World = { companies: Row[]; people: Row[]; deals: Row[]; calls: Row[]; members: Obj[]; stages: { n: number; title: string; archived?: boolean; celebrates?: boolean }[]; tasks: Obj[]; meetings: Obj[]; attributes: { companies: Attribute[]; people: Attribute[]; deals: Attribute[] } };
 
 // --- Values, in Attio's own form ---
@@ -79,7 +79,7 @@ export function fakeAttio(data: World, { scopes = READS, dealsOff = false, inste
     if (path === "/v2/objects") return reply(["people", "companies", ...(dealsOff ? [] : ["deals"])].map((api_slug) => ({ api_slug, singular_noun: api_slug })));
     const object = calls ? "calls" : /^\/v2\/objects\/(companies|people|deals)\//.exec(path)?.[1] as "companies" | "people" | "deals" | undefined;
     if (!object || (object === "deals" && dealsOff)) return refusal(404, "not_found");
-    if (object !== "calls" && path.endsWith("/attributes")) return reply(data.attributes[object].map(({ slug, title, type }) => ({ id: { attribute_id: attributeId(data, object, slug) }, api_slug: slug, title: title ?? slug, type })));
+    if (object !== "calls" && path.endsWith("/attributes")) return reply(data.attributes[object].map(({ slug, title, type, archived = false }) => ({ id: { attribute_id: attributeId(data, object, slug) }, api_slug: slug, title: title ?? slug, type, is_archived: archived })));
     if (path.endsWith("/attributes/stage/statuses")) return reply(data.stages.map(({ n, title, archived = false, celebrates = false }) => ({ id: { status_id: idOf("stages", n) }, title, is_archived: archived, celebration_enabled: celebrates })));
     if (!may("record_permission")) return refusal(403);
     const now = (row: Row): Row["values"] => ({ ...row.values, ...Object.fromEntries(Object.entries(row.past ?? {}).map(([slug, all]) => [slug, until(all).slice(-1).filter((one) => one.active_until === null)])) });

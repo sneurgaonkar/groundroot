@@ -6,6 +6,7 @@ import { domainFrom } from "../csv/convert.ts";
 import { stageOutcome } from "../csv/values.ts";
 import { minorUnits } from "../money.ts";
 import { countryName, dayText, instantText, shortText } from "../records.ts";
+import type { PickedField } from "../sync-rules.ts";
 import type { DealChange } from "../types.ts";
 import type { AttioRecord, Member, Status, Value } from "./call.ts";
 import type { Attribute, FieldOf } from "./fields.ts";
@@ -21,6 +22,13 @@ export const refOf = (item: unknown): string | null => { const id = (item as Att
 export const first = ({ values }: AttioRecord, slug: string | undefined): Value | undefined => (slug ? values[slug]?.[0] : undefined);
 /** The words in a text, a select or a status. */
 const wordsOf = (value: Value | undefined): string | null => shortText(value?.value ?? (value?.option as Inner)?.title ?? (value?.status as Inner)?.title);
+/** For a field that an owner picked. All answers, if there are several. null where it is empty, and undefined where there is no such attribute. */
+export function rawOf(item: unknown, { name, type }: PickedField, all: readonly Attribute[]): unknown {
+  if (!all.some(({ slug }) => slug === name)) return undefined;
+  const values = (item as AttioRecord).values[name] ?? [];
+  if (type === "choice" || type === "text") return values.map(wordsOf).filter(Boolean).join(", ") || null;
+  return values[0]?.value ?? values[0]?.currency_value ?? null;
+}
 const linked = (value: Value | undefined): string | null => (isRecordId(value?.target_record_id) ? value.target_record_id : null);
 const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 /** A day without a time starts at midnight where the company is, as in a file. */

@@ -126,6 +126,8 @@ test("Salesforce: a field that is hidden is named, with where to switch it on", 
   expect(help.steps.join(" ")).toContain("tick Read for what is named: Contacts and Leads: Title; Opportunities and Contacts: Read and View All Records");
   expect(help.steps.join(" ")).not.toContain("System Permissions");
   expect(missingHelp("salesforce", ["something_newer"])).toBeNull();
+  // A field that an owner picked has its own words on the card.
+  for (const kind of ["hubspot", "salesforce", "attio", "pipedrive"] as const) expect(missingHelp(kind, ["picked_deals"])).toBeNull();
   expect(missingHelp("pipedrive", ["deals_people"])!.what).toEqual(["The people on a deal, where there is more than one."]);
 });
 test("what we tell people to name a field in Pipedrive is what we look for, and every gap has its words", () => {

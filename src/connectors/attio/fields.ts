@@ -1,6 +1,7 @@
 // In Attio each company makes its own attributes. Some of what Groundroot counts
 // has no fixed place there, so these are the names it looks for, best first. The
 // guide lists them too. What isn't found is named on the Connections page.
+import type { FieldType, PickedField } from "../sync-rules.ts";
 import { named, type Own, type Wanted } from "../own-fields.ts";
 
 const WORDS = ["select", "text", "status"], DAYS = ["date", "timestamp"], SOMEONE = ["actor-reference"];
@@ -28,6 +29,10 @@ export const WANTED = {
     wonReason: { names: ["won reason", "win reason", "closed won reason", "reason won", "close reason"], types: WORDS },
   },
 } as const satisfies Record<string, Record<string, Wanted>>;
+/** What an owner can pick for filters and lists. An address, a phone number, a person or a link to a record isn't offered. */
+const TYPES: Record<string, FieldType> = { text: "text", select: "choice", status: "choice", number: "number", rating: "number", currency: "number", checkbox: "yesno", date: "date", timestamp: "date" };
+const READ_ANYWAY = ["name", "record_id", "created_at", "stage", "value"];
+export const ownFields = (all: readonly Attribute[]): PickedField[] => all.flatMap(({ slug, title, type }) => (TYPES[type] && !READ_ANYWAY.includes(slug) ? [{ name: slug, label: title || slug, type: TYPES[type] }] : []));
 export type AttioObject = keyof typeof WANTED;
 export type FieldOf<O extends AttioObject> = keyof (typeof WANTED)[O];
 

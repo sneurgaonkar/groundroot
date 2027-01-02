@@ -7,6 +7,7 @@ import { MISSING_MESSAGES } from "./salesforce/fields.ts";
 defineErrors(MISSING_MESSAGES);
 
 export const TOOL_ERRORS = defineErrors({
+  sync_rules_unreadable: { status: 409, what: "What was chosen for this connection can't be read, so nothing was synced by other rules than yours.", next: "Check for an update of Groundroot. If there is none, disconnect the tool, keep its data, and connect it again." },
   connection_retired: { status: 409, what: "This was connected through a sign-in service that Groundroot no longer uses.", next: "Connect it again under Connections. Everything that came in before is still here. You can also remove the old sign-in from the list of connected apps in the tool itself." },
   tool_signed_out: { status: 409, what: "The tool didn't accept the key.", next: "Make a new key in the tool and connect it again under Connections. Nothing you already have is lost." },
   tool_no_permission: { status: 409, what: "The key isn't allowed to read this.", next: "Allow reading for that key in the tool, or make a new key that can, and connect it again under Connections." },

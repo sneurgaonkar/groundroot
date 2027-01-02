@@ -3,6 +3,7 @@ import { openConnector, tidyKey } from "../index.ts";
 import { connectorChecks, GOOD, PLANTED, type CrmObject, type Fault } from "../test-checks.ts";
 import { addWorkspace, context, db, json, source, timeOut } from "../test-helpers.ts";
 import type { Action, Page } from "../types.ts";
+import type { Json } from "../../db/schema.ts";
 import { findFields, WANTED } from "./fields.ts";
 import { toChanges } from "./map.ts";
 import { attioConnector } from "./read.ts";
@@ -229,4 +230,29 @@ test("an answer in another form, or a refusal nobody expects, stops with words o
     const given = await codeOf(readAll("companies.page"));
     expect(given, code).toBe(code);
   }
+});
+
+describe("attributes that an owner picked", () => {
+  const attributes = { ...STANDARD, companies: [...STANDARD.companies, { slug: "area", title: "Area", type: "select" }, { slug: "ends", type: "timestamp" }, { slug: "gone", type: "text", archived: true }, { slug: "hq", type: "location" }], deals: [...STANDARD.deals, { slug: "fee", type: "currency" }, { slug: "pilot", type: "checkbox" }, { slug: "admin_token", type: "text" }] };
+  const pick = (name: string, type: string) => ({ name, label: name, type });
+  const openWith = async (syncRulesJson: Json) => openConnector(context, { ...(await source("attio", "direct", settings)), syncRulesJson });
+
+  test("the list leaves out what is archived, read anyway, or about people and places", async () => {
+    onAttio(world({ attributes }));
+    const all = await (await open()).read("fields", {});
+    expect([all.companies, all.deals].map((list) => list.map(({ name, type, warning }) => [name, type, warning]))).toEqual([[["area", "choice", null], ["categories", "choice", null], ["ends", "date", null]], [["admin_token", "text", "secret"], ["fee", "number", null], ["pilot", "yesno", null]]]);
+    onAttio(world({ attributes }), { dealsOff: true });
+    expect((await (await open()).read("fields", {})).deals).toEqual([]);
+  });
+
+  test("come in with all their answers, and one that is gone is named", async () => {
+    const rows = { attributes, companies: [company(1, { area: [select("North"), select("West")], ends: [{ attribute_type: "timestamp", value: "2027-06-01T16:00:00.000000000Z" }] }), company(2)], deals: [deal(1, { fee: [money(99.5)], pilot: [box(false)] })] };
+    const rules = { companies: { region: pick("area", "choice"), renewal: pick("ends", "date"), contractStart: pick("gone", "date") }, extra: { companies: [], deals: [pick("fee", "number"), pick("pilot", "yesno")] } };
+    onAttio(world(rows));
+    const connector = await openWith(rules), page = await connector.read("companies.page", { position: null });
+    expect(page.records).toMatchObject([{ region: "North, West", renewsOn: "2027-06-01" }, { region: null, renewsOn: null }]);
+    expect([page.records[0]!.contractStartsOn, page.lacks]).toEqual([undefined, ["picked_companies"]]);
+    const deals = await connector.read("deals.page", { position: null });
+    expect([deals.records[0]!.extra, deals.lacks?.includes("picked_deals")]).toEqual([{ fee: 99.5, pilot: false }, false]);
+  });
 });

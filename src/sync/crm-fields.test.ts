@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { newId } from "../core/ids.ts";
 import { openConnector } from "../connectors/index.ts";
 import { onPipedrive, settings, world } from "../connectors/pipedrive/test-fake.ts";
-import { dealPeople, deals, people, user } from "../db/schema.ts";
+import { dealPeople, deals, people, sources, user } from "../db/schema.ts";
 import { db, request } from "../ops/test-helpers.ts";
 import { yourDataRoutes } from "../your-data/routes.ts";
 import { company, contact, deal, owner } from "./fake-connector.ts";
 import { addOurs } from "./test-company.ts";
-import { addSource, count, later, sync, TUESDAY } from "./test-kit.ts";
+import { addSource, count, later, noted, sourceOf, sync, TUESDAY } from "./test-kit.ts";
 
 beforeEach(async () => { await addOurs(); });
 afterEach(() => void vi.restoreAllMocks());
@@ -134,4 +134,39 @@ test("deals that were here before get their people at the next sync, and after t
   expect(await asked(1)).toBe(1);
   expect((await onDeal("1")).map(({ who }) => who)).toEqual(["1", "2"]);
   expect([await asked(2), await asked(3)]).toEqual([0, 0]);
+});
+
+describe("fields that an owner picked", () => {
+  const extras = async () => [await all("SELECT extra_json FROM companies ORDER BY external_id"), await all("SELECT extra_json FROM deals")].map((rows) => rows.map(({ extra_json }) => JSON.parse(String(extra_json))));
+
+  test("are saved with the record, stay if the tool can't tell, and go when they are empty", async () => {
+    await addSource();
+    const script = { ...FULL, companies: [company(1, { extra: { area: "North", seats: 40 } }), company(2, { extra: { seats: 7 } })], deals: [deal(1, { extra: { pilot: true } })] };
+    await sync(script, { twice: true });
+    expect(await extras()).toEqual([[{ area: "North", seats: 40 }, { seats: 7 }], [{ pilot: true }]]);
+    await sync({ ...script, companies: [company(1), company(2, { extra: null })] }, { now: later(1) });
+    expect(await extras()).toEqual([[{ area: "North", seats: 40 }, null], [{ pilot: true }]]);
+  });
+
+  test("one that names a forgotten person loses that value, and the next sync doesn't bring it back", async () => {
+    const name = "Odalys Vantrell", email = "odalys@vantrell.example";
+    const script = { ...FULL, companies: [company(1, { extra: { boss: `Ask ${name}`, seats: 40 } }), company(2)], contacts: [contact(1, { name, email }), contact(2), contact(3)], deals: [deal(1, { extra: { won_by: name } })] };
+    await addSource();
+    await sync(script);
+    expect((await request("POST", "/api/your-data/forget", "owner", { body: JSON.stringify({ email, name, picked: [], confirm: "forget" }), headers: { "content-type": "application/json" } }, env, yourDataRoutes)).status).toBe(200);
+    for (const day of [0, 1]) {
+      if (day > 0) await sync(script, { now: later(day) });
+      expect(JSON.stringify(await extras())).not.toContain("Vantrell");
+    }
+  });
+
+  test("a choice that is made while a sync runs starts one more, and only one", async () => {
+    await addSource("s1", { syncRulesJson: { rev: "one" } });
+    const starter = noted();
+    await sync(FULL, { using: starter.env });
+    expect(starter.started).toEqual([]);
+    await sync(FULL, { using: starter.env, now: later(1), afterStep: (name) => { if (name.startsWith("companies")) void db.update(sources).set({ syncRulesJson: { rev: "two" } }).run(); } });
+    expect(starter.started).toHaveLength(1);
+    expect((await sourceOf()).syncRulesJson).toEqual({ rev: "two" });
+  });
 });

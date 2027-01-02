@@ -6,6 +6,7 @@ import { channelOf } from "../channels.ts";
 import { domainFrom } from "../csv/convert.ts";
 import { minorUnits } from "../money.ts";
 import { dayText, instantText, shortOrUnknown, shortText } from "../records.ts";
+import type { PickedField } from "../sync-rules.ts";
 import type { DealChange } from "../types.ts";
 import type { Change, Pipeline, Row, Stage, User } from "./call.ts";
 import type { Field, Found } from "./fields.ts";
@@ -28,6 +29,15 @@ function ownValue(row: Row, field: Field | null): string | null {
   const value = field && (row.custom_fields as Record<string, unknown> | null | undefined)?.[field.slug];
   const one: unknown = Array.isArray(value) ? value[0] : value;
   return shortText(field?.options.get(String(one)) ?? (field && field.options.size > 0 ? null : one));
+}
+
+/** For a field that an owner picked. All answers, if there are several. null where it is empty, and undefined where there is no such field. */
+export function rawOf(item: unknown, { name }: PickedField, all: readonly Field[]): unknown {
+  const field = all.find((one) => one.custom && one.slug === name);
+  if (!field) return undefined;
+  const value = ((item as Row).custom_fields as Record<string, unknown> | null | undefined)?.[name] ?? null;
+  if (field.options.size === 0) return value;
+  return (Array.isArray(value) ? value : [value]).flatMap((one) => field.options.get(String(one)) ?? []).join(", ") || null;
 }
 
 export function toCompany(item: unknown, fields: Found<"organizations">, industry: Field | null): object {

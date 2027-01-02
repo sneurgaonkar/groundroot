@@ -2,6 +2,9 @@
 // Salesforce leaves out a field that someone may not see, or refuses the whole
 // question, so each one is looked up by name before anything is read.
 
+import type { FieldType, PickedField } from "../sync-rules.ts";
+import type { Described } from "./call.ts";
+
 type Needed = { /** How Salesforce's Object Settings call it. */ tab: string; fields: Record<string, string> };
 export const NEEDED = {
   Account: { tab: "Accounts", fields: { Name: "Account Name", Website: "Website", NumberOfEmployees: "Employees", Industry: "Industry" } },
@@ -19,6 +22,15 @@ export const OPTIONAL = {
   Lead: { Title: "people_jobTitle", OwnerId: "people_owner", HasOptedOutOfEmail: "people_optedOut" },
   Opportunity: {},
 } as const satisfies Record<keyof typeof NEEDED, Record<string, string>>;
+/** What each kind of field in Salesforce is to us. One that isn't here, such as an encrypted one, isn't offered. */
+const TYPES: Record<string, FieldType> = { string: "text", textarea: "text", url: "text", email: "text", phone: "text", picklist: "choice", multipicklist: "choice", boolean: "yesno", int: "number", double: "number", currency: "number", percent: "number", date: "date", datetime: "date" };
+/** Salesforce's own notes about a record, which say nothing about the customer. */
+const ITS_OWN = ["IsDeleted", "SystemModstamp", "LastModifiedDate", "LastActivityDate", "LastViewedDate", "LastReferencedDate", "CleanStatus", "HasOpportunityLineItem", "FiscalQuarter", "FiscalYear", "Fiscal", "CreatedDate"];
+/** What an owner can pick, without the fields that are read anyway. */
+export const ownFields = (object: "Account" | "Opportunity", all: readonly Described[]): (PickedField & { holdsContact: boolean })[] => all.flatMap(({ name, label, type }) => {
+  const kind = TYPES[type ?? ""];
+  return !kind || ITS_OWN.includes(name) || Object.hasOwn(NEEDED[object].fields, name) || Object.hasOwn(OPTIONAL[object], name) ? [] : [{ name, label: label || name, type: kind, holdsContact: type === "email" || type === "phone" }];
+});
 export type MainObject = keyof typeof NEEDED;
 export const MAIN_OBJECTS = Object.keys(NEEDED) as MainObject[];
 

@@ -11,6 +11,7 @@ import { newestDays, RELOAD_DAYS, standardReload } from "../connectors/late.ts";
 import { openConnector, openSettings, routeOf, type OpenConnector } from "../connectors/index.ts";
 import { kindOf } from "../connectors/settings.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
+import { readSyncRules } from "../connectors/sync-rules.ts";
 import { readsSheet, TOOLS } from "../connectors/tools.ts";
 import { isActivity, MissingRight, TEXT_KINDS, textFlag, TryAgain, type ActivityRecord, type CallRecord, type Connector, type ContactRecord, type ObjectName, type Page, type SourceRow } from "../connectors/types.ts";
 import { cleanText } from "../crm-text/clean.ts";
@@ -203,8 +204,22 @@ async function readAll(job: Job): Promise<SyncResult> {
   // The days of the reports are over by then, so what comes in by day is in them after the next night.
   if (progress && job.params.only === undefined) await steps.run("reports", async () => { const kind = await kindFor(job); return kind === null || reportsAfterSync(job.db, kind, job.now(), job.params.runId); });
   // A run that failed would only fail again.
+  // This one reads everything, activity too. So it goes first.
+  if (job.params.only === undefined) await steps.run("rules since", () => readByNewRules(job, plan.rules));
   if (plan.picks && status !== "failed") await steps.run("picked since", () => readPickedSince(job, plan.objects.filter(isActivity), outcomes.filter((one) => one.code === null && !one.noRight).map(({ object }) => object)));
   return { status };
+}
+
+/** An owner can change what comes in while a sync runs. Part of the pages were read by the old rules then, so one more sync starts. */
+async function readByNewRules({ env, db, params: { sourceId }, now }: Job, before: string | null): Promise<boolean> {
+  const [source] = await db.select().from(sources).where(and(eq(sources.id, sourceId), ne(sources.status, "disconnected")));
+  if (!source || (readSyncRules(source.syncRulesJson).rev ?? null) === before) return false;
+  try {
+    return await startSync(env, db, sourceId, now());
+  } catch (error) {
+    if (codeOf(error) !== "sync_not_started" && codeOf(error) !== "not_found") throw error;
+    return false;
+  }
 }
 
 /**
@@ -248,12 +263,12 @@ const chosenKinds = (source: SourceRow) => (TOOLS[kindOf(source)].activity ?? []
 /** The kinds whose text is copied too. */
 const chosenTexts = (source: SourceRow) => (TOOLS[kindOf(source)].texts ?? []).filter((kind) => chosenKinds(source).includes(kind) && source.activityKinds?.includes(textFlag(kind)));
 
-async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there text to read, or was there any? */ texts: boolean; /** Is there activity to pick from? */ picks: boolean; code: string | null }> {
+async function makePlan(job: Job): Promise<{ objects: ObjectName[]; listsEverything: boolean; compares: boolean; unchosen: boolean; unwantedEvents: boolean; /** Is there text to read, or was there any? */ texts: boolean; /** Is there activity to pick from? */ picks: boolean; /** Which version of the owner's rules this run goes by. */ rules: string | null; code: string | null }> {
   const { source, zone, dailyTotals } = await load(job);
   // A sheet follows the rules of a file: one kind of record, and a row that is gone from it stays here.
   const sheet = readsSheet(source), upload = sheet || routeOf(source) === "csv";
   const { only } = job.params;
-  const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, texts: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, code: null };
+  const plan = { listsEverything: !upload, unchosen: false, unwantedEvents: false, texts: false, picks: false, compares: !only && !upload && localParts(job.now(), zone).weekday === MONDAY, rules: readSyncRules(source.syncRulesJson).rev ?? null, code: null };
   if (TOOLS[kindOf(source)].objects.includes("calls") && !(await consentGiven(job.db))) return { ...plan, objects: [], code: "calls_no_consent" };
   if (!upload) {
     const { objects: all, activity } = TOOLS[kindOf(source)];

@@ -77,7 +77,7 @@ beforeEach(async () => {
 
 test("only an owner may use any of it", async () => {
   await existing("hubspot", "direct", { key: "k" });
-  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "sheet", "sheetTabs", "sheetColumns", "saveSheet", "saveActivityKinds", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
+  const mine = ["connect", "connectionChoices", "suggestNames", "choose", "calendars", "saveCalendars", "channels", "saveChannels", "postNotice", "signupRules", "saveSignupRules", "tables", "tableColumns", "saveTables", "sheet", "sheetTabs", "sheetColumns", "saveSheet", "saveActivityKinds", "crmFields", "saveCrmFields", "syncNow", "reloadDays", "disconnect", "sendTestNote"] as const;
   expect(buildConnectionRoutes(helpers).map((item) => item.path + item.method).sort()).toEqual(mine.map((key) => API[key].path + API[key].method).sort());
   for (const role of ["editor", "reader"] as const) {
     for (const key of mine) expect((await send(API[key].method, API[key].path.replace(":id", "s1"), API[key].method === "GET" ? undefined : {}, role)).body.error.code).toBe("no_access");
@@ -830,4 +830,66 @@ test("an AI company: the key, then the model, and nothing is loaded or asked. Di
   expect(await codeOf(send("POST", `/api/connections/${row.id}/sync`))).toBe("nothing_to_sync");
   expect((await send("DELETE", `/api/connections/${row.id}?data=keep`)).status).toBe(200);
   expect((await db.select().from(sources))[0]).toMatchObject({ status: "disconnected", allowedActions: ["choices"] });
+});
+
+describe("fields of the company's own", () => {
+  const one = (name: string, type: string, warning: string | null = null) => ({ name, label: name.toUpperCase(), type, warning });
+  const LIST = { companies: [one("area", "choice"), one("ends", "date"), one("boss_email", "text", "personal"), ...Array.from({ length: 21 }, (_, i) => one(`c${i}`, "number"))], deals: [one("why", "text"), one("seats", "number")] };
+  const save = (body: object) => send("POST", "/api/connections/s1/fields", { uses: {}, companies: [], deals: [], sure: false, ...body });
+  const rules = async () => { const { rev, ...rest } = (await only()).row.syncRulesJson as Record<string, unknown>; return { rev: typeof rev, rest }; };
+  beforeEach(() => { outside.choices = LIST as never; });
+
+  test("an owner sees what the CRM has and where each value comes from now", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    const { body } = await send("GET", "/api/connections/s1/fields");
+    expect(body.uses).toMatchObject([{ use: "region", picked: "", auto: "The country of the company" }, { use: "contractStart", picked: "-", auto: null, fitsTypes: ["date"] }, { use: "renewal", picked: "-" }, { use: "lostReason", of: "deals", picked: "" }, { use: "wonReason", picked: "" }]);
+    expect(body.companies).toHaveLength(LIST.companies.length);
+  });
+
+  test("a choice is checked against the CRM's own list, saved with a new version, noted in the log, and a sync starts", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    expect((await save({ uses: { region: "area", renewal: "ends", contractStart: "-", wonReason: "-" }, companies: ["c1"], deals: ["seats", "seats"] })).status).toBe(200);
+    const picked = (name: string, type: string) => ({ name, label: name.toUpperCase(), type });
+    expect(await rules()).toEqual({ rev: "string", rest: { companies: { region: picked("area", "choice"), renewal: picked("ends", "date") }, deals: { wonReason: null }, extra: { companies: [picked("c1", "number")], deals: [picked("seats", "number")] } } });
+    expect(startSync).toHaveBeenCalledTimes(1);
+    expect(await actions()).toEqual(["connection.fields"]);
+    expect((await shown("hubspot"))!.fields).toEqual({ names: ["AREA", "ENDS", "C1", "SEATS"], gone: false });
+    const before = (await only()).row.syncRulesJson as { rev: string };
+    // No field for the renewal any more: what it brought has to go, so that is saved as "none".
+    expect((await save({ uses: { renewal: "-" } })).body).toEqual({ ok: true });
+    expect((await rules()).rest).toEqual({ companies: { renewal: null }, deals: {}, extra: { companies: [], deals: [] } });
+    expect(((await only()).row.syncRulesJson as { rev: string }).rev).not.toBe(before.rev);
+  });
+
+  test("what doesn't fit is refused and nothing is saved", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    expect(await codeOf(save({ companies: ["made_up"] }))).toBe("field_gone");
+    expect(await codeOf(save({ companies: ["why"] }))).toBe("field_gone");
+    expect((await save({ uses: { renewal: "area" } })).body.error.fields).toEqual({ renewal: "Pick a field that holds a date." });
+    expect((await save({ uses: { lostReason: "seats" } })).body.error.fields).toEqual({ lostReason: "Pick a field that holds text or a list." });
+    expect((await save({ companies: ["area; DROP"] })).status).toBe(400);
+    expect((await save({ companies: LIST.companies.slice(3).map(({ name }) => name) })).status).toBe(400);
+    expect((await save({ companies: ["boss_email"] })).body.error).toMatchObject({ code: "field_is_private", fields: { sure: expect.any(String) } });
+    expect([(await only()).row.syncRulesJson, startSync.mock.calls.length]).toEqual([null, 0]);
+    expect((await save({ companies: ["boss_email"], sure: true })).status).toBe(200);
+  });
+
+  test("a field that is taken away goes from every record at once, and the others stay", async () => {
+    await existing("hubspot", "direct", { key: "k" });
+    await save({ companies: ["c1", "c2"] });
+    await db.insert(companies).values([{ id: "a", sourceId: "s1", externalId: "1", name: "Alder", extraJson: { c1: 1, c2: 2 }, updatedAt: new Date() }, { id: "b", sourceId: "s1", externalId: "2", name: "Birch", extraJson: { c1: 1 }, updatedAt: new Date() }]);
+    await save({ companies: ["c2"] });
+    expect((await db.select({ extra: companies.extraJson }).from(companies).orderBy(companies.id)).map(({ extra }) => extra)).toEqual([{ c2: 2 }, null]);
+  });
+
+  test("only for a CRM that is connected with a key, and a sync that can't start is said", async () => {
+    await existing("ad_spend", "csv", {});
+    expect([await codeOf(send("GET", "/api/connections/s1/fields")), await codeOf(save({}))]).toEqual(["not_found", "not_found"]);
+    await db.update(sources).set({ kind: "attio" });
+    expect(await codeOf(save({}))).toBe("not_connected");
+    await db.update(sources).set({ route: "direct" });
+    startSync.mockRejectedValue(new Error("down"));
+    expect(await codeOf(save({ deals: ["seats"] }))).toBe("sync_choice_not_started");
+    expect((await rules()).rest).toMatchObject({ extra: { deals: [{ name: "seats" }] } });
+  });
 });

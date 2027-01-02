@@ -47,10 +47,11 @@ export type Options = {
   /** Instead of an answer to everything but the sign-in. */ instead?: (sent: Sent) => Response | Promise<Response> | undefined;
   /** Instead of a token. */ token?: () => Response;
   currencies?: boolean;
+  /** Fields of the company's own, beside the standard ones. */ own?: Record<string, { name: string; label?: string; type?: string }[]>;
 };
 export const refusal = (errorCode: string, status = 400, message = "Made up"): Response => json([{ message, errorCode }], status);
 
-export function fakeSalesforce(records: Records, { hidden = [], closed = [], most = Infinity, instead, token, currencies = false }: Options = {}): (sent: Sent) => Response | Promise<Response> {
+export function fakeSalesforce(records: Records, { hidden = [], closed = [], most = Infinity, instead, token, currencies = false, own: custom = {} }: Options = {}): (sent: Sent) => Response | Promise<Response> {
   return async (sent) => {
     if (sent.path === "/services/oauth2/token") {
       if (token) return token();
@@ -61,11 +62,11 @@ export function fakeSalesforce(records: Records, { hidden = [], closed = [], mos
     const own = await instead?.(sent);
     if (own) return own;
     const about = /\/sobjects\/(\w+)\/describe$/.exec(sent.path)?.[1];
-    if (about) return closed.includes(about) ? refusal("NOT_FOUND", 404) : json({ name: about, queryable: true, fields: [...MAIN[about]!, ...(currencies ? ["CurrencyIsoCode"] : [])].filter((name) => !hidden.includes(`${about}.${name}`)).map((name) => ({ name, label: name })) });
+    if (about) return closed.includes(about) ? refusal("NOT_FOUND", 404) : json({ name: about, queryable: true, fields: [...MAIN[about]!, ...(currencies ? ["CurrencyIsoCode"] : [])].filter((name) => !hidden.includes(`${about}.${name}`)).map((name): object => ({ name, label: name })).concat((custom[about] ?? []).filter(({ name }) => !hidden.includes(`${about}.${name}`))) });
     const [, asked, from, where, size] = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY Id LIMIT (\d+))?$/.exec(sent.url.searchParams.get("q")!)!;
     if (closed.includes(from!)) return refusal("INVALID_TYPE", 400, `sObject type '${from}' is not supported.`);
     const fields = asked === "COUNT()" ? [] : asked!.split(", ");
-    if (fields.some((name) => hidden.includes(`${from}.${name}`) || (from! in MAIN && ![...MAIN[from!]!, "MasterRecordId", ...(currencies ? ["CurrencyIsoCode"] : [])].includes(name)))) return refusal("INVALID_FIELD");
+    if (fields.some((name) => hidden.includes(`${from}.${name}`) || (from! in MAIN && ![...MAIN[from!]!, "MasterRecordId", ...(currencies ? ["CurrencyIsoCode"] : []), ...(custom[from!] ?? []).map((one) => one.name)].includes(name)))) return refusal("INVALID_FIELD");
     const conditions = where ? where.split(" AND ") : [];
     const found = (records[from!] ?? []).map((row) => ({ ...DEFAULTS[from!], ...row })).filter((row: Record<string, Value>) => (sent.path.endsWith("/queryAll") || row.IsDeleted !== true) && conditions.every((one) => holds(row, one))).sort((a: Record<string, Value>, b: Record<string, Value>) => (String(a.Id) < String(b.Id) ? -1 : 1));
     if (asked === "COUNT()") return json({ totalSize: found.length, done: true, records: [] });
