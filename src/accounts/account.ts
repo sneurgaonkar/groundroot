@@ -10,6 +10,7 @@ import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
 import { calls, companies, dealEvents, deals, followupMarks, leads, meetings, people, quotes, utterances } from "../db/schema.ts";
 import { formatValue } from "../metrics/index.ts";
+import { openTickets, ticketQuery } from "../metrics/tickets.ts";
 import { readRivals } from "../metrics/said-on-deals.ts";
 import { fitOf } from "./fit.ts";
 import { isSample, plansOn } from "./plans.ts";
@@ -42,7 +43,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
   const mine = db.select({ id: deals.id }).from(deals).where(eq(deals.companyId, id));
 
   // The quotes stay out of the batch: it loses columns that share a name, and they join three tables.
-  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows], said, promised, facts, rivals] = await Promise.all([
+  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows, [ticketRow]], said, promised, facts, rivals] = await Promise.all([
     db.batch([
       db.select().from(companies).where(eq(companies.id, id)),
       db.select({ rows: count() }).from(people).where(and(eq(people.companyId, id), eq(people.isInternal, false))),
@@ -54,6 +55,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
       db.select({ id: leads.id, createdOn: leads.createdOn, source: leads.source }).from(leads).where(eq(leads.companyId, id)).orderBy(desc(leads.createdOn)).limit(MOST.timeline + 1),
       db.select({ id: dealEvents.id, dealId: dealEvents.dealId, field: dealEvents.field, before: dealEvents.oldValue, after: dealEvents.newValue, at: dealEvents.happenedAt }).from(dealEvents)
         .where(inArray(dealEvents.dealId, mine)).orderBy(desc(dealEvents.happenedAt), desc(dealEvents.id)).limit(MOST.timeline * 2),
+      ticketQuery(db, id),
     ]),
     saidIn(false), saidIn(true),
     readFacts(db, { types: ["ideal_customer"] }), mayName ? readRivals(db, isSample(id)) : [],
@@ -88,6 +90,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
     deals: dealRows.map((deal) => ({ id: deal.id, name: deal.name, stage: deal.stage, value: deal.amount === null ? null : formatValue(deal.amount, "money", deal.currency), isOpen: deal.isOpen, day: deal.isOpen ? deal.closeDate : deal.closedAt && dayOf(deal.closedAt) })),
     // A title can hold a guest's name.
     meetings: coming.map((meeting) => ({ id: meeting.id, startsAt: meeting.startsAt.toISOString(), title: mayName ? meeting.title : null })),
+    tickets: openTickets(ticketRow, zone, now),
     quotes: shown, promises: allowed(promised).map((row) => ({ ...quote(row), done: row.done === 1, callId: all ? row.callId : null })),
     quotesHidden: !all && [...said, ...promised].some((row) => !row.cleared),
     timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline, plans,

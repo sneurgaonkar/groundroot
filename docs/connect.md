@@ -8,8 +8,8 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
-| **A file** (HubSpot, Salesforce, Attio, Pipedrive, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Intercom, Zendesk, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
+| **A file** (HubSpot, Salesforce, Attio, Pipedrive, Intercom, Zendesk, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
 
@@ -437,6 +437,53 @@ Download the transcripts you need in Gong and [upload them as files](calls.md#up
 
 [Bring in your calls](calls.md) says how, for any other recorder too, and how calls find their company and deal.
 
+## Intercom
+
+Groundroot shows on a company's page, and in meeting briefs, how many tickets are open, how many are urgent, since when, and what they are about. **It keeps nothing that someone wrote, not even a subject.**
+
+You make a private app in your own workspace and paste [its token](https://developers.intercom.com/docs/build-an-integration/learn-more/authentication):
+
+1. Sign in to Intercom as someone who can see all conversations. [The token sees only what that person sees](https://developers.intercom.com/docs/build-an-integration/learn-more/authentication/oauth-scopes).
+2. Open **Settings**, **Integrations**, **Developer Hub**, and press **New app**. Name it Groundroot and choose your workspace.
+3. In the app, open **Configure**, **Authentication**, and press **Edit**. Tick these four and nothing else: **Read conversations**, **Read tickets**, **Read one user and one company**, and **Read and list users and companies**.
+4. Copy the access token on that page.
+5. In Groundroot, open **Connections** and **Intercom**. Paste the token, and the address of your Intercom from the browser. The address says if your data is in the US, Europe or Australia.
+
+Good to know:
+
+- **The token can read more than Groundroot does.** Intercom has no right that leaves out the text, and sends it along with each conversation. Groundroot drops it at once, before anything is saved. If that is too much for you, [use a file](connect-files.md#support-tickets-as-a-file) without the text.
+- **What counts:** conversations that a customer began, or that began with your bot, and customers' tickets. A message that your team sent to many people doesn't count. All that are open come in, and the closed ones that changed in the last year.
+- **Waiting for the customer** means that your team wrote last, or snoozed it.
+- **Urgent** means the priority Urgent. High doesn't count.
+- **The topic** is the type of a ticket, or a topic that you set up in Intercom. Anyone can type a tag, so a tag counts only if it is a common word such as Billing.
+- **The company** is found by its website or its exact name in your CRM.
+- **Did you upload Intercom's tickets as a file under Another support tool?** Delete that data first, or each ticket counts twice. A file that you uploaded under Intercom itself is no problem.
+- We have read Intercom's documentation, and haven't tried a real account yet.
+
+## Zendesk
+
+The same as [Intercom](#intercom): how many tickets a company has open, how many are urgent, since when, and what they are about. **Nothing that someone wrote is kept, not even a subject.**
+
+An admin makes [an OAuth client](https://support.zendesk.com/hc/en-us/articles/4408845965210-Using-OAuth-authentication-with-your-application) in your own Zendesk. API tokens don't work here: Zendesk ends them on April 30, 2027, and one can do all that its admin can.
+
+1. Sign in as an admin, best with an account made for such connections. The client sees what this person sees, and stops when they leave.
+2. In **Admin Center**, open **Apps and integrations**, **APIs**, **OAuth clients**, and press **Add OAuth client**. Name it Groundroot.
+3. As client kind, choose **Confidential**. If it asks for a redirect URL, enter `https://localhost`. Groundroot doesn't use it.
+4. Under scopes, allow `tickets:read`, `organizations:read` and `account_settings:read`, and no others. The last one is for the names in your drop-downs. It can be left out. An empty list allows everything.
+5. Save, and copy the identifier and the secret. Zendesk shows the secret in full only once.
+6. In Groundroot, open **Connections** and **Zendesk**. Paste both, and the address of your Zendesk, such as `https://harborlane.zendesk.com`.
+
+Good to know:
+
+- **The secret can read more than Groundroot does.** Zendesk has no right that leaves out the text, and sends it along with each ticket. Groundroot drops it at once, before anything is saved. If that is too much for you, [use a file](connect-files.md#support-tickets-as-a-file) without the text.
+- **What counts:** all tickets that are open, and the ones solved or closed in the last 120 days. Zendesk's list leaves out older ones.
+- **Waiting for the customer** means Pending. On-hold counts as open.
+- **Urgent** means the priority Urgent. High doesn't count.
+- **The topic** comes from an active drop-down field that is called Topic, Category, Contact reason, Issue type, Request type or the like. Without one it is Zendesk's own type, such as Question or Incident. Tags aren't used, because Zendesk can make them out of a customer's words.
+- **The company** is found by the organization's first domain, or by its exact name in your CRM. A ticket without an organization belongs to no company here.
+- **Did you upload Zendesk's tickets as a file under Another support tool?** Delete that data first, or each ticket counts twice. A file that you uploaded under Zendesk itself is no problem.
+- We have read Zendesk's documentation, and haven't tried a real account yet.
+
 ## Slack
 
 **Brings:** a note when a sync fails or a backup is missed, and one when it is fixed.
@@ -589,7 +636,7 @@ Google isn't offered. Its [terms](https://ai.google.dev/gemini-api/terms) forbid
 
 ## Upload a file
 
-A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend and another CRM come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
+A calendar has [its own steps](#use-a-calendar-file). For everything else, press **Upload a file**, or **Use a file instead**. You pick the file, check which column is which, and import. This is also how ad spend, another CRM and [support tickets](connect-files.md#support-tickets-as-a-file) come in. [Use a file instead of a connection](connect-files.md) has the steps for each tool and what a file must look like.
 
 ## The first load
 

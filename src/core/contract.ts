@@ -64,10 +64,10 @@ export const modulePage = z.object({ module: moduleView, page: pageView.optional
 
 // --- Connections ---
 const text = (max: number) => z.string().trim().min(1).max(max);
-export const toolKind = z.enum(["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
+export const toolKind = z.enum(["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "zendesk", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"]);
 export const routeName = z.enum(["direct", "csv"]);
 const tableKind = z.enum(TABLE_KINDS);
-export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups"]);
+export const recordKind = z.enum(["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "signups", "tickets"]);
 export const accessNote = z.object({ reads: z.array(z.string()), wider: z.string().nullable(), passesThrough: z.array(z.object({ name: z.string(), sees: z.string() })) });
 /** What happened in the newest sync. `missing` lists, in plain words, what didn't come in. */
 export const syncView = z.object({

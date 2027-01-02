@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Salesforce, Attio, Pipedrive, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results takes only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Salesforce, Attio, Pipedrive, Intercom, Zendesk, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results and Another support tool take only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -12,7 +12,7 @@ HubSpot, Salesforce, Attio, Pipedrive, Google Analytics and Google Search Consol
 
 For a CRM, import companies first, then contacts, then deals. Contacts and deals point to companies.
 
-To add newer data, upload a new file the same way. A record that is already there is updated, not doubled. A record that isn't in the new file stays.
+To add newer data, upload a new file the same way. A record that is already there is updated, not doubled. A record that isn't in the new file stays. Only [support tickets](#support-tickets-as-a-file) are different.
 
 Add these columns if your CRM has them, and Groundroot uses them: the owner, the region and the renewal date of a company, the job title and owner of a contact and whether they unsubscribed, and for a deal why it was lost or won and the record IDs of its contacts, with a semicolon between them. A column that isn't in the file changes nothing. An empty cell empties what was there.
 
@@ -76,6 +76,24 @@ So Meta Ads comes in as a file. If Meta changes this, a connection like the othe
 ### Why HubSpot's marketing emails come as a file
 
 Your HubSpot key can read contacts, companies and deals. The results of marketing emails need another right. As of January 2027, HubSpot's [list of rights](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes) has only `marketing-email` for this, and it can send emails too. Groundroot doesn't ask for a right to send. HubSpot's newer technical description also names `marketing.email.read`, which only reads. Before we use it, it has to be a box that a company can tick for its own key, and someone has to try it. The answers also hold the text of your emails, which we don't need.
+
+### Support tickets as a file
+
+Connect it at **Another support tool**, or at **Intercom** or **Zendesk** if it comes from there. Groundroot then shows on a company's page, and in meeting briefs, how many tickets are open, since when, and what they are about. **It never reads what someone wrote, not even a subject.**
+
+| Column | Needed | Good to know |
+| --- | --- | --- |
+| Ticket ID | Yes | The number of the ticket |
+| Opened on | Yes | |
+| Status | Yes | Such as Open, Pending or Solved. A row with a word we don't know is left out, and the list of rejected rows names it |
+| Closed on | No | |
+| Priority | No | Only Urgent, Critical and the top of a list such as P1 count as urgent. High doesn't |
+| Topic | No | The category, type or tag from your support tool. It counts if it is at most three words and comes in at least three tickets of the file, or is a common one such as Billing |
+| Company's website, customer's email, company name | One of them | This finds the company. Of an email only the part behind the @ is kept until the import is done, and free addresses such as Gmail never match. A name has to be written as in your CRM |
+
+- **Leave out the subject, description and comments** if your tool lets you choose. If they are in the file, they are emptied while it is read, before anything is stored. A column that we don't know keeps only single words and dates.
+- **Export every open ticket each time,** and if you can the ones closed in the last year. A ticket that isn't in the newest file any more is taken out here, because we can't tell how it stands.
+- After a week the company's page says that the file is old.
 
 ## What a file must look like
 

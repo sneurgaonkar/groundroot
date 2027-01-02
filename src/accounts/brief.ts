@@ -71,6 +71,13 @@ export function draftBrief(meeting: Meeting, account: Account, guests: Guests, r
     fact(`${which}, value`, deal.value, source);
     fact(`${which}, ${deal.isOpen ? "planned close date" : "closed on"}`, deal.day && formatDay(deal.day), source);
   });
+  const { open: tickets, urgent, oldest, topics } = account.tickets;
+  // Only shown, and by its day rather than its age, so that a brief doesn't change from one day to the next by itself.
+  if (tickets > 0) {
+    const support = () => cite("Open support tickets", `${page}#tickets`), named = topics.filter((one) => one.topic !== null);
+    fact("Open support tickets", `${tickets}${urgent > 0 ? `, ${urgent} of them urgent` : ""}${oldest ? `. The oldest was opened on ${formatDay(oldest.day)}` : ""}`, support, false);
+    fact("What the tickets are about", named.length > 0 ? named.map(({ topic, count }) => `${topic} (${count})`).join(", ") : null, support, false);
+  }
   // The AI may name no other company, so these are only shown.
   for (const { dealId, deal, key, name, on } of account.plans.slice(0, MOST.rivals)) {
     uses.add(dealId);

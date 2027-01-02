@@ -27,6 +27,7 @@ const TABLES: Record<ObjectName, Table> = {
   meetings: { table: "meetings", present: "1", removable: "1" },
   // A sync reads only the newest calls, so an older one that it didn't see isn't gone.
   calls: { table: "calls", present: "1", removable: "0" },
+  tickets: { table: "tickets", present: "1", removable: "1" },
   pipelines: { table: "pipelines", present: "t.is_active = 1", removable: "1" },
   owners: { table: "owners", present: "t.is_active = 1", removable: "1" },
   forms: { table: "forms", present: "t.is_active = 1", removable: "1" },
@@ -67,6 +68,8 @@ export async function findGone({ DB }: Pick<Env, "DB">, sourceId: string, object
   // Daily numbers can be read again at any time, so revised days only need one sign that the tool answers at all.
   if (object === "days" || object === "events") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
   if (object === "searches") return { missing, total, tooMany: false };
+  // A ticket that was deleted or is over a year old. Each read brings all that count, so none is kept back. No ticket at all would be strange.
+  if (object === "tickets") return { missing: read.rowsIn > 0 ? missing : 0, total, tooMany: false };
   // A canceled meeting or a deleted message has to go, however many there are.
   if (object === "meetings" || object === "messages") return { missing, total, tooMany: false };
   return { missing, total, tooMany: missing > 10 && missing > 0.2 * total };

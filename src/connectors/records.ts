@@ -10,7 +10,7 @@ const LABELS: Record<string, string> = {
   companyExternalId: "company", createdAt: "created date", qualifiedAt: "qualified date", source: "source", campaign: "campaign", ownerRef: "owner",
   stage: "stage", amount: "amount", currency: "currency", closedAt: "closed date", closeDate: "close date", history: "history", day: "day", value: "number",
   ownerExternalId: "owner", ownerName: "owner", region: "region", contractStartsOn: "contract start", renewsOn: "renewal date", jobTitle: "job title", optedOut: "opt-out", closeReason: "reason", people: "contacts", extra: "own fields",
-  title: "title", startedAt: "start time", minutes: "length", happenedAt: "time", subject: "title", outcome: "outcome", stages: "stages", guests: "guest list", lines: "transcript",
+  title: "title", startedAt: "start time", minutes: "length", happenedAt: "time", subject: "title", outcome: "outcome", stages: "stages", openedAt: "opened date", state: "status", topic: "topic", guests: "guest list", lines: "transcript",
 };
 
 /** The records that fit `schema`, and a note for each one that doesn't. `make` returns null for something that isn't a record at all. */

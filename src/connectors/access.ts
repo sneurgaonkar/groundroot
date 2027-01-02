@@ -1,7 +1,7 @@
 // What Groundroot reads, what the key would allow beyond that, and who the
 // data passes through. The owner reads this before connecting anything.
 import { TOOLS } from "./tools.ts";
-import { isCalendar, type AccessNote, type RouteName, type ToolKind } from "./types.ts";
+import { isCalendar, isTickets, type AccessNote, type RouteName, type ToolKind } from "./types.ts";
 
 type Direct = { company: string; reads: string[]; wider: string; sees?: string };
 const DIRECT: Partial<Record<ToolKind, Direct>> = {
@@ -108,6 +108,26 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     reads: ["Meetings with a transcript: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept, and for meetings of only your team the transcript isn't asked for", "Never asked for: video, sound, chat, and what Zoom's AI wrote about a meeting"],
     wider: "The app sees the meetings of your whole Zoom account. With the three rights in the steps it can change nothing, whoever has its key. To end the access for good, also delete the app in Zoom.",
   },
+  intercom: {
+    company: "Intercom",
+    reads: [
+      "Conversations that customers began, and customers' tickets: the number, when it was opened and closed, whether it is open, whether it is urgent, and one topic. All that are open, and the closed ones that changed in the last year",
+      "The topic is the type of a ticket or a topic that your team set up in Intercom. A tag counts only if it is a common word such as Billing",
+      "The name and website of the company behind each one, to find it in your CRM. It isn't kept with the ticket",
+      "Intercom always sends subjects, messages and names along. Groundroot drops them at once. They are never saved and never logged",
+    ],
+    wider: "Whatever you tick for the app. The right to read conversations shows all that was ever written in them to whoever has the token. Intercom has none that leaves out the text. To end the access for good, also delete the app in Intercom's Developer Hub.",
+  },
+  zendesk: {
+    company: "Zendesk",
+    reads: [
+      "Tickets: the number, when it was opened and solved, its status, whether it is urgent, and one topic. All that are open, and the ones solved or closed in the last 120 days",
+      "The topic is what your team picked in a drop-down named Topic, Category, Contact reason or the like. Without one, it is Zendesk's own type, such as Question. Tags are never used",
+      "The name and email domains of the organization behind each ticket, to find it in your CRM. They aren't kept with the ticket",
+      "Zendesk always sends subjects, descriptions and other fields along. Groundroot drops them at once. They are never saved and never logged",
+    ],
+    wider: "The right to read tickets shows all that was ever written in them to whoever has the secret. Zendesk has none that leaves out the text. With the three scopes in the steps it can change nothing. To end the access for good, also delete the OAuth client in Zendesk's Admin Center.",
+  },
   granola: {
     company: "Granola",
     reads: ["Meetings: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept", "Granola sends its summary along with each note. It isn't kept"],
@@ -194,6 +214,7 @@ export function accessFor(kind: ToolKind, route: RouteName): AccessNote {
   if (route === "csv" && isCalendar(kind)) return { reads: ["The file is read once and not kept. From it: meetings with someone from outside, from the last 7 days to the next 14, with title, start time and guests", "Guests are kept as one-way fingerprints, never as addresses. Private and all-day events, descriptions, attachments and links are left out"], wider: null, passesThrough: [cloudflare] };
   if (kind === "call_files") return { reads: ["The transcript files that people upload, with the names of who speaks. The original file is kept, encrypted, for as long as the transcript"], wider: null, passesThrough: [cloudflare] };
   if (kind === "other_product" && route === "csv") return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import", "IDs and emails are kept as one-way fingerprints in the numbers. The file itself stays, encrypted, until a newer one replaces it"], wider: null, passesThrough: [cloudflare] };
+  if (isTickets(kind) && route === "csv") return { reads: ["The columns you match in the files you upload: a ticket's number, dates, status, priority, topic and company. The other columns are deleted after the import", "Subjects and messages are emptied while the file is read, before anything is stored. Of a customer's email only the part behind the @ is used"], wider: null, passesThrough: [cloudflare] };
   if (route === "csv" || !direct) return { reads: ["The columns you match in the files you upload. The other columns are deleted after the import"], wider: null, passesThrough: [cloudflare] };
   return { reads: direct.reads, wider: direct.wider, passesThrough: [cloudflare, { name: direct.company, sees: direct.sees ?? "The data is already there. It sees that Groundroot asks for it." }] };
 }

@@ -85,6 +85,21 @@ const CRM_UPLOADS: readonly Upload[] = [
   ] },
 ];
 
+/** The names of the columns are the ones that support tools use. What a customer wrote has no column here, on purpose. */
+const TICKET_UPLOADS: readonly Upload[] = [{ object: "tickets", title: "Support tickets", columns: [
+  need("externalId", "Ticket ID", "The ticket's number in your support tool. It lets a newer file update the same ticket.", ["ticket id", "id", "ticket number", "ticket #", "conversation id", "record id", "case number"]),
+  need("openedAt", "Opened on", "", ["opened on", "opened at", "opened", "requested", "created at", "created", "created on", "create date", "created date", "date created", "created date/time", "conversation created at"]),
+  need("state", "Status", "Such as Open, Pending or Solved.", ["status", "ticket status", "state", "conversation state"]),
+  column("closedAt", "Closed on", "", ["closed on", "closed at", "closed", "close date", "closed date", "date closed", "solved", "solved at", "solved on", "resolved at", "resolved on"]),
+  column("priority", "Priority", "Only Urgent and Critical count as urgent.", ["priority", "ticket priority", "urgency", "severity"]),
+  column("topic", "Topic", "A category such as Billing. Only short words that come again count. Never pick a subject.", ["topic", "category", "ticket category", "type", "ticket type", "issue type", "request type", "contact reason"]),
+  column("domain", "Company's website", "One of the next three finds the company. This one is the surest.", ["company domain", "company domain name", "domain", "website", "organization domain", "company website"]),
+  column("email", "Customer's email", "Only the part behind the @ is used.", ["email", "email address", "requester email", "customer email", "contact email", "user email"]),
+  column("companyName", "Company name", "It has to be written as in your CRM.", ["company", "company name", "organization", "organization name", "associated company", "associated company (primary)", "account name", "requester organization"]),
+] }];
+
+const TICKETS_BRING = "How many tickets a company has open, since when, and what they are about. Never what someone wrote, not even a subject.";
+
 const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
 
 const MAIL_TOOLS = ["ActiveCampaign", "Brevo", "HubSpot", "Kit", "Klaviyo", "Mailchimp", "MailerLite"];
@@ -242,6 +257,19 @@ export const TOOLS: Record<ToolKind, Tool> = {
     kind: "call_files", title: "Uploaded calls", description: "Transcript files that your team uploaded on the Voices page.",
     brings: "What customers say on calls, in their own words.",
     routes: [], objects: [], choice: null, uploads: [],
+  },
+  intercom: {
+    kind: "intercom", title: "Intercom", description: "Your support: conversations and tickets, by company.",
+    brings: TICKETS_BRING, routes: ["direct", "csv"], objects: ["tickets"], choice: null, uploads: TICKET_UPLOADS,
+  },
+  zendesk: {
+    kind: "zendesk", title: "Zendesk", description: "Your support: tickets, by company.",
+    brings: TICKETS_BRING, routes: ["direct", "csv"], objects: ["tickets"], choice: null, uploads: TICKET_UPLOADS,
+  },
+  ticket_files: {
+    kind: "ticket_files", title: "Another support tool", description: "Support tickets from any tool that can save them as a file.",
+    brings: TICKETS_BRING,
+    routes: ["csv"], objects: ["tickets"], choice: null, uploads: TICKET_UPLOADS,
   },
   slack: {
     kind: "slack", title: "Slack", description: "Where Groundroot tells you that something needs a look.",

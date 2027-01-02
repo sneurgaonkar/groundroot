@@ -11,6 +11,7 @@ import { useAction, useLoad } from "../../web/use.ts";
 import { Initial } from "./initial.tsx";
 import { Involved } from "./involved.tsx";
 import type { Body } from "./output.ts";
+import { Tickets } from "./tickets.tsx";
 import { CalendarNote } from "./Screen.tsx";
 import { dayOfMeeting, longDay, nearDay } from "./words.ts";
 
@@ -78,6 +79,7 @@ function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar
               </ul>
             )}
           </Section>
+          <Tickets view={view} at={at} />
           <Involved view={view.involved} at={at} canSet={briefed} reload={reload} />
           {view.plans.length > 0 && (
             <Section title="Competitors in an open deal" note="Named by the customer on a call, or in a text in your CRM.">
