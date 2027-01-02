@@ -59,7 +59,7 @@ Some things have no fixed place in Pipedrive. Groundroot looks for custom fields
 | The region of an organization | Region, Territory, Sales region, and else the country of its address | Single option, multiple options or text |
 | The start of a contract | Contract start, Contract start date, Contract starts on, Customer since | Date |
 | The day a contract renews | Renewal date, Renewal, Renews on, Contract end, Contract end date | Date |
-| Why a deal was won | Won reason, Win reason, Closed won reason, Reason won. Why it was lost has a place of its own | Single option, multiple options or text |
+| The reason a deal was won | Won reason, Win reason, Closed won reason, Reason won. Why it was lost has a place of its own | Single option, multiple options or text |
 
 If a source, a campaign or the qualified day is missing, **Connections** says which numbers stay empty because of it. To add one, click your name in Pipedrive, then **Personal preferences**, **Data fields**. Or rename the one you have. Then press **Sync now**.
 
