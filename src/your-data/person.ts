@@ -151,6 +151,8 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   counts.mentions += written.naming;
   const signedUp = await signupsOf(env, emails);
   counts.records += signedUp.ids.length;
+  const byEmail = await rowsByEmail(env, emails);
+  counts.records += byEmail.count;
   const goneIds = new Set([...signedUp.ids, ...chat.ids, ...records.map(({ id }) => id), ...lines.keys(), ...quotes, ...activities, ...written.answers]);
   const clean = cleaner({ names, emails, said: [...[...lines.values()].map(({ text }) => text), ...chat.own.values()] });
   /** Calls whose stored transcript would still hold what we take out. */
@@ -172,7 +174,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
     await run(byIds("UPDATE calls SET file_key = NULL WHERE id IN (SELECT value FROM json_each(?1))", files.map(({ id }) => id)));
   }
   await run([
-    ...signedUp.forget, ...chat.forget,
+    ...signedUp.forget, ...chat.forget, ...byEmail.forget,
     ...byIds("DELETE FROM quotes WHERE id IN (SELECT value FROM json_each(?1))", quotes),
     ...byIds("DELETE FROM utterances WHERE id IN (SELECT value FROM json_each(?1))", lines.keys()),
   ]);
@@ -248,6 +250,15 @@ async function linesOf(db: D1Database, { records, emails, names }: Target): Prom
     if (results.length < PAGE) return { lines, mentions };
     after = results.at(-1)!["row number"];
   }
+}
+
+/** Tables that know someone by the fingerprint of their email: who was on an event's list, what happened to an email, and who doesn't want any. The list of forgotten people keeps them out of the next one. */
+const BY_EMAIL = ["event_people", "email_results", "opt_outs"] as const;
+async function rowsByEmail(env: Env, emails: string[]): Promise<{ count: number; forget: D1PreparedStatement[] }> {
+  const hashes = await hashesOf(env, emails);
+  const theirs = (name: string) => `FROM ${name} WHERE email_hash IN (SELECT value FROM json_each(?1))`;
+  const found = await env.DB.batch<{ n: number }>(BY_EMAIL.map((name) => env.DB.prepare(`SELECT count(*) AS n ${theirs(name)}`).bind(hashes)));
+  return { count: found.reduce((sum, { results }) => sum + results[0]!.n, 0), forget: BY_EMAIL.map((name) => env.DB.prepare(`DELETE ${theirs(name)}`).bind(hashes)) };
 }
 
 /** Meetings keep their time and company, and lose the guest. */
@@ -329,7 +340,7 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
           statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, table as Nameless, row.external_id!)]));
         }
         // A file's address is needed to delete the file. The address goes with it.
-        const changes = cleaned.filter(({ column }) => column !== "file_key").map(({ column, value }) => ({ column, value: column === "external_id" ? `removed-${newId()}` : value }));
+        const changes = cleaned.filter(({ column }) => !(table === "calls" && column === "file_key")) /* the file itself is dealt with above */.map(({ column, value }) => ({ column, value: column === "external_id" ? `removed-${newId()}` : value }));
         // "OR REPLACE": two rows that differed only in the name become one.
         if (changes.length > 0) statements.push(DB.prepare(`UPDATE OR REPLACE ${quote(table)} SET ${changes.map(({ column }, i) => `${quote(column)} = ?${i + 2}`).join(", ")} WHERE id = ?1`).bind(id, ...changes.map(({ value }) => value)));
       }

@@ -146,6 +146,10 @@ export const sources = sqliteTable("sources", {
   activityKinds: json<string[]>("activity_kinds"),
   /** What the key may not read, found at the last sync, such as "owners". The page says what is missing because of it. */
   missingRights: json<string[]>("missing_rights"),
+  /** How often it syncs. Empty means the standard for that tool, 0 only by hand. */
+  syncHours: integer("sync_hours"),
+  /** What comes in, and which of the company's own fields holds what, such as the reason a deal was lost. */
+  syncRulesJson: json<Json>("sync_rules_json"),
 });
 
 const synced = () => ({
@@ -180,7 +184,14 @@ export const companies = sqliteTable("companies", {
   domain: text("domain"),
   employees: integer("employees"),
   segment: text("segment"),
-}, (t) => [uniqueIndex("companies_external").on(t.sourceId, t.externalId), index("companies_domain").on(t.domain)]);
+  ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
+  region: text("region"),
+  /** Days, from a CRM field that an owner picked or from a file. Never guessed. */
+  contractStartsOn: text("contract_starts_on"),
+  renewsOn: text("renews_on"),
+  /** Up to 20 of the company's own CRM fields, by the name they have there. */
+  extraJson: json<Record<string, string | number | boolean | null>>("extra_json"),
+}, (t) => [index("companies_owner").on(t.ownerId), index("companies_renews").on(t.renewsOn), uniqueIndex("companies_external").on(t.sourceId, t.externalId), index("companies_domain").on(t.domain)]);
 
 export const people = sqliteTable("people", {
   ...synced(),
@@ -189,7 +200,11 @@ export const people = sqliteTable("people", {
   emailHash: text("email_hash"),
   emailEncrypted: text("email_encrypted"),
   isInternal: flag("is_internal").notNull().default(false),
-}, (t) => [uniqueIndex("people_external").on(t.sourceId, t.externalId), index("people_email").on(t.emailHash), index("people_company").on(t.companyId)]);
+  jobTitle: text("job_title"),
+  ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
+  /** Since when they don't want emails, as the CRM says. */
+  optedOutAt: time("opted_out_at"),
+}, (t) => [index("people_owner").on(t.ownerId), uniqueIndex("people_external").on(t.sourceId, t.externalId), index("people_email").on(t.emailHash), index("people_company").on(t.companyId)]);
 
 /** People who asked to be forgotten, as one-way fingerprints of an email or of a tool's own ID, so that no sync or upload brings them back. */
 export const forgotten = sqliteTable("forgotten", {
@@ -233,7 +248,9 @@ export const leads = sqliteTable("leads", {
   source: text("source"),
   campaign: text("campaign"),
   createdByImport: flag("created_by_import").notNull().default(false),
-}, (t) => [uniqueIndex("leads_external").on(t.sourceId, t.externalId), index("leads_created").on(t.createdOn), index("leads_qualified").on(t.qualifiedOn), index("leads_company").on(t.companyId)]);
+  personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+  ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
+}, (t) => [index("leads_person").on(t.personId), index("leads_owner").on(t.ownerId), uniqueIndex("leads_external").on(t.sourceId, t.externalId), index("leads_created").on(t.createdOn), index("leads_qualified").on(t.qualifiedOn), index("leads_company").on(t.companyId)]);
 
 /** People who own deals and activity in the CRM. */
 export const owners = sqliteTable("owners", {
@@ -282,6 +299,10 @@ export const deals = sqliteTable("deals", {
   ownerId: text("owner_id").references(() => owners.id, { onDelete: "set null" }),
   pipelineId: text("pipeline_id").references(() => pipelines.id, { onDelete: "set null" }),
   stageId: text("stage_id").references(() => stages.id, { onDelete: "set null" }),
+  /** Why it was won or lost, as the CRM says. */
+  closeReason: text("close_reason"),
+  /** Up to 20 of the company's own CRM fields, by the name they have there. */
+  extraJson: json<Record<string, string | number | boolean | null>>("extra_json"),
 }, (t) => [index("deals_owner").on(t.ownerId), index("deals_stage").on(t.stageId), uniqueIndex("deals_external").on(t.sourceId, t.externalId), index("deals_open").on(t.isOpen), index("deals_closed").on(t.closedAt), index("deals_company").on(t.companyId)]);
 
 export const dealEvents = sqliteTable("deal_events", {
@@ -802,6 +823,17 @@ export const automations = sqliteTable("automations", {
   actionJson: json<Json>("action_json").notNull(),
   enabled: flag("enabled").notNull(),
   createdBy: text("created_by"),
+  /** A rule runs in code. A routine asks the AI each time, and only reads. */
+  mode: text("mode", { enum: ["rule", "routine"] }).notNull().default("rule"),
+  /** The whole automation as one text file. The builder shows the same thing. */
+  skillText: text("skill_text"),
+  scheduleJson: json<Json>("schedule_json"),
+  conditionsJson: json<Json>("conditions_json"),
+  stepsJson: json<Json>("steps_json"),
+  /** Who hears it: a channel, or people of the team. Empty means the one channel of the webhook, as before. */
+  targetJson: json<Json>("target_json"),
+  /** For a routine, in US dollars. */
+  dailyLimitUsd: real("daily_limit_usd"),
 });
 
 /** `event_key` names what set it off, so the same event never acts twice. */
@@ -812,7 +844,219 @@ export const automationRuns = sqliteTable("automation_runs", {
   happenedAt: time("happened_at").notNull(),
   status: text("status", { enum: ["running", "ok", "failed"] }).notNull(),
   errorCode: text("error_code"),
-}, (t) => [uniqueIndex("automation_runs_once").on(t.automationId, t.eventKey), index("automation_runs_time").on(t.happenedAt)]);
+  /** What a routine wrote, what it looked at, and what it cost. */
+  outputId: text("output_id").references(() => outputs.id, { onDelete: "set null" }),
+  readJson: json<Json>("read_json"),
+  costEstimate: real("cost_estimate"),
+}, (t) => [index("automation_runs_output").on(t.outputId), uniqueIndex("automation_runs_once").on(t.automationId, t.eventKey), index("automation_runs_time").on(t.happenedAt)]);
+
+/** Who of the customer is involved in a deal. */
+export const dealPeople = sqliteTable("deal_people", {
+  ...base(),
+  dealId: text("deal_id").notNull().references(() => deals.id, { onDelete: "cascade" }),
+  personId: text("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+  /** Linked in the CRM. A sync takes away only such links, and never one that a person made here. */
+  inCrm: flag("in_crm").notNull(),
+  /** The role as the CRM says it. */
+  crmRole: text("crm_role"),
+  /** The role that someone of the team set here. It wins. A guess from a job title isn't saved. */
+  role: text("role", { enum: ["decides", "pays", "uses", "checks"] }),
+  setBy: text("set_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [uniqueIndex("deal_people_one").on(t.dealId, t.personId), index("deal_people_person").on(t.personId)]);
+
+/** A named list of companies that a team works. */
+export const accountLists = sqliteTable("account_lists", {
+  ...base(),
+  name: text("name").notNull(),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  /** What it was made from, if that was a filter. The list doesn't change by itself. */
+  filterJson: json<Json>("filter_json"),
+  /** Look each week at what these companies publish. */
+  watchNews: flag("watch_news").notNull().default(false),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+});
+export const accountListCompanies = sqliteTable("account_list_companies", {
+  ...base(),
+  listId: text("list_id").notNull().references(() => accountLists.id, { onDelete: "cascade" }),
+  companyId: text("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [uniqueIndex("account_list_companies_one").on(t.listId, t.companyId), index("account_list_companies_company").on(t.companyId)]);
+
+/** Who gets a new lead. The first rule that fits decides, and only suggests. */
+export const routingRules = sqliteTable("routing_rules", {
+  ...base(),
+  position: integer("position").notNull(),
+  name: text("name").notNull(),
+  enabled: flag("enabled").notNull(),
+  /** Which leads it is for, such as a region, a size or an industry. */
+  conditionsJson: json<Json>("conditions_json").notNull(),
+  /** One owner in the CRM, or several who take turns. */
+  ownerIdsJson: json<string[]>("owner_ids_json").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [index("routing_rules_position").on(t.position)]);
+
+/** A list of people that was checked before a campaign. Only counts stay here. The file is in R2, encrypted, and goes after a day. */
+export const checkedLists = sqliteTable("checked_lists", {
+  ...base(),
+  name: text("name").notNull(),
+  campaignId: text("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  verdict: text("verdict", { enum: ["go", "fix", "stop"] }),
+  countsJson: json<Json>("counts_json"),
+  /** Empty once the file is deleted. */
+  fileKey: text("file_key"),
+  expiresAt: time("expires_at").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [index("checked_lists_expires").on(t.expiresAt), index("checked_lists_campaign").on(t.campaignId)]);
+
+/** Someone who doesn't want emails, as a one-way fingerprint. It keeps them out of the next list. */
+export const optOuts = sqliteTable("opt_outs", {
+  ...base(),
+  emailHash: text("email_hash").notNull().unique(),
+  /** Where we know it from: a results file, or a person. What the CRM says is in `people`. */
+  origin: text("origin", { enum: ["results", "person"] }).notNull(),
+  optedOutAt: time("opted_out_at").notNull(),
+});
+
+/** Someone on the list of an event. Deleted when the time ends that an owner set. */
+export const eventPeople = sqliteTable("event_people", {
+  ...base(),
+  campaignId: text("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  emailHash: text("email_hash").notNull(),
+  emailEncrypted: text("email_encrypted").notNull(),
+  nameEncrypted: text("name_encrypted"),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+  /** Each only if a list says so. Someone who signed up didn't come unless `came` is true. */
+  invited: flag("invited").notNull().default(false),
+  signedUp: flag("signed_up").notNull().default(false),
+  came: flag("came").notNull().default(false),
+  talked: flag("talked").notNull().default(false),
+  expiresAt: time("expires_at").notNull(),
+}, (t) => [uniqueIndex("event_people_one").on(t.campaignId, t.emailHash), index("event_people_hash").on(t.emailHash), index("event_people_company").on(t.companyId), index("event_people_person").on(t.personId), index("event_people_expires").on(t.expiresAt)]);
+
+/** What happened to one email of a series, from the file of the tool that sent it. A file loaded twice counts once. */
+export const emailResults = sqliteTable("email_results", {
+  ...base(),
+  campaignId: text("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  emailHash: text("email_hash").notNull(),
+  personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+  /** Which email of the series, from 1, and which version of it. */
+  step: integer("step").notNull(),
+  version: text("version", { enum: ["A", "B"] }).notNull(),
+  event: text("event", { enum: ["delivered", "bounced", "replied", "opted_out"] }).notNull(),
+  happenedOn: text("happened_on"),
+}, (t) => [uniqueIndex("email_results_one").on(t.campaignId, t.emailHash, t.step, t.event), index("email_results_hash").on(t.emailHash), index("email_results_person").on(t.personId)]);
+
+/** From billing. Never a card, a bank or an address. */
+export const subscriptions = sqliteTable("subscriptions", {
+  ...synced(),
+  /** The customer's ID in the billing tool. */
+  customerRef: text("customer_ref").notNull(),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  product: text("product"),
+  status: text("status", { enum: ["trial", "active", "late", "paused", "ended"] }).notNull(),
+  /** What it brings each month. A yearly price is divided by 12. */
+  monthlyAmount: integer("monthly_amount").notNull(),
+  currency: text("currency").notNull(),
+  startedOn: text("started_on").notNull(),
+  renewsOn: text("renews_on"),
+  endedOn: text("ended_on"),
+}, (t) => [uniqueIndex("subscriptions_external").on(t.sourceId, t.externalId), index("subscriptions_company").on(t.companyId)]);
+/** One customer's revenue in a month, in one currency. external_id is made from the customer, the month and the currency. */
+export const revenueMonths = sqliteTable("revenue_months", {
+  ...synced(),
+  customerRef: text("customer_ref").notNull(),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  month: text("month").notNull(),
+  currency: text("currency").notNull(),
+  /** What the subscriptions bring each month, at the end of this one. */
+  recurring: integer("recurring").notNull(),
+  billed: integer("billed").notNull(),
+  paid: integer("paid").notNull(),
+}, (t) => [uniqueIndex("revenue_months_external").on(t.sourceId, t.externalId), index("revenue_months_month").on(t.month), index("revenue_months_company").on(t.companyId, t.month)]);
+
+/** That a customer asked for help. Never what they wrote, and not who did. */
+export const tickets = sqliteTable("tickets", {
+  ...synced(),
+  companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
+  openedAt: time("opened_at").notNull(),
+  closedAt: time("closed_at"),
+  state: text("state", { enum: ["open", "waiting", "closed"] }).notNull(),
+  isUrgent: flag("is_urgent").notNull().default(false),
+  /** A topic or tag from the support tool. */
+  topic: text("topic"),
+}, (t) => [uniqueIndex("tickets_external").on(t.sourceId, t.externalId), index("tickets_company").on(t.companyId, t.openedAt), index("tickets_opened").on(t.openedAt)]);
+
+/** Something a company on a list published about itself. About companies, never about a person. */
+export const companyNews = sqliteTable("company_news", {
+  ...base(),
+  companyId: text("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["funding", "product", "place", "hiring", "tool", "merger"] }).notNull(),
+  title: text("title").notNull(),
+  /** Stands word for word on the page. */
+  sentence: text("sentence").notNull(),
+  url: text("url").notNull(),
+  happenedOn: text("happened_on"),
+  seenAt: time("seen_at").notNull(),
+  /** So that the same news isn't added twice, also after someone dismissed it. */
+  fingerprint: text("fingerprint").notNull().unique(),
+  dismissedAt: time("dismissed_at"),
+}, (t) => [index("company_news_company").on(t.companyId, t.seenAt), index("company_news_seen").on(t.seenAt)]);
+
+/** Someone started a play. It stops at drafts and lists. */
+export const playRuns = sqliteTable("play_runs", {
+  ...base(),
+  play: text("play").notNull(),
+  subjectRef: text("subject_ref"),
+  status: text("status", { enum: ["running", "waiting", "done", "stopped", "failed"] }).notNull(),
+  /** Each step with its state and what it made. */
+  stepsJson: json<Json>("steps_json").notNull(),
+  /** What people did with the result. */
+  outcome: text("outcome", { enum: ["used", "dropped"] }),
+  errorCode: text("error_code"),
+  startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [index("play_runs_play").on(t.play, t.createdAt)]);
+
+/** An automation as it was, so that it can come back. */
+export const automationVersions = sqliteTable("automation_versions", {
+  ...base(),
+  automationId: text("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  bodyJson: json<Json>("body_json").notNull(),
+  changedBy: text("changed_by").references(() => user.id, { onDelete: "set null" }),
+}, (t) => [uniqueIndex("automation_versions_one").on(t.automationId, t.version)]);
+/** A step that comes later, such as "after 7 days, if it's still true". */
+export const automationWaits = sqliteTable("automation_waits", {
+  ...base(),
+  automationId: text("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  eventKey: text("event_key").notNull(),
+  step: integer("step").notNull(),
+  subjectRef: text("subject_ref"),
+  /** What was true when it began to wait. */
+  stateJson: json<Json>("state_json"),
+  dueAt: time("due_at").notNull(),
+  status: text("status", { enum: ["waiting", "done", "dropped"] }).notNull(),
+}, (t) => [uniqueIndex("automation_waits_one").on(t.automationId, t.eventKey, t.step), index("automation_waits_due").on(t.status, t.dueAt)]);
+/** Someone doesn't want to hear from this automation. */
+export const automationMutes = sqliteTable("automation_mutes", {
+  ...base(),
+  automationId: text("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+}, (t) => [uniqueIndex("automation_mutes_one").on(t.automationId, t.userId), index("automation_mutes_user").on(t.userId)]);
+/** A note kept back, so that several for one place become one message. */
+export const notesWaiting = sqliteTable("notes_waiting", {
+  ...base(),
+  automationId: text("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  eventKey: text("event_key").notNull(),
+  /** A channel, or someone of the team by their ID here. Never an email. */
+  targetKind: text("target_kind", { enum: ["channel", "person"] }).notNull(),
+  targetRef: text("target_ref").notNull(),
+  subjectRef: text("subject_ref"),
+  text: text("text").notNull(),
+  dueAt: time("due_at").notNull(),
+  status: text("status", { enum: ["waiting", "sent", "dropped", "failed"] }).notNull(),
+  errorCode: text("error_code"),
+}, (t) => [uniqueIndex("notes_waiting_one").on(t.automationId, t.eventKey, t.targetKind, t.targetRef), index("notes_waiting_due").on(t.status, t.dueAt)]);
 
 /** Personal keys for someone's own AI assistant. They only read, and follow the person's role. */
 /** Someone dealt with a follow-up, or wants it back later. `item` says what it was about, such as the meeting or the deal. */

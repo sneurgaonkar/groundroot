@@ -151,6 +151,28 @@ test("shows what would go without changing anything, and then takes exactly that
   expect(await env.DB.prepare("SELECT actor_id, target_id, result FROM audit_events WHERE action = 'person.forget'").first()).toEqual({ actor_id: "person-owner", target_id: null, result: "ok" });
 });
 
+test("their place in a deal, at an event, in email results and on the list of who wants no emails goes, and others keep theirs", async () => {
+  await addTraces();
+  const [hash, other] = await Promise.all([EMAIL, "bram@larkhollow.example"].map((email) => emailFingerprint(env.ENCRYPTION_SECRET, email)));
+  await db.insert(schema.deals).values({ id: "d9", sourceId: "s1", externalId: "ext-d9", name: "New clinic", stage: "Demo", createdOn: new Date(), isOpen: true, isWon: false });
+  await db.insert(schema.dealPeople).values([{ id: "dp1", dealId: "d9", personId: "p1", inCrm: true, crmRole: "Decision maker" }, { id: "dp2", dealId: "d9", personId: "p2", inCrm: true }]);
+  await db.insert(schema.campaigns).values({ id: "k9", name: "Dinner", channel: "event", status: "ended" });
+  const expiresAt = new Date(Date.now() + 86_400_000);
+  // One of them isn't linked to the record, and is found by the email alone.
+  await db.insert(schema.eventPeople).values([{ id: "e1", campaignId: "k9", emailHash: hash!, emailEncrypted: "x", came: true, expiresAt }, { id: "e2", campaignId: "k9", emailHash: other!, emailEncrypted: "x", personId: "p2", expiresAt }]);
+  await db.insert(schema.emailResults).values([{ id: "r1", campaignId: "k9", emailHash: hash!, personId: "p1", step: 1, version: "A", event: "replied" }, { id: "r2", campaignId: "k9", emailHash: other!, step: 1, version: "A", event: "replied" }]);
+  await db.insert(schema.optOuts).values([{ id: "x1", emailHash: hash!, origin: "person", optedOutAt: new Date() }, { id: "x2", emailHash: other!, origin: "person", optedOutAt: new Date() }]);
+  await env.DB.prepare("UPDATE leads SET person_id = 'p1' WHERE id = 'l1'").run();
+
+  const seen = await lookUp();
+  expect(seen.body.counts.records).toBe(4);
+  expect((await forget()).body).toEqual({ counts: seen.body.counts });
+  for (const [table, left] of [["deal_people", "dp2"], ["event_people", "e2"], ["email_results", "r2"], ["opt_outs", "x2"]]) {
+    expect((await env.DB.prepare(`SELECT id FROM ${table}`).all<{ id: string }>()).results, table).toEqual([{ id: left }]);
+  }
+  expect(await env.DB.prepare("SELECT person_id FROM leads WHERE id = 'l1'").first("person_id")).toBeNull();
+});
+
 test("a watched page that names them loses its saved text, its changes lose the name, and a page about them goes", async () => {
   await addPerson("p1", NAME, EMAIL);
   const page = (id: string, url: string) => ({ id, url, kind: "partner", title: "Team", lastHash: "h", lastState: "ok" as const, lastSeenAt: TUESDAY });

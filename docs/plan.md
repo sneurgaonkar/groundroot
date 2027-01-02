@@ -310,13 +310,23 @@ One time zone runs the whole workspace, and every scheduled time names it, such 
 
 | Table | Key columns |
 | --- | --- |
-| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at, reload_days, activity_kinds, missing_rights |
+| `sources` | kind, route (direct, csv, and one old value nobody uses any more), status, secret_encrypted, allowed_actions, last_ok_at, reload_days, activity_kinds, missing_rights, sync_hours, sync_rules_json |
 | `sync_runs` | source_id, workflow_id, started, finished, rows_in, rows_skipped, status (ok, partial, failed), error_plain |
 | `sync_cursors` | source_id, object, position, updated_through |
-| `companies` | external_id, name, domain, employees, segment |
-| `people` | external_id, company_id, name, email_hash, email_encrypted, is_internal |
-| `leads` | external_id, company_id, created_on, qualified_on, source, campaign, created_by_import |
-| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at, owner_id, pipeline_id, stage_id |
+| `companies` | external_id, name, domain, employees, segment, owner_id, region, contract_starts_on, renews_on, extra_json |
+| `people` | external_id, company_id, name, email_hash, email_encrypted, is_internal, job_title, owner_id, opted_out_at |
+| `leads` | external_id, company_id, created_on, qualified_on, source, campaign, created_by_import, person_id, owner_id |
+| `deals` | external_id, company_id, name, owner_ref, stage, amount, close_date, source, is_open, is_won, deleted_at, owner_id, pipeline_id, stage_id, close_reason, extra_json |
+| `deal_people` | deal_id, person_id, in_crm, crm_role, role (decides, pays, uses, checks), set_by. A role that a person set wins over the CRM's |
+| `account_lists`, `account_list_companies` | name, owner_id, filter_json, watch_news. A company is on a list once |
+| `routing_rules` | position, name, enabled, conditions_json, owner_ids_json. They only suggest |
+| `checked_lists` | name, campaign_id, verdict (go, fix, stop), counts_json, file_key, expires_at. The file goes after a day |
+| `opt_outs` | email_hash, origin, opted_out_at |
+| `event_people` | campaign_id, email_hash, email_encrypted, name_encrypted, company_id, person_id, invited, signed_up, came, talked, expires_at |
+| `email_results` | campaign_id, email_hash, person_id, step, version, event, happened_on |
+| `subscriptions`, `revenue_months` | external_id, customer_ref, company_id, and what a customer pays each month, in its own currency. Never a card, a bank or an address |
+| `tickets` | external_id, company_id, opened_at, closed_at, state, is_urgent, topic. Never the text |
+| `company_news` | company_id, kind, title, sentence, url, happened_on, seen_at, fingerprint, dismissed_at. About companies, never about a person |
 | `owners` | external_id, name, email_hash, is_active |
 | `pipelines`, `stages` | external_id, name, position, is_active. A stage also has pipeline_id, is_open, is_won |
 | `forms` | external_id, name, kind, is_active |
@@ -400,6 +410,9 @@ day the stage was first set.
 | `reasons` | finding_id, grade, statement_json, evidence_ids_json, owner_verdict |
 | `quotes` | utterance_id, company_id, topic, text, start_second, approved_for_use |
 | `proposals` | target_tool, record_ref, field, old_value, new_value, why, status, decided_by, undone_at |
+| `automations` | name, trigger and action as before, mode (rule, routine), skill_text, schedule_json, conditions_json, steps_json, target_json, daily_limit_usd |
+| `automation_runs`, `automation_versions`, `automation_waits`, `automation_mutes`, `notes_waiting` | What ran, how it was before, which step waits, who doesn't want to hear it, and notes kept back so that several become one |
+| `play_runs` | play, subject_ref, status, steps_json, outcome, started_by |
 | `ai_runs` | module, model, tokens_in, tokens_out, cost_estimate, status |
 
 ### Running the app

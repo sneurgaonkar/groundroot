@@ -246,18 +246,24 @@ const line = (cells: string[]) => `${cells.join(",")}\r\n`;
 /** The mark at the start tells Excel that the letters are UTF-8. */
 const heading = (names: readonly string[]) => `\ufeff${line(names.map(csvCell))}`;
 
+/** Columns that are encrypted here and readable in the file: what each is called there, and what its text is tied to. */
+const SEALED: Readonly<Record<string, Readonly<Record<string, { as: string; tie: (id: string) => string }>>>> = {
+  people: { email_encrypted: { as: "email", tie: (id) => `person:${id}` } },
+  event_people: { email_encrypted: { as: "email", tie: (id) => `event-email:${id}` }, name_encrypted: { as: "name", tie: (id) => `event-name:${id}` } },
+};
+
 /** `after` is one more than the last row, so that 0 can stand for the line of names. */
 async function tableCsv(env: Env, { name, lastRow }: Table, after: number): Promise<{ content: string; after: number } | null> {
   const columns = COLUMNS[name]!.out.map((out) => kinds.get(name)!.find((column) => column.name === out)!);
-  if (after === 0) return { content: heading(columns.map((column) => (column.name === "email_encrypted" ? "email" : column.name))), after: 1 };
+  if (after === 0) return { content: heading(columns.map((column) => SEALED[name]?.[column.name]?.as ?? column.name)), after: 1 };
   // A saved answer is seen only by the person who saved it, and any owner can open this file.
   const where = name === "outputs" ? "NOT (module = 'ask' AND kind = 'answer')" : undefined;
   const page = await readRows(env.DB, { name, columns: columns.map((column) => column.name), lastRow, ...(where && { where }) }, after - 1);
   if (!page) return null;
-  const [idAt, emailAt] = [0, columns.findIndex((column) => column.name === "email_encrypted")];
+  const sealed = columns.flatMap((column, at) => { const how = SEALED[name]?.[column.name]; return how ? [{ at, ...how }] : []; });
   const rows = await Promise.all(page.rows.map(async (row) => {
     const values = [...row] as (string | number | null)[];
-    if (emailAt >= 0 && values[emailAt] !== null) values[emailAt] = await decryptText(env.ENCRYPTION_SECRET, `person:${values[idAt]}`, String(values[emailAt]));
+    for (const { at, tie } of sealed) if (values[at] !== null) values[at] = await decryptText(env.ENCRYPTION_SECRET, tie(String(values[0])), String(values[at]));
     return line(values.map((value, i) => cell(value, columns[i]!.kind)));
   }));
   return { content: rows.join(""), after: page.last + 1 };
