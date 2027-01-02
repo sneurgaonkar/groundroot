@@ -6,22 +6,22 @@ Owners and editors make them, under **Automations**. Everyone sees there which o
 
 ## Start with a ready-made one
 
-Each opens with everything filled in. You pick the channel, and you can change all of it.
+Each opens with everything filled in, and you can change all of it.
 
 | Ready-made | Who hears of it | It needs |
 | --- | --- | --- |
-| Large deals gone quiet | The deal's owner, and a channel a week later | Emails, calls and meetings from your CRM |
+| Large deals gone quiet | The deal's owner, and your team's chat a week later | Emails, calls and meetings from your CRM |
 | Close date has passed | The deal's owner | Deals |
 | No next meeting | The deal's owner | Emails, calls and meetings from your CRM |
-| Large deal moves forward, moves back, is won or is lost | A channel | Deals with their stages |
-| New lead waits too long | The lead's owner, and a channel a day later | Leads, and emails, calls and meetings |
-| New leads nobody owns | A channel, with how many and a [link to them](follow-ups.md#new-leads-without-an-owner) | Leads, and a CRM that names owners |
+| Large deal moves forward, moves back, is won or is lost | Your team's chat | Deals with their stages |
+| New lead waits too long | The lead's owner, and your team's chat a day later | Leads, and emails, calls and meetings |
+| New leads nobody owns | Your team's chat, with how many and a [link to them](follow-ups.md#new-leads-without-an-owner) | Leads, and a CRM that names owners |
 | Competitor on an open deal | The deal's owner, with a link to the [plan for it](accounts.md#a-plan-for-a-deal-with-a-competitor) | A competitor in your Brain, and calls or texts from your CRM |
 | Guest didn't come | Whoever held the meeting | Meetings with their outcome |
 | Customer's email waits | The owner | Emails from your CRM |
-| Ad spend over plan | A channel | A campaign with a budget, and ad costs |
-| Campaign without leads | A channel | A running campaign, and leads that name their campaign |
-| Number far from usual | A channel | The numbers of eight weeks |
+| Ad spend over plan | Your team's chat | A campaign with a budget, and ad costs |
+| Campaign without leads | Your team's chat | A running campaign, and leads that name their campaign |
+| Number far from usual | Your team's chat | The numbers of eight weeks |
 | Weekly list of quiet deals | Each owner gets their own, on Mondays at 9 | Emails, calls and meetings from your CRM |
 
 How long an email or a new lead may wait is set under [Follow-ups](follow-ups.md). If your CRM doesn't say who was in contact with whom, the ones that need it find nothing, and the page says so.
@@ -40,17 +40,17 @@ The sentence above the form always says what it will do. A new automation is off
 ## Who gets a note
 
 - **Your team's chat:** the channel in Slack or Microsoft Teams where Groundroot's other notes go.
-- **A channel, the owner, one person, or everyone with a role:** with [a Slack app of your own](connect.md#notes-to-a-channel-or-a-person). Only full members of your own Slack get a direct message. A channel that another company shares gets none. This is checked right before each note.
+- **The owner, one person, or everyone with a role:** with [a Slack app of your own](connect.md#notes-to-a-person). Only full members of your own Slack get a direct message. This is checked right before each note. Other channels can't be picked, because a guest could be in one.
 
 If it isn't clear who the owner is here, nobody gets the note, and the page says so. Names of deals and companies stay out until someone ticks that, and the form says who will see them.
 
 ## So that nobody gets too many
 
-- Several notes for the same person or channel become one message, and at least an hour lies between two.
+- Several notes for the same person or chat become one message, and at least an hour lies between two.
 - Nothing goes out before 9, after 5 or on a weekend, unless the automation says otherwise.
-- A person gets at most 5 of these messages a day, and a channel at most 10. The rest comes the next working day.
+- A person gets at most 5 of these messages a day, and a chat at most 10. The rest comes the next working day.
 - Each note says which automation it is from, with a link to turn it off for yourself.
-- While the [morning message](connect.md#one-morning-message) is on, notes for your team's chat wait for it and become a count with a link, without a name. Notes to a channel or person you picked go out during the day.
+- While the [morning message](connect.md#one-morning-message) is on, notes for your team's chat wait for it and become a count with a link, without a name. Notes to a person go out during the day.
 
 ## Test it
 

@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import { eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { connectApp, MARKETING, PEOPLE, pretendSlack, SALES, SHARED } from "../connectors/slack-channels/test-kit.ts";
+import { connectApp, PEOPLE, pretendSlack, SALES } from "../connectors/slack-channels/test-kit.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { rule as ruleShape, type Condition, type Place, type Rule, type Step } from "../core/api/automations.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import type { Workspace } from "../core/module.ts";
 import { activities, auditEvents, automationMutes, automationRuns, automations, automationVersions, automationWaits, calls, campaigns, companies, dailyMetrics, dealEvents, deals, decisions, facts, leads, meetings, notesWaiting, owners, outputs, people, pipelines, sources, stages, syncCursors, user, utterances, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, ORIGIN, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
-import { PICK_CHANNEL, READY } from "./ready.ts";
+import { READY } from "./ready.ts";
 import { readAutomations } from "./read.ts";
 import { automationsRoutes } from "./routes.ts";
 import { toColumns } from "./rules.ts";
@@ -30,7 +30,7 @@ const ask = async (method: string, path: string, body?: object, role: "owner" | 
 };
 const show = async (role: "owner" | "editor" | "reader" = "editor") => readAutomations({ db, env, now: NOW, workspace: await settings(), role, personId: `person-${role}` });
 
-const OWNER: Place = { to: "owner" }, CHAT: Place = { to: "chat" }, IN_SALES: Place = { to: "channel", id: SALES, label: "#sales" };
+const OWNER: Place = { to: "owner" }, CHAT: Place = { to: "chat" };
 const note = (to: Place, more: Partial<Extract<Step, { do: "note" }>> = {}): Step => ({ do: "note", after: null, to, text: "{what} {link}", names: false, ...more });
 const make = (when: Rule["when"], steps: Step[], more: Partial<Rule> = {}): Rule => ruleShape.parse({ title: "Watch", when, days: null, move: null, at: null, only: [], steps, anytime: false, ...more });
 const on = async (rule: Rule, id = "a1", since = ago(30)) => void await db.insert(automations).values({ id, ...toColumns(rule, ORIGIN, "USD"), enabled: true, createdBy: "person-editor", createdAt: since, updatedAt: since });
@@ -59,8 +59,8 @@ beforeEach(async () => {
   await db.insert(stages).values(["Meeting", "Demo", "Contract"].map((name, i) => ({ id: `st-${i + 1}`, ...own(`st-${i + 1}`), pipelineId: "p1", name, position: i, isOpen: true, isWon: false })));
 });
 
-describe("over $10,000, nothing for 14 days: its owner, and #sales a week later", () => {
-  const top = () => make("deal_quiet", [note(OWNER), note(IN_SALES, { after: 7 })], { title: "Large deals gone quiet", days: 14, only: [{ about: "amount_from", value: 10_000 }] });
+describe("over $10,000, nothing for 14 days: its owner, and the chat a week later", () => {
+  const top = () => make("deal_quiet", [note(OWNER), note(CHAT, { after: 7 })], { title: "Large deals gone quiet", days: 14, only: [{ about: "amount_from", value: 10_000 }] });
   let slack: ReturnType<typeof pretendSlack>;
   beforeEach(async () => {
     slack = pretendSlack();
@@ -76,14 +76,15 @@ describe("over $10,000, nothing for 14 days: its owner, and #sales a week later"
     expect(slack.posted).toEqual([{ to: "D0OWNER001", text: `An open deal of $12,000 has had no contact for 14 days. ${ORIGIN}/m/accounts?company=c-Large\n\nFrom the automation "Large deals gone quiet" in Groundroot. Don't want these? Turn them off for yourself: ${ORIGIN}/m/automations#yours` }]);
     await read(later(7, 1));
     await run(later(7, 1)); await run(later(7, 3)); await run(later(8));
-    expect(slack.posted.slice(1)).toEqual([{ to: SALES, text: expect.stringMatching(/^An open deal of \$12,000 has had no contact for 14 days\..*\n\nFrom the automation "Large deals gone quiet" in Groundroot\. Change it: /s) }]);
+    expect(slack.posted).toHaveLength(1);
+    expect(posted).toEqual([expect.stringMatching(/^An open deal of \$12,000 has had no contact for 14 days\..*\n\nFrom the automation "Large deals gone quiet" in Groundroot\. Change it: /s)]);
     expect(await codes()).toEqual([["ok", null], ["ok", null]]);
     expect((await db.select().from(automationWaits)).map(({ status }) => status)).toEqual(["done"]);
     // What was sent isn't kept.
     expect((await db.select().from(notesWaiting)).map(({ status, text }) => [status, text])).toEqual([["sent", ""], ["sent", ""]]);
   });
 
-  test("someone writes in the meantime: #sales hears nothing", async () => {
+  test("someone writes in the meantime: the chat hears nothing", async () => {
     await run();
     await activity("new", later(3), { dealId: "Large", companyId: "c-Large" });
     await read(later(7, 1));
@@ -150,14 +151,6 @@ describe("never to someone outside", () => {
     expect(JSON.stringify(await show())).not.toContain(email);
   });
 
-  test("a channel that became shared with another company after it was picked gets nothing", async () => {
-    const slack = pretendSlack({ channels: [{ id: SALES, name: "sales", is_ext_shared: true }] });
-    await connectApp();
-    await deal("Large", 12_000, ago(14, 2));
-    await on(make("deal_quiet", [note(IN_SALES, { names: true })], { days: 14 }));
-    await run(); await run(later(0, 2));
-    expect([slack.posted, await codes()]).toEqual([[], [["failed", "slack_note_channel"]]]);
-  });
 });
 
 describe("names", () => {
@@ -506,13 +499,11 @@ describe("the routes", () => {
     expect(await show("reader")).toMatchObject({ automations: [], yours: [], lists: { owners: [], people: [], stages: [], pipelines: [] } });
   });
 
-  test("a reader sees what comes to them, and not what a channel is called", async () => {
-    await on(make("deal_quiet", [note({ to: "role", role: "reader" }), note(IN_SALES)], { title: "Quiet", days: 14 }));
-    await on(make("deal_quiet", [note(IN_SALES)], { title: "Only the channel", days: 14 }), "a2");
+  test("a reader sees what comes to them, and nothing else", async () => {
+    await on(make("deal_quiet", [note({ to: "role", role: "reader" }), note(CHAT)], { title: "Quiet", days: 14 }));
+    await on(make("deal_quiet", [note(CHAT)], { title: "Only the chat", days: 14 }), "a2");
     const { yours, automations: all } = await show("reader");
     expect([all, yours.map(({ id }) => id)]).toEqual([[], ["a1"]]);
-    expect(yours[0]!.sentence).toMatch(/tell a channel in Slack/);
-    expect(JSON.stringify(yours)).not.toContain("#sales");
   });
 
   test("a new one is off, can't be added twice, and the 51st is too many", async () => {
@@ -560,19 +551,13 @@ describe("the routes", () => {
   test("a place is looked at again when it is saved", async () => {
     pretendSlack();
     await connectApp();
-    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [{ id: MARKETING, label: "#marketing (private)" }, { id: SALES, label: "#sales" }], sources: [], industries: [] });
+    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, sources: [], industries: [] });
     const add = (to: Place) => ask("POST", "/api/automations", { ...plain, steps: [note(to)] });
-    expect((await add({ to: "channel", id: SHARED, label: "#sales" })).body.error.code).toBe("slack_note_channel");
+    // A channel can have guests in it, so none can be picked, whatever a browser sends.
+    expect((await add({ to: "channel", id: SALES, label: "#sales" } as never)).status).toBe(400);
     expect((await add({ to: "person", id: "person-gone" })).body.error.code).toBe("automation_no_person");
-    expect((await add(PICK_CHANNEL)).status).toBe(400);
-    // The name comes from Slack, not from the browser.
-    await add({ to: "channel", id: SALES, label: "#everyone" });
-    expect((await show()).automations[0]!.sentence).toContain("tell #sales in Slack");
-    const [row] = await db.select().from(automations);
     await ask("POST", "/api/automations", { ...plain, steps: [note({ to: "person", id: "person-owner" })] });
-    expect((await db.select().from(automations)).filter(({ id }) => id !== row!.id)[0]!.name).not.toContain("Maya");
-    pretendSlack({ fail: () => Response.json({}, { status: 503 }) });
-    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [], problem: { what: "Slack didn't answer, so your channels aren't listed." } });
+    expect((await db.select().from(automations))[0]!.name).not.toContain("Maya");
   });
 
   test("a test sends and keeps nothing, and says who would have got it or why nobody", async () => {
@@ -582,22 +567,22 @@ describe("the routes", () => {
     await deal("A", 100, ago(20)); await deal("B", 200, ago(21), { ownerId: "crm-gone" }); await deal("C", 300, ago(22), { ownerId: null });
     await db.insert(activities).values({ id: "m", sourceId: "s1", externalId: "m", kind: "meeting", happenedAt: later(3), dealId: "B", companyId: "c-B" });
     const { attempts: _tries, ...before } = await contents() as Record<string, unknown>;
-    const { total, examples } = await found(make("deal_quiet", [note(OWNER), note({ to: "role", role: "editor" }), note(IN_SALES, { after: 7 })], { days: 14 }));
+    const { total, examples } = await found(make("deal_quiet", [note(OWNER), note({ to: "role", role: "editor" }), note(CHAT, { after: 7 })], { days: 14 }));
     expect(total).toBe(2);
     expect(examples.map(({ steps }) => steps.map(({ to }) => to))).toEqual([
-      [["Maya owner, as a direct message"], ["Maya editor, as a direct message", expect.stringMatching(/^Not Ira: /)], ["#sales in Slack"]],
-      [["Nobody: Your CRM names no owner for this one, so nobody got the note."], ["Maya editor, as a direct message", expect.stringMatching(/^Not Ira: /)], ["#sales in Slack"]],
+      [["Maya owner, as a direct message"], ["Maya editor, as a direct message", expect.stringMatching(/^Not Ira: /)], ["Slack or Teams"]],
+      [["Nobody: Your CRM names no owner for this one, so nobody got the note."], ["Maya editor, as a direct message", expect.stringMatching(/^Not Ira: /)], ["Slack or Teams"]],
     ]);
     const { attempts: _more, ...after } = await contents() as Record<string, unknown>;
     expect([after, slack.posted, posted]).toEqual([before, [], []]);
     expect(slack.sent.some(({ path }) => path.includes("postMessage") || path.includes("conversations.open"))).toBe(false);
   });
 
-  test("every ready-made one can be saved once its channel is picked", async () => {
+  test("every ready-made one can be saved as it is", async () => {
     pretendSlack();
     await connectApp();
     for (const { id, rule } of READY) {
-      const { status, body } = await ask("POST", "/api/automations", { ...rule, steps: rule.steps.map((step) => (step.do === "note" && step.to.to === "channel" ? { ...step, to: IN_SALES } : step)) });
+      const { status, body } = await ask("POST", "/api/automations", rule);
       expect(status, `${id} ${JSON.stringify(body)}`).toBe(200);
     }
     expect((await show()).automations.every(({ rule, old }) => rule !== null && !old)).toBe(true);

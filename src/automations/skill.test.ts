@@ -12,14 +12,14 @@ test("downloaded and loaded again it is the same rule", () => {
   expect(fromSkill(`\uFEFF${toSkill(rule(), "EUR").replaceAll("\n", "\r\n")}`)).toEqual(rule());
 });
 
-test("channels, people and the names of a team's own stages stay out of it, and are empty after loading", () => {
+test("people and the names of a team's own stages stay out of it, and are empty after loading", () => {
   const own = rule({
     only: [{ about: "stage", is: "stage-77" }, { about: "pipeline", is: "pipe-77" }, { about: "owner", is: "owner-77" }, { about: "source", is: "Harbor fair" }],
-    steps: [note({ to: { to: "channel", id: "C0SECRET77", label: "#tern-takeover" } }), note({ to: { to: "person", id: "person-77" } })],
+    steps: [note({ to: { to: "person", id: "person-77" } })],
   });
   const text = toSkill(own, "USD");
   for (const secret of ["77", "Harbor", "tern"]) expect(text).not.toContain(secret);
-  expect(fromSkill(text)).toEqual({ ...own, only: own.only.map(({ about }) => ({ about, is: "" })), steps: [note({ to: { to: "channel", id: "", label: "" } }), note({ to: { to: "person", id: "" } })] });
+  expect(fromSkill(text)).toEqual({ ...own, only: own.only.map(({ about }) => ({ about, is: "" })), steps: [note({ to: { to: "person", id: "" } })] });
 });
 
 test("it reads like a skill: a name, when to use it, when it runs, what it may read and its steps", () => {

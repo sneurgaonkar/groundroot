@@ -1,5 +1,5 @@
 // How the two users of the bot's token ask Slack: the one that reads channels,
-// and the one that sends a note to a channel or a person. Each has its own row
+// and the one that sends a note to a person. Each has its own row
 // in allowed.ts, so neither can do what only the other may.
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";

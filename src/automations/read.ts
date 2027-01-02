@@ -45,11 +45,9 @@ export async function readAutomations(context: Pick<ReadContext, "db" | "env" | 
   const isMine = (rule: Rule) => rule.steps.some((step) => step.do === "note" && ((step.to.to === "person" && step.to.id === personId) || (step.to.to === "role" && step.to.role === role) || (step.to.to === "owner" && personId !== undefined && ownNumbers(owners, personId).length > 0)));
   const muted = new Set(mutes.map(({ id }) => id));
   const mayEdit = role !== "reader";
-  /** What the channels are called is for those who pick them: private ones are on that list too. */
-  const unnamed = (rule: Rule): Rule => ({ ...rule, steps: rule.steps.map((step) => (step.do === "note" && step.to.to === "channel" ? { ...step, to: { ...step.to, label: "" } } : step)) });
   return {
     automations: mayEdit ? all : [], slack: connected.length > 0, contact: knowledge.state === "ok", currency,
-    yours: all.flatMap(({ id, on, title, sentence, rule, old }) => (on && !old && rule && isMine(rule) ? [{ id, title, sentence: mayEdit ? sentence : ruleSentence(unnamed(rule), names), muted: muted.has(id) }] : [])),
+    yours: all.flatMap(({ id, on, title, sentence, rule, old }) => (on && !old && rule && isMine(rule) ? [{ id, title, sentence, muted: muted.has(id) }] : [])),
     lists: mayEdit ? { ...lists, people } : { stages: [], pipelines: [], owners: [], people: [] },
   };
 }

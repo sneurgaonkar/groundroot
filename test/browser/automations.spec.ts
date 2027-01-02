@@ -37,19 +37,14 @@ test("loading, error, none yet, and a refresh that fails", async ({ page, api })
   await expect(part(page, "Yours")).toBeVisible();
 });
 
-test("large deals gone quiet: its owner, and #sales a week later, in two choices", async ({ page, api }) => {
+test("large deals gone quiet: its owner, and the team's chat a week later, in one choice", async ({ page, api }) => {
   const server = await api({ session, module: automationsPage(NONE), automationPlaces: PLACES, addAutomation: { id: "a1" }, tryAutomation: TRIED });
   await page.goto(PATH);
   await button(page, "Use this: Large deals gone quiet").click();
   await expect(page.getByRole("heading", { name: "New automation" })).toBeFocused();
   await expect(says(page)).toContainText("14 days");
   await expect(says(page)).toContainText("$10,000");
-  // The channel is the one thing that nobody else can know.
-  await button(page, "Save, switched off").click();
-  await expect(page.getByText("Pick a channel.")).toBeVisible();
-  expect(server.sent.some(({ key }) => key === "addAutomation")).toBe(false);
-  await page.getByLabel("Where").last().selectOption({ label: "#sales" });
-  await expect(says(page)).toContainText("Then, 7 days later, if it's still true, tell #sales in Slack.");
+  await expect(says(page)).toContainText("Then, 7 days later, if it's still true, post a note to Slack.");
 
   await button(page, "Test it first").click();
   await button(page, "Test it").click();
@@ -139,7 +134,7 @@ test("leads that nobody owns have no owner to pick or to write to, and a competi
 });
 
 test("without the Slack app only the team's chat can be picked, and the page says how to get more", async ({ page, api }) => {
-  await api({ session: { ...session, workspace: { ...session.workspace!, chat: ["teams"] } }, module: automationsPage({ ...NONE, contact: false }), automationPlaces: { ...PLACES, chats: ["teams"], app: false, channels: [] } });
+  await api({ session: { ...session, workspace: { ...session.workspace!, chat: ["teams"] } }, module: automationsPage({ ...NONE, contact: false }), automationPlaces: { ...PLACES, chats: ["teams"], app: false } });
   await page.goto(`${PATH}?build=quiet`);
   await expect(page.getByLabel("Where").first()).toHaveValue("chat");
   await expect(page.getByLabel("Where").first().getByRole("option")).toHaveCount(1);
@@ -190,7 +185,7 @@ test("a downloaded file opens in the builder with its places still to pick, and 
   await button(page, "Download").click();
   const file = await coming, text = await readFile(await file.path(), "utf8");
   expect([file.suggestedFilename(), text]).toEqual(["SKILL.md", toSkill(TOP, "USD")]);
-  expect(text).not.toContain("#sales");
+  expect(text).not.toContain("Maya");
 
   const load = async (content: string) => { await dialog(page).getByLabel("Skill file").setInputFiles({ name: "SKILL.md", mimeType: "text/markdown", buffer: Buffer.from(content) }); await button(page, "Open it").click(); };
   await button(page, "Load a file").click();
@@ -198,9 +193,6 @@ test("a downloaded file opens in the builder with its places still to pick, and 
   await expect(dialog(page).getByRole("alert")).toContainText("Groundroot doesn't know this step, so the file isn't loaded.");
   await load(text);
   await expect(dialog(page)).toBeHidden();
-  await button(page, "Save, switched off").click();
-  await expect(page.getByText("Pick a channel.")).toBeVisible();
-  await page.getByLabel("Where").last().selectOption({ label: "#sales" });
   await button(page, "Save, switched off").click();
   await expect(said(page)).toContainText("Saved.");
   expect(server.last("addAutomation").body).toEqual(TOP);

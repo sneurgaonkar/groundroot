@@ -56,7 +56,7 @@ export function finished(draft: Draft): Rule {
   });
   rule.steps.forEach((step, i) => {
     if (step.after !== null && !(step.after >= 1)) wrong[`steps.${i}.after`] = "Enter a number of days, such as 7.";
-    if (step.do === "note" && ((step.to.to === "channel" && !step.to.id) || (step.to.to === "person" && !step.to.id))) wrong[`steps.${i}.to`] = step.to.to === "channel" ? "Pick a channel." : "Pick someone.";
+    if (step.do === "note" && step.to.to === "person" && !step.to.id) wrong[`steps.${i}.to`] = "Pick someone.";
     if (step.do === "note" && !step.text.trim()) wrong[`steps.${i}.text`] = "Write something, or use the standard text.";
   });
   if (Object.keys(wrong).length > 0) throw checkFields(wrong);

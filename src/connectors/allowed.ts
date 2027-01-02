@@ -183,9 +183,9 @@ const ALLOWED = {
     ["GET", /^https:\/\/slack\.com\/api\/(users\.conversations|conversations\.history|users\.info)$/],
     ["POST", /^https:\/\/slack\.com\/api\/(auth\.test|chat\.postMessage)$/],
   ],
-  // The same token, for a note to a channel or to one person. It can't read a message. What each may hold is checked too: see onlyNotes.
+  // The same token, for a note to one person. It can't read a message or write in a channel. What each may hold is checked too: see onlyNotes.
   slack_notes: [
-    ["GET", /^https:\/\/slack\.com\/api\/(users\.conversations|users\.lookupByEmail)$/],
+    ["GET", /^https:\/\/slack\.com\/api\/users\.lookupByEmail$/],
     ["POST", /^https:\/\/slack\.com\/api\/(auth\.test|conversations\.open|chat\.postMessage)$/],
   ],
   // One address for every question, so what is asked is checked too: see onlySelects.
@@ -227,12 +227,11 @@ function onlyChannels({ pathname, searchParams }: URL, body: unknown): boolean {
 /** One person's private message and no group. Plain text, in which Slack finds no link, name or mention of its own. */
 const MESSAGE_TO_ONE = z.strictObject({ users: z.string().regex(PERSON_ID) });
 const MESSAGE = z.strictObject({
-  channel: z.string().refine((id) => CHANNEL_ID.test(id) || DIRECT_ID.test(id)), text: z.string().min(1).max(15_000).regex(/^[^<>]*$/),
+  channel: z.string().regex(DIRECT_ID), text: z.string().min(1).max(15_000).regex(/^[^<>]*$/),
   mrkdwn: z.literal(false), link_names: z.literal(false), unfurl_links: z.literal(false), unfurl_media: z.literal(false),
 });
 function onlyNotes({ pathname, search, searchParams }: URL, body: unknown): boolean {
   switch (pathname) {
-    case "/api/users.conversations": return searchParams.getAll("types").join("|") === "public_channel,private_channel";
     case "/api/users.lookupByEmail": return [...searchParams.keys()].join() === "email" && /^[^\s@]+@[\w.-]+$/.test(searchParams.get("email")!);
     case "/api/auth.test": return search === "" && Object.keys(body ?? {}).length === 0;
     case "/api/conversations.open": return search === "" && MESSAGE_TO_ONE.safeParse(body).success;

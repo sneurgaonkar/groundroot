@@ -247,7 +247,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Microsoft Teams, for notes | The webhook link of a workflow | Send a note to that one workflow, which posts to one channel |
-| Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. Send the notes of automations to a channel of the company's own or to a full member. [Decision 13](decisions/0013-reading-slack-channels.md) |
+| Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. Send the notes of automations to a full member, and never to a channel. [Decision 13](decisions/0013-reading-slack-channels.md) |
 | PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
 | Stripe | A [restricted key](https://docs.stripe.com/keys/restricted-api-keys) with six rights, all to read | Read customers, subscriptions, invoices, products, prices and coupons. Never cards, bank details or addresses |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |

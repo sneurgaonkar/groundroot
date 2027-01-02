@@ -1,16 +1,15 @@
-// Sends one note to a channel or to one person, with the token of the app that
-// an owner made for "Slack channels". Everyone who can get a note is checked
-// right before it leaves: a channel must be the company's own, and a person a
-// full member of this very Slack. A guest, a program, someone of another
-// company or a shared channel never gets one.
+// Sends one note to one person, with the token of the app that an owner made
+// for "Slack channels". Who gets it is checked right before it leaves: a full
+// member of this very Slack. A guest, a program or someone of another company
+// never gets one. A channel can have guests in it, so none can be picked.
 // https://docs.slack.dev/reference/methods/users.lookupByEmail
 // https://docs.slack.dev/reference/methods/conversations.open
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
 import { expectShape } from "../records.ts";
 import { plainText } from "../slack/index.ts";
-import { TryAgain, type Choice } from "../types.ts";
-import { askSlack, flag, listChannels } from "./call.ts";
+import { TryAgain } from "../types.ts";
+import { askSlack, flag } from "./call.ts";
 import { PERSON_ID, DIRECT_ID } from "./notice.ts";
 
 const ask = askSlack("slack_notes");
@@ -33,17 +32,10 @@ async function post(key: string, channel: string, text: string): Promise<void> {
     await ask(key, "chat.postMessage", { body: { channel, text: plainText(text), mrkdwn: false, link_names: false, unfurl_links: false, unfurl_media: false } });
   } catch (error) {
     if (error instanceof AppError && error.code === "tool_no_permission") throw new AppError("slack_note_right");
-    if (error instanceof AppError && error.code === "slack_not_in_channel") throw new AppError("slack_note_channel");
+    // The message to this person was closed or taken away since it was opened.
+    if (error instanceof AppError && error.code === "slack_not_in_channel") throw new AppError("slack_person_unknown");
     throw error;
   }
-}
-
-/** The channels a note can go to: those the app was invited to, without any that another company shares. */
-export const noteChannels = (key: string): Promise<Choice[]> => before(() => listChannels(key, ask));
-
-export async function noteToChannel(key: string, channel: string, text: string): Promise<void> {
-  if (!(await noteChannels(key)).some(({ id }) => id === channel)) throw new AppError("slack_note_channel");
-  await post(key, channel, text);
 }
 
 /** Who has this email in the company's own Slack. Throws when it is nobody, a guest, a program or someone of another company. Only a clear "no" from Slack counts. */

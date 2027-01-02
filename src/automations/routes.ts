@@ -2,7 +2,7 @@
 // run-rule.ts, and for those from before there were rules in run.ts.
 import { and, desc, eq, sql } from "drizzle-orm";
 import { mayEdit, personOf } from "../brain/person.ts";
-import { channelsForNotes, checkTeammate, connectedChat } from "../connectors/index.ts";
+import { checkTeammate, connectedChat } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { rule as ruleShape, type Rule } from "../core/api/automations.ts";
 import { auditInsert } from "../core/audit.ts";
@@ -181,7 +181,7 @@ function stepText(rule: Rule, step: Rule["steps"][number], found: Found, origin:
   return step.do === "question" ? questionFor(event) : step.do === "draft" ? `A new draft under Write. ${draftNote(event)}` : changeTitle(event);
 }
 
-/** Who would get a note, with the same checks as before a real one. Slack is asked about each person and for the channels once. */
+/** Who would get a note, with the same checks as before a real one. Slack is asked about each person once. */
 function whoGets(where: { env: Env; db: Db }, names: Names) {
   const asked = new Map<string, Promise<string | null>>();
   const once = (key: string, check: () => Promise<unknown>) => { if (!asked.has(key)) asked.set(key, check().then(() => null, wordsOf)); return asked.get(key)!; };
@@ -191,8 +191,7 @@ function whoGets(where: { env: Env; db: Db }, names: Names) {
       return await Promise.all(receivers.map(async ({ kind, ref }) => {
         if (kind === "channel") {
           const label = placeWords(to, rule.when, names).replace(/^(tell|post a note to) /, "");
-          const no = ["chat", "slack", "teams"].includes(ref) ? null : await once(ref, async () => { if (!(await channelsForNotes(where)).some(({ id }) => id === ref)) throw new AppError("slack_note_channel"); });
-          return no ? `Nobody: ${no}` : label;
+          return label;
         }
         const [person] = await where.db.select({ email: user.email }).from(user).where(eq(user.id, ref));
         const no = person ? await once(ref, () => checkTeammate(where, person.email)) : wordsOf(new AppError("automation_no_person"));

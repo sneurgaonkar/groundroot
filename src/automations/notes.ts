@@ -35,7 +35,7 @@ export const noteText = (when: Rule["when"], step: NoteStep, found: Found, origi
 
 /** Writes the note down for everyone who gets it. Returns what the page says until it is sent. Throws when it is for nobody. */
 export async function queueNote({ env, db, now, workspace }: JobContext, row: { id: string }, rule: Rule, step: NoteStep, found: Found, runKey: string, origin: string): Promise<string> {
-  // The morning message goes to the same place. A channel or a person that someone picked hears of it during the day.
+  // The morning message goes to the same place. A person that someone picked hears of it during the day.
   if (workspace.morningNote && isShared(step.to)) return HELD;
   const receivers = await receiversOf({ env, db }, step.to, found.ownerIds);
   const mutes = new Set((await db.select({ id: automationMutes.userId }).from(automationMutes).where(eq(automationMutes.automationId, row.id))).map(({ id }) => id));

@@ -152,7 +152,7 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
       "The author's email, to see whether they have an account here. Kept is only that account, or a one-way fingerprint",
       "Never read: direct messages, group messages, channels you didn't pick, replies in threads, files, and channels shared with another company. Left out: what guests and programs write",
       "It posts a fixed notice in each channel that is read, when you press the button",
-      "If an automation sends a note to a channel or a person, it posts that note there. For a person, it looks up who in your Slack has the email of their account here, and whether they are a full member. Guests, people of other companies and channels shared with them never get one",
+      "If an automation sends a note to a person, it posts that note to them. Before that, it looks up who in your Slack has the email of their account here, and whether they are a full member. Guests and people of other companies never get one",
     ],
     wider: "Whoever has the token can read every channel that the app was invited to, post there, write to people in your Slack, and read your member list with its email addresses. It can't read direct messages. To end the access for good, also delete the app in Slack.",
     sees: "It has the messages already. It sees that Groundroot asks for them, and gets the notices and the notes.",

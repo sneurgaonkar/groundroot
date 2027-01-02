@@ -85,7 +85,7 @@ function One({ row, onBuild }: { row: AutomationRow; onBuild: (what: string) => 
       {open === "versions" && <Versions row={row} onClose={() => setOpen(null)} />}
       {open === "file" && rule && (
         <Confirm title="Download as a file" yes="Download" busyLabel="Saving…" onClose={() => setOpen(null)} onYes={async () => saveText(SKILL_FILE, toSkill(rule, currency))}>
-          <p>It holds the whole automation as text, for another Groundroot or to keep. Channels, people, and the names of your stages, owners and sources aren't in it.</p>
+          <p>It holds the whole automation as text, for another Groundroot or to keep. People, and the names of your stages, owners and sources aren't in it.</p>
           <p>Its name and your own wording of the notes are. Read them before you share it.</p>
         </Confirm>
       )}

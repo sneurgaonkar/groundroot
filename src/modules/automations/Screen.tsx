@@ -90,7 +90,7 @@ function LoadFile({ onClose, onLoaded }: { onClose: () => void; onLoaded: (rule:
           throw new ApiFailure("bad_input", error.message, "Nothing was loaded. Ask whoever gave you the file, or build it here.");
         }
       }}>
-        <p>A file is only text. It can't do anything the builder can't. It opens there first, you pick channels and people, and it is off until you turn it on.</p>
+        <p>A file is only text. It can't do anything the builder can't. It opens there first, you pick people, and it is off until you turn it on.</p>
         <Field name="file" label="Skill file" type="file" accept=".md,text/markdown,text/plain" hint="A SKILL.md that someone downloaded from Groundroot." onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
       </Form>
     </Dialog>

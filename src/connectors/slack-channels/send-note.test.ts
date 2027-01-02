@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { env } from "cloudflare:workers";
-import { canPickPlace, channelsForNotes, checkTeammate, postToChannel, postToTeammate } from "../index.ts";
+import { canPickPlace, checkTeammate, postToTeammate } from "../index.ts";
 import { db, json, timeOut } from "../test-helpers.ts";
 import { MANIFEST_TEXT } from "./notice.ts";
-import { connectApp, HALF_SHARED, MARKETING, OLD, pretendSlack, SALES, SHARED } from "./test-kit.ts";
+import { connectApp, pretendSlack } from "./test-kit.ts";
 
 const where = { env, db };
 const code = (work: Promise<unknown>) => work.then(() => null, (error: { code: string }) => error.code);
@@ -12,29 +12,8 @@ const posts = (sent: { path: string }[]) => sent.filter(({ path }) => path === "
 test("without the app nothing can be picked, and nothing leaves", async () => {
   const { sent } = pretendSlack();
   expect(await canPickPlace(db)).toBe(false);
-  expect([await code(channelsForNotes(where)), await code(postToChannel(where, SALES, "x")), await code(postToTeammate(where, "owner@quillmere.example", "x"))]).toEqual(Array(3).fill("slack_note_off"));
+  expect(await code(postToTeammate(where, "owner@quillmere.example", "x"))).toBe("slack_note_off");
   expect(sent).toEqual([]);
-});
-
-test("a note goes to a channel of the company's own, and never to one that is shared, about to be, archived or unknown", async () => {
-  const { posted } = pretendSlack();
-  await connectApp();
-  expect(await canPickPlace(db)).toBe(true);
-  expect(await channelsForNotes(where)).toEqual([{ id: MARKETING, label: "#marketing (private)" }, { id: SALES, label: "#sales" }]);
-  for (const channel of [SHARED, HALF_SHARED, OLD, "C0UNKNOWN1", "D0OWNER001"]) expect(await code(postToChannel(where, channel, "x")), channel).toBe("slack_note_channel");
-  expect(posted).toEqual([]);
-  await postToChannel(where, SALES, "A <deal> & <!channel> went quiet.");
-  expect(posted).toEqual([{ to: SALES, text: "A &lt;deal&gt; &amp; &lt;!channel&gt; went quiet." }]);
-});
-
-test("a channel that another company joined since gets nothing any more: it is looked up before every note", async () => {
-  const channels = [{ id: SALES, name: "sales", is_ext_shared: false }];
-  const { posted } = pretendSlack({ channels });
-  await connectApp();
-  await postToChannel(where, SALES, "One");
-  channels[0]!.is_ext_shared = true;
-  expect(await code(postToChannel(where, SALES, "Two"))).toBe("slack_note_channel");
-  expect(posted).toHaveLength(1);
 });
 
 test("a direct message goes to a full member, and never to a guest, a program, someone who left or someone of another company", async () => {
@@ -50,8 +29,8 @@ test("a direct message goes to a full member, and never to a guest, a program, s
   expect(sent.some(({ path }) => path === "/api/conversations.open")).toBe(false);
   await checkTeammate(where, "owner@quillmere.example");
   expect(posted).toEqual([]);
-  await postToTeammate(where, "owner@quillmere.example", "One of your deals went quiet.");
-  expect(posted).toEqual([{ to: "D0OWNER001", text: "One of your deals went quiet." }]);
+  await postToTeammate(where, "owner@quillmere.example", "A <deal> & <!channel> went quiet.");
+  expect(posted).toEqual([{ to: "D0OWNER001", text: "A &lt;deal&gt; &amp; &lt;!channel&gt; went quiet." }]);
 });
 
 test("a missing right, a full line and no answer each say what they are, and no note is sent twice", async () => {
@@ -59,7 +38,7 @@ test("a missing right, a full line and no answer each say what they are, and no 
   const answer = (path: string, error: string) => pretendSlack({ fail: (sent) => (sent.path === path ? json({ ok: false, error }) : undefined) });
   for (const [path, error, said] of [
     ["/api/conversations.open", "missing_scope", "slack_note_right"], ["/api/users.lookupByEmail", "missing_scope", "slack_note_right"], ["/api/chat.postMessage", "missing_scope", "slack_note_right"],
-    ["/api/conversations.open", "user_disabled", "slack_person_unknown"], ["/api/chat.postMessage", "token_revoked", "tool_signed_out"], ["/api/chat.postMessage", "rate_limited", "tool_slow_down"], ["/api/chat.postMessage", "is_archived", "slack_note_channel"],
+    ["/api/conversations.open", "user_disabled", "slack_person_unknown"], ["/api/chat.postMessage", "token_revoked", "tool_signed_out"], ["/api/chat.postMessage", "rate_limited", "tool_slow_down"], ["/api/chat.postMessage", "is_archived", "slack_person_unknown"],
   ] as const) {
     const { sent } = answer(path, error);
     expect(await code(postToTeammate(where, "owner@quillmere.example", "x")), `${path} ${error}`).toBe(said);

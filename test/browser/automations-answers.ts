@@ -10,16 +10,16 @@ export const automationsModule = { ...homeModule, name: "automations", title: "A
 export const AS_OWNER: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, automationsModule] };
 export const AS_READER: Returns<"session"> = { ...READER, modules: [homeModule, automationsModule] };
 export const PLACES: Returns<"automationPlaces"> = {
-  chats: ["slack"], app: true, channels: [{ id: "C0SALES001", label: "#sales" }, { id: "G0MARKET01", label: "#marketing (private)" }],
-  people: [{ id: "u1", name: "Maya Okafor" }, { id: "u2", name: "Dev Kowalczyk" }], sources: ["Referral", "Website"], industries: ["Clinics"], problem: null,
+  chats: ["slack"], app: true,
+  people: [{ id: "u1", name: "Maya Okafor" }, { id: "u2", name: "Dev Kowalczyk" }], sources: ["Referral", "Website"], industries: ["Clinics"],
 };
-export const TOP: Rule = { ...READY[0].rule, steps: READY[0].rule.steps.map((step) => (step.do === "note" && step.to.to === "channel" ? { ...step, to: { to: "channel", id: "C0SALES001", label: "#sales" } } : step)) };
+export const TOP: Rule = READY[0].rule;
 const WEEKLY = READY.find(({ id }) => id === "weekly-list")!.rule;
 export const NONE: Body = {
   automations: [], yours: [], slack: true, contact: true, currency: "USD",
   lists: { stages: [{ id: "s1", name: "Demo", pipeline: "New business" }, { id: "s2", name: "Contract", pipeline: "New business" }], pipelines: [{ id: "p1", name: "New business" }], owners: [{ id: "o1", name: "Maya Okafor" }, { id: "o2", name: "Dev Kowalczyk" }], people: PLACES.people },
 };
-const SAYS = "When a deal has had no email, call or meeting for 14 days, and none is booked, and the amount is $10,000 or more, send the deal's owner a direct message in Slack. Then, 7 days later, if it's still true, tell #sales in Slack.";
+const SAYS = "When a deal has had no email, call or meeting for 14 days, and none is booked, and the amount is $10,000 or more, send the deal's owner a direct message in Slack. Then, 7 days later, if it's still true, post a note to Slack.";
 export const ROW: AutomationRow = {
   id: "a1", on: true, by: "Dev Kowalczyk", title: TOP.title, sentence: SAYS, rule: TOP, old: false, total: 3, later: 1,
   runs: [
@@ -38,8 +38,8 @@ export const SOME: Body = {
 };
 export const TRIED: Returns<"tryAutomation"> = {
   total: 2, blind: false, examples: [
-    { at: "2027-02-20T15:00:00.000Z", steps: [{ after: null, text: "An open deal of $30,000 has had no contact for 14 days. https://hub.example/m/accounts?company=c1", to: ["Maya Okafor, as a direct message"] }, { after: 7, text: "An open deal of $30,000 has had no contact for 14 days. https://hub.example/m/accounts?company=c1", to: ["#sales in Slack"] }] },
-    { at: "2027-02-11T15:00:00.000Z", steps: [{ after: null, text: "An open deal of $12,500 has had no contact for 14 days. https://hub.example/m/accounts?company=c2", to: ["Nobody: Your CRM names no owner for this one, so nobody got the note."] }, { after: 7, text: "An open deal of $12,500 has had no contact for 14 days. https://hub.example/m/accounts?company=c2", to: ["#sales in Slack"] }] },
+    { at: "2027-02-20T15:00:00.000Z", steps: [{ after: null, text: "An open deal of $30,000 has had no contact for 14 days. https://hub.example/m/accounts?company=c1", to: ["Maya Okafor, as a direct message"] }, { after: 7, text: "An open deal of $30,000 has had no contact for 14 days. https://hub.example/m/accounts?company=c1", to: ["Slack"] }] },
+    { at: "2027-02-11T15:00:00.000Z", steps: [{ after: null, text: "An open deal of $12,500 has had no contact for 14 days. https://hub.example/m/accounts?company=c2", to: ["Nobody: Your CRM names no owner for this one, so nobody got the note."] }, { after: 7, text: "An open deal of $12,500 has had no contact for 14 days. https://hub.example/m/accounts?company=c2", to: ["Slack"] }] },
   ],
 };
 export const VERSIONS: Returns<"automationVersions"> = { versions: [{ version: 2, at: "2027-02-25T15:00:00.000Z", by: "Maya Okafor", title: TOP.title, sentence: SAYS }, { version: 1, at: "2027-02-01T15:00:00.000Z", by: "Dev Kowalczyk", title: TOP.title, sentence: SAYS.replace("14 days", "21 days") }] };

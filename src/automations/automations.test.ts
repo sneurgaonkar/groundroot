@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import { loadSample } from "../../sample/load.ts";
-import { SALES, SHARED, connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
+import { connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import { openDecision } from "../brain/decisions.ts";
 import { TryAgain } from "../connectors/types.ts";
@@ -336,7 +336,7 @@ describe("when something goes wrong", () => {
   });
 });
 
-describe("a channel or a person of your choice", () => {
+describe("a person of your choice", () => {
   const owned = async () => {
     await db.insert(owners).values({ id: "crm-owner", sourceId: "s1", externalId: "o1", name: "Maya", emailHash: await emailFingerprint(env.ENCRYPTION_SECRET, "owner@quillmere.example") });
     await happen.deal_stale();
@@ -369,7 +369,6 @@ describe("a channel or a person of your choice", () => {
     ["a deal without an owner", { to: "owner" }, () => happen.deal_stale(), "automation_no_owner"],
     ["an owner who has no account here", { to: "owner" }, async () => { await owned(); await db.update(owners).set({ emailHash: "other" }); }, "automation_owner_unknown"],
     ["someone who left", { to: "person", id: "person-gone" }, () => happen.deal_stale(), "automation_no_person"],
-    ["a channel shared with another company", { to: "channel", id: SHARED, label: "#shared" }, () => happen.deal_stale(), "slack_note_channel"],
   ])("%s: nobody gets it, and the page says why", async (_what, place, before, code) => {
     const slack = pretendSlack();
     await connectApp();
@@ -383,11 +382,11 @@ describe("a channel or a person of your choice", () => {
   test("without the Slack app everything goes on as before, and the page offers only the chat", async () => {
     await happen.deal_stale();
     await on(rule("deal_stale"), "old");
-    await to({ to: "channel", id: SALES, label: "#sales" });
+    await to({ to: "person", id: "person-owner" });
     await run();
     expect(posted).toHaveLength(1);
     expect((await db.select().from(automationRuns)).map(({ automationId, errorCode }) => [automationId, errorCode]).sort()).toEqual([["a1", "slack_note_off"], ["old", null]]);
-    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: false, channels: [], problem: null, people: [{ name: "Maya" }, { name: "Maya" }, { name: "Maya" }] });
+    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: false, people: [{ name: "Maya" }, { name: "Maya" }, { name: "Maya" }] });
   });
 });
 

@@ -22,7 +22,6 @@ export const WITH_AMOUNT: readonly Trigger[] = ["deal_stale", "deal_pushed"];
  */
 export const place = z.discriminatedUnion("to", [
   z.object({ to: z.enum(["chat", "slack", "teams"]) }),
-  z.object({ to: z.literal("channel"), id: z.string().regex(/^[CG][A-Z0-9]{2,30}$/), label: z.string().max(120).default("") }),
   z.object({ to: z.literal("owner") }),
   z.object({ to: z.literal("person"), id: z.string().min(1).max(60) }),
   z.object({ to: z.literal("role"), role: z.enum(["owner", "editor", "reader"]) }),
@@ -135,7 +134,6 @@ export type Rule = z.output<typeof rule>;
 
 const ALL = ["owner", "editor", "reader"] as const, EDITORS = ["owner", "editor"] as const;
 const ok = z.object({ ok: z.literal(true) });
-const problem = z.object({ what: z.string(), next: z.string() });
 export const automationsApi = {
   /** A new one is off until someone turns it on. */
   addAutomation: { method: "POST", path: "/api/automations", access: EDITORS, body: rule, returns: z.object({ id: z.string() }) },
@@ -148,9 +146,9 @@ export const automationsApi = {
   restoreAutomation: { method: "POST", path: "/api/automations/:id/versions/:version", access: EDITORS, returns: ok },
   /** For oneself only. */
   muteAutomation: { method: "POST", path: "/api/automations/:id/mute", access: ALL, body: z.object({ muted: z.boolean() }), returns: ok },
-  /** Where a note can go, and what a condition can name. `app`: there is a Slack app that can write to a channel or a person. `problem`: why its channels aren't listed. */
+  /** Where a note can go, and what a condition can name. `app`: there is a Slack app that can write to a person. */
   automationPlaces: { method: "GET", path: "/api/automation-places", access: EDITORS, returns: z.object({
-    chats: z.array(chatTool), app: z.boolean(), channels: z.array(z.object({ id: z.string(), label: z.string() })), people: z.array(z.object({ id: z.string(), name: z.string() })), problem: problem.nullable(),
+    chats: z.array(chatTool), app: z.boolean(), people: z.array(z.object({ id: z.string(), name: z.string() })),
     sources: z.array(z.string()), industries: z.array(z.string()),
   }) },
   /** What it would have done in the last 30 days, with the sample company too. Nothing is sent or saved. */

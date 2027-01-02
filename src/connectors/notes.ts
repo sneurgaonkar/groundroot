@@ -8,10 +8,10 @@ import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
 import { attempts, sources } from "../db/schema.ts";
 import { openSettings } from "./settings.ts";
-import { fullMember, noteChannels, noteToChannel, noteToPerson } from "./slack-channels/send-note.ts";
+import { fullMember, noteToPerson } from "./slack-channels/send-note.ts";
 import { postMessage, STOPS_NOTES } from "./slack/index.ts";
 import { postToTeams, STOPS_TEAMS } from "./teams/index.ts";
-import { TryAgain, type Choice, type SourceRow } from "./types.ts";
+import { TryAgain, type SourceRow } from "./types.ts";
 
 const POST: Record<ChatTool, { post: (address: string | undefined, text: string) => Promise<void>; stops: readonly string[] }> = {
   slack: { post: postMessage, stops: STOPS_NOTES }, teams: { post: postToTeams, stops: STOPS_TEAMS },
@@ -82,10 +82,10 @@ async function postTo(env: Env, db: Db, source: SourceRow, text: string): Promis
   }
 }
 
-// --- A channel or a person of your choice ---
+// --- A person of your choice ---
 
 const withApp = and(eq(sources.kind, "slack_channels"), eq(sources.route, "direct"), isNotNull(sources.secretEncrypted));
-/** Is there a Slack app that may write to a channel or a person? Its token works for that before any channel is picked to be read, too. */
+/** Is there a Slack app that may write to a person? Its token works for that before any channel is picked to be read, too. */
 export async function canPickPlace(db: Db): Promise<boolean> {
   const [row] = await db.select({ id: sources.id }).from(sources).where(withApp).limit(1);
   return row !== undefined;
@@ -98,10 +98,7 @@ async function appKey({ env, db }: { env: Env; db: Db }): Promise<string> {
   return key;
 }
 type Where = { env: Env; db: Db };
-/** The channels to pick from. */
-export const channelsForNotes = async (where: Where): Promise<Choice[]> => noteChannels(await appKey(where));
 /** Throws, with what to do, when a note to this teammate would be refused. It sends them nothing. */
 export const checkTeammate = async (where: Where, email: string): Promise<void> => void await fullMember(await appKey(where), email);
 /** Both look first at who would get it, every time. Neither tries again by itself. */
-export const postToChannel = async (where: Where, channel: string, text: string): Promise<void> => noteToChannel(await appKey(where), channel, text);
 export const postToTeammate = async (where: Where, email: string, text: string): Promise<void> => noteToPerson(await appKey(where), email, text);

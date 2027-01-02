@@ -29,13 +29,13 @@ Owners and editors can do this.
 
 1. In the list, open **More**.
 2. Press **Earlier versions** to bring one back, or **Download** to get it as a file.
-3. To use such a file, press **Load a file**. You pick channels and people again.
+3. To use such a file, press **Load a file**. You pick people again.
 
 ## Good to know
 
 - Notes go out on working days from 9 to 5, and several become one message.
 - A note names a deal or a company only if someone ticked that. The form says who will see it.
-- To write to a person or pick a channel, an owner connects Slack channels first.
+- To write to a person, an owner connects Slack channels first.
 - An automation can't change your CRM and never writes to a customer.
 - It uses no AI.
 

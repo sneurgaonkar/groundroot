@@ -262,18 +262,18 @@ test("a post in a Slack channel can only be the one notice, and never goes to a 
   expect(await post(right)).toBeNull();
 });
 
-test("a note by the Slack app goes to one channel or one person, as plain text that mentions nobody", async () => {
+test("a note by the Slack app goes to one person and never to a channel, as plain text that mentions nobody", async () => {
   const sent = answerWith(() => json({ ok: true }));
   const ask = (method: string, body: object) => send("slack_notes", `https://slack.com/api/${method}`, { method: "POST", key: "made-up", body }).then(() => null, (error: unknown) => (error as { code: string }).code);
-  const right = { channel: "C0PRODUCT1", text: "A deal went quiet.", mrkdwn: false, link_names: false, unfurl_links: false, unfurl_media: false };
+  const right = { channel: "D0PRIVATE1", text: "A deal went quiet.", mrkdwn: false, link_names: false, unfurl_links: false, unfurl_media: false };
   for (const change of [
-    { channel: "#general" }, { channel: "U0SOMEONE1" }, { channel: "C0PRODUCT1,C0OTHER001" }, { channel: undefined }, { text: "Hello <!channel>" }, { text: "Hello <@U0SOMEONE1>" }, { text: "" }, { text: undefined }, { text: "x".repeat(15_001) },
+    { channel: "#general" }, { channel: "C0PRODUCT1" }, { channel: "G0GROUP001" }, { channel: "U0SOMEONE1" }, { channel: "C0PRODUCT1,C0OTHER001" }, { channel: undefined }, { text: "Hello <!channel>" }, { text: "Hello <@U0SOMEONE1>" }, { text: "" }, { text: undefined }, { text: "x".repeat(15_001) },
     { mrkdwn: true }, { mrkdwn: undefined }, { link_names: true }, { unfurl_links: true }, { blocks: [] }, { attachments: [] }, { thread_ts: "1" }, { username: "Someone" }, { icon_url: "https://evil.example/x.png" }, { as_user: true }, { reply_broadcast: false },
   ]) expect(await ask("chat.postMessage", { ...right, ...change }), JSON.stringify(change).slice(0, 80)).toBe("tool_action_refused");
   // Never a group, and never a conversation that is there already.
   for (const body of [{}, { users: "U0SOMEONE1,U0SOMEONE2" }, { users: ["U0SOMEONE1"] }, { users: "dana@quillmere.example" }, { channel: "G0GROUP001" }, { users: "U0SOMEONE1", channel: "G0GROUP001" }, { users: "U0SOMEONE1", return_im: true }]) expect(await ask("conversations.open", body), JSON.stringify(body)).toBe("tool_action_refused");
   expect(sent).toEqual([]);
-  expect([await ask("chat.postMessage", right), await ask("chat.postMessage", { ...right, channel: "D0PRIVATE1" }), await ask("conversations.open", { users: "U0SOMEONE1" })]).toEqual([null, null, null]);
+  expect([await ask("chat.postMessage", right), await ask("conversations.open", { users: "U0SOMEONE1" })]).toEqual([null, null]);
 });
 
 test("a note to Teams can only be text and links in one card", async () => {

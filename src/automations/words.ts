@@ -28,7 +28,6 @@ const ROLE = { owner: "owner", editor: "editor", reader: "reader" } as const;
 /** The place in the sentence that is saved. It names no person, because that name could change. */
 export function toPlace(to: Place): string {
   switch (to.to) {
-    case "channel": return `post a note to ${to.label || "a channel"} in Slack`;
     case "owner": return "send the deal's owner a direct message in Slack";
     case "person": return "send one person a direct message in Slack";
     case "role": return `send every ${ROLE[to.role]} here a direct message in Slack`;
@@ -111,7 +110,6 @@ function onlyWords(only: readonly Condition[], names: Names): string {
 /** Where a note goes, for a screen. `about` decides whose owner it is. */
 export function placeWords(to: Place, when: When, names: Names): string {
   switch (to.to) {
-    case "channel": return to.id ? `tell ${to.label || "a channel"} in Slack` : "tell a channel in Slack (pick one)";
     case "owner": return when === "quiet_list" ? "send each owner their own, as a direct message in Slack" : when === "guest_missed" ? "send whoever held it a direct message in Slack" : when === "lead_waiting" ? "send the lead's owner a direct message in Slack" : "send the deal's owner a direct message in Slack";
     case "person": return `send ${to.id ? names.person(to.id) : "someone (pick who)"} a direct message in Slack`;
     case "role": return `send every ${ROLE[to.role]} here a direct message in Slack`;

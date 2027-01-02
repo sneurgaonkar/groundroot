@@ -87,7 +87,7 @@ async function runOne(context: JobContext, row: Row, automation: AutomationInput
 async function act({ db, env, now, workspace }: JobContext, { when, then, names, to }: AutomationInput, event: Happened, post: Post, origin: string | null): Promise<string | null> {
   try {
     if (then === "slack_note") {
-      // The morning message goes to the same place as these. A channel or a person that someone picked hears of it at once.
+      // The morning message goes to the same place as these. A person that someone picked hears of it at once.
       if (workspace.morningNote && isShared(to)) return HELD;
       return await sendAll({ env, db }, await receiversOf({ env, db }, to, event.ownerIds ?? []), noteFor(event, names, origin), post);
     }

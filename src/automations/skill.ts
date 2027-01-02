@@ -1,6 +1,6 @@
 // An automation as a skill file (SKILL.md): plain text that a person can read,
 // share and load into another Groundroot. The builder and the file are two
-// views of the same rule. Which channel, which person, and the names of
+// views of the same rule. Which person, and the names of
 // stages, pipelines, owners, sources and industries stay out of it, and are
 // picked again after loading.
 //
@@ -9,7 +9,7 @@
 // kind of file has the same outside: `openSkill` reads the front matter and
 // the sections. Routines and plays (#147 part 3, #126) get a kind of their own
 // beside "automation-1", with their own sections.
-import { ABOUTS, EVENTS, MOVES, ONE_OF, rule as ruleShape, WHENS, type Condition, type Place, type Rule, type Step } from "../core/api/automations.ts";
+import { ABOUTS, EVENTS, MOVES, ONE_OF, rule as ruleShape, WHENS, type Condition, type Place, type Rule } from "../core/api/automations.ts";
 import { PICK, ruleSentence, WEEKDAYS, type Names } from "./words.ts";
 
 export const SKILL_FILE = "SKILL.md";
@@ -22,7 +22,7 @@ export class SkillProblem extends Error {
 }
 
 const ABOUT_LINE: Record<Condition["about"], string> = { stage: "Stage", pipeline: "Pipeline", owner: "Owner", source: "Source", industry: "Industry", amount_from: "Amount at least", amount_to: "Amount at most", quiet: "Days without contact" };
-const PLACE_LINE: Record<Exclude<Place["to"], "role">, string> = { chat: "the team's chat", slack: "Slack", teams: "Teams", channel: `a channel ${PICK_ONE}`, owner: "its owner", person: `a person ${PICK_ONE}` };
+const PLACE_LINE: Record<Exclude<Place["to"], "role">, string> = { chat: "the team's chat", slack: "Slack", teams: "Teams", owner: "its owner", person: `a person ${PICK_ONE}` };
 const placeLine = (to: Place) => (to.to === "role" ? `everyone with the role ${to.role}` : PLACE_LINE[to.to]);
 const STEP_LINE = { question: "Ask the team what to do", draft: "Start a draft", change: "Add a line to the list of changes" } as const;
 const READS: Record<"contact" | "deal" | "lead" | "said" | "none", string> = {
@@ -32,7 +32,6 @@ const READS: Record<"contact" | "deal" | "lead" | "said" | "none", string> = {
 const NOBODY: Names = { currency: "USD", stage: () => "", pipeline: () => "", owner: () => "", person: () => "one person", chat: "the team's chat" };
 const withoutNames = (rule: Rule): Omit<Rule, "title"> => ({
   ...rule, only: rule.only.map((one) => ((ONE_OF as readonly string[]).includes(one.about) ? { ...one, is: "" } as Condition : one)),
-  steps: rule.steps.map((step): Step => (step.do === "note" && step.to.to === "channel" ? { ...step, to: { to: "channel", id: "x", label: "a channel" } } : step)),
 });
 
 export function toSkill(rule: Rule, currency: string): string {
@@ -83,7 +82,7 @@ const PARTS = ["When to use it", "When it runs", "Only if", "What it may read", 
 const reverse = <T extends string>(table: Record<T, string>, said: string): T | undefined => (Object.keys(table) as T[]).find((key) => table[key] === said);
 const unknown = (line: Line, what: string) => new SkillProblem(line.n, `Groundroot doesn't know this ${what}, so the file isn't loaded.`);
 
-/** The rule in a file. What has to be picked is empty: a channel or person without an ID, and a condition without a value. It is never complete by itself, so the builder always opens first. */
+/** The rule in a file. What has to be picked is empty: a person without an ID, and a condition without a value. It is never complete by itself, so the builder always opens first. */
 export function fromSkill(text: string): Rule {
   const { kind, title, sections } = openSkill(text);
   if (kind !== KIND) throw new SkillProblem(null, "This is another kind of skill, or it is from a newer version of Groundroot. This version can't load it.");
@@ -126,7 +125,7 @@ export function fromSkill(text: string): Rule {
     rule.steps.push({ do: "note", after, to: place, text: "", names });
   }
   // The same rules as for the builder, with the gaps filled for the moment.
-  const whole = ruleShape.safeParse({ ...rule, only: rule.only.map((one) => ("is" in one ? { ...one, is: "x" } : one)), steps: rule.steps.map((step) => (step.do !== "note" ? step : { ...step, to: step.to.to === "channel" ? { to: "channel", id: "C0PICKONE" } : step.to.to === "person" ? { to: "person", id: "x" } : step.to })) });
+  const whole = ruleShape.safeParse({ ...rule, only: rule.only.map((one) => ("is" in one ? { ...one, is: "x" } : one)), steps: rule.steps.map((step) => (step.do !== "note" ? step : { ...step, to: step.to.to === "person" ? { to: "person", id: "x" } : step.to })) });
   if (!whole.success) throw new SkillProblem(null, `This can't be an automation. ${whole.error.issues[0]!.message}`);
   return rule;
 }
@@ -134,5 +133,5 @@ function placeOf(said: string): Place | undefined {
   const role = /^everyone with the role (owner|editor|reader)$/.exec(said)?.[1];
   if (role) return { to: "role", role: role as "owner" };
   const to = reverse(PLACE_LINE, said);
-  return to === undefined ? undefined : to === "channel" ? { to, id: "", label: "" } : to === "person" ? { to, id: "" } : { to };
+  return to === undefined ? undefined : to === "person" ? { to, id: "" } : { to };
 }
