@@ -18,6 +18,10 @@ curl -fsSL https://raw.githubusercontent.com/sneurgaonkar/groundroot/main/instal
 
 [Install](docs/install.md) has each step. Run the same line again to upgrade. A Deploy button, for people who don't want a terminal, comes once a full install with it has passed on a clean account.
 
+## Ask it from your own AI assistant
+
+Connect Claude, ChatGPT or another assistant to your Groundroot, and ask it "How many new leads did we get last week?" or "What should I know before today's meetings?". You sign in once and press **Allow**. It reads what you may read, and can't change anything. An owner turns this on first. It is built to what each maker says, and nobody has tried it with a real account yet. [How to connect, and ten questions to start with](docs/assistant.md).
+
 ## How to help now
 
 What helps most right now:
@@ -86,7 +90,7 @@ week.
 - [Follow-ups](docs/follow-ups.md): who waits to hear from you
 - [Bring in your calls](docs/calls.md): consent, matching, and how long they stay
 - [Ask a question, and what the AI may do](docs/ask.md)
-- [Connect your own AI assistant, such as Claude](docs/assistant.md)
+- [Connect your own AI assistant, such as Claude or ChatGPT](docs/assistant.md): sign in once, and ask it about your numbers
 - [Clean up your CRM, and automations](docs/clean-up.md)
 - [Write first drafts from your facts](docs/write.md)
 - [What customers say on calls](docs/voices.md)

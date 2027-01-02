@@ -24,6 +24,7 @@ export function readOptions(args) {
     const [name, value] = [args[i], args[i + 1]];
     if (name === "--yes") options.yes = true;
     else if (name === "--no-docs") options.docs = null;
+    else if (name === "--only-this-address") options.onlyThisAddress = true;
     else if (name === "--region" && value && !value.startsWith("--")) {
       options.region = readRegion(value);
       if (options.region === undefined) throw new DeployError(`The installer doesn't know the region "${value}". Use one of these, in quotes: ${CHOICES.join(" / ")}.`);
@@ -33,7 +34,7 @@ export function readOptions(args) {
       if (!host) throw new DeployError(`"${value}" isn't an address we can use. Type it like groundroot.example.com, or "free" for one from Cloudflare.`);
       options[name.slice(2)] = host;
       i++;
-    } else throw new DeployError(`The installer doesn't know "${name}". It knows --yes, --region, --domain, --docs and --no-docs. --domain and --docs need an address, or "free".`);
+    } else throw new DeployError(`The installer doesn't know "${name}". It knows --yes, --region, --domain, --only-this-address, --docs and --no-docs. --domain and --docs need an address, or "free".`);
   }
   return options;
 }
@@ -170,9 +171,12 @@ export async function install({ root, home, options = { yes: false }, env, run, 
 
   // --- Online ---
   const tools = { root, run, fetch, resolver, sleep, say };
-  const { url, version, checked } = await parts.deploy({ ...tools, secrets: keys, region, domain: app.host, mayReplace: app.mayReplace });
+  // After a move, links and assistants still use the address from before. It works until someone says that it may go.
+  const older = options.onlyThisAddress ? [] : [...new Set([...(saved?.older ?? []), ...(saved?.domain ? [saved.domain] : [])])].filter((host) => host !== app.host);
+  const { url, version, checked } = await parts.deploy({ ...tools, secrets: keys, region, domain: app.host, older, mayReplace: app.mayReplace });
+  if (app.host && older.length > 0) say(`The app still answers at ${older.join(" and ")} too, until you run this again with --only-this-address. Each assistant that is connected there has to be connected again at the new address before that.`);
   if (saved?.domain && !app.host) say(`The app still answers at ${saved.domain} too. To stop that, open the Worker in Cloudflare, then Settings, Domains & Routes.`);
-  const keep = (docsChoice) => { writeFileSync(`${choicesFile}.new`, JSON.stringify({ account: account.id, domain: app.host, ...(docsChoice !== undefined && { docs: docsChoice }) }, null, 2)); renameSync(`${choicesFile}.new`, choicesFile); };
+  const keep = (docsChoice) => { writeFileSync(`${choicesFile}.new`, JSON.stringify({ account: account.id, domain: app.host, ...(older.length > 0 && { older }), ...(docsChoice !== undefined && { docs: docsChoice }) }, null, 2)); renameSync(`${choicesFile}.new`, choicesFile); };
   keep(docs ? before : null);
   let docsUrl = null, docsProblem = null;
   if (docs) {

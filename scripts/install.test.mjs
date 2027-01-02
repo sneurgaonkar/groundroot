@@ -35,8 +35,8 @@ function world(t, { accounts = ONE, signedIn = true, live = false, databases = [
         throw new Error(`unexpected: ${line}`);
       },
       parts: {
-        deploy: async ({ secrets, region, domain, mayReplace }) => {
-          state.app.push({ secrets, region, domain, mayReplace });
+        deploy: async ({ secrets, region, domain, older, mayReplace }) => {
+          state.app.push({ secrets, region, domain, older, mayReplace });
           state.databases.push("groundroot-db");
           if (appFail && state.app.length === 1) { state.live = true; throw new DeployError("The deploy failed."); }
           state.live = true;
@@ -77,6 +77,20 @@ test("a second run upgrades with the same keys and addresses, and asks once", as
   assert.equal(state.app[1].domain, "groundroot.example.com");
   assert.deepEqual(state.docs.map(({ domain }) => domain), [null, null]);
   assert.doesNotMatch(last(), /setup code/);
+});
+
+test("after a move the old address keeps working, until someone says that it may go", async (t) => {
+  const { state, go } = world(t);
+  await go({ yes: true, domain: "groundroot.example.com" });
+  await go({ yes: true, domain: "hub.example.com" });
+  assert.match(state.said.at(-2), /still answers at groundroot\.example\.com too/);
+  // An upgrade in between forgets nothing.
+  await go({ yes: true });
+  await go({ ...readOptions(["--yes", "--only-this-address"]) });
+  await go({ yes: true });
+  assert.deepEqual(state.app.map(({ domain, older }) => [domain, older]), [
+    ["groundroot.example.com", []], ["hub.example.com", ["groundroot.example.com"]], ["hub.example.com", ["groundroot.example.com"]], ["hub.example.com", []], ["hub.example.com", []],
+  ]);
 });
 
 test("with --yes nobody is asked, and no docs are made public unless the command says so", async (t) => {

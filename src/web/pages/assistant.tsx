@@ -1,15 +1,17 @@
-// Someone's own AI assistant: the owner's yes, personal keys, and how to connect.
-import { useId, useRef, useState, type ReactNode } from "react";
-import { KEY_DAYS, MCP_PATH } from "../../core/api/assistant.ts";
+// Someone's own AI assistant: the owner's yes, how to connect, who is connected, and personal keys.
+import { useState, type ReactNode } from "react";
+import { KEY_DAYS } from "../../core/api/assistant.ts";
 import type { Returns } from "../../core/contract.ts";
 import { call } from "../api.ts";
+import { CopyField } from "../copy-field.tsx";
+import { address, knock } from "../door.ts";
 import { Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { dayOf, when } from "../format.ts";
 import { Icon } from "../icons.tsx";
-import { Button, Confirm, Dialog, Empty, focusTitle, Load, PageHead, Section } from "../parts.tsx";
+import { Button, Confirm, Dialog, Empty, ErrorNote, focusTitle, Load, PageHead, Section } from "../parts.tsx";
 import { CanRead } from "../reads.tsx";
 import { useSignedIn } from "../session.tsx";
-import { useLoad } from "../use.ts";
+import { useAction, useLoad } from "../use.ts";
 
 type View = Returns<"assistant">;
 type Key = View["keys"][number] & { person?: string };
@@ -22,20 +24,18 @@ export default function AssistantPage() {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const done = async (message: string) => { say(message); await view.reload(); setTimeout(focusTitle); };
-  const turn = async (on: boolean) => { await call("switchAssistant", { body: { on } }); await done(on ? "AI assistants are on. Now make a key for yours." : "AI assistants are off. No key works until you turn them on again."); };
+  const turn = async (on: boolean) => { await call("switchAssistant", { body: { on } }); await done(on ? "AI assistants are on. Now connect yours." : "AI assistants are off. None can read anything until you turn them on again."); };
   return (
     <>
-      <PageHead title="Your AI assistant" lead="Ask Claude, Cursor or another assistant about your numbers, facts, quotes and accounts. It reads what you can read here, and can't change anything.">
-        {view.data?.on && <Button kind="main" onClick={() => setOpen({ kind: "make" })}>Make a key</Button>}
-      </PageHead>
+      <PageHead title="Your AI assistant" lead="Ask Claude, ChatGPT or another assistant about your numbers, facts, quotes and accounts. It reads what you can read here, and can't change anything." />
       <Load from={view} name="your AI assistant">
-        {(data) => <Body data={data} open={setOpen} />}
+        {(data) => <Body data={data} open={setOpen} reload={view.reload} />}
       </Load>
 
       {open?.kind === "make" && <MakeKey onClose={close} onMade={() => void view.reload()} />}
       {open?.kind === "on" && (
         <Confirm title="Turn on AI assistants?" yes="Turn them on" busyLabel="Turning on…" onClose={close} onYes={() => turn(true)}>
-          <p>Everyone here can then make a key for an assistant of their own. What they ask it for goes to the company behind that assistant, such as Anthropic or OpenAI. That can include what customers said, and names of companies.</p>
+          <p>Everyone here can then connect an assistant of their own. What they ask it for goes to the company behind that assistant, such as Anthropic or OpenAI. That can include what customers said, and names of companies.</p>
           <p>Only turn this on if your company lets people use those assistants with its data. You can turn it off at any time.</p>
         </Confirm>
       )}
@@ -65,7 +65,7 @@ const Reads = () => (
   </Section>
 );
 
-function Body({ data: { on, keys, others, connected, othersConnected }, open }: { data: View; open: (what: Open) => void }) {
+function Body({ data: { on, keys, others, connected, othersConnected }, open, reload }: { data: View; open: (what: Open) => void; reload: () => Promise<unknown> }) {
   const { isOwner } = useSignedIn();
   return (
     <>
@@ -74,21 +74,21 @@ function Body({ data: { on, keys, others, connected, othersConnected }, open }: 
           Nobody's assistant can read anything until you turn this on for the workspace.
         </Empty>
       ) : (
-        <Empty icon="/assistant" title="AI assistants are off">An owner of this workspace can turn them on. After that, you make a key here and connect your assistant.</Empty>
+        <Empty icon="/assistant" title="AI assistants are off">An owner of this workspace can turn them on. After that, you connect yours here.</Empty>
       ))}
       <div className="columns">
         <div>
-          {connected.length > 0 && (
+          {on && <Connect reload={reload} />}
+          {(on || connected.length > 0) && (
             <Section title="Your connected assistants" id="connected" note="Each one reads as you. If you sign out everywhere, or change your password or two-step sign-in, they are all disconnected.">
-              <Programs programs={connected} open={open} />
+              {connected.length === 0 ? <p className="muted">None yet. Once you press Allow for one, it shows here.</p> : <Programs programs={connected} open={open} />}
             </Section>
           )}
           {(on || keys.length > 0) && (
-            <Section title="Your keys" id="keys" note="Each key lets one assistant read as you. If you sign out everywhere, or change your password or two-step sign-in, they all end.">
-              {keys.length === 0 ? <p className="muted">No keys yet. Make one, then connect your assistant below.</p> : <Keys keys={keys} open={open} />}
+            <Section title="Your keys" id="keys" note="Only for an assistant that can't sign in, such as Claude Code, Cursor or Codex. A key lets one assistant read as you, and ends when you sign out everywhere or change your password or two-step sign-in." aside={on && <Button onClick={() => open({ kind: "make" })}>Make a key</Button>}>
+              {keys.length === 0 ? <p className="muted">No keys. Most people don't need one.</p> : <Keys keys={keys} open={open} />}
             </Section>
           )}
-          {on && <Connect />}
           {othersConnected.length > 0 && (
             <Section title="Everyone else's connected assistants" id="others-connected">
               <Programs programs={othersConnected} open={open} />
@@ -181,64 +181,48 @@ function MakeKey({ onClose, onMade }: { onClose: () => void; onMade: () => void 
   );
 }
 
-function CopyField({ label, value, hint, main }: { label: string; value: string; hint?: string; main?: boolean }) {
-  const box = useRef<HTMLInputElement>(null);
-  const id = useId();
-  const [note, setNote] = useState("");
-  const copy = async () => {
-    box.current?.select();
-    try {
-      await navigator.clipboard.writeText(value);
-      setNote("Copied.");
-    } catch {
-      setNote("Your browser didn't allow copying. It is selected, so press Ctrl+C, or Command+C on a Mac.");
-    }
-  };
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <div className="with-button">
-        <input ref={box} id={id} type="text" readOnly value={value} onFocus={(event) => event.currentTarget.select()} aria-describedby={hint && `${id}-hint`} />
-        <Button kind={main ? "main" : "plain"} label={`Copy: ${label}`} onClick={() => void copy()}>Copy</Button>
-      </div>
-      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
-      <p role="status">{note}</p>
-    </div>
-  );
-}
-
-const address = () => `${location.origin}${MCP_PATH}`;
 const Code = ({ children }: { children: string }) => <pre className="snippet"><code>{children}</code></pre>;
 
-function Connect() {
+const TEST = "What can you read in Groundroot?";
+
+function Connect({ reload }: { reload: () => Promise<unknown> }) {
   const at = address();
-  // Checked in each maker's own help on Dec 30, 2026. See docs/assistant.md.
+  // Checked in each maker's own help on Jan 2, 2027. See docs/assistant.md.
   const clients: [name: string, steps: ReactNode[], after?: ReactNode][] = [
-    ["Claude, on the web or the desktop", [
-      <>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>, and choose <strong>Add custom connector</strong>.</>,
-      <>Give it the name Groundroot, and paste the address from above.</>,
-      <>As the way to sign in, choose <strong>API key</strong> and paste your key. Leave <strong>Authorization: Bearer</strong> as it is.</>,
-      <>No such choice? Choose <strong>No sign-in</strong>, open <strong>Request headers</strong>, pick <strong>authorization</strong>, and type the word Bearer, a space, then your key.</>,
-      <>In a chat, ask: “What can you read in Groundroot?”</>,
-    ], <p><strong>On a Team or Enterprise plan, don't use a personal key.</strong> There, one key is shared by everyone in your Claude organization, so they would all read with your role.</p>],
+    ["Claude", [
+      <>In Claude on the web or the desktop, open <strong>Customize</strong>, then <strong>Connectors</strong>. Press <strong>Add</strong>, then <strong>Add custom connector</strong>.</>,
+      <>Paste the address from above. Keep the way to sign in that Claude found, and press <strong>Add</strong>.</>,
+      <>Press <strong>Connect</strong>. A page of Groundroot opens. Check that it says <strong>claude.ai</strong>, then press <strong>Allow</strong>.</>,
+      <>In a chat, ask: “{TEST}” It works on your phone too from then on.</>,
+    ], <p><strong>On a Team or Enterprise plan,</strong> an owner of your Claude organization adds the address once, under <strong>Organization settings, Connectors</strong>. Then each of you presses <strong>Connect</strong> and signs in here, and gets answers for your own role. Nobody should choose API key there: everyone would read as one person.</p>],
+    ["ChatGPT", [
+      <>In ChatGPT on the web, open <strong>Plugins</strong>. Press the plus button, then <strong>Add custom MCP server</strong>.</>,
+      <>Type Groundroot as the name, paste the address from above under <strong>Connection</strong>, and choose <strong>OAuth</strong> as the way to sign in.</>,
+      <>Read ChatGPT's warning, tick the box and press <strong>Create as a plugin</strong>.</>,
+      <>A page of Groundroot opens. Check that it says <strong>chatgpt.com</strong>, then press <strong>Allow</strong>.</>,
+      <>In a new chat, type @, pick Groundroot, and ask: “{TEST}”</>,
+    ], <p>OpenAI names the Pro, Business, Enterprise and Edu plans for this. On Business, an admin or owner adds it, and each of you signs in here.</p>],
     ["Claude Code", [
+      <>Press <strong>Make a key</strong>, below.</>,
       <>Run this in your terminal, with your key in place of YOUR_KEY:<Code>{`claude mcp add --scope user --transport http groundroot ${at} --header "Authorization: Bearer YOUR_KEY"`}</Code></>,
       <>Start Claude Code and type <code>/mcp</code>. Groundroot shows as connected.</>,
     ]],
     ["Cursor", [
+      <>Press <strong>Make a key</strong>, below.</>,
       <>Open the file <code>.cursor/mcp.json</code> in your home folder. Make it if it isn't there.</>,
       <>Put this in it, with your key in place of YOUR_KEY:<Code>{JSON.stringify({ mcpServers: { groundroot: { url: at, headers: { Authorization: "Bearer YOUR_KEY" } } } }, null, 2)}</Code></>,
       <>If the file already lists other servers, add only the groundroot part to them. Then close Cursor and open it again.</>,
     ]],
     ["Codex", [
+      <>Press <strong>Make a key</strong>, below.</>,
       <>Add this to the file <code>.codex/config.toml</code> in your home folder:<Code>{`[mcp_servers.groundroot]\nurl = "${at}"\nbearer_token_env_var = "GROUNDROOT_KEY"`}</Code></>,
       <>Save your key in an environment variable named <code>GROUNDROOT_KEY</code>, then start Codex.</>,
     ]],
-    ["Another assistant", [<>It needs two things: a place for the address of a remote MCP server, and a place for a request header. The header is <code>Authorization</code>, and its value is the word Bearer, a space, then your key.</>]],
+    ["Another assistant", [<>Look for a place to add a custom connector or a remote MCP server, and paste the address. If it opens a page of Groundroot, sign in there. If it asks for a request header instead, make a key: the header is <code>Authorization</code>, and its value is the word Bearer, a space, then your key.</>]],
   ];
   return (
-    <Section title="Connect your assistant" id="connect" note="Make a key first. Then paste this address and your key into your assistant.">
-      <CopyField label="Address" value={at} />
+    <Section title="Connect your assistant" id="connect" note="Paste this address into your assistant. It then opens a page of Groundroot, where you press Allow.">
+      <CopyField label="Address" value={at} main />
       <div className="clients">
         {clients.map(([name, steps, after]) => (
           <details key={name} className="more">
@@ -250,8 +234,26 @@ function Connect() {
           </details>
         ))}
       </div>
-      <p><strong>ChatGPT can't connect yet.</strong> It only takes a sign-in that Groundroot doesn't offer, and has no place for a key.</p>
-      <p className="hint">Did it work? The key's “Last used” time, above, changes when your assistant connects.</p>
+      <p className="muted">We built this to what each maker says. Nobody has tried these with a real account yet, so a step may read a little differently.</p>
+      <Test reload={reload} />
     </Section>
+  );
+}
+
+const GUIDE = "https://github.com/sneurgaonkar/groundroot/blob/main/docs/assistant.md";
+
+/** Asks the address as an assistant would. What it can't know, it says. */
+function Test({ reload }: { reload: () => Promise<unknown> }) {
+  const test = useAction();
+  const [passed, setPassed] = useState(false);
+  return (
+    <div className="stack">
+      <div className="actions"><Button busy={test.busy} busyLabel="Testing…" onClick={() => { setPassed(false); void test.run(async () => { await knock(); await reload(); setPassed(true); }); }}>Test the connection</Button></div>
+      <div role="status">
+        {passed && <div className="note"><Icon name="good" /><p><strong>The address works, and it tells assistants where to sign in.</strong> This asked from your browser. Your assistant asks from its own company's computers, and “Last used” below shows when it got through.</p></div>}
+      </div>
+      {test.failure && <ErrorNote failure={test.failure} />}
+      {(passed || test.failure) && <p>Still stuck? <a href={GUIDE} target="_blank" rel="noopener noreferrer">The guide<span className="hidden"> (opens a new tab)</span></a> has your own domain, what to allow in Cloudflare, and what each message means.</p>}
+    </div>
   );
 }

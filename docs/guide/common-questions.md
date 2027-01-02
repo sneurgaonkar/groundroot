@@ -30,7 +30,7 @@ To look at other websites, Groundroot uses a search that Cloudflare sells. Someo
 
 ## Can I use it with Claude or ChatGPT?
 
-With Claude, Cursor and Codex, yes. An owner allows it, and each person makes their own key. Your assistant can then read what you may read, and can't change anything. ChatGPT can't connect, because it needs a kind of sign-in that Groundroot doesn't offer. [Ask a question](ask.md)
+It is built for both. An owner allows it, and each person connects their own assistant by signing in and pressing **Allow**. It can then read what you may read, and can't change anything. We haven't tried it with a real account of either yet. Claude Code, Cursor and Codex take a key instead. [Ask a question](ask.md)
 
 ## Can I get my data out?
 

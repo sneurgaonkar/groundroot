@@ -30,6 +30,8 @@ export const connectedView = z.object({
 
 /** The page where someone lets a program in. Programs are told this address. */
 export const ALLOW_PATH = "/assistant/allow";
+/** The page that a person gets who opens the address for assistants in a browser. Anyone can. */
+export const CONNECT_PATH = "/assistant/connect";
 /** What the program put behind that address, exactly as it came. The server reads it, and reads it again at the click. */
 const asked = z.string().min(1).max(8_000);
 

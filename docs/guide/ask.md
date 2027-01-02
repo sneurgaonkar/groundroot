@@ -31,13 +31,14 @@ The chat stays open when you go to another page.
 
 ### Use your own AI assistant
 
-Claude, Cursor or Codex can answer from your Groundroot. It reads what your role may read, and it can't change anything.
+Claude, ChatGPT or another assistant can answer from your Groundroot. It reads what your role may read, and it can't change anything.
 
 1. An owner opens **Settings**, then **Your AI assistant**, and presses **Turn on AI assistants**.
-2. You open the same page and press **Make a key**. Copy the key right away. It's shown once.
-3. Under **Connect your assistant**, open yours and follow the steps.
+2. You open the same page and copy the **Address**.
+3. Under **Connect your assistant**, open yours and follow the steps. Your assistant opens a page of Groundroot. Check who is asking and press **Allow**.
+4. Press **Test the connection** if it doesn't work.
 
-**ChatGPT can't connect.** It needs a kind of sign-in that Groundroot doesn't offer.
+Claude Code, Cursor and Codex take a key instead. We built this to what each maker says, and haven't tried every assistant yet. [Your own AI assistant](../assistant.md) has that list, and ten questions to start with.
 
 ## Good to know
 
@@ -48,7 +49,7 @@ Claude, Cursor or Codex can answer from your Groundroot. It reads what your role
 - You can ask 100 questions a day. AI use stops at $20 a month, unless someone changes that limit in Cloudflare.
 - Questions marked **No AI** still work when the AI is off or at its limit.
 - Your own assistant is off until an owner turns it on, because what it reads goes to the company behind it. That can include customers' words and company names.
-- On a Claude Team or Enterprise plan, don't use a personal key. Everyone there would read with your role.
+- On a Claude Team or Enterprise plan, each person signs in as themselves and gets answers for their own role. Don't put a key there: everyone would read with yours.
 
 ## More
 

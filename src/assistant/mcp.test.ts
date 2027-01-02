@@ -109,6 +109,14 @@ test("bad messages get an error they can read, and never their own words back", 
   expect((await post("{\"secret words")).text).not.toContain("secret");
 });
 
+test("a browser gets a page that says how to connect, and a program never does", async () => {
+  const key = await start();
+  const page = await send("GET", "/mcp", { accept: "text/html,application/xhtml+xml,*/*;q=0.8" });
+  expect([page.status, page.headers.get("location"), page.headers.get("cache-control")]).toEqual([303, "/assistant/connect", "no-store"]);
+  for (const headers of [{ accept: "text/event-stream" }, { accept: "*/*" }, {}, { accept: "text/html", authorization: `Bearer ${key}` }] as Record<string, string>[]) expect((await send("GET", "/mcp", headers)).status).toBe(405);
+  expect((await send("DELETE", "/mcp", { accept: "text/html" })).status).toBe(405);
+});
+
 test("no stream, no session, and no other website", async () => {
   const key = await start();
   for (const method of ["GET", "DELETE"]) {

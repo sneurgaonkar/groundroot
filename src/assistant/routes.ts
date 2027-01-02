@@ -5,7 +5,7 @@ import { requirePassword, originOf } from "../core/auth/session.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { auditInsert } from "../core/audit.ts";
 import { API } from "../core/contract.ts";
-import { MCP_PATH, type keyView } from "../core/api/assistant.ts";
+import { CONNECT_PATH, MCP_PATH, type keyView } from "../core/api/assistant.ts";
 import { AppError } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
@@ -32,7 +32,10 @@ const show = ({ id, label, lastFour, createdAt, expiresAt, lastUsedAt }: typeof 
 /** No stream is offered and no session kept, so only POST means something here. */
 const onlyPost = (method: "GET" | "DELETE") => route({
   method, path: MCP_PATH, access: "public", by: "key", challenge,
-  handler: async () => new Response(null, { status: 405, headers: { allow: "POST" } }),
+  // Only a browser asks for a page. The one it gets says how to connect, and nothing about the company.
+  handler: async ({ request }) => method === "GET" && !request.headers.has("authorization") && /\btext\/html\b/.test(request.headers.get("accept") ?? "")
+    ? new Response(null, { status: 303, headers: { location: CONNECT_PATH, vary: "accept" } })
+    : new Response(null, { status: 405, headers: { allow: "POST" } }),
 });
 
 export const assistantRoutes: Route[] = [

@@ -70,6 +70,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["your AI assistant, for a reader without keys", "/assistant", { session: READER, assistant: NO_KEYS }],
   ["turn on assistants dialog", "/assistant", { assistant: ASSISTANT_OFF }, click("Turn on AI assistants")],
   ["disconnect dialog", "/assistant", {}, click("Disconnect claude.ai")],
+  ["the address for assistants in a browser", "/assistant/connect", {}],
   ["an assistant asks", "/assistant/allow?client_id=x", {}],
   ["an assistant we don't know asks", "/assistant/allow?client_id=x", { lookAtProgram: STRANGER }],
   ["make a key dialog", "/assistant", {}, click("Make a key")],
