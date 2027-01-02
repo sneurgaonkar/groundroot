@@ -39,3 +39,44 @@ export const modern = (key: string, method: string, params: Record<string, unkno
     { jsonrpc: "2.0", id: "a1", method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}, ...(params._meta as object) } } });
 /** Does this key still open anything? */
 export const tryKey = async (key: string) => { const { status, body } = await legacy(key, "ping"); return status === 200 ? "ok" : (body.error.data.code as string); };
+
+// --- A program that signs in, with made-up addresses ---
+
+export const PROGRAM = "https://assistant.example/oauth/client.json";
+export const BACK = "https://assistant.example/callback";
+export const RESOURCE = `${ORIGIN}/mcp`;
+/** The pair from RFC 7636, appendix B. */
+export const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+export const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+export const description = (more: object = {}, clientId = PROGRAM) => ({ client_id: clientId, client_name: "Helper", redirect_uris: [BACK], token_endpoint_auth_method: "none", ...more });
+/** Answers as the program's own website. What was asked of it is in `calls`. */
+export function website(answer: (url: string, init: RequestInit) => Response | Promise<Response> = (url) => Response.json(description({}, url))) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetcher = async (url: unknown, init: RequestInit = {}) => { calls.push({ url: String(url), init }); return answer(String(url), init); };
+  return { calls, fetcher };
+}
+
+export const asks = (more: Record<string, string | undefined> = {}) => {
+  const fields = { response_type: "code", client_id: PROGRAM, redirect_uri: BACK, code_challenge: CHALLENGE, code_challenge_method: "S256", state: "s-1", scope: "read", resource: RESOURCE, ...more };
+  return new URLSearchParams(Object.entries(fields).filter((one): one is [string, string] => one[1] !== undefined)).toString();
+};
+export const look = (browser: Browser, more: Record<string, string | undefined> = {}) => click(browser, "POST", "/api/assistant/request", { asked: asks(more) });
+export const allow = (browser: Browser, more: Record<string, string | undefined> = {}, answer: object = { allow: true }) => click(browser, "POST", "/api/assistant/allow", { asked: asks(more), ...answer });
+/** Presses Allow and answers with the code that the program gets. */
+export async function codeOf(browser: Browser, more: Record<string, string | undefined> = {}): Promise<string> {
+  const answer = await allow(browser, more);
+  if (answer.status !== 200) throw new Error(`allow: ${answer.code}`);
+  return new URL(answer.body.to).searchParams.get("code")!;
+}
+export const form = (path: string, fields: Record<string, string>, headers: Record<string, string> = {}) =>
+  send("POST", path, { "content-type": "application/x-www-form-urlencoded", ...headers }, new URLSearchParams(fields).toString());
+export const trade = (code: string, more: Record<string, string> = {}) =>
+  form("/api/assistant/token", { grant_type: "authorization_code", client_id: PROGRAM, redirect_uri: BACK, code_verifier: VERIFIER, resource: RESOURCE, code, ...more });
+export const renew = (refresh: string, more: Record<string, string> = {}) =>
+  form("/api/assistant/token", { grant_type: "refresh_token", client_id: PROGRAM, refresh_token: refresh, ...more });
+export async function connect(browser: Browser): Promise<{ access: string; refresh: string }> {
+  const { status, text, body } = await trade(await codeOf(browser));
+  if (status !== 200) throw new Error(`trade: ${text}`);
+  return { access: body.access_token, refresh: body.refresh_token };
+}

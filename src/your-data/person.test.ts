@@ -205,8 +205,8 @@ test("what the nightly look made of their words goes, also when somebody has dec
 test("a name in any text column of any table goes, also in tables that don't exist yet", async () => {
   await freshInstall();
   await fillEveryTable(1);
-  // Accounts and invites are the team's own. The audit log can't be changed, and holds only codes.
-  const teams = new Set(["user", "account", "session", "verification", "two_factor", "invites", "attempts", "workspace", "forgotten", "audit_events", "people", "jobs"]);
+  // Accounts, invites and connected assistants are the team's own. What a program says about itself is public. The audit log can't be changed, and holds only codes.
+  const teams = new Set(["user", "account", "session", "verification", "oauth_clients", "oauth_consents", "oauth_tokens", "two_factor", "invites", "attempts", "workspace", "forgotten", "audit_events", "people", "jobs"]);
   const spots: string[] = [];
   for (const table of allTables) {
     const { name, columns, foreignKeys } = getTableConfig(table);

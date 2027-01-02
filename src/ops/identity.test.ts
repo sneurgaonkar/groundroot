@@ -99,7 +99,7 @@ test("every job that ships has a list, of tables that exist", async () => {
     expect(tables.length, name).toBeGreaterThan(0);
     for (const table of tables) expect(real.has(table), `${name}: ${table}`).toBe(true);
     // Passwords, sessions and second steps belong to nobody's nightly work, except what ran out.
-    for (const table of ["account", "two_factor", ...(name === "tidy_up" ? [] : ["session", "personal_keys"])]) expect(tables, name).not.toContain(table);
+    for (const table of ["account", "two_factor", ...(name === "tidy_up" ? [] : ["session", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens"])]) expect(tables, name).not.toContain(table);
   }
 });
 

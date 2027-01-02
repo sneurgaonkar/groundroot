@@ -20,7 +20,7 @@ import type { RunStep } from "../ops/backup.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { takeLock } from "../ops/locks.ts";
 import { guarded, type Run } from "../ops/restore.ts";
-import { asStatement, quote, readTables } from "../ops/tables.ts";
+import { asStatement, quote, readTables, SIGNED_IN } from "../ops/tables.ts";
 import { forgetAllVectors } from "../voices/vectors.ts";
 
 const LOCK_MINUTES = 20;
@@ -126,7 +126,7 @@ async function repeat(step: RunStep, name: string, work: () => Promise<boolean>)
 
 /** Children first, so that no row still points to one that goes. */
 async function tableNames(env: Env): Promise<string[]> {
-  return ["session", "verification", "attempts", ...(await readTables(env.DB)).map(({ name }) => name).reverse()].filter((name) => name !== "audit_events" && name !== "jobs");
+  return [...SIGNED_IN, "attempts", ...(await readTables(env.DB)).map(({ name }) => name).reverse()].filter((name) => name !== "audit_events" && name !== "jobs");
 }
 
 async function clearTable(env: Env, run: Run, name: string): Promise<boolean> {

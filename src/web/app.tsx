@@ -20,6 +20,7 @@ const pages = {
   "/people": later(() => import("./pages/people.tsx")),
   "/settings": later(() => import("./pages/settings.tsx")),
   "/assistant": later(() => import("./pages/assistant.tsx")),
+  "/assistant/allow": later(() => import("./pages/assistant-allow.tsx")),
   "/your-data": later(() => import("./pages/your-data.tsx")),
   "/activity": later(() => import("./pages/activity.tsx")),
   "/health": later(() => import("./pages/health.tsx")),
@@ -33,7 +34,7 @@ const sharedSummaryPage = later(() => import("./pages/shared-summary.tsx"));
 const shell = later(() => import("./shell.tsx"));
 const modulePage = later(() => import("./pages/module.tsx"));
 
-const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step"];
+const WITHOUT_SHELL = ["/setup", "/restore", "/welcome", "/two-step", "/assistant/allow"];
 
 /** What almost everyone's menu starts with. We only know for sure once we know who is signed in. */
 const LIKELY_FIRST = "home";
@@ -126,7 +127,7 @@ export function App() {
                 <Route element={<OnlySignedOut />}><Route path="/sign-in" element={<SignIn />} /></Route>
                 <Route path="/invite" element={<privateLink.Page key="invite" />} />
                 <Route path="/reset" element={<privateLink.Page key="reset" />} />
-                <Route element={<OnlySignedIn />}>{draw("/welcome")}{draw("/two-step")}</Route>
+                <Route element={<OnlySignedIn />}>{draw("/welcome")}{draw("/two-step")}{draw("/assistant/allow")}</Route>
               </Route>
             </Route>
             <Route element={<OnlyReady />}>

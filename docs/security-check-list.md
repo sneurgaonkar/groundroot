@@ -202,31 +202,31 @@ Every level 1 and level 2 requirement of [OWASP ASVS 5.0.0](https://github.com/O
 | 10.1.2 | 2 | Answers belong to the request | Not needed | Because nobody signs in to a tool through us. An owner pastes a key, and no codes or return addresses exist |
 | 10.2.1 | 2 | Sign-in started by another website | Not needed | Because nobody signs in to a tool through us. An owner pastes a key, and no codes or return addresses exist |
 | 10.2.2 | 2 | Mixed-up providers | Not needed | Because Google is the only one that gives us a token, at one fixed address |
-| 10.3.1 | 2 | Tokens meant for us | Not needed | Because our API takes no access tokens, only our own sessions |
-| 10.3.2 | 2 | Rights inside tokens | Not needed | Because our API takes no access tokens, only our own sessions |
-| 10.3.3 | 2 | People inside tokens | Not needed | Because our API takes no access tokens, only our own sessions |
-| 10.3.4 | 2 | Strength inside tokens | Not needed | Because our API takes no access tokens, only our own sessions |
-| 10.4.1 | 1 | Return addresses | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.2 | 1 | Codes used once | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.3 | 1 | Codes run out | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.4 | 1 | Allowed flows | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.5 | 1 | Reused refresh tokens | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.6 | 2 | Stolen codes | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.7 | 2 | Apps that register themselves | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.8 | 2 | Refresh tokens run out | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.9 | 2 | Taking tokens back | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.10 | 2 | Apps prove who they are | Not needed | Because the app gives out no tokens to other apps |
-| 10.4.11 | 2 | Only the rights needed | Not needed | Because the app gives out no tokens to other apps |
+| 10.3.1 | 2 | Tokens meant for us | Yes | Access names our address: `src/assistant/sign-in.test.ts` |
+| 10.3.2 | 2 | Rights inside tokens | Yes | The role is read from the database at each question, and there is only one right: `src/assistant/sign-in.test.ts` |
+| 10.3.3 | 2 | People inside tokens | Yes | Access leads to one row with one person: `src/assistant/keys.ts` |
+| 10.3.4 | 2 | Strength inside tokens | Not needed | Because our own sign-in asked for the second step before anything was given |
+| 10.4.1 | 1 | Return addresses | Yes | The program's own list, letter by letter: `src/assistant/sign-in.test.ts` |
+| 10.4.2 | 1 | Codes used once | Yes | A second use ends the connection: `src/assistant/sign-in.test.ts` |
+| 10.4.3 | 1 | Codes run out | Yes | After a minute: `src/assistant/sign-in.test.ts` |
+| 10.4.4 | 1 | Allowed flows | Yes | A code and its renewal, nothing else: `src/assistant/sign-in.test.ts` |
+| 10.4.5 | 1 | Reused refresh tokens | Yes | Each works once, and a second use ends the connection: `src/assistant/sign-in.test.ts` |
+| 10.4.6 | 2 | Stolen codes | Yes | PKCE with S256 for everyone: `src/assistant/sign-in.test.ts` |
+| 10.4.7 | 2 | Apps that register themselves | Not needed | Because programs can't register here. Each describes itself at its own web address, see `docs/decisions/0016-signing-in-an-assistant.md` |
+| 10.4.8 | 2 | Refresh tokens run out | Yes | 30 days without use, a year at most: `src/assistant/sign-in.test.ts` |
+| 10.4.9 | 2 | Taking tokens back | Yes | By the person, an owner or the program: `src/assistant/sign-in.test.ts` |
+| 10.4.10 | 2 | Apps prove who they are | Not needed | Because all of them are public programs without a secret. Their web address and PKCE take its place |
+| 10.4.11 | 2 | Only the rights needed | Yes | There is one right, to read: `src/assistant/sign-in.test.ts` |
 | 10.5.1 | 2 | Replayed ID tokens | Not needed | Because nobody signs in here with an outside account |
 | 10.5.2 | 2 | Stable user IDs | Not needed | Because nobody signs in here with an outside account |
 | 10.5.3 | 2 | False provider details | Not needed | Because nobody signs in here with an outside account |
 | 10.5.4 | 2 | ID tokens for us | Not needed | Because nobody signs in here with an outside account |
 | 10.5.5 | 2 | Sign-out sent by the provider | Not needed | Because nobody signs in here with an outside account |
-| 10.6.1 | 2 | Allowed answers | Not needed | Because the app gives out no tokens to other apps |
-| 10.6.2 | 2 | Forced sign-out | Not needed | Because the app gives out no tokens to other apps |
-| 10.7.1 | 2 | Asking for consent | Not needed | Because the app gives out no tokens to other apps |
-| 10.7.2 | 2 | Clear consent | Not needed | Because the app gives out no tokens to other apps |
-| 10.7.3 | 2 | Taking consent back | Not needed | Because the app gives out no tokens to other apps |
+| 10.6.1 | 2 | Allowed answers | Not needed | Because nobody signs in to another app with a Groundroot account |
+| 10.6.2 | 2 | Forced sign-out | Not needed | Because nobody signs in to another app with a Groundroot account |
+| 10.7.1 | 2 | Asking for consent | Yes | Each time, for every program: `src/assistant/sign-in.test.ts` |
+| 10.7.2 | 2 | Clear consent | Yes | The program's web address, what it can read and for how long: `src/web/pages/assistant-allow.tsx` |
+| 10.7.3 | 2 | Taking consent back | Yes | On the page Your AI assistant: `src/assistant/sign-in.test.ts` |
 
 ## 11. Encryption
 

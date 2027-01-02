@@ -7,13 +7,17 @@
  * - session, verification: sign-ins and short-lived codes. Everyone signs in
  *   again after a restore.
  * - attempts: counts of recent tries, worth nothing after 15 minutes.
+ * - oauth_tokens, oauth_consents, oauth_clients: assistants that are connected.
+ *   One that was ended since would work again, so everyone connects again.
  * - deal_histories, deal_steps: put together from the deals, and made again
  *   within 15 minutes. They go with their source, by the database itself.
  * - jobs' lock columns, which belong to runs that are going on right now.
  * Files (call transcripts and uploads, in R2) and the SEARCH database, which is
  * rebuilt from this one, are not in it either.
  */
-const LEFT_OUT = new Set(["session", "verification", "attempts", "deal_histories", "deal_steps"]);
+/** Left out, and pointing to people: they go first when the tables are emptied. */
+export const SIGNED_IN = ["session", "verification", "oauth_tokens", "oauth_consents", "oauth_clients"];
+const LEFT_OUT = new Set([...SIGNED_IN, "attempts", "deal_histories", "deal_steps"]);
 const LEFT_OUT_COLUMNS: Record<string, string[]> = { jobs: ["locked_until", "lock_token"] };
 /** Kept by SQLite, Cloudflare and the migrations. */
 const INTERNAL = /^(sqlite_|_cf_|d1_)/;

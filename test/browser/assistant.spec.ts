@@ -69,6 +69,22 @@ test("ending a key asks first, says whose it is, and works by keyboard", async (
   await expect(others).toContainText("Nobody else has a key.");
 });
 
+test("connected assistants show whose they are, and disconnecting asks first", async ({ page, api }) => {
+  const server = await api({ endConnected: { ok: true } });
+  await page.goto("/assistant");
+  await expect(page.getByRole("region", { name: "Your connected assistants" })).toContainText("claude.ai");
+  const others = page.getByRole("region", { name: "Everyone else's connected assistants" });
+  await expect(others).toContainText("Dev Kowalczyk. Calls itself “ChatGPT”.");
+  await others.getByRole("button", { name: "Disconnect chatgpt.com of Dev Kowalczyk" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Dev Kowalczyk can connect it again at any time.");
+  expect(server.sent.some(({ key }) => key === "endConnected")).toBe(false);
+  server.now({ assistant: { ...ASSISTANT, othersConnected: [] } });
+  await page.getByRole("button", { name: "Disconnect it" }).click();
+  await expect(page.getByText("The assistant is disconnected.")).toBeVisible();
+  expect(server.last("endConnected").params).toEqual({ id: "a2" });
+  await expect(others).toBeHidden();
+});
+
 test("a reader gets their own keys, and no switch", async ({ page, api }) => {
   const server = await api({ session: READER, assistant: ASSISTANT_OFF });
   await page.goto("/settings");

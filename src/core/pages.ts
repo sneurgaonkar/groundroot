@@ -38,10 +38,7 @@ function refuse(code: string): Response {
   return Response.json({ error: { code, what, next, ref } }, { status, headers: API_HEADERS });
 }
 
-/**
- * Assistants look for sign-in addresses under /.well-known. There are none, and
- * the start page in their place would send them in circles.
- */
+/** Assistants look for the sign-in under /.well-known. Where there is nothing, the start page in its place would send them in circles. */
 export const isApi = (request: Request): boolean => /^\/(api(\/|$)|healthz$|mcp$|\.well-known\/)/.test(new URL(request.url).pathname);
 
 /** The headers of these answers come from src/web/public/_headers. */
@@ -53,9 +50,11 @@ export async function servePage(request: Request, env: Env): Promise<Response> {
   if (url.pathname.startsWith("/assets/")) return new Response("Not found. Reload the page.", { status: 404, headers: { ...API_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // Every page of the app is the same file. The screens read the address and show the right one.
   const page = await env.ASSETS.fetch(new Request(new URL("/", url), { method: request.method, headers: request.headers }));
-  // That file has the headers of "/". Some addresses have more, such as the ones that search engines must leave out.
+  // That file has the headers of "/". Some addresses have more, such as the ones that search engines must leave out, or others, such as the page that an assistant opens.
   const headers = new Headers(page.headers);
-  const robots = found.headers.get("x-robots-tag");
-  if (robots) headers.set("x-robots-tag", robots);
+  for (const name of ["x-robots-tag", "cross-origin-opener-policy"]) {
+    const own = found.headers.get(name);
+    if (own) headers.set(name, own);
+  }
   return new Response(page.body, { status: page.status, headers });
 }

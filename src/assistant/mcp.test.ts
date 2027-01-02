@@ -129,7 +129,8 @@ test("no stream, no session, and no other website", async () => {
     expect([headers.get("cache-control"), headers.get("x-content-type-options")]).toEqual(["no-store", "nosniff"]);
     expect(headers.get("content-security-policy")).toContain("default-src 'none'");
   }
-  // There is nothing to sign in to, and a page here would send programs in circles.
-  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) expect([(await send("GET", path)).status, (await send("GET", path)).code]).toEqual([404, "not_found"]);
+  // How to sign in is told for this door, and for nothing else here.
+  expect([(await send("GET", "/.well-known/oauth-protected-resource")).status, (await send("GET", "/.well-known/openid-configuration")).status]).toEqual([404, 404]);
+  for (const path of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) expect((await send("GET", path)).status).toBe(200);
   expect((await send("POST", "/mcp", { "content-type": "application/json", authorization: `Bearer ${key}` }, "{}")).status).toBe(400);
 });

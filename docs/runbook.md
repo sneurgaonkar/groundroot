@@ -128,7 +128,7 @@ If this Groundroot is new and holds nothing you want to keep, leave out steps 1,
 
 4. Each command prints a `database_id`. In `wrangler.jsonc`, at the top and not under `staging`, put the two IDs at `DB` and `SEARCH`. Keep a note of the old ones.
 5. Run `npm run deploy`. With the Deploy button, commit the change on GitHub instead, and Cloudflare runs it. The log says in which region your data is now. The app opens as a new, empty one.
-6. Open it and [restore the backup](restore.md#restore-a-backup-into-a-new-install). Read there what doesn't come back by itself, such as automations and keys for AI assistants.
+6. Open it and [restore the backup](restore.md#restore-a-backup-into-a-new-install). Read there what doesn't come back by itself, such as automations, connected AI assistants and their keys.
 7. Look around for a few days. Then delete the two old databases in Cloudflare, under **D1**. Check the IDs first. Cloudflare can bring a deleted one back for 7 days. From then on, never go back to a version from before the move: it looks for the old ones.
 
 To go back before step 7, put the old IDs back and deploy again. With the install line, later upgrades stay with the databases that the running version uses, so there is nothing to keep in `wrangler.jsonc`.

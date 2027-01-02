@@ -18,3 +18,8 @@
 
 /shared-summary
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/assistant/allow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  ! Cross-Origin-Opener-Policy
+  Cross-Origin-Opener-Policy: unsafe-none

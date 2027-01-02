@@ -6,24 +6,17 @@ import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { auditInsert } from "../core/audit.ts";
 import { API } from "../core/contract.ts";
 import { MCP_PATH, type keyView } from "../core/api/assistant.ts";
-import { AppError, defineErrors } from "../core/errors.ts";
+import { AppError } from "../core/errors.ts";
 import { route, type Route } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
-import type { Db } from "../db/index.ts";
 import { moduleSettings, personalKeys, user } from "../db/schema.ts";
 import { keyHash, newKey, noteUse } from "./keys.ts";
 import { answerMessage, mcpError } from "./mcp.ts";
+import { buildSignInRoutes, challenge, listConnected } from "./sign-in.ts";
+import { SWITCH, switchedOn } from "./switch.ts";
 import { assistantServer } from "./tools.ts";
-
-defineErrors({
-  assistant_off: { status: 403, what: "AI assistants are switched off for this workspace, so nothing was read.", next: "An owner can turn them on in Groundroot, under Your AI assistant." },
-});
-
-/** Its row in module_settings. No row means off: nothing leaves without an owner's yes. */
-const SWITCH = "assistant";
-const switchedOn = async (db: Db): Promise<boolean> => (await db.select({ on: moduleSettings.enabled }).from(moduleSettings).where(eq(moduleSettings.id, SWITCH)))[0]?.on === true;
 
 /** Each in 15 minutes. An AI provider's customers share its addresses, so that limit is higher. */
 const PER_KEY = 300;
@@ -38,7 +31,7 @@ const show = ({ id, label, lastFour, createdAt, expiresAt, lastUsedAt }: typeof 
 
 /** No stream is offered and no session kept, so only POST means something here. */
 const onlyPost = (method: "GET" | "DELETE") => route({
-  method, path: MCP_PATH, access: "public", by: "key",
+  method, path: MCP_PATH, access: "public", by: "key", challenge,
   handler: async () => new Response(null, { status: 405, headers: { allow: "POST" } }),
 });
 
@@ -53,6 +46,7 @@ export const assistantRoutes: Route[] = [
         on: await switchedOn(db),
         keys: rows.filter(({ key }) => key.userId === actor.id).map(({ key }) => show(key, now)),
         others: rows.filter(({ key }) => key.userId !== actor.id).map(({ key, person }) => ({ ...show(key, now), person })),
+        ...(await listConnected(db, actor, now)),
       };
     },
   }),
@@ -105,10 +99,12 @@ export const assistantRoutes: Route[] = [
     },
   }),
 
+  ...buildSignInRoutes({ fetcher: (url, init) => fetch(url, init) }),
+
   onlyPost("GET"),
   onlyPost("DELETE"),
   route({
-    ...API.mcp, by: "key", maxBytes: MCP_BYTES, errorBody: mcpError,
+    ...API.mcp, by: "key", challenge, maxBytes: MCP_BYTES, errorBody: mcpError,
     handler: async ({ env, db, actor, body, request, ipHash }) => {
       await takeTry(db, `key:${actor.sessionId}`, PER_KEY);
       await takeTry(db, `key-address:${ipHash}`, PER_ADDRESS);

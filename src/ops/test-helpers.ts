@@ -77,7 +77,7 @@ export async function contents(auditIds?: string[]): Promise<Record<string, { co
   const found: Record<string, { count: number; hash: string }> = {};
   for (const table of allTables) {
     const name = getTableName(table);
-    if (["session", "verification", "attempts", "deal_histories", "deal_steps"].includes(name)) continue;
+    if (["session", "verification", "oauth_clients", "oauth_consents", "oauth_tokens", "attempts", "deal_histories", "deal_steps"].includes(name)) continue;
     let { results } = await env.DB.prepare(`SELECT * FROM "${name}" ORDER BY id`).all();
     if (name === "jobs") results = results.map(({ locked_until: _a, lock_token: _b, ...row }) => row);
     if (name === "sources") results = results.map(({ writes_on: _on, write_secret_encrypted: _key, ...row }) => row); // a restore turns changes off

@@ -9,7 +9,7 @@ import { routes } from "./routes.ts";
 export { BackupWorkflow } from "./ops/workflow.ts";
 export { SyncWorkflow } from "./sync/workflow.ts";
 
-const app = buildApp(routes, { getActor: (request, env, by) => (by === "key" ? getKeyActor : getActor)(request, env) });
+const app = buildApp(routes, { getActor: async (request, env, by) => (by === "program" ? null : by === "key" ? getKeyActor(request, env) : getActor(request, env)) });
 
 export default {
   fetch: (request, env, ctx) => checkConnection(request) ?? (isApi(request) ? app.fetch(request, env, ctx) : servePage(request, env)),

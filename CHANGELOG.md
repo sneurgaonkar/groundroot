@@ -4,6 +4,7 @@ What's new in each version, in words a marketer can use. Newest first. A version
 
 ## 0.1.2 (Unreleased)
 
+- Connect an AI assistant by signing in, without copying a key. Your assistant opens a page in Groundroot that says who asks and what it can read, and you press Allow. Everyone gets answers for their own role. You see what is connected under Your AI assistant, and can end it there. It is built for Claude and ChatGPT, and we haven't tried it with either yet. Keys work as before.
 - A draft that is marked ready opens in your own mail program with one click, with its subject and text filled in. You add the address and press Send there. Groundroot never fills in an address and never sends. A text that is too long for that is copied instead, and the page says so.
 - Connect Zoom or Granola for your calls, beside Fireflies and Fathom. Transcripts come in each night, and only after an owner has confirmed that everyone on your calls is told and agrees. Groundroot never asks for video or sound. We haven't tried either one with a real account yet. Gong isn't there, because its key can also change and delete things. Its transcripts can be uploaded as files.
 - Write has five more recipes: a follow-up after a trade show, a brief before a renewal, a note to reopen a lost deal, asking a customer for a referral, and a note to someone you know who moved to a new job.

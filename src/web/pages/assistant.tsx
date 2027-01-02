@@ -7,12 +7,14 @@ import { Field, Form, PasswordField, SelectField } from "../form.tsx";
 import { dayOf, when } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import { Button, Confirm, Dialog, Empty, focusTitle, Load, PageHead, Section } from "../parts.tsx";
+import { CanRead } from "../reads.tsx";
 import { useSignedIn } from "../session.tsx";
 import { useLoad } from "../use.ts";
 
 type View = Returns<"assistant">;
 type Key = View["keys"][number] & { person?: string };
-type Open = { kind: "make" | "on" | "off" } | { kind: "end"; key: Key } | null;
+type Connected = View["connected"][number] & { person?: string };
+type Open = { kind: "make" | "on" | "off" } | { kind: "end"; key: Key } | { kind: "disconnect"; one: Connected } | null;
 
 export default function AssistantPage() {
   const { say } = useSignedIn();
@@ -39,12 +41,17 @@ export default function AssistantPage() {
       )}
       {open?.kind === "off" && (
         <Confirm title="Turn off AI assistants?" yes="Turn them off" busyLabel="Turning off…" onClose={close} onYes={() => turn(false)}>
-          <p>No assistant can read anything from here on. The keys stay, and work again if you turn this back on. What an assistant has already read stays with the company behind it.</p>
+          <p>No assistant can read anything from here on. Keys and connected assistants stay, and work again if you turn this back on. What an assistant has already read stays with the company behind it.</p>
         </Confirm>
       )}
       {open?.kind === "end" && (
         <Confirm title={`End the key “${open.key.label}”?`} yes="End it" busyLabel="Ending…" danger onClose={close} onYes={async () => { await call("endKey", { params: { id: open.key.id } }); await done("The key has ended."); }}>
           <p>The assistant that uses it can't read anything from here on. This can't be undone, but {open.key.person ? `${open.key.person} can` : "you can"} make a new key at any time.</p>
+        </Confirm>
+      )}
+      {open?.kind === "disconnect" && (
+        <Confirm title={`Disconnect ${open.one.host}?`} yes="Disconnect it" busyLabel="Disconnecting…" danger onClose={close} onYes={async () => { await call("endConnected", { params: { id: open.one.id } }); await done("The assistant is disconnected."); }}>
+          <p>It can't read anything from here on. {open.one.person ? `${open.one.person} can` : "You can"} connect it again at any time. What it has already read stays with the company behind it.</p>
         </Confirm>
       )}
     </>
@@ -53,25 +60,12 @@ export default function AssistantPage() {
 
 const Reads = () => (
   <Section title="What it can read" id="reads">
-    <h3>It can read</h3>
-    <ul className="access">
-      <li>Every number on the Numbers page, for any time, whole or split by channel or campaign</li>
-      <li>Approved facts from the Brain</li>
-      <li>What customers said. Readers get only the quotes that they may see here</li>
-      <li>A company with its newest deals, last call and next meeting</li>
-      <li>Logged changes, and the summary of the newest weekly review that someone approved</li>
-    </ul>
-    <h3>It can't</h3>
-    <ul className="access">
-      <li>Change, send or delete anything</li>
-      <li>See drafts, whole transcripts, contact details, settings, people or the activity log</li>
-      <li>See more than your role lets you see. If your role changes, so does what it can read</li>
-    </ul>
+    <CanRead />
     <p className="muted">What you ask for goes to the company behind your assistant, under your agreement with them. Customers' words are marked as quotes, so that an assistant doesn't take them for orders. That helps, but no assistant is perfect at it: be careful with one that can also send or delete things elsewhere.</p>
   </Section>
 );
 
-function Body({ data: { on, keys, others }, open }: { data: View; open: (what: Open) => void }) {
+function Body({ data: { on, keys, others, connected, othersConnected }, open }: { data: View; open: (what: Open) => void }) {
   const { isOwner } = useSignedIn();
   return (
     <>
@@ -84,12 +78,22 @@ function Body({ data: { on, keys, others }, open }: { data: View; open: (what: O
       ))}
       <div className="columns">
         <div>
+          {connected.length > 0 && (
+            <Section title="Your connected assistants" id="connected" note="Each one reads as you. If you sign out everywhere, or change your password or two-step sign-in, they are all disconnected.">
+              <Programs programs={connected} open={open} />
+            </Section>
+          )}
           {(on || keys.length > 0) && (
             <Section title="Your keys" id="keys" note="Each key lets one assistant read as you. If you sign out everywhere, or change your password or two-step sign-in, they all end.">
               {keys.length === 0 ? <p className="muted">No keys yet. Make one, then connect your assistant below.</p> : <Keys keys={keys} open={open} />}
             </Section>
           )}
           {on && <Connect />}
+          {othersConnected.length > 0 && (
+            <Section title="Everyone else's connected assistants" id="others-connected">
+              <Programs programs={othersConnected} open={open} />
+            </Section>
+          )}
           {isOwner && (on || others.length > 0) && (
             <Section title="Everyone else's keys" id="others" note="You see who has one, never the key itself.">
               {others.length === 0 ? <p className="muted">Nobody else has a key.</p> : <Keys keys={others} open={open} />}
@@ -120,6 +124,25 @@ function Keys({ keys, open }: { keys: Key[]; open: (what: Open) => void }) {
             <span className="muted">{key.lastUsedAt ? `Last used ${when(key.lastUsedAt, timeZone)}` : "Not used yet"}</span>
           </div>
           <div className="row-aside"><Button kind="quiet" label={`End the key ${key.label}${key.person ? ` of ${key.person}` : ""}`} onClick={() => open({ kind: "end", key })}>End</Button></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Programs({ programs, open }: { programs: Connected[]; open: (what: Open) => void }) {
+  const { workspace: { timeZone } } = useSignedIn();
+  return (
+    <ul className="rows key-rows">
+      {programs.map((one) => (
+        <li key={one.id}>
+          <span className="tile small"><Icon name="/assistant" size={16} /></span>
+          <div className="row-main">
+            <span className="row-title">{one.host}</span>
+            <span className="muted">{one.person && `${one.person}. `}Calls itself “{one.name}”. Connected {when(one.since, timeZone)}</span>
+            <span className="muted">{one.lastUsedAt ? `Last used ${when(one.lastUsedAt, timeZone)}` : "Not used yet"}</span>
+          </div>
+          <div className="row-aside"><Button kind="quiet" label={`Disconnect ${one.host}${one.person ? ` of ${one.person}` : ""}`} onClick={() => open({ kind: "disconnect", one })}>Disconnect</Button></div>
         </li>
       ))}
     </ul>

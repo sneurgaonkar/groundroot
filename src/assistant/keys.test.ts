@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { codeFor, stepAt } from "../core/auth/totp.ts";
 import { audit, db, freshBackupCode, join, joinWithout, PASSWORD, setUp, tokenIn } from "../core/auth/test-client.ts";
 import { attempts, personalKeys } from "../db/schema.ts";
 import { tidyUp } from "../ops/tidy.ts";
-import { click, legacy, makeKey, send, switchOn, tryKey } from "./test-kit.ts";
+import { click, connect, legacy, makeKey, send, switchOn, tryKey, website } from "./test-kit.ts";
 
 const page = async (browser: Parameters<typeof click>[0]) => (await click(browser, "GET", "/api/assistant")).body;
 
@@ -122,7 +122,8 @@ test("it has the role the person has now, and none once they're removed", async 
   expect(await db.select().from(personalKeys)).toEqual([]);
 });
 
-test("whatever signs a person out everywhere ends their keys, and nobody else's", async () => {
+test("whatever signs a person out everywhere ends their keys and connected assistants, and nobody else's", async () => {
+  vi.stubGlobal("fetch", website().fetcher);
   const owner = await setUp();
   await switchOn(owner);
   const ofOwner = await makeKey(owner);
@@ -130,12 +131,12 @@ test("whatever signs a person out everywhere ends their keys, and nobody else's"
   const { browser, id, email } = someone;
   let password = PASSWORD;
   // More sign-ins than a person does in a quarter of an hour.
-  const again = async () => { await db.delete(attempts); expect((await browser.signIn(email, password)).status).toBe(200); return makeKey(browser, { password }); };
+  const again = async () => { await db.delete(attempts); expect((await browser.signIn(email, password)).status).toBe(200); return { key: await makeKey(browser, { password }), access: (await connect(browser)).access }; };
   const ends = async (what: string, act: () => Promise<{ status: number }>) => {
-    const key = await again();
-    expect(await tryKey(key), what).toBe("ok");
+    const { key, access } = await again();
+    expect([await tryKey(key), await tryKey(access)], what).toEqual(["ok", "ok"]);
     expect((await act()).status, what).toBe(200);
-    expect(await tryKey(key), what).toBe("key_over");
+    expect([await tryKey(key), await tryKey(access)], what).toEqual(["key_over", "access_over"]);
   };
   await ends("sign out everywhere", () => browser.call("signOutEverywhere"));
   await ends("an owner signs them out", () => owner.call("endPersonSessions", undefined, { id }));
@@ -156,9 +157,10 @@ test("whatever signs a person out everywhere ends their keys, and nobody else's"
   await browser.turnOnTwoStep(password);
   await ends("two-step sign-in off", async () => browser.call("turnOffTwoStep", { password, code: await freshBackupCode(email) }));
   // Ordinary signing out is only about one browser.
-  const key = await again();
+  const { key, access } = await again();
   await browser.call("signOut");
-  expect([await tryKey(key), await tryKey(ofOwner)]).toEqual(["ok", "ok"]);
+  expect([await tryKey(key), await tryKey(access), await tryKey(ofOwner)]).toEqual(["ok", "ok", "ok"]);
+  vi.unstubAllGlobals();
 }, 60_000);
 
 test("wrong keys are counted per address, and a right one still works there", async () => {
@@ -167,7 +169,7 @@ test("wrong keys are counted per address, and a right one still works there", as
   const key = await makeKey(owner);
   const wrong = () => legacy(`grk_${"x".repeat(43)}`, "ping");
   const first = await wrong();
-  expect([first.status, first.headers.get("www-authenticate"), first.body.error.code, first.body.id]).toEqual([401, "Bearer", 401, undefined]);
+  expect([first.status, first.headers.get("www-authenticate"), first.body.error.code, first.body.id]).toEqual([401, 'Bearer resource_metadata="https://hub.example/.well-known/oauth-protected-resource/mcp", scope="read", error="invalid_token"', 401, undefined]);
   for (let n = 1; n < 30; n++) await wrong();
   expect((await wrong()).status).toBe(429);
   expect((await legacy("sk-something-else", "ping")).status).toBe(429);

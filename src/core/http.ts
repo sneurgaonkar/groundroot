@@ -38,10 +38,19 @@ export type RouteContext<B = undefined, Q = undefined> = {
 };
 export type SignedIn<B = undefined, Q = undefined> = RouteContext<B, Q> & { actor: Actor };
 
+export type By = "key" | "program";
 type Common = {
   method: "GET" | "POST" | "PATCH" | "DELETE"; path: `/${string}`; maxBytes?: number;
-  /** Called by a program with a personal key in its header. A cookie counts for nothing there, and a key nowhere else. */
-  by?: "key";
+  /**
+   * Called by a program and not by a page, so a cookie counts for nothing.
+   * "key": it shows a key in its header, which counts nowhere else.
+   * "program": it shows who it is in the body, and the route itself checks that.
+   */
+  by?: By;
+  /** Takes the fields of a form instead of JSON, as sign-ins between programs send them. */
+  form?: boolean;
+  /** Tells a program without a working key where to get one. */
+  challenge?: (request: Request) => string;
   /** For a caller that expects errors in another form. `sent` is what came in, if it could be read. */
   errorBody?: (error: ShownError, sent: unknown) => unknown;
 };
@@ -87,7 +96,7 @@ export const API_HEADERS = {
   "strict-transport-security": "max-age=31536000",
 };
 
-export type AppOptions = { getActor: (request: Request, env: Env, by?: "key") => Promise<Actor | null> };
+export type AppOptions = { getActor: (request: Request, env: Env, by?: By) => Promise<Actor | null> };
 
 export function buildApp(routes: readonly Route[], options: AppOptions) {
   const app = new Hono<{ Bindings: Env }>();
@@ -116,7 +125,7 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
           if (!definition.access.includes(actor.role)) throw new AppError("no_access");
           if (needsTwoStep(actor) && !BEFORE_TWO_STEP.has(name)) throw new AppError("two_step_needed");
         }
-        if (definition.body) sent = await readJson(request, definition.maxBytes ?? DEFAULT_MAX_BYTES);
+        if (definition.body) sent = await (definition.form ? readForm : readJson)(request, definition.maxBytes ?? DEFAULT_MAX_BYTES);
         const ctx: RouteContext<unknown, unknown> = {
           env,
           db: openDb(env),
@@ -142,7 +151,7 @@ export function buildApp(routes: readonly Route[], options: AppOptions) {
         }
       } catch (error) {
         const { status, body } = await errorParts(error, { env, method: definition.method, path: definition.path, ref, actor });
-        if (status === 401 && definition.by) headers.set("www-authenticate", "Bearer");
+        if (status === 401 && definition.by) headers.set("www-authenticate", definition.challenge?.(request) ?? "Bearer");
         response = Response.json(definition.errorBody ? definition.errorBody({ status, ...body.error }, sent) : body, { status, headers });
       }
       end();
@@ -199,7 +208,7 @@ export function inParts({ env, ref, actor, waitUntil }: Pick<RouteContext<unknow
  * Refuses changes asked for by another website while the person is signed in
  * here. A program sends no origin, so with a key only a wrong one is refused.
  */
-function checkOrigin(request: Request, by?: "key"): void {
+function checkOrigin(request: Request, by?: By): void {
   const origin = request.headers.get("origin");
   if (origin !== new URL(request.url).origin && !(by && origin === null)) throw new AppError("wrong_origin");
 }
@@ -207,8 +216,7 @@ function checkOrigin(request: Request, by?: "key"): void {
 /** One-way fingerprint of the caller's address, for limits and the activity log. */
 export const addressHash = (request: Request, env: Env) => fingerprint(env.ENCRYPTION_SECRET, "address", request.headers.get("cf-connecting-ip") ?? "unknown");
 
-async function readJson(request: Request, maxBytes: number): Promise<unknown> {
-  if (!request.headers.get("content-type")?.startsWith("application/json")) throw new AppError("not_json");
+async function readText(request: Request, maxBytes: number): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (request.body) {
@@ -218,11 +226,30 @@ async function readJson(request: Request, maxBytes: number): Promise<unknown> {
       chunks.push(chunk);
     }
   }
+  return new Blob(chunks as BlobPart[]).text();
+}
+
+async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+  if (!request.headers.get("content-type")?.startsWith("application/json")) throw new AppError("not_json");
+  const text = await readText(request, maxBytes);
   try {
-    return JSON.parse(await new Blob(chunks as BlobPart[]).text());
+    return JSON.parse(text);
   } catch {
     throw new AppError("not_json");
   }
+}
+
+async function readForm(request: Request, maxBytes: number): Promise<unknown> {
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/x-www-form-urlencoded")) throw new AppError("not_form");
+  return fieldsOf(await readText(request, maxBytes));
+}
+
+/** The fields of a form or an address. One that is there twice could be read in two ways, so it is refused. */
+export function fieldsOf(text: string): Record<string, string> {
+  const all = [...new URLSearchParams(text)];
+  const fields = Object.fromEntries(all);
+  if (Object.keys(fields).length !== all.length) throw new AppError("bad_input");
+  return fields;
 }
 
 function check(schema: z.ZodType, value: unknown): unknown {

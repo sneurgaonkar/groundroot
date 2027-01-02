@@ -62,6 +62,9 @@ export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
   /** The address is made readable again. */
   page_groups: table("name pattern urls_json launched_on rule_json decision decided_by decided_at created_by"),
   people: table("source_id external_id company_id name email_encrypted is_internal job_title owner_id opted_out_at", "email_hash"),
+  /** What a program holds is refused as a whole, below. */
+  oauth_clients: table("client_id name redirect_uris_json fetched_at"),
+  oauth_consents: table("client_id user_id resource expires_at last_used_at ended_at"),
   personal_keys: table("user_id label last_four expires_at last_used_at revoked_at", "key_hash"),
   pipelines: table("source_id external_id name position is_active"),
   play_runs: table("play subject_ref status steps_json outcome error_code started_by"),
@@ -95,4 +98,4 @@ export const COLUMNS: Record<string, { out: string[]; refused: string[] }> = {
 };
 
 /** Tables that stay out as a whole: passwords, sign-ins, second steps, codes, counters and fingerprints, chats that only the person who had them may read, and reports and a history of deals that can be made again. */
-export const REFUSED_TABLES = ["account", "session", "two_factor", "verification", "attempts", "forgotten", "chats", "chat_turns", "report_cache", "deal_histories", "deal_steps"];
+export const REFUSED_TABLES = ["account", "session", "oauth_tokens", "two_factor", "verification", "attempts", "forgotten", "chats", "chat_turns", "report_cache", "deal_histories", "deal_steps"];
