@@ -4,7 +4,7 @@ import { targetView } from "./targets.ts";
 
 const instant = z.iso.datetime();
 const day = z.iso.date();
-export const reportId = z.enum(["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"]);
+export const reportId = z.enum(["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "revenue", "signups", "events"]);
 const unit = z.enum(["count", "money", "rate"]);
 const period = z.object({ from: day, to: day });
 const state = z.enum(["above", "below", "usual", "too_early", "not_over", "too_short", "too_few", "unknown"]);
@@ -25,7 +25,7 @@ export const reportView = z.object({
   /** Read when someone looks, like the rows, so that a changed target is never behind. A saved copy has none. */
   targets: z.array(targetView).default([]),
   tables: z.array(z.object({
-    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days", "hours", "place", "change"]) })),
+    id: z.string(), title: z.string(), note: z.string().nullable(), rowTitle: z.string(), bars: z.boolean(), currency: z.string().optional(), columns: z.array(z.object({ title: z.string(), unit: z.enum(["count", "money", "rate", "days", "hours", "place", "change"]) })),
     /** `opens` has one entry for each value. */
     rows: z.array(z.object({ label: z.string(), note: z.string().optional(), link: z.url({ protocol: /^https?$/ }).optional(), total: z.boolean().optional(), values: z.array(z.number().nullable()), opens: z.array(opensView.nullable()) })),
   })),

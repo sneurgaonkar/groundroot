@@ -56,7 +56,7 @@ export const isOpen = (pages: readonly Page[], link: string): boolean => { const
 
 const KINDS: Record<string, string> = {
   companies: "companies", leads: "leads", deals: "deals", daily_metrics: "daily web, search, ad and email numbers", search_rows: "searches",
-  calls: "calls", meetings: "meetings", campaigns: "campaigns", facts: "approved facts",
+  calls: "calls", meetings: "meetings", revenue_months: "subscriptions and invoices", campaigns: "campaigns", facts: "approved facts",
 };
 /** ["deals", "leads"] becomes "deals and leads". */
 export const kindsInWords = (kinds: readonly string[]): string => new Intl.ListFormat("en-US", { type: "conjunction" }).format(kinds.map((kind) => KINDS[kind] ?? kind));

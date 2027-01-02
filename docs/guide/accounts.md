@@ -9,6 +9,7 @@ Accounts puts what you know about a company on one page, and gives you a short b
 - See whether a company fits your ideal customer, with the reason.
 - Find the email that nobody answered.
 - Catch an open deal before it goes cold.
+- See which customers renew soon, and what to put right before they do.
 
 ## Do it
 
@@ -28,6 +29,14 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 3. Look at **Support tickets** to see how many are open, how old they are and what they are about. What was written in them isn't here.
 4. Look at **Who is involved** to see who decides, pays, uses it and checks it, and who is missing. Press **Change** to correct a role.
 5. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
+
+### Get ready for renewals
+
+1. Open **Accounts**, then **Customers**. First come those who renew in the next 90 days and have something wrong, each with the reasons.
+2. Press a reason to see what it stands on.
+3. Press **Open the brief** for half a page: what to do, what is wrong, and what works for them.
+4. Look at **May be ready for more** for customers who talked about growing.
+5. If a renewal date is missing, write it down in your CRM. An owner picks the field under **Connections**, **Manage**, **Choose fields**.
 
 ### Work through your follow-ups
 

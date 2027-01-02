@@ -41,7 +41,7 @@ const plural = (count: number, one: string) => `${formatValue(count, "count", nu
 /** What each report answers, so that an assistant picks the right one. */
 const REPORTS: Record<z.output<typeof reportId>, string> = {
   website: "visitors, channels and landing pages", paid: "ad spend, clicks and cost per lead", email: "emails that were sent", search: "clicks from Google search", content: "what to do for each article",
-  assistants: "visits from AI assistants", pipeline: "open deals by stage and source", "win-loss": "why deals were won and lost: reasons, groups, competitors and topics on calls", funnel: "how many companies got to each step", signups: "who signs up for the product", events: "events in the product",
+  assistants: "visits from AI assistants", pipeline: "open deals by stage and source", "win-loss": "why deals were won and lost: reasons, groups, competitors and topics on calls", funnel: "how many companies got to each step", revenue: "monthly recurring revenue, what is new, grown, shrunk and lost, and won deals beside what was billed", signups: "who signs up for the product", events: "events in the product",
 };
 
 export const PAGE_TOOLS: readonly Tool[] = [
@@ -56,7 +56,7 @@ export const PAGE_TOOLS: readonly Tool[] = [
         ...report.numbers.map(({ title, value, before, unit, currency, say }) => `${title}: ${formatCell(value, unit, currency)}. Before: ${formatCell(before, unit, currency)}. ${checked(say)}`),
         ...report.targets.map(({ title, say }) => `Target for ${title}: ${checked(say)}`),
         ...(report.standouts ? report.standouts.found.map(({ title, say }) => `${checked(title)}: ${checked(say)}`) : []),
-        ...report.tables.flatMap((table) => table.rows.map((row) => `${table.title}, ${checked(row.label)}: ${table.columns.map((column, i) => `${column.title} ${formatCell(row.values[i] ?? null, column.unit, report.currency)}`).join("; ")}${row.note ? `. ${checked(row.note)}` : ""}`)),
+        ...report.tables.flatMap((table) => table.rows.map((row) => `${table.title}, ${checked(row.label)}: ${table.columns.map((column, i) => `${column.title} ${formatCell(row.values[i] ?? null, column.unit, table.currency ?? report.currency)}`).join("; ")}${row.note ? `. ${checked(row.note)}` : ""}`)),
       ],
       after: [...notes([...new Set([...report.notes, ...report.numbers.flatMap((one) => one.notes)])]), source(ctx, `the report "${id}"`, `/m/reports/${id}`)],
     }), id),

@@ -8,7 +8,7 @@ You connect each tool once, for everyone in your workspace. You can start with o
 
 | Way | What you need | Who the data passes through |
 | --- | --- | --- |
-| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Intercom, Zendesk, Slack, Microsoft Teams, Outlook calendar, PostHog, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
+| **A key** (HubSpot, Salesforce, Attio, Pipedrive, Google, Fireflies, Fathom, Zoom, Granola, Intercom, Zendesk, Slack, Microsoft Teams, Outlook calendar, PostHog, Stripe, BigQuery, OpenAI, Anthropic, Perplexity) | Someone who can make a key in that tool. About 5 minutes, 15 for Google or Pipedrive, or 20 for Salesforce | Nobody else |
 | **A file** (HubSpot, Salesforce, Attio, Pipedrive, Intercom, Zendesk, Google Analytics, Search Console and calendars, and tools with no key here) | An export from the tool | Nobody else |
 
 A key is a long password that a tool makes for one program. Groundroot encrypts it, never shows it again, and sends it only to the tool that made it. Nobody stands in between: no other company sees your sign-ins or your data.
@@ -569,6 +569,29 @@ If you change what counts or who is left out, all signups are read again by the 
 
 Only PostHog's own two addresses work, in the US and the EU. If your company runs PostHog on its own server, or uses another tool, [upload a file](connect-files.md#what-to-export) at **Another product tool**.
 
+## Stripe
+
+**Brings:** the revenue that comes in each month, what of it is new, grown, shrunk and lost, and whether your won deals were billed. It fills [the Revenue report](reports.md#revenue).
+**Shares:** which customer has which plan, what it costs each month, since when and until when, and for each invoice the month, the amount without tax and what was paid. The customer's email is used once, to find the company in your CRM, and isn't kept.
+**Leaves out:** cards, bank details, addresses, phone numbers and the lines of an invoice. Groundroot doesn't ask for cards or bank details. Stripe sends some of the rest along with each customer and invoice, and Groundroot drops it at once.
+
+1. Sign in to Stripe as an admin or a developer, and open [the API keys page](https://dashboard.stripe.com/apikeys). Look at your live account, not at a sandbox.
+2. Press **Create secret key** and choose the permissions yourself. Name it Groundroot. Stripe calls this [a restricted key](https://docs.stripe.com/keys/restricted-api-keys).
+3. Set these six to **Read**: Customers, Subscriptions, Invoices, Products, Prices and Coupons. Leave everything else on None.
+4. Press **Create key**, copy it, and paste it in Groundroot. It starts with `rk_live_`.
+
+**A key that starts with `sk_` is refused.** It has full access and could move your money. Groundroot doesn't save it.
+
+Good to know:
+
+- **Stripe says what a subscription costs today,** and not what it cost before. So for the months before you connected, new and lost customers are right, and what grew or shrank isn't known. From then on, each month that is over stays as it was.
+- **Up to 36 months** of invoices and subscriptions come in.
+- **Not in the monthly revenue:** tax, trials, paused subscriptions, and what is billed by use. A discount that ends by itself isn't taken off. A subscription whose price can't be told for a month is left out, and Connections says how many there are. What was billed for it is still in the invoices.
+- **A customer belongs to a company** if the domain of their email is the company's in your CRM. The report lists those that don't match.
+- We have tried it only with a stand-in for Stripe so far.
+
+If you use another billing tool, [upload a file](connect-files.md#what-to-export) at **Another billing tool**.
+
 ## Google BigQuery
 
 Only if your company keeps its customers in a data warehouse and wants Groundroot to read them there. Everything works without one. It is a job for whoever looks after the warehouse.
@@ -686,6 +709,7 @@ Groundroot forgets the key at once. The key itself keeps working until you delet
 - **Microsoft Teams:** the workflow, in Teams under Workflows.
 - **Slack channels:** its Slack app, Basic Information, Delete App.
 - **PostHog:** Settings, Personal API keys.
+- **Stripe:** the [API keys page](https://dashboard.stripe.com/apikeys), the menu beside the key.
 - **Google BigQuery:** [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), the account, Keys.
 - **Copy to your BigQuery:** the same place. It is another account than the one that reads.
 - **OpenAI, Anthropic, Perplexity:** where you made it, under API keys.
@@ -708,6 +732,8 @@ Make a new key as above. Then press **Manage** at the tool, and **Replace the ke
 | **Some numbers need more from Attio** | Everything else comes in as usual. Open it to see which attribute, scope or switch is missing |
 | The token doesn't belong to the Pipedrive at this address | A user has another token in every company. Copy the address and the token from the same one |
 | Pipedrive didn't accept the API token | Someone made a new one, or the user was switched off. Sign in as that user, copy the token again, and press **Replace the key** |
+| That is a secret key with full access | It starts with `sk_`. Make a restricted one in Stripe, as [the steps](#stripe) say |
+| The key isn't allowed to read all that is needed | In Stripe, edit the key and set the six permissions to Read |
 | **Some numbers need more from Pipedrive** | Everything else comes in as usual. Open it to see which field or right is missing |
 | "That isn't the key of a Google service account" | Choose the file that Google downloaded under **Keys**. Other files from Google Cloud look alike, such as the one for an OAuth client |
 | A Google API is turned off | Turn on the ones listed [above](#1-make-the-service-account-and-its-key), in the project of the key. Wait a few minutes, then try again |

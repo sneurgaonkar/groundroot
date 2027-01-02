@@ -108,7 +108,7 @@ test("the sample company loads and fills Home", async () => {
 
 test("the reports open with the sample: a main point, tables, and the rows behind a number", async () => {
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".cards .standout")).toHaveCount(9);
+  await expect(owner.locator(".cards .standout")).toHaveCount(10);
   for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["paid", "Paid media", "Platforms", "Leads from ads"], ["email", "Email", "Email by email", "Leads from email"], ["search", "Search", "Just below the first page", "Other search clicks"], ["content", "Content", "Refresh: 6", "Clicks on articles"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
     await owner.goto(`${HUB}/m/reports/${name}`);
     await expect(owner.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -485,7 +485,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 test("the real pages pass the accessibility check", async () => {
   // Every page, one after the other, and each new page adds to it.
   test.setTimeout(180_000);
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/reports/events", "/m/ask", "/help", "/help/team", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/write/topics", "/m/write/voice", "/m/write?draft=@", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/accounts/lists", "/m/accounts/lists?list=smp_list_1", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/reports/events", "/m/ask", "/help", "/help/team", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/write/topics", "/m/write/voice", "/m/write?draft=@", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/accounts/lists", "/m/accounts/lists?list=smp_list_1", "/m/accounts?customers=all", "/m/accounts?renewal=smp_company_0181", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path.replace("@", checkedDraft)}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

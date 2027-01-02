@@ -17,10 +17,10 @@ import { dateReader, type DateReader, isDayFirst, numberStyle, readCurrency } fr
 
 export const PAGE_RECORDS = 500;
 const LISTED = 500;
-const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "contractStartsOn", "renewsOn", "signedUpAt", "lastSeenAt", "openedAt", "closedAt", ...SIGNUP_STEPS];
+const DATES = ["day", "lastDay", "createdAt", "qualifiedAt", "closeDate", "contractStartsOn", "renewsOn", "signedUpAt", "lastSeenAt", "openedAt", "closedAt", "startedOn", "endedOn", "billedOn", ...SIGNUP_STEPS];
 /** A report whose newest day is older than this says little about what its campaigns are set to today. */
 const OLD_REPORT_DAYS = 8;
-const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites", "sent", "delivered", "bounced", "replies", "unsubscribes", "complaints", "opens"];
+const NUMBERS = ["amount", "spend", "budget", "sessions", "keyEvents", "clicks", "leads", "impressions", "position", "sites", "sent", "delivered", "bounced", "replies", "unsubscribes", "complaints", "opens", "billed", "paid"];
 
 /** Only the matched cells. The rest of the row is dropped as soon as a part is read. */
 type Matched = { n: number; values: Record<string, string>; fault?: Row["fault"]; total?: true };

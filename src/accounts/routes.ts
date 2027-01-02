@@ -7,6 +7,8 @@ import { getWorkspace } from "../core/settings.ts";
 import { markPromise } from "../followups/promises.ts";
 import { readAccount } from "./account.ts";
 import { makeBrief, readBriefs } from "./briefs.ts";
+import { listCustomers, readRenewalBrief, rowOf } from "./customers.ts";
+import { readCustomers } from "../metrics/index.ts";
 import { readInvolved, setDealRole } from "./involved.ts";
 import { listAccounts } from "./list.ts";
 import { readPlan } from "./plans.ts";
@@ -20,11 +22,13 @@ export const accountsRoutes: Route[] = [
     ...API.account,
     handler: async ({ db, actor, params }) => {
       const ctx = { db, workspace: await getWorkspace(db), role: actor.role, now: new Date() };
-      const [account, involved] = await Promise.all([readAccount(ctx, params.id!), readInvolved(ctx, params.id!)]);
+      const [account, involved, { customers: [customer] }] = await Promise.all([readAccount(ctx, params.id!), readInvolved(ctx, params.id!), readCustomers(ctx, params.id!)]);
       if (!account) throw new AppError("not_found");
-      return { ...account, involved };
+      return { ...account, involved, customer: customer ? rowOf(customer) : null };
     },
   }),
+  route({ ...API.customers, handler: async ({ db, actor, query }) => listCustomers({ db, workspace: await getWorkspace(db), role: actor.role, now: new Date() }, query) }),
+  route({ ...API.renewalBrief, handler: async ({ db, actor, params }) => readRenewalBrief({ db, workspace: await getWorkspace(db), role: actor.role, now: new Date() }, params.id!) }),
   route({ ...API.setDealRole, handler: async ({ db, actor, ipHash, params, body }) => { await setDealRole(db, { id: actor.id, ipHash }, params.id!, body.personId, body.role, new Date()); return { ok: true }; } }),
   route({
     ...API.plan,

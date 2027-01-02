@@ -22,10 +22,11 @@ type Report = Saved["report"];
 type Opens = Report["numbers"][number]["opens"];
 type Table = Report["tables"][number];
 
-const TITLES = { website: "Website", paid: "Paid media", email: "Email", search: "Search", content: "Content", assistants: "AI assistants", pipeline: "Pipeline", funnel: "Funnel", "win-loss": "Win and loss", signups: "Signups", events: "Product events" } as const;
+const TITLES = { website: "Website", paid: "Paid media", email: "Email", search: "Search", content: "Content", assistants: "AI assistants", pipeline: "Pipeline", funnel: "Funnel", "win-loss": "Win and loss", revenue: "Revenue", signups: "Signups", events: "Product events" } as const;
 const ONE_EACH = "One row for each email, with its own rate. Large emails weigh more in the number above.";
 /** For numbers that the rows don't simply add up to. */
 const ABOUT_ROWS: Record<string, string> = {
+  rev_gap: "One row for each customer. The day is the one on which the first deal was won, or is in the month of the last invoice.",
   wl_win_rate: "Every deal that was won or lost.", wl_size: "Every deal with an amount. The number above is the one in the middle.", wl_quotes: "One deal can have several.",
   win_rate: "Every deal won or lost in the 90 days.", paid_cost: "The ad spend. The people it is divided by are behind Leads from ads.", email_click_rate: ONE_EACH, email_reply_rate: ONE_EACH, email_unsubscribe_rate: ONE_EACH, email_arrived_rate: ONE_EACH };
 /** Someone else may be making the new copy. After this many looks the button is there for it. */
@@ -33,6 +34,9 @@ const LOOKS = 6, LOOK_AGAIN_MS = 10_000;
 
 /** Every report covers whole weeks, and is put next to as many days before. */
 const lengthOf = ({ from, to }: Report["period"]): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+
+/** How the time before is called. A month has more or fewer days than the one before it. */
+const beforeOf = ({ report, period }: Report): string => (report === "revenue" ? "the month before" : `the ${lengthOf(period)} days before`);
 
 export default function Screen({ body }: ScreenProps<Body>) {
   if (body.page === "groups") return <GroupsPage first={body} />;
@@ -86,22 +90,22 @@ function One({ first }: { first: Saved }) {
     <>
       <div className="report-head">
         <p className="report-main">{report.main}</p>
-        <p className="muted">{days(report.period)}, next to the {lengthOf(report.period)} days before. {report.asOf && `The data is from ${when(report.asOf, workspace.timeZone)}. `}Put together {when(builtAt, workspace.timeZone)}.</p>
+        <p className="muted">{days(report.period)}, next to {beforeOf(report)}. {report.asOf && `The data is from ${when(report.asOf, workspace.timeZone)}. `}Put together {when(builtAt, workspace.timeZone)}.</p>
         <div className="actions">
           <Button onClick={() => void make(true)} busy={busy} busyLabel="Making a new copy…">Refresh</Button>
           <p className="muted" role="status">{busy || !old ? said : "Something new came in since. A newer copy is on its way."}</p>
         </div>
         {failure && <ErrorNote failure={failure} retry={() => void make(true)} busy={busy} />}
       </div>
-      <ul className="cards report-numbers">{report.numbers.map((one) => <li key={one.id}><Headline one={one} before={`the ${lengthOf(report.period)} days before`} to={address(back, one.opens)} /></li>)}</ul>
+      <ul className="cards report-numbers">{report.numbers.map((one) => <li key={one.id}><Headline one={one} before={beforeOf(report)} to={address(back, one.opens)} /></li>)}</ul>
       {report.targets.length > 0 && <Section title="Targets" note={`Up to now, and not only for the days of this report.${report.report === "funnel" ? " Counted as in Numbers: contacts and deals, where the steps below count companies." : ""}`}><Targets of={report.targets} brain={brain} /></Section>}
       {report.trend && (
         <Section title="Week by week" note={report.trend.note}>
           <WeekColumns card={{ definition: report.trend, currency: report.trend.currency, trend: report.trend.points, comparison: report.trend }} />
         </Section>
       )}
-      {report.report !== "win-loss" && <Standouts of={report.standouts} to={(id) => byId.get(id) ?? null} />}
-      {report.tables.map((table) => <Section key={table.id} title={table.title} note={table.note ?? undefined}>{table.rows.length > 0 && <Parts table={table} currency={report.currency} back={back} />}</Section>)}
+      {report.report !== "win-loss" && report.report !== "revenue" && <Standouts of={report.standouts} to={(id) => byId.get(id) ?? null} />}
+      {report.tables.map((table) => <Section key={table.id} title={table.title} note={table.note ?? undefined}>{table.rows.length > 0 && <Parts table={table} currency={table.currency ?? report.currency} back={back} />}</Section>)}
       <Section title="What the numbers mean">
         <p>Select a number to see what it means and the rows behind it.</p>
         <List notes={report.notes} />
@@ -158,7 +162,7 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
 const same = (a: Opens | null | undefined, b: Opens): boolean => !!a && a.show === b.show && a.part === b.part && a.from === b.from && a.to === b.to;
 /** What the page said this number was, and which part it is. */
 function lookUp({ numbers, tables, currency }: Report, opens: Opens): { value: string; part: string | null } | null {
-  for (const table of tables) for (const row of table.rows) for (const [i, one] of row.opens.entries()) if (same(one, opens)) return { value: formatCell(row.values[i]!, table.columns[i]!.unit, currency), part: row.label };
+  for (const table of tables) for (const row of table.rows) for (const [i, one] of row.opens.entries()) if (same(one, opens)) return { value: formatCell(row.values[i]!, table.columns[i]!.unit, table.currency ?? currency), part: row.label };
   const number = numbers.find((one) => same(one.opens, opens));
   return number ? { value: formatCell(number.value, number.unit, number.currency), part: null } : null;
 }

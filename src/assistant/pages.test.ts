@@ -43,13 +43,13 @@ test("each report says the numbers of its page, in every table, to each role", a
   const empty = new Set<string>();
   for (const role of ROLES) for (const report of reportId.options) {
     const text = await read(role, "read_report", { report });
-    const body = (await screen(role, "reports", report)) as { report: { main: string; currency: string | null; numbers: { title: string; value: number | null; before: number | null; unit: "count"; currency: string | null }[]; tables: { title: string; columns: { title: string; unit: "count" }[]; rows: { label: string; values: (number | null)[] }[] }[] } } | null;
+    const body = (await screen(role, "reports", report)) as { report: { main: string; currency: string | null; numbers: { title: string; value: number | null; before: number | null; unit: "count"; currency: string | null }[]; tables: { title: string; currency?: string; columns: { title: string; unit: "count" }[]; rows: { label: string; values: (number | null)[] }[] }[] } } | null;
     if (!body) { empty.add(report); expect(text, report).toContain("There is no data for this"); continue; }
     const shown = body.report;
     expect(text, report).toContain(`${ORIGIN}/m/reports/${report}`);
     for (const one of shown.numbers) { numbers++; expect(text, report).toContain(`- ${one.title}: ${formatCell(one.value, one.unit, one.currency)}. Before: ${formatCell(one.before, one.unit, one.currency)}.`); }
     if (text.includes("was too long")) continue;
-    for (const table of shown.tables) for (const row of table.rows) { cells++; expect(text, `${report}, ${table.title}`).toContain(table.columns.map((column, i) => `${column.title} ${formatCell(row.values[i] ?? null, column.unit, shown.currency)}`).join("; ").replace(/\s+/g, " ")); }
+    for (const table of shown.tables) for (const row of table.rows) { cells++; expect(text, `${report}, ${table.title}`).toContain(table.columns.map((column, i) => `${column.title} ${formatCell(row.values[i] ?? null, column.unit, table.currency ?? shown.currency)}`).join("; ").replace(/\s+/g, " ")); }
   }
   expect(empty.size).toBeLessThan(3);
   expect(numbers).toBeGreaterThan(60);

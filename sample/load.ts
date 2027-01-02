@@ -11,6 +11,7 @@ import { openDb } from "../src/db/index.ts";
 import { keptDays } from "../src/events/store.ts";
 import * as schema from "../src/db/schema.ts";
 import { forgetOrphans } from "../src/voices/vectors.ts";
+import { customerRows } from "./customers.ts";
 import { localDay } from "./dates.ts";
 import { generateSample, SOURCE_ID } from "./generate.ts";
 
@@ -19,12 +20,12 @@ type SampleEnv = Pick<Env, "DB" | "SEARCH" | "ENCRYPTION_SECRET">;
 export type By = { actorId: string; ipHash?: string };
 
 /** Raise it when the sample's words or numbers change, so that an old copy is replaced. */
-const VERSION = 16;
+const VERSION = 17;
 const ROWS_AT_ONCE = 1_000;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
 /** Every table that can hold sample rows. A table comes after the ones it points to. */
-const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "accountLists", "accountListCompanies", "companyNews", "people", "campaigns", "eventPeople", "emailResults", "optOuts", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "tickets", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
+const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "accountLists", "accountListCompanies", "companyNews", "subscriptions", "revenueMonths", "people", "campaigns", "eventPeople", "emailResults", "optOuts", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "tickets", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
 const COUNTED = ["companies", "people", "leads", "deals", "calls", "meetings", "campaigns", "facts", "documents", "quotes"] as const;
 
 /** One bound value, however many rows: D1 allows about 100 values and a string of 2 MB in one statement. */
@@ -43,7 +44,7 @@ function insertRows(db: D1Database, table: SQLiteTable, rows: readonly object[])
 
 /** Deletes sample rows only. A row someone made themselves stays, and loses its link to a sample company or deal. */
 function removeRows(db: D1Database): D1PreparedStatement[] {
-  const links = [["quotes", "company_id"], ["people", "company_id"], ["leads", "company_id"], ["meetings", "company_id"], ["calls", "company_id"], ["calls", "deal_id"], ["deals", "company_id"], ["tickets", "company_id"]];
+  const links = [["quotes", "company_id"], ["people", "company_id"], ["leads", "company_id"], ["meetings", "company_id"], ["calls", "company_id"], ["calls", "deal_id"], ["deals", "company_id"], ["tickets", "company_id"], ["subscriptions", "company_id"], ["revenue_months", "company_id"]];
   return [
     ...links.map(([table, column]) => `UPDATE "${table}" SET "${column}" = NULL WHERE "${column}" ${OURS} AND id NOT ${OURS}`),
     // A sync record belongs to the sample source whatever its own id is.
@@ -76,7 +77,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, emailResults, eventPeople, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, emailResults, eventPeople, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone), older = customerRows(today, workspace.timeZone, SOURCE_ID);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
@@ -90,7 +91,8 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const kept = new Set(papers.map((row) => row.slug));
 
   const rows: Partial<Record<(typeof TABLES)[number], readonly object[]>> = {
-    ...rest,
+    ...rest, activities: [...rest.activities, ...older.activities], // Rows are saved with the columns of the first one, so each needs the day.
+    quotes: [...rest.quotes.map((quote) => ({ ...quote, saidOn: null })), ...older.quotes],
     sources: sources.map((source) => ({ ...source, lastOkAt: now })),
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,

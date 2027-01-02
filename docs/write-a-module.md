@@ -35,7 +35,7 @@ Open `module.json` in your new folder. Change `name` so that it is exactly the f
 | `title`, `description` | The title is in the menu. Both are on the page and in Settings. Search and Ask find the page by them, so say what it shows in the words people would use |
 | `release` | 1 shows on every new install. 2, 3 and 4 show once their data is there, or when an owner turns them on |
 | `roles` | Who may open it: `owner`, `editor`, `reader`. For anyone else the page doesn't exist: no menu, search or answer names it |
-| `needs` | The data it can't work without: `companies`, `leads`, `deals`, `daily_metrics`, `search_rows`, `calls`, `meetings`, `signups`, `campaigns` or `facts`. Until that is there, the page says so and your code isn't called. Use `[]` if it needs nothing |
+| `needs` | The data it can't work without: `companies`, `leads`, `deals`, `daily_metrics`, `search_rows`, `calls`, `meetings`, `signups`, `revenue_months`, `campaigns` or `facts`. Until that is there, the page says so and your code isn't called. Use `[]` if it needs nothing |
 | `reads` | You can leave this out. Other data the page shows when there is some. Together with `needs`, it decides the page's "as of" and when it counts as late |
 | `showsWith` | You can leave this out. For a page of release 2, 3 or 4 that works without any data: a new install shows it once one of these kinds of data is there. Until then an owner finds it in Settings, under Modules. Unlike `needs`, the page opens without them |
 | `enabledByDefault` | `false` keeps it off until an owner turns it on in Settings. Use that for unfinished work |

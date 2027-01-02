@@ -165,6 +165,17 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whoever has the key can read every table that you give the service account a role on, so give it one only on the tables you want here. It can change nothing. Google may charge you for each question, and one that would go through more than 10 GB is refused. To end the access for good, also delete the key in Google Cloud.",
   },
+  stripe: {
+    company: "Stripe",
+    reads: [
+      "Subscriptions: what each brings each month, its status, when it started, renews and ended, and the names of its products",
+      "Invoices of the last three years: the month, the amount without tax, and how much of it was paid",
+      "The customer's email address, only to find the company it belongs to. It isn't kept. Kept is Stripe's own ID of the customer",
+      "Stripe sends more with each record, such as addresses, phone numbers and the lines of an invoice. Groundroot drops the rest at once",
+      "Never asked for: cards, bank accounts, payments and payouts",
+    ],
+    wider: "Only what you allow when you make the key. Groundroot refuses a key with full access. Whoever has the key can read every customer, subscription and invoice in Stripe, names and addresses included. To end the access for good, also delete the key in Stripe.",
+  },
   posthog: {
     company: "PostHog",
     reads: [

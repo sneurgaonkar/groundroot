@@ -88,6 +88,20 @@ Moved close dates are shown next to the bridge. They change when money may come,
 
 Deals that were deleted before Groundroot was connected can't be seen, so older weeks can be slightly off.
 
+## Recurring revenue
+
+What your subscriptions bring each month, as it stood at the end of the month. A yearly price counts with a twelfth of it. A subscription whose payment is late still counts.
+
+at the start + new + grown − shrunk − lost = at the end
+
+- **A customer** is a company. Two subscriptions, or two customers in the billing tool, that belong to one company count as one. A customer whose company isn't known stands alone.
+- **New:** paid nothing the month before. Someone who left and came back is new again.
+- **Grown and shrunk:** paid in both months, and a different amount.
+- **Lost:** pays nothing any more. Someone who canceled counts once the subscription has ended.
+- **Another currency** is counted on its own. A customer who changes the currency is lost in the one and new in the other.
+
+**Billed** is what you sent invoices for in a month, without tax and less what was credited. **Paid** is what has come in for those invoices so far. They differ from recurring revenue, because a yearly customer is billed once a year.
+
 ## When two tools have the same thing
 
 Only one tool is used for each kind of number, so nothing counts twice. A real tool wins over the sample company, one that is connected over one that isn't, HubSpot over Salesforce, Salesforce over Attio, Attio over Pipedrive and Pipedrive over another CRM, and then the one you connected first. The page names the tool it uses.

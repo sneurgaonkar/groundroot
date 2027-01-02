@@ -31,7 +31,7 @@ export const job = defineJob<Body>({
     const [briefs, calendar, list] = await Promise.all([
       role === "reader" ? null : comingDays(db, workspace, now),
       calendarState(ctx),
-      query.company || query.day ? null : listAccounts(db, now, {}),
+      query.company || query.day || query.customers || query.renewal ? null : listAccounts(db, now, {}),
     ]);
     return { briefs, calendar, list, lists: null };
   },

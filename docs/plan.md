@@ -249,6 +249,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Microsoft Teams, for notes | The webhook link of a workflow | Send a note to that one workflow, which posts to one channel |
 | Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
 | PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
+| Stripe | A [restricted key](https://docs.stripe.com/keys/restricted-api-keys) with six rights, all to read | Read customers, subscriptions, invoices, products, prices and coupons. Never cards, bank details or addresses |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
 | Google Sheets, in place of a file | A service account's key | Read one named tab of one spreadsheet that was shared with the account |
 | Everything but Slack and Teams | A CSV file | Nothing outside |
@@ -272,6 +273,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Microsoft Teams, for the same notes | The webhook link of a workflow | The older webhooks [are retired](https://devblogs.microsoft.com/microsoft365dev/retirement-of-office-365-connectors-within-microsoft-teams/). Teams says only that the workflow took a note, not that it was posted |
 | Slack, for what the team says | The bot token of an app of their own | A separate connection. Only sentences about a feature or a buyer's question are kept, for 90 days |
 | PostHog | A pasted personal key | The project key can only send events. Self-hosted ones use a CSV file, because our list of addresses is fixed. Keep people only as fingerprints |
+| Stripe, or a CSV file from another billing tool | A pasted restricted key. A full secret key is refused | It says what a subscription costs today and not before, so a month that is over keeps what we saw. Not yet tried with a real account |
 | Google BigQuery | A service account's key | An option, never needed. Our own list of tables, questions made by code, and a limit of 10 GB for each. An owner can also have our own tables copied to one dataset there each day, with another key |
 | Fireflies and Fathom | Pasted key | A key sees only its owner's calls. [Fireflies' free plan allows 500 requests a day](https://docs.fireflies.ai/fundamentals/limits). [Fathom's works on every plan](https://developers.fathom.ai/faq) |
 | OpenAI, Anthropic and Perplexity, for AI answers | Pasted key | Paid by the question. Their terms allow a customer to store answers. Google's [forbid it](https://ai.google.dev/gemini-api/terms) for answers that rest on its search |

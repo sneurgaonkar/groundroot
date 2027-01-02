@@ -5,6 +5,7 @@ import type { Returns } from "../../src/core/contract.ts";
 import type { Body } from "../../src/modules/accounts/output.ts";
 import { connection, connectionsPage, EDITOR, expect, HOME, homePage, NEVER, READER, REFUSED, Refusal, test, WITH_CONNECTIONS, type Answers } from "./mock.ts";
 import { PLAN, accountsModule, withAccounts } from "./account-answers.ts";
+import { CALM_BRIEF, CUSTOMER, CUSTOMERS, NO_CUSTOMERS, RISKY_BRIEF } from "./customer-answers.ts";
 import { dark, looksRight } from "./looks.ts";
 
 const session = withAccounts({ ...WITH_CONNECTIONS, sampleLoaded: false });
@@ -51,7 +52,7 @@ const ACCOUNT: Returns<"account"> = {
     { id: "k1", kind: "call", day: "2027-02-20", title: "Demo with Harborlane Family Medicine", detail: "20 min" }, { id: "e1", kind: "deal", day: "2027-02-20", title: "Stage: Demo to Proposal", detail: "Harborlane: all sites" },
     ...Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, kind: "lead" as const, day: `2027-01-${19 - i}`, title: "New lead from LinkedIn", detail: null })),
   ],
-  older: false, involved: INVOLVED,
+  older: false, involved: INVOLVED, customer: null,
   plans: [{ dealId: "d1", deal: "Harborlane: all sites", key: "competitor.brindlecrew", name: "Brindlecrew", on: "2027-02-20" }],
   news: { watched: true, last: { on: "2027-02-27", state: "ok", left: ["careers"] }, items: [{ id: "n1", kind: "place", title: "New office or region", sentence: "Harborlane opens a third location in Port Wexley.", url: "https://www.harborlane.example/news/third", day: "2027-02-24", dayFrom: "page", dismissed: false, sample: false }] },
 };
@@ -452,3 +453,96 @@ test("support tickets: how many, how old and about what, and what to do when not
   await says(show({ ...nothing, state: "none" }), "No support tool is connected, so we can't tell.");
   await expect(section.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/m/connections");
 });
+
+test("customers: loading, error, empty, and everyone with reasons that open their source", async ({ page, api }) => {
+  const connected = { ...answers, session: { ...session, modules: [...session.modules, ...WITH_CONNECTIONS.modules.filter((module) => module.name === "connections")] } };
+  const server = await api({ ...connected, customers: NEVER });
+  await page.goto("/m/accounts");
+  await page.getByRole("link", { name: "Customers", exact: true }).press("Enter");
+  await expect(page).toHaveURL(/\/m\/accounts\?customers=all$/);
+  await expect(page.getByRole("link", { name: "Customers", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ ...connected, customers: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ ...connected, customers: NO_CUSTOMERS });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("No customers yet")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Connections" })).toBeVisible();
+
+  server.now({ ...connected, customers: CUSTOMERS });
+  await page.reload();
+  const risk = page.getByRole("region", { name: "Renewal coming, and something is wrong" }).or(page.locator("section").filter({ has: page.getByRole("heading", { name: "Renewal coming, and something is wrong" }) })).first();
+  await expect(risk).toContainText("2 customers renew in the next 90 days.");
+  await expect(risk.getByRole("link", { name: "No contact since Dec 10, 2026." })).toHaveAttribute("href", "/m/accounts?company=c1#customer");
+  // What was said on a call opens the call.
+  await expect(risk.getByRole("link", { name: "They named a problem on Dec 8, 2026." })).toHaveAttribute("href", /^\/m\/(voices\?open=k1|accounts\?company=c1#quote-q1)$/);
+  await expect(risk.getByRole("link", { name: "Open the brief: Harborlane Family Medicine" })).toHaveAttribute("href", "/m/accounts?renewal=c1");
+  await expect(page.getByText("4 renewal dates to check.")).toBeVisible();
+  await expect(page.getByText("We don't guess a date.")).toBeVisible();
+  const last = page.locator(".listing").getByRole("listitem").filter({ hasText: "Aspenfield Clinic 5" });
+  await expect(last).toContainText("Date missing");
+  await expect(page.locator(".listing").getByRole("listitem").filter({ hasText: "Aspenfield Clinic 4" })).toContainText("Date has passed");
+  expect(await page.locator("main").textContent()).not.toMatch(/health score|\d+ points/i);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByRole("link", { name: "3 without one" }).click();
+  await expect(page.getByRole("heading", { name: "Customers without a renewal date" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "May be ready for more" })).toBeHidden();
+  expect(server.sent.filter((item) => item.key === "customers").length).toBeGreaterThan(1);
+  await page.getByRole("link", { name: "Next page" }).click();
+  await expect(page).toHaveURL(/\/m\/accounts\?customers=missing&page=2$/);
+});
+
+test("customers: it says when nobody can tell who was quiet, and when the last contacts are old", async ({ page, api }) => {
+  const server = await api({ ...answers, customers: { ...CUSTOMERS, contact: { state: "off", late: false }, knowsUse: false } });
+  await page.goto("/m/accounts?customers=all");
+  await expect(page.getByText("so we can't say who was quiet")).toBeVisible();
+  server.now({ ...answers, customers: { ...CUSTOMERS, contact: { state: "ok", late: true } } });
+  await page.reload();
+  await expect(page.getByText("The last contacts may be out of date.")).toBeVisible();
+});
+
+test("the brief before a renewal: someone at risk isn't sold more", async ({ page, api }) => {
+  const server = await api({ ...answers, renewalBrief: RISKY_BRIEF });
+  await page.goto("/m/accounts?renewal=c1");
+  await expect(page.getByRole("heading", { name: "Harborlane Family Medicine" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What to do" })).toBeVisible();
+  await expect(page.getByText("The front desk wouldn't want to go back.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What they may need more of" })).toBeHidden();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  server.now({ ...answers, renewalBrief: CALM_BRIEF });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "What they may need more of" })).toBeVisible();
+  await expect(page.getByText("Nothing that your tools show.")).toBeVisible();
+  server.now({ ...answers, renewalBrief: new Refusal(404, "no_renewal", "There is no renewal to get ready for here.", "Look at the date on the company's page.") });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("There is no renewal to get ready for here.");
+});
+
+test("a reader sees the customers, and no brief", async ({ page, api }) => {
+  await api({ ...answers, session: withAccounts(READER), customers: CUSTOMERS });
+  await page.goto("/m/accounts?customers=all");
+  await expect(page.getByRole("heading", { name: "All customers" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Open the brief/ })).toHaveCount(0);
+  await page.goto("/m/accounts?renewal=c1");
+  await expect(page.getByText("Briefs are for owners and editors")).toBeVisible();
+});
+
+test("a company that is a customer says so on its page", async ({ page, api }) => {
+  await api({ ...answers, account: { ...ACCOUNT, customer: CUSTOMER } });
+  await page.goto("/m/accounts?company=c1#customer");
+  const part = page.locator("#customer");
+  await expect(part).toBeVisible();
+  await expect(part).toContainText("1 open, the oldest since Feb 25, 2027");
+  await expect(part.getByRole("link", { name: "Open the renewal brief" })).toHaveAttribute("href", "/m/accounts?renewal=c1");
+});
+
+for (const [name, path] of [["customers", "customers=all"], ["renewal-risk", "renewal=c1"], ["renewal-more", "renewal=c2"], ["as-customer", "company=c1"]] as const) {
+  test(`${name} looks right in light, dark and on a phone`, async ({ page, api }) => {
+    await api({ ...answers, customers: CUSTOMERS, renewalBrief: name === "renewal-more" ? CALM_BRIEF : RISKY_BRIEF, account: { ...ACCOUNT, customer: CUSTOMER } });
+    await page.goto(`/m/accounts?${path}`);
+    await page.getByRole("heading", { name: { customers: "All customers", "renewal-risk": "What to do", "renewal-more": "What to do", "as-customer": "As a customer" }[name] }).waitFor();
+    await looksRight(page, name, true);
+  });
+}

@@ -11,6 +11,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { useLoad } from "../../web/use.ts";
 import { Account } from "./account.tsx";
 import { Briefs } from "./briefs.tsx";
+import { Customers, RenewalBrief, Ways } from "./customers.tsx";
 import { Initial } from "./initial.tsx";
 import { Lists } from "./lists.tsx";
 import type { Body } from "./output.ts";
@@ -26,7 +27,7 @@ export default function Screen({ page, body }: ScreenProps<Body>) {
 function Companies({ body }: { body: Body }) {
   const [query] = useSearchParams();
   const { person } = useSignedIn();
-  const company = query.get("company"), day = query.get("day"), plan = query.get("plan");
+  const company = query.get("company"), day = query.get("day"), plan = query.get("plan"), renewal = query.get("renewal");
   if (company && plan) {
     if (person.role === "reader") return <Empty icon="deal" title="Plans are for owners and editors" action={<Link className="button plain" to={`/m/accounts?${new URLSearchParams({ company })}`}>See the company</Link>}>They quote calls, and hold what your team says about a competitor.</Empty>;
     return <Plan key={plan} deal={plan} company={company} />;
@@ -36,9 +37,15 @@ function Companies({ body }: { body: Body }) {
     if (person.role === "reader") return <Empty icon="calendar" title="Briefs are for owners and editors" action={<Link className="button plain" to="/m/accounts">See all accounts</Link>}>They name the guests and quote calls. Everything else about a company is on its page.</Empty>;
     return <Briefs key={day} day={day} calendar={body.calendar} />;
   }
+  if (renewal) {
+    if (person.role === "reader") return <Empty icon="calendar" title="Briefs are for owners and editors" action={<Link className="button plain" to={`/m/accounts?${new URLSearchParams({ company: renewal })}`}>See the company</Link>}>They quote calls. Everything else about a customer is on its page.</Empty>;
+    return <RenewalBrief key={renewal} id={renewal} />;
+  }
+  if (query.get("customers")) return <Customers />;
   const search = query.get("search")?.trim() ?? "", page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   return (
     <>
+      <Ways on="companies" />
       {body.briefs && <Next briefs={body.briefs} />}
       <CalendarNote state={body.calendar} />
       <Section title="Companies" note="A meeting coming up is first, then open deals, then recent calls." aside={<Search now={search} />}>

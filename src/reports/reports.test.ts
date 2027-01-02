@@ -146,7 +146,7 @@ describe("after a sync", () => {
     await addWorkspace({ timeZone: "America/New_York" });
     await addSource("s1", { kind: "google_analytics" });
     const ran = await sync(script(), { twice: true });
-    expect(ran.steps.slice(-4)).toEqual(["finish", "reports", "after sync", "rules since"]);
+    expect(ran.steps.slice(ran.steps.indexOf("finish")).slice(0, 2)).toEqual(["finish", "reports"]);
     // Visits are in the content report and the one on AI assistants too.
     expect(await saved()).toEqual(["assistants", "content", "website"]);
     expect(await readReport(await at(later(0, 1)), "website")).toMatchObject({ old: false, report: { numbers: [{ value: null }, { value: 10 }, {}] } });

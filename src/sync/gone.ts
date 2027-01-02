@@ -1,15 +1,16 @@
 // What to do with records that a complete read no longer found in the tool.
-import { isActivity, type ActivityKind, type ObjectName } from "../connectors/types.ts";
+import { isActivity, REVENUE_MONTHS, type ActivityKind, type ObjectName } from "../connectors/types.ts";
 import { SEARCH_WEEKS } from "../connectors/searches.ts";
 import { addDays, utcRange } from "../core/dates.ts";
 import { ROWS_AT_ONCE } from "../db/bulk.ts";
 import { dealIsThere } from "../metrics/left-out.ts";
+import { dropLostMonths } from "./revenue.ts";
 
 type Read = { started: string; from: string; to: string; rowsIn: number };
 type Table = { table: string; present: string; removable: string };
 
 /** A company that something still points to stays. */
-const UNUSED_COMPANY = ["people", "leads", "deals", "calls", "meetings", "quotes"].map((table) => `NOT EXISTS (SELECT 1 FROM ${table} r WHERE r.company_id = t.id)`).join(" AND ");
+const UNUSED_COMPANY = ["people", "leads", "deals", "calls", "meetings", "quotes", "subscriptions", "revenue_months", "tickets"].map((table) => `NOT EXISTS (SELECT 1 FROM ${table} r WHERE r.company_id = t.id)`).join(" AND ");
 /** Which table shows that a record is there. A lead stays when its contact goes, so `people` stands for contacts. */
 const activity = (kind: ActivityKind): Table => ({ table: "activities", present: `t.kind = '${kind}'`, removable: "1" });
 /** These stay when they are gone at the tool, marked as no longer in use, because old deals still show their names. */
@@ -36,6 +37,9 @@ const TABLES: Record<ObjectName, Table> = {
   signups: { table: "signups", present: "1", removable: "1" },
   // The same table also holds what the tool itself counts as signups.
   events: { table: "daily_metrics", present: EVENT_ROWS, removable: "1" },
+  subscriptions: { table: "subscriptions", present: "1", removable: "1" },
+  // The same table also holds what each subscription brought, which goes with the subscription: see revenue.ts.
+  invoices: { table: "revenue_months", present: "t.external_id GLOB 'inv:*'", removable: "1" },
   activity_email: activity("email"), activity_call: activity("call"), activity_meeting: activity("meeting"), activity_note: activity("note"), activity_task: activity("task"),
 };
 
@@ -46,6 +50,8 @@ const RANGE: Partial<Record<ObjectName, string>> = {
   searches: ` AND (t.week_start < date(?4, '-${7 * SEARCH_WEEKS - 1} days') OR strftime('%w', t.week_start) <> strftime('%w', ?3) OR t.week_start IN (SELECT n.week_start FROM search_rows n WHERE n.source_id = ?1 AND n.updated_at >= ?2))`,
   meetings: " AND t.starts_at >= ?3 AND t.starts_at < ?4", messages: " AND t.said_at >= ?3 AND t.said_at < ?4", signups: " AND t.signed_up_at >= ?3 AND t.signed_up_at < ?4",
 };
+// Only the last three years are read. The first month of them is left alone, because it isn't read whole.
+RANGE.invoices = ` AND t.month > strftime('%Y-%m', ?2 / 1000, 'unixepoch', '-${REVENUE_MONTHS - 1} months')`;
 const rangeOf = (object: ObjectName): string => (isActivity(object) ? " AND t.happened_at >= ?3" : RANGE[object] ?? "");
 /** ?1 is the source and ?2 the start of the read. */
 const goneRows = (object: ObjectName): string => {
@@ -93,7 +99,7 @@ export async function removeGone({ DB }: Pick<Env, "DB">, sourceId: string, obje
         ...(object === "pipelines" ? [DB.prepare(`UPDATE stages SET is_active = 0 WHERE pipeline_id IN (${some})`).bind(...bound)] : []),
         DB.prepare(`UPDATE ${TABLES[object].table} SET is_active = 0 WHERE id IN (${some})`).bind(...bound),
       ]
-    : [...(object === "meetings" ? [DB.prepare(`${BRIEFS_OF} (${some})`).bind(...bound)] : []), DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound)];
+    : [...(object === "meetings" ? [DB.prepare(`${BRIEFS_OF} (${some})`).bind(...bound)] : []), DB.prepare(`DELETE FROM ${TABLES[object].table} WHERE id IN (${some})`).bind(...bound), ...(object === "subscriptions" ? [dropLostMonths(DB, sourceId)] : [])];
   const results = await DB.batch<{ n: number }>([...change, count]);
   return results.at(-1)!.results[0]!.n;
 }

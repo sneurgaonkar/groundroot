@@ -8,7 +8,7 @@ import { RULES } from "./rules.ts";
 import { METRICS, type Definition, type MetricId, type MetricsContext, type Unit } from "./types.ts";
 
 /** Which kind of data a number is made from. One source fills each kind, so nothing counts twice. */
-export type Family = "leads" | "deals" | "visits" | "search" | "spend" | "signups" | "events" | "emails";
+export type Family = "leads" | "deals" | "visits" | "search" | "spend" | "signups" | "events" | "emails" | "revenue";
 
 type Plain = {
   title: string; unit: Unit; text: string; splitBy: Definition["splitBy"]; better: Definition["better"];

@@ -1,6 +1,6 @@
 // Only for tests: a connector that reads from arrays and fails when told to.
 import type { OpenConnector } from "../connectors/index.ts";
-import type { Action, ActivityObject, ActivityRecord, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, FormRecord, LinkRecord, MeetingRecord, MessageRecord, SignupRecord, TicketRecord, ObjectName, OwnerRecord, PipelineRecord, SearchRecord, SettingRecord, Skipped, Status } from "../connectors/types.ts";
+import type { Action, ActivityObject, ActivityRecord, CallRecord, CompanyRecord, Connector, ContactRecord, DayRecord, DealRecord, FormRecord, LinkRecord, MeetingRecord, InvoiceRecord, MessageRecord, SignupRecord, SubscriptionRecord, TicketRecord, ObjectName, OwnerRecord, PipelineRecord, SearchRecord, SettingRecord, Skipped, Status } from "../connectors/types.ts";
 
 export type Script = {
   companies?: CompanyRecord[]; contacts?: ContactRecord[]; deals?: DealRecord[]; days?: DayRecord[]; meetings?: MeetingRecord[]; calls?: CallRecord[];
@@ -17,7 +17,7 @@ export type Script = {
   skipped?: Partial<Record<ObjectName, Skipped[]>>;
   /** Runs before each read. Throw a TryAgain, an AppError or anything else to make that read fail. `nth` counts the reads of this kind, from 1. */
   before?: (read: { action: Action; position: string | null; nth: number }) => void | Promise<void>;
-  messages?: MessageRecord[]; signups?: SignupRecord[]; tickets?: TicketRecord[]; events?: DayRecord[];
+  messages?: MessageRecord[]; signups?: SignupRecord[]; tickets?: TicketRecord[]; events?: DayRecord[]; subscriptions?: SubscriptionRecord[]; invoices?: InvoiceRecord[];
   counts?: Partial<Record<ObjectName, number>>;
   status?: Status;
 };

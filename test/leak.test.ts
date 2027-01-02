@@ -7,11 +7,12 @@ import { auditInsert } from "../src/core/audit.ts";
 import { API } from "../src/core/contract.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
-import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, sources, tickets, user, utterances, workspace } from "../src/db/schema.ts";
+import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, revenueMonths, sources, tickets, user, utterances, workspace } from "../src/db/schema.ts";
 import { sealSettings } from "../src/connectors/index.ts";
 import * as attio from "../src/connectors/attio/test-fake.ts";
 import * as intercom from "../src/connectors/intercom/test-fake.ts";
 import * as pipedrive from "../src/connectors/pipedrive/test-fake.ts";
+import * as stripe from "../src/connectors/stripe/test-fake.ts";
 import { onSalesforce, settings as SALESFORCE, sfId, type Options, type Records } from "../src/connectors/salesforce/test-fake.ts";
 import * as zendesk from "../src/connectors/zendesk/test-fake.ts";
 import { json } from "../src/connectors/test-helpers.ts";
@@ -424,6 +425,38 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
     const rows = await db.select().from(tickets);
     expect(rows.map(({ externalId }) => externalId).sort()).toEqual(["1", "3"]);
     for (const mark of MARKS) expect(JSON.stringify(rows).toLowerCase()).not.toContain(mark);
+  });
+
+  test("Stripe itself, with customers in every field and in every refusal", async () => {
+    await seed();
+    const db = openDb(env), said = `${NAME} <${EMAIL}>: ${LINE}`, words = { description: said, name: said, phone: said, address: { line1: said } };
+    await db.insert(sources).values({ id: "stripe", kind: "stripe", route: "direct", label: "Stripe", status: "connected", allowedActions: [], secretEncrypted: await sealSettings(env, "stripe", stripe.settings) });
+    const data = stripe.world({
+      customers: [{ ...stripe.customer("cus_brightwave", EMAIL), ...words }, { ...stripe.customer("cus_fernhill", said), ...words }],
+      subscriptions: [stripe.subscription("sub_1", words), stripe.subscription("sub_2", { customer: "cus_fernhill", status: said, ...words }), stripe.subscription("sub_3", { currency: said })],
+      invoices: [stripe.invoice("in_1", { customer_email: EMAIL, customer_name: NAME, lines: { data: [{ description: said }] }, ...words }), stripe.invoice("in_2", { customer_email: said, total_excluding_tax: said, currency: said })], products: [{ id: "prod_1", name: "Team plan", description: said }],
+    });
+    const refused = (status: number) => () => json({ error: { type: said, message: said, param: said, request_log_url: said } }, status);
+    const ways: stripe.Options[] = [{}, { wrongKey: true }, { hidden: ["invoices"] }, ...[400, 402, 404, 429].map((status) => ({ instead: refused(status) })), { instead: () => new Response(said, { status: 500 }) }, { instead: () => new Response(said) }, { instead: () => json({ object: "list", has_more: false, data: [said, { id: said }] }) }, { instead: () => { throw new Error(said); } }];
+    let now = new Date("2026-12-08T09:00:00Z").getTime(), fine = "";
+    expect(await leaksFrom(async () => {
+      const steps: Steps = { sleep: async () => {}, run: async (name, work) => {
+        try { const result = await work(); console.log(name, JSON.stringify(result)); return result; } catch (error) { throw new Error((error as { code?: string }).code ?? "internal"); }
+      } };
+      for (const way of ways) {
+        stripe.onStripe(data, way);
+        now += 2 * 60 * 60_000;
+        const started: SyncParams[] = [];
+        await db.update(sources).set({ status: "connected" });
+        await startSync({ ...env, SYNC: { create: async ({ params }: { params: SyncParams }) => void started.push(params) } } as unknown as Env, db, "stripe", new Date(now));
+        expect(started).toHaveLength(1);
+        await runSync(env, started[0]!, steps, undefined, () => new Date(now)).then((result) => { fine ||= JSON.stringify(result); console.log(JSON.stringify(result)); }, (error: unknown) => console.error(error));
+      }
+    })).toEqual([]);
+    vi.restoreAllMocks();
+    // The invoice did come in, so there was something to leak.
+    expect(fine).toMatch(/"(ok|partial)"/);
+    expect((await db.select().from(revenueMonths)).filter(({ externalId }) => externalId === "inv:in_1")).toHaveLength(1);
   });
 
   test("the queue, with messages nobody expects", async () => {

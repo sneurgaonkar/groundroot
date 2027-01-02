@@ -35,6 +35,37 @@ export const involvedView = z.object({
   personas: z.boolean(),
 });
 
+/** One line, and the record it came from. `quote` is there when a customer's sentence is the source and this role may read it. */
+const reasonLine = z.object({ kind: z.string(), text: z.string(), quote: z.string().nullable(), /** On the company's page. */ link: z.string().startsWith("/"), /** The call, for whoever may open it. */ callId: z.string().nullable() });
+const customerRow = z.object({
+  id, name: z.string(), since: z.iso.date().nullable(), bought: z.array(z.string()),
+  /** "missing": nobody wrote a date down. "passed": the one there is in the past. Neither is ever guessed. */
+  renewal: z.object({ state: z.enum(["coming", "passed", "missing"]), on: z.iso.date().nullable(), inDays: z.number().nullable() }),
+  lastContact: z.object({ on: z.iso.date(), kind: z.enum(["email", "call", "meeting"]) }).nullable(),
+  openPromises: z.number(), urgentTickets: z.number(), urgentSince: z.iso.date().nullable(), /** A payment is overdue. */ late: z.boolean(), /** null when no tool says it. */ use: z.string().nullable(),
+  /** True from 90 days before the renewal on. */
+  brief: z.boolean(),
+});
+const customerLines = customerRow.extend({ reasons: z.array(reasonLine) });
+/** Why we can't tell who was quiet, if we can't. */
+const contactState = z.object({ state: z.enum(["ok", "none", "off", "reading"]), late: z.boolean() });
+export const customersView = z.object({
+  total: z.number(), missing: z.number(), passed: z.number(),
+  /** The renewals of the next 90 days with something wrong. */
+  risk: z.object({ total: z.number(), coming: z.number(), customers: z.array(customerLines) }),
+  /** Signs that they may need more. Nobody with whom something is wrong. */
+  more: z.object({ total: z.number(), customers: z.array(customerLines) }),
+  customers: z.array(customerRow), page: z.number(), hasMore: z.boolean(), contact: contactState, /** Does a tool say who uses the product? */ knowsUse: z.boolean(),
+});
+/** Half a page before a renewal. Code puts it together each time it is opened. */
+export const renewalBriefView = z.object({
+  customer: customerRow, /** "late": 30 days or fewer. */ stage: z.enum(["early", "late"]),
+  wrong: z.array(reasonLine), good: z.array(reasonLine), promises: z.array(reasonLine),
+  /** What to do before the day, in order. */ steps: z.array(z.string()),
+  /** What they may need more of. null when something is wrong: then that comes first. */ more: z.array(reasonLine).nullable(),
+  contact: contactState,
+});
+
 /** One company in the list, with what decides its place in it. */
 const accountRow = z.object({
   id, name: z.string(), domain: z.string().nullable(), nextMeeting: instant.nullable(),
@@ -98,7 +129,11 @@ export const briefView = z.object({
 
 export const accountsApi = {
   accounts: { method: "GET", path: "/api/accounts", access: everyone, query: z.object({ search: z.string().trim().max(100, "Use 100 characters or fewer.").optional(), page: z.coerce.number().int().min(1).max(2_000).optional() }), returns: z.object({ accounts: z.array(accountRow), page: z.number(), more: z.boolean() }) },
-  account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView.extend({ involved: involvedView }) },
+  account: { method: "GET", path: "/api/accounts/:id", access: everyone, returns: accountView.extend({ involved: involvedView, /** null for a company that isn't a customer. */ customer: customerRow.nullable() }) },
+  /** Those who bought, with their renewals. `show` leaves only the ones without a date, or with one that has passed. */
+  customers: { method: "GET", path: "/api/customers", access: everyone, query: z.object({ show: z.enum(["missing", "passed"]).optional(), page: z.coerce.number().int().min(1).max(2_000).optional() }), returns: customersView },
+  /** It quotes calls, so readers don't get it. */
+  renewalBrief: { method: "GET", path: "/api/customers/:id/renewal", access: team, returns: renewalBriefView },
   /** What someone does in a deal, as your team knows it. null goes back to what the CRM says. Nothing changes in the CRM. */
   setDealRole: { method: "POST", path: "/api/deals/:id/people", access: team, body: z.object({ personId: id, role: dealRole.nullable() }), returns: z.object({ ok: z.literal(true) }) },
   /** What to do about the competitors that came up on one open deal. */

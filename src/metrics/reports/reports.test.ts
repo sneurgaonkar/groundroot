@@ -166,7 +166,8 @@ describe("the sample company", () => {
           if (!after) expect(found.total, name).toBe(seen);
           expect(found.number.text.length, name).toBeGreaterThan(20);
         } while (after);
-        expect(total, name).toBe(value ?? 0); // a number that nobody knows has no rows
+        // What was lost is shown with a minus. Only the amounts of a gap are in the second column.
+        if (opens.show !== "rev_gap") expect(total, name).toBe(opens.show === "rev_lost" || opens.show === "rev_shrunk" ? Math.abs(value ?? 0) : value ?? 0); // a number that nobody knows has no rows
       }
     }
   }, 120_000);

@@ -5,8 +5,8 @@
   "release": 2,
   "roles": ["owner", "editor", "reader"],
   "needs": [],
-  "reads": ["leads", "deals", "daily_metrics", "signups", "search_rows"],
-  "showsWith": ["leads", "deals", "daily_metrics", "signups", "search_rows"],
+  "reads": ["leads", "deals", "daily_metrics", "signups", "search_rows", "revenue_months"],
+  "showsWith": ["leads", "deals", "daily_metrics", "signups", "search_rows", "revenue_months"],
   "enabledByDefault": true,
   "order": 8,
   "menu": { "group": "main", "note": "Website, ads, email, sales" },
@@ -94,6 +94,14 @@
       "section": "Sales",
       "description": "Which deals were won and lost in half a year, by reason, industry, size, source and competitor, and what came up on their calls.",
       "needs": ["deals"]
+    },
+    {
+      "name": "revenue",
+      "title": "Revenue",
+      "section": "Sales",
+      "description": "What comes in each month from subscriptions, what of it is new, grown, shrunk and lost, and whether won deals were billed.",
+      "needs": ["revenue_months"],
+      "reads": ["deals"]
     },
     {
       "name": "signups",

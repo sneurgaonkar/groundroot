@@ -3,6 +3,7 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { CALM_BRIEF, CUSTOMERS, RISKY_BRIEF } from "./customer-answers.ts";
 import { ACCOUNTS_PAGE, PLAN, withAccounts } from "./account-answers.ts";
 import { LIST, LISTS, listsAnswer, SIMILAR, withTargets } from "./account-lists-answers.ts";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
@@ -12,7 +13,7 @@ import { atRiskAnswer, LEADS, leadsAnswer, TEAM_RISKS, withLists } from "./follo
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers, WITH_CONNECTIONS } from "./mock.ts";
 import { dark } from "./looks.ts";
 import { REOPENS, reopenPage, withReopen } from "./reopen-answers.ts";
-import { abPage, EMAIL, reportPage, WIN_LOSS, withReports } from "./report-answers.ts";
+import { abPage, EMAIL, reportPage, REVENUE, WIN_LOSS, withReports } from "./report-answers.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -55,10 +56,14 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],
   ["the email report", "/m/reports/email", { session: withReports(), subPage: reportPage(EMAIL) }],
   ["the win and loss report", "/m/reports/win-loss", { session: withReports(), subPage: reportPage(WIN_LOSS) }],
+  ["the revenue report", "/m/reports/revenue", { session: withReports(), subPage: reportPage(REVENUE) }],
   ["a plan against a competitor", "/m/accounts?company=c1&plan=d1", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, plan: PLAN }, async (page) => { await page.getByRole("heading", { name: "Where you win" }).waitFor(); }],
   ["lists of companies to win", "/m/accounts/lists", { session: withTargets(OWNER), subPage: listsAnswer(LISTS), accountLists: LISTS }],
   ["a new list dialog", "/m/accounts/lists", { session: withTargets(OWNER), subPage: listsAnswer(LISTS), accountLists: LISTS }, async (page) => { await click("New list")(page); await page.getByLabel("Start with").selectOption("filter"); }],
   ["one list of companies to win", "/m/accounts/lists?list=l1", { session: withTargets(OWNER), subPage: listsAnswer(null), accountList: LIST, similarCompanies: SIMILAR }, async (page) => { await page.getByText("Larchmere Health Group").waitFor(); }],
+  ["the customers", "/m/accounts?customers=all", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, customers: CUSTOMERS }],
+  ["a brief before a renewal", "/m/accounts?renewal=c1", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, renewalBrief: RISKY_BRIEF }],
+  ["a brief for someone ready for more", "/m/accounts?renewal=c2", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, renewalBrief: CALM_BRIEF }],
   ["lost deals worth another look", "/m/follow-ups/reopen", { session: withReopen(OWNER), subPage: reopenPage(), reopens: REOPENS }],
   ["an A/B test", "/m/reports/ab", { session: withReports(), subPage: abPage() }, async (page) => { for (const [name, value] of [["Delivered, A", "40"], ["Clicks, A", "3"], ["Delivered, B", "40"], ["Clicks, B", "5"]] as const) await page.getByRole("textbox", { name, exact: true }).fill(value); await click("Compare")(page); await page.getByRole("heading", { name: "Verdict" }).waitFor(); }],
   ["an A/B test with mistakes", "/m/reports/ab", { session: withReports(), subPage: abPage([]) }, click("Compare")],

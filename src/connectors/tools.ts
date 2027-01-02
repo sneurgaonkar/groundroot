@@ -100,6 +100,11 @@ const TICKET_UPLOADS: readonly Upload[] = [{ object: "tickets", title: "Support 
 
 const TICKETS_BRING = "How many tickets a company has open, since when, and what they are about. Never what someone wrote, not even a subject.";
 
+/** For a CRM's own file these are called Record ID. A billing tool names them otherwise. */
+const NO_BILLING_ID = "If your file has none, look for it among the columns that your billing tool can add to an export. Without it, a second upload would double everything.";
+const CUSTOMER = need("customerRef", "Customer ID", "The customer's ID in your billing tool. It keeps one customer's invoices and subscriptions together.", ["customer id", "customer", "customer.id", "account id", "account code", "customer number"]);
+const CUSTOMER_EMAIL = column("email", "Customer email", "It finds the company by the part after the @. The address itself isn't kept.", ["customer email", "email", "billing email", "customer.email", "email address"]);
+const CURRENCY = column("currency", "Currency", "A three-letter code. Left out, it is the workspace's currency.", ["currency", "currency code"]);
 const DAY = need("day", "Day", "", ["date", "day", "start date (in utc)", "reporting starts"]);
 
 const MAIL_TOOLS = ["ActiveCampaign", "Brevo", "HubSpot", "Kit", "Klaviyo", "Mailchimp", "MailerLite"];
@@ -207,6 +212,39 @@ export const TOOLS: Record<ToolKind, Tool> = {
       column("opens", "People who opened", "Shown small, because mail programs open emails by themselves.", ["unique opens", "opened", "opens", "# opens", "number of opens"]),
       column("channel", "Sent as", "Only if your tool sends text messages too. Rows that aren't email are left out.", ["send channel"]),
     ] }],
+  },
+  stripe: {
+    kind: "stripe", title: "Stripe", description: "What your customers pay for, and what you billed them.",
+    brings: "Revenue that comes in each month, what is new, grown, shrunk and lost, and whether won deals were billed.",
+    routes: ["direct"], objects: ["subscriptions", "invoices"], choice: null, uploads: [],
+  },
+  billing_files: {
+    kind: "billing_files", title: "Another billing tool", description: "Subscriptions and invoices from any other billing tool that can save them as a file.",
+    brings: "Revenue that comes in each month, what is new, grown, shrunk and lost, and whether won deals were billed.",
+    routes: ["csv"], objects: ["subscriptions", "invoices"], choice: null,
+    // Headings from the exports of Stripe, Chargebee and Recurly, and what people call them by hand. docs/connect-files.md says what each means.
+    uploads: [
+      { object: "subscriptions", title: "Subscriptions", columns: [
+        { ...need("externalId", "Subscription ID", "It lets a newer file update the same subscription.", ["subscription id", "subscription.id", "id", "uuid"]), ifMissing: NO_BILLING_ID },
+        { ...CUSTOMER, ifMissing: NO_BILLING_ID }, CUSTOMER_EMAIL,
+        column("product", "Product", "", ["product", "plan", "product name", "plan name", "plan id"]),
+        column("status", "Status", "Such as Active, Trial, Past due, Paused or Canceled. Left out, a subscription counts as active until its end.", ["status", "subscription status", "state"]),
+        need("amount", "Amount", "What the customer pays each time, without tax. For all seats together.", ["amount", "plan amount", "total amount", "price"]),
+        { ...need("every", "Billed every", "How often the customer pays this amount.", ["interval", "billing period", "billing interval", "billed every", "frequency"]), perFile: ["Month", "Quarter", "Year"] },
+        CURRENCY,
+        need("startedOn", "Started on", "", ["start date (utc)", "start date", "started on", "started at", "subscription start", "activated at", "created (utc)"]),
+        column("renewsOn", "Renews on", "", ["current period end (utc)", "current period end", "renews on", "renewal date", "next billing date", "next billing at"]),
+        column("endedOn", "Ended on", "The day it ended, or will end.", ["ended at (utc)", "ended at", "ended on", "end date", "cancelled at", "canceled at", "expires at"]),
+      ] },
+      { object: "invoices", title: "Invoices", columns: [
+        { ...need("externalId", "Invoice ID", "It lets a newer file update the same invoice.", ["invoice id", "id", "invoice number", "number"]), ifMissing: NO_BILLING_ID },
+        { ...CUSTOMER, ifMissing: NO_BILLING_ID }, CUSTOMER_EMAIL,
+        need("billedOn", "Invoice date", "", ["date (utc)", "invoice date", "date", "issued on", "issue date", "created (utc)"]),
+        need("billed", "Amount without tax", "A column with tax in it would make every number too high.", ["subtotal", "amount without tax", "net amount", "net", "total excluding tax"]),
+        column("paid", "Paid amount", "Left out, an invoice whose status is Paid counts as paid in full.", ["amount paid", "paid amount", "paid"]),
+        column("status", "Status", "Such as Paid, Open, Draft or Void. Drafts and void invoices are left out.", ["status", "invoice status", "state"]), CURRENCY,
+      ] },
+    ],
   },
   other_crm: {
     kind: "other_crm", title: "Another CRM", description: "Any other CRM that can save its records as a file.",

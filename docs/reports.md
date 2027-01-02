@@ -1,8 +1,8 @@
 # The reports
 
-Website, Paid media, Email if you upload its results, Search, Content, AI assistants, Pipeline, Funnel and Win and loss, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
+Website, Paid media, Email if you upload its results, Search, Content, AI assistants, Pipeline, Funnel and Win and loss, Revenue if you connect your billing, Signups if people can start your product by themselves, Product events if you turn on daily totals, and one for each [page group](#page-groups) you name. Each fits on one page and has the same parts in the same order: the main point in one sentence, at most five numbers, one chart with its table, what stands out, and the details in tables. Code counts all of it, never AI. Owners, editors and readers see the same.
 
-Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. Win and loss covers 26 weeks, because few companies end enough deals in a month to say anything. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
+Every report is about the last four whole weeks, next to the 28 days before. The Content report covers 12 weeks and the 12 before, because an article changes slowly. Win and loss covers 26 weeks, because few companies end enough deals in a month to say anything. Revenue covers the last whole month, next to the month before. "What stands out" follows [the same rules as everywhere else](numbers.md#above-or-below-the-usual), so a small difference is never called a change. Select a number to see what it means and the rows behind it.
 
 ## Website
 
@@ -177,6 +177,25 @@ It shows what **went together** with winning or losing, and never what made the 
 **A competitor** is one you approved in the [Brain](brain.md). It counts for a deal if a customer named it on a call before the deal ended, or if the reason names it. **Topics** come from the quotes in Voices. Both look only at deals with something to read, because silence says nothing.
 
 The win rate here is for 26 weeks. Numbers and Pipeline show 90 days, so theirs differs. Deals in another currency are left out, and the page says how many.
+
+## Revenue
+
+Needs [Stripe](connect.md#stripe) or [files from another billing tool](connect-files.md#what-to-export). What comes in each month from subscriptions, how that moved, and whether what sales won was billed. [What the numbers mean](numbers.md#recurring-revenue) has the rules.
+
+**How it moved** has one row for each of the last 12 whole months. At the start, plus new, plus grown, minus shrunk, minus lost, is what there is at the end. Select an amount to see its customers.
+
+**Each currency has its own tables,** and nothing is ever added across them. The numbers at the top are in your workspace's currency. If no customer pays in that, they are in the one that most customers pay in.
+
+**Won deals beside what was billed** puts your CRM next to your invoices. It looks at companies whose first deal was won in the last two years, and adds up what was won and what was billed in the year from that month on. Each gap is a question:
+
+- **Won, and nothing billed:** the deal was won at least 30 days ago, and there is no invoice. Was it forgotten, or is it in another tool?
+- **Won, and billed in another currency:** which one is right? The two amounts aren't compared.
+- **Billed less than was won:** by more than 10%, once the year is over. The deal may cover more than a year.
+- **Billed more than was won:** by more than 10%. The customer may have bought more, and the CRM doesn't know.
+- **Billed, and no deal was won:** the deal may be older than your CRM, or still open there.
+- **Billed, and the company isn't known:** the customer's email doesn't lead to a company in your CRM.
+
+A company that was billed before its first won deal isn't compared, because its invoices are for more than that deal.
 
 ## Targets in Pipeline and Funnel
 
