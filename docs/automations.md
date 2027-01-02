@@ -10,7 +10,7 @@ Owners and editors make them, under **Automations**. Everyone sees there which o
 
 Write what should happen, and when. For example: *When a deal over $10,000 has been quiet for 14 days, tell its owner.* The form opens filled in, as a rule or a routine. You check the sentence, save it and turn it on.
 
-- The AI only sorts your words into the fields. Each number, time and name is then looked up in what you typed, and each channel, person, stage, pipeline, owner, source and tool on your real lists. What isn't there stays empty, and the page asks for it.
+- The AI only sorts your words into the fields. Each number, time and name is then looked up in what you typed, and each person, stage, pipeline, owner, source and tool on your real lists. What isn't there stays empty, and the page asks for it.
 - If it isn't clear when it starts or who should hear of it, you get a question, with sentences you can add.
 - Names of deals and companies stay off until you tick that yourself.
 - The AI gets the text you typed, and nothing of your data. Without AI, build it by hand as below.
@@ -62,7 +62,7 @@ Numbers come from Groundroot and not from the AI, and each sentence passes the s
 
 **Run once now** works before you turn it on. Only you see the result, and nothing is sent. Each run says what it looked at and about what it cost.
 
-A routine belongs to whoever made or last changed it, and sees what their role sees. If that person leaves or becomes a reader, it stops until someone else opens and saves it. What goes to a reader is looked up with a reader's rights. What goes to a channel is not, so think of who is in it.
+A routine belongs to whoever made or last changed it, and sees what their role sees. If that person leaves or becomes a reader, it stops until someone else opens and saves it. What goes to a reader is looked up with a reader's rights. So is what goes to your team's chat, where anyone can be.
 
 ## Who gets a note
 
