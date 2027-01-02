@@ -140,7 +140,7 @@ test("the kept steps are what a page reads, until something changes", async () =
 
 /** Changing one of these alone leaves the steps as they are. For a new column, decide: does the ledger read it? Then it belongs in the trigger. */
 const NO_PART: Record<string, string[]> = {
-  deals: ["created_at", "updated_at", "company_id", "name", "owner_ref", "close_date", "source", "owner_id", "stage_id"],
+  deals: ["created_at", "updated_at", "company_id", "name", "owner_ref", "close_date", "source", "owner_id", "stage_id", "close_reason", "extra_json"],
   deal_events: ["created_at", "updated_at"],
   stages: ["created_at", "updated_at", "position", "is_active"],
 };

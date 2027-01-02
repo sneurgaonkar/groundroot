@@ -30,7 +30,8 @@ test("every row and file of a source goes, in every table there is, and nothing 
     const name = getTableName(table);
     if ("sourceId" in getTableColumns(table)) {
       expect([name, await count(name, "source_id = 'sources-id-1'"), await count(name)]).toEqual([name, 0, 3]);
-    } else if (["sources", "deal_histories", "utterances", "quotes", "activity_text"].includes(name)) expect([name, await count(name)]).toEqual([name, 3]);
+    // These go with their deal, company, call or activity.
+    } else if (["sources", "deal_histories", "utterances", "quotes", "activity_text", "deal_people", "account_list_companies", "company_news"].includes(name)) expect([name, await count(name)]).toEqual([name, 3]);
     // Every copy of a report was counted with this source's records, or may have been.
     else if (name === "report_cache") expect(await count(name)).toBe(0);
     else if (name === "audit_events") expect(await count(name)).toBe(5);

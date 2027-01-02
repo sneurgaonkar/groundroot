@@ -63,13 +63,17 @@ test("every column of every table is either let out or refused, and none that co
     const { results } = await env.DB.prepare(`PRAGMA table_info("${name}")`).all<{ name: string }>();
     const { out, refused } = COLUMNS[name]!;
     expect([...out, ...refused].sort(), name).toEqual(results.map((column) => column.name).sort());
-    expect(out.filter((column) => /secret|token(?!s_)|password|hash|print|encrypted|code$/.test(column) && !["email_encrypted", "last_error_code", "error_code", "code"].includes(column)), name).toEqual([]);
+    expect(out.filter((column) => /secret|token(?!s_)|password|hash|print|encrypted|code$/.test(column) && !["email_encrypted", "name_encrypted", "last_error_code", "error_code", "code"].includes(column)), name).toEqual([]);
   }
 });
 
 test("holds every row of every table, with exact values, and nothing secret", async () => {
   await fillEveryTable(3);
   for (const n of [0, 1]) await env.DB.prepare("UPDATE people SET email_encrypted = ?2 WHERE id = ?1").bind(`people-id-${n}`, await encryptText(env.ENCRYPTION_SECRET, `person:people-id-${n}`, `maya${n}@quillmere.example`)).run();
+  for (const n of [0, 1, 2]) {
+    const seal = (tie: string, value: string) => encryptText(env.ENCRYPTION_SECRET, `${tie}:event_people-id-${n}`, value);
+    await env.DB.prepare("UPDATE event_people SET email_encrypted = ?2, name_encrypted = CASE WHEN name_encrypted IS NULL THEN NULL ELSE ?3 END WHERE id = ?1").bind(`event_people-id-${n}`, await seal("event-email", `maya${n}@quillmere.example`), await seal("event-name", `Maya ${n}`)).run();
+  }
   const results: unknown[] = [];
   await make({ results });
   const files = await open();
@@ -81,10 +85,11 @@ test("holds every row of every table, with exact values, and nothing secret", as
     expect(found.length, name).toBe(saved.length);
     for (const [i, row] of saved.entries()) for (const column of out) {
       const value = row[column]!;
-      const shown = found[i]![column === "email_encrypted" ? "email" : column]!;
+      const shown = found[i]![column.replace(/_encrypted$/, "")]!;
       const at = `${name}.${column}`;
       if (value === null) expect(shown, at).toBeNull();
       else if (column === "email_encrypted") expect(shown).toBe(`maya${i}@quillmere.example`);
+      else if (column === "name_encrypted") expect(shown).toBe(`Maya ${i}`);
       else if (typeof value === "string") expect(shown?.replace(/^'/, "") ?? "", at).toBe(value.replace(/^'/, ""));
       else expect([String(value), new Date(value).toISOString(), value ? "yes" : "no"], at).toContain(shown);
     }
