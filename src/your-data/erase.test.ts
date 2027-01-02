@@ -172,7 +172,8 @@ describe("when it stops", () => {
       expect(await left()).toEqual(["DB audit_events"]);
     }
     expect(stops).toBeGreaterThan(5);
-  });
+    // It fills every table again for each place to stop at, so it takes longer with every table that is added.
+  }, 120_000);
 
   test("if Cloudflare can't start it, the scheduler does, and only one at a time", async () => {
     await setUp();
