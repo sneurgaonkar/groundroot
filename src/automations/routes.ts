@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { mayEdit, personOf } from "../brain/person.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf } from "../core/auth/guard.ts";
+import { originOf } from "../core/auth/session.ts";
 import { API } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { route, type Route, type SignedIn } from "../core/http.ts";
@@ -37,7 +38,7 @@ export const automationsRoutes: Route[] = [
         automation_exists: sql`not exists (select 1 from automations where name = ${name})`,
         automation_too_many: sql`(select count(*) from automations) < ${MOST}`,
       }, [
-        db.insert(automations).values({ id, name, triggerKind: rule.when, triggerJson: { amount: rule.amount }, actionKind: rule.then, actionJson: { names: rule.names }, enabled: false, createdBy: ctx.actor.id }),
+        db.insert(automations).values({ id, name, triggerKind: rule.when, triggerJson: { amount: rule.amount }, actionKind: rule.then, actionJson: { names: rule.names, ...(rule.then === "slack_note" && { origin: originOf(ctx.request) }) }, enabled: false, createdBy: ctx.actor.id }),
         audit(ctx, "automation.add", id),
       ]);
       return { id };
@@ -46,11 +47,11 @@ export const automationsRoutes: Route[] = [
 
   route({
     ...API.tryAutomation,
-    handler: async ({ db, actor, body }) => {
+    handler: async ({ db, actor, body, request }) => {
       await takeTry(db, `automation-try:${actor.id}`, 60);
       const now = new Date();
       const events = await eventsOf({ db, now, workspace: await getWorkspace(db) }, body, { since: new Date(now.getTime() - TRY_DAYS * 24 * 60 * 60_000), sample: true });
-      return { total: events.length, examples: events.slice(0, EXAMPLES).map((event) => ({ at: event.at.toISOString(), text: wouldDo(body.then, event, body.names) })) };
+      return { total: events.length, examples: events.slice(0, EXAMPLES).map((event) => ({ at: event.at.toISOString(), text: wouldDo(body.then, event, body.names, originOf(request)) })) };
     },
   }),
 

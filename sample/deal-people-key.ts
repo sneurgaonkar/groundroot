@@ -50,3 +50,15 @@ export function dealsAtRisk(rows: SampleRows, today: string, now: Date): Risk[] 
     return kinds.length > 0 ? [{ deal: deal.id, kinds, ...(isSlow && { stay: [shorter, won.length] }) }] : [];
   });
 }
+
+/** Every lead of the last 30 days that nobody owns, newest first: what should be suggested, and who it may be. */
+export function suggestionsFor(rows: SampleRows, now: Date): { lead: string; by: string; owners: string[] }[] {
+  const nameOf = (id: string) => rows.owners.find((one) => one.id === id)!.name!;
+  const [networks, west, everyone] = [rows.routingRules[0]!, rows.routingRules[1]!, rows.routingRules[2]!];
+  return rows.leads.filter((one) => !one.ownerId && !one.createdByImport && one.createdOn <= now && now.getTime() - one.createdOn.getTime() <= 30 * DAY).sort((a, b) => b.createdOn.getTime() - a.createdOn.getTime() || (a.id < b.id ? -1 : 1)).map((lead) => {
+    const company = rows.companies.find((one) => one.id === lead.companyId);
+    if (company?.ownerId) return { lead: lead.id, by: "company", owners: [nameOf(company.ownerId)] };
+    const rule = company?.segment === "Regional network" ? networks : company?.region === "West" ? west : everyone;
+    return { lead: lead.id, by: rule.name, owners: rule.ownerIdsJson.map(nameOf) };
+  });
+}

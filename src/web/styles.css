@@ -1210,6 +1210,13 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .inbox .actions { gap: 0.25rem 0.5rem; }
 .inbox .note { flex-basis: 100%; }
 .risks > li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.leads .suggestion { align-content: center; gap: 0.125rem; text-align: end; max-width: 14rem; font-size: var(--small); }
+.routing { display: grid; counter-reset: place; padding: 0; list-style: none; }
+.routing > li { position: relative; display: grid; gap: 0.125rem; padding: 0.75rem 0 0.75rem 1.75rem; border-top: 1px solid var(--line); counter-increment: place; overflow-wrap: anywhere; }
+.routing > li:first-child { border-top: 0; padding-top: 0; }
+.routing > li::before { content: counter(place); position: absolute; top: 0.75rem; inset-inline-start: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.routing > li:first-child::before { top: 0; }
+.routing .actions { margin-inline-start: -0.5rem; gap: 0.25rem; }
 .risks .inbox-text { gap: 0.25rem; }
 .risks h2 { font-size: inherit; line-height: inherit; }
 .risk-list { display: grid; gap: 0.25rem; margin-block: 0.25rem; padding-inline-start: 1.125rem; }
@@ -1385,6 +1392,7 @@ summary { cursor: pointer; min-height: 1.75rem; }
   .inbox .actions, .campaigns > li > :nth-child(3) { grid-column: 2; }
   .risks > li { grid-template-columns: minmax(0, 1fr); }
   .risks .actions { grid-column: 1; }
+  .leads .suggestion { grid-column: 2; text-align: start; max-width: none; }
   .inbox .actions .quiet { min-height: 2.25rem; }
   .results { text-align: start; }
   .whose, .whose .field { width: 100%; }

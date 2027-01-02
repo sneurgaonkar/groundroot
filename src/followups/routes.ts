@@ -5,6 +5,7 @@ import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
 import { showOwnActivity, showTeamActivity } from "./activity.ts";
 import { listDealsAtRisk } from "./at-risk.ts";
+import { listNewLeads, orderRoutingRules, removeRoutingRule, saveRoutingRule } from "./leads.ts";
 import { countFollowups, listFollowups, markFollowup, unmarkFollowup, type ListContext } from "./list.ts";
 import { linkOwner } from "./people.ts";
 import { readSetup } from "./setup.ts";
@@ -14,6 +15,10 @@ const open = async ({ env, db, actor, ipHash }: { env: Env; db: Db; actor: Actor
 export const followupsRoutes: Route[] = [
   route({ ...API.followups, handler: async (ctx) => listFollowups(await open(ctx), ctx.query.who) }),
   route({ ...API.dealsAtRisk, handler: async (ctx) => listDealsAtRisk(await open(ctx), ctx.query.who) }),
+  route({ ...API.newLeads, handler: async (ctx) => listNewLeads(await open(ctx)) }),
+  route({ ...API.saveRoutingRule, handler: async (ctx) => { await saveRoutingRule(await open(ctx), ctx.params.id!, ctx.body); return { ok: true }; } }),
+  route({ ...API.removeRoutingRule, handler: async (ctx) => { await removeRoutingRule(await open(ctx), ctx.params.id!); return { ok: true }; } }),
+  route({ ...API.orderRoutingRules, handler: async (ctx) => { await orderRoutingRules(await open(ctx), ctx.body.ids); return { ok: true }; } }),
   route({ ...API.followupCount, handler: async (ctx) => countFollowups(await open(ctx)) }),
   route({ ...API.ownActivity, handler: async (ctx) => showOwnActivity(await open(ctx)) }),
   route({ ...API.teamActivity, handler: async (ctx) => showTeamActivity(await open(ctx)) }),

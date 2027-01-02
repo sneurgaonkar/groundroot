@@ -15,6 +15,7 @@ export const WHEN: Record<Trigger, (amount: number, currency: string) => string>
   decision_opened: () => "a new question is waiting for an answer",
   proposals_waiting: () => "new clean-up suggestions are waiting",
   lead_waiting: () => "a new lead has waited too long for an answer, by the hours set under Follow-ups",
+  lead_unowned: () => "new leads come in that nobody owns",
 };
 /** After "then". Saved sentences hold these words, so a screen names the connected chat with inChat. */
 export const THEN: Record<Reaction, string> = {
@@ -28,12 +29,13 @@ export const sentence = ({ when, then, amount, names }: AutomationInput, currenc
 export const inChat = (words: string, chat: string): string => words.replace(THEN.slack_note, `post a note to ${chat}`);
 
 /** Something that happened. `say` never holds a name. `name` is a deal's, and leaves Groundroot only where someone chose that. */
-export type Happened = { key: string; at: Date; say: string; name: string | null; next: string };
+export type Happened = { key: string; at: Date; say: string; name: string | null; next: string; /** The page to link to. */ page?: string };
 
-export const noteFor = ({ say, name, next }: Happened, names: boolean): string => [say, names && name !== null && `The deal is "${name}".`, next].filter(Boolean).join(" ");
+/** `origin`: the address of this install, if we know it. */
+export const noteFor = ({ say, name, next, page }: Happened, names: boolean, origin: string | null): string => [say, names && name !== null && `The deal is "${name}".`, next, origin && page && `${origin}${page}`].filter(Boolean).join(" ");
 /** What the test run shows: the exact note, question or line, or why there is a draft. */
-export const wouldDo = (then: Reaction, event: Happened, names: boolean): string =>
-  then === "start_draft" ? `A new draft under Write. ${draftNote(event)}` : then === "slack_note" ? noteFor(event, names) : then === "open_decision" ? questionFor(event) : changeTitle(event);
+export const wouldDo = (then: Reaction, event: Happened, names: boolean, origin: string | null): string =>
+  then === "start_draft" ? `A new draft under Write. ${draftNote(event)}` : then === "slack_note" ? noteFor(event, names, origin) : then === "open_decision" ? questionFor(event) : changeTitle(event);
 export const questionFor = ({ say, name }: Happened): string => `${say}${name === null ? "" : ` The deal is "${name}".`} Should someone look into it?`;
 /** Drafts stay inside Groundroot, so the deal is named there. */
 export const draftNote = ({ say, name }: Happened): string => `An automation started this: ${say}${name === null ? "" : ` The deal is "${name}".`}`;

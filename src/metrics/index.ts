@@ -32,6 +32,7 @@ export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./c
 export { readDealPeople, type DealPerson } from "./deal-people.ts";
 export { MOVED_OFTEN, readDealsAtRisk, type RiskReason } from "./deals-at-risk.ts";
 export { isPastClose, LAST_CHANGE, LIVE, STALE_DAYS, staleBefore } from "./open-deals.ts";
+export { readOwnerlessLeads, type OwnerlessLead } from "./ownerless.ts";
 export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";
 export { LEAST_PEOPLE, readOwnActivity, readTeamActivity, type OwnActivity, type TeamActivity } from "./team-activity.ts";
 export { readHeard, type Heard } from "./heard.ts";

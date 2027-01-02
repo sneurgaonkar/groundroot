@@ -27,13 +27,16 @@ export const MOST_A_DAY = 10;
 const STOPPED_MINUTES = 20;
 export const KEEP_RUNS_DAYS = 90;
 /** These two take a moment to work out. What a number usually is changes once a night, and who waits only when the CRM is read. */
-const isTurn = (when: AutomationInput["when"], now: Date) => (when !== "standout" && when !== "lead_waiting") || now.getUTCMinutes() < 15;
+const isTurn = (when: AutomationInput["when"], now: Date) => (when !== "standout" && when !== "lead_waiting" && when !== "lead_unowned") || now.getUTCMinutes() < 15;
 
 type Row = typeof automations.$inferSelect;
 const stored = z.object({ when: z.enum(TRIGGERS), then: z.enum(REACTIONS), amount: z.number().nullable(), names: z.boolean() });
 /** null for a kind that this version doesn't know, such as after a rollback. */
 export const readAutomation = ({ triggerKind, triggerJson, actionKind, actionJson }: Pick<Row, "triggerKind" | "triggerJson" | "actionKind" | "actionJson">): AutomationInput | null =>
   stored.safeParse({ when: triggerKind, then: actionKind, ...(triggerJson as object), ...(actionJson as object) }).data ?? null;
+
+/** The address that the links in its notes start with. Only a request knows it, so it is kept when someone adds the automation. */
+const originIn = ({ actionJson }: Row): string | null => z.object({ origin: z.url({ protocol: /^https?$/ }) }).safeParse(actionJson).data?.origin ?? null;
 
 type Post = typeof postNote;
 export async function runAutomations(context: JobContext, post: Post = postNote): Promise<void> {
@@ -70,7 +73,7 @@ async function runOne(context: JobContext, row: Row, automation: AutomationInput
     const allowed = left-- > 0;
     const id = await claim(db, row, event, now, allowed);
     if (id === null || !allowed) continue;
-    const code = await act(context, automation, event, post);
+    const code = await act(context, automation, event, post, originIn(row));
     await db.update(automationRuns).set({ status: code === null || code === HELD ? "ok" : "failed", errorCode: code }).where(eq(automationRuns.id, id));
   }
 }
@@ -85,10 +88,10 @@ async function claim(db: Db, row: Row, event: Happened, now: Date, allowed: bool
 }
 
 /** Returns why it didn't work, or null. HELD means that it is part of the next morning message. */
-async function act({ db, env, now, workspace }: JobContext, { when, then, names }: AutomationInput, event: Happened, post: Post): Promise<string | null> {
+async function act({ db, env, now, workspace }: JobContext, { when, then, names }: AutomationInput, event: Happened, post: Post, origin: string | null): Promise<string | null> {
   try {
     if (then === "slack_note" && workspace.morningNote) return HELD;
-    if (then === "slack_note") return (await post({ env, db }, noteFor(event, names))) ? null : "automation_no_slack";
+    if (then === "slack_note") return (await post({ env, db }, noteFor(event, names, origin))) ? null : "automation_no_slack";
     if (then === "open_decision") {
       await openDecision(db, {
         kind: OWN, about: `${OWN}:${event.key}`, question: questionFor(event),

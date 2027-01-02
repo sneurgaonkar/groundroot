@@ -1,11 +1,12 @@
 import { defineJob } from "../../core/module.ts";
 import { showOwnActivity, showTeamActivity } from "../../followups/activity.ts";
 import { listDealsAtRisk } from "../../followups/at-risk.ts";
+import { listNewLeads } from "../../followups/leads.ts";
 import { listFollowups, type ListContext } from "../../followups/list.ts";
 import { readSetup } from "../../followups/setup.ts";
 import type { Body } from "./output.ts";
 
-const NOTHING: Body = { list: null, setup: null, own: null, team: null, atRisk: null };
+const NOTHING: Body = { list: null, setup: null, own: null, team: null, atRisk: null, leads: null };
 /** Longer than any ID. Anyone can type behind the "?". */
 const LONGEST = 64;
 
@@ -21,6 +22,7 @@ export const job = defineJob<Body>({
       return { ...NOTHING, own, team };
     }
     if (page === "at-risk") return { ...NOTHING, atRisk: await listDealsAtRisk(ctx, query.who?.slice(0, LONGEST)) };
+    if (page === "leads") return { ...NOTHING, leads: await listNewLeads(ctx) };
     return { ...NOTHING, list: await listFollowups(ctx, query.who?.slice(0, LONGEST)) };
   },
 });

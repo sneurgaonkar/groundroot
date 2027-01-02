@@ -11,7 +11,7 @@ import type { AutomationInput } from "../core/api/automations.ts";
 import { formatDay, localDay } from "../core/dates.ts";
 import type { JobContext } from "../core/module.ts";
 import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX, sources } from "../db/schema.ts";
-import { METRICS, presetPeriod, readBoard, readFollowups } from "../metrics/index.ts";
+import { METRICS, presetPeriod, readBoard, readFollowups, readOwnerlessLeads } from "../metrics/index.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
 import type { Happened } from "./words.ts";
 
@@ -101,6 +101,21 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       return [...hours].sort(([a], [b]) => b - a).slice(0, MOST_EVENTS).map(([hour, n]) => ({
         key: `lead_waiting:${hour}`, at: new Date(hour * HOUR), say: `${n === 1 ? "A new lead has" : `${n} new leads have`} waited more than ${limit} without an answer, as far as your CRM showed when it was last read.`, name: null,
         next: "Open Follow-ups in Groundroot to see who it is.",
+      }));
+    }
+    case "lead_unowned": {
+      const { sample, leads } = await readOwnerlessLeads({ db, now, workspace });
+      if (sample && !look.sample) return [];
+      // By when they came to us, because a night's sync brings those of the day before. All of one hour are one note,
+      // and only once the hour is over, or those that come later in it would never be told.
+      const hours = new Map<number, number>();
+      for (const { at, seen } of leads) {
+        const came = sample ? at : seen;
+        if (came > since.getTime() && (sample || look.sample || at > now.getTime() - NEWS_DAYS * DAY)) { const hour = Math.floor(came / HOUR); hours.set(hour, (hours.get(hour) ?? 0) + 1); }
+      }
+      return [...hours].filter(([hour]) => (hour + 1) * HOUR <= now.getTime()).sort(([a], [b]) => b - a).slice(0, MOST_EVENTS).map(([hour, n]) => ({
+        key: `lead_unowned:${hour}`, at: new Date(hour * HOUR), say: `${n === 1 ? "A new lead has" : `${n} new leads have`} come in that nobody owns in your CRM.`, name: null,
+        next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: "/m/follow-ups/leads",
       }));
     }
   }

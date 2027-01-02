@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS, STRANGER } from "./assistant-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
-import { atRiskAnswer, TEAM_RISKS, withLists } from "./follow-ups-answers.ts";
+import { atRiskAnswer, LEADS, leadsAnswer, TEAM_RISKS, withLists } from "./follow-ups-answers.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers, WITH_CONNECTIONS } from "./mock.ts";
 import { dark } from "./looks.ts";
 import { abPage, EMAIL, reportPage, withReports } from "./report-answers.ts";
@@ -60,6 +60,8 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["a chat", "/m/ask?chat=chat-1", { session: withAsk(), chats: CHATS, chat: { id: "chat-1", title: "How many leads last week?", turns: [turn(ANSWER), turn(PLAIN, { id: "turn-2", reading: "How many new leads did we get in January?" })] } }, async (page) => { await page.getByRole("article").first().waitFor(); for (const item of await page.locator(".looked summary").all()) await item.click(); }],
   ["saved answers", "/m/ask", { session: withAsk(), answers: { answers: [{ id: "o1", answer: ANSWER }, { id: "o2", answer: PLAIN }] } }, async (page) => { for (const item of await page.locator("summary").all()) await item.click(); }],
   ["deals at risk", "/m/follow-ups/at-risk", { session: withLists(WITH_CONNECTIONS), subPage: atRiskAnswer(TEAM_RISKS), dealsAtRisk: TEAM_RISKS }],
+  ["new leads", "/m/follow-ups/leads", { session: withLists(WITH_CONNECTIONS), subPage: leadsAnswer(LEADS), newLeads: LEADS }],
+  ["a rule for new leads", "/m/follow-ups/leads", { session: withLists(WITH_CONNECTIONS), subPage: leadsAnswer(LEADS), newLeads: LEADS }, click("Change The West")],
   ["module without data", "/m/weekly-review", { session: { ...OWNER, sampleLoaded: false } }],
   ["error", "/people", { people: REFUSED }],
   ["people", "/people"],

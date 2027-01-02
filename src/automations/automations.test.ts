@@ -8,7 +8,7 @@ import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { activities, alerts, appErrors, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
+import { activities, alerts, appErrors, auditEvents, automationRuns, automations, changes, dailyMetrics, dealEvents, deals, decisions, leads, moduleSettings, outputs, owners, people, proposals, sources, syncCursors, user, workspace } from "../db/schema.ts";
 import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
 import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
@@ -65,6 +65,14 @@ const happen: Record<AutomationInput["when"], () => Promise<unknown>> = {
   proposals_waiting: () => db.insert(proposals).values([1, 2].map((n) => ({ id: `p${n}`, targetTool: "hubspot", recordRef: `deal-${n}`, field: "closedate", why: "w", status: "open" as const, createdAt: ago(1) }))),
   // From 1:15 PM the day before, so the fourth working hour was over at 9:15 AM.
   lead_waiting: () => newLead("ana", new Date("2027-03-02T18:15:00Z")),
+  lead_unowned: async () => {
+    await newLead("bo", ago(20));
+    await newLead("cy", ago(20));
+    await newLead("owned", ago(20));
+    await db.insert(owners).values({ id: "o1", sourceId: "s1", externalId: "o1", name: "Ada Owner" });
+    await db.update(leads).set({ createdAt: ago(1) });
+    await db.update(leads).set({ ownerId: "o1" }).where(eq(leads.id, "l-owned"));
+  },
 };
 async function newLead(name: string, createdOn: Date) {
   const own = { id: `l-${name}`, sourceId: "s1", externalId: name };
@@ -83,6 +91,7 @@ const SAYS: Record<AutomationInput["when"], [key: string, text: RegExp]> = {
   decision_opened: ["decision_opened:d1", /^A new question is waiting for an answer\. It is the only one\. Open Brain in Groundroot to answer\.$/],
   proposals_waiting: ["proposals_waiting:2027-03-03", /^2 clean-up suggestions are waiting\. /],
   lead_waiting: [`lead_waiting:${Date.parse("2027-03-03T14:00:00Z") / 3_600_000}`, /^A new lead has waited more than 4 working hours without an answer, as far as your CRM showed when it was last read\. Open Follow-ups in Groundroot to see who it is\.$/],
+  lead_unowned: [`lead_unowned:${Math.floor(ago(1).getTime() / 3_600_000)}`, /^2 new leads have come in that nobody owns in your CRM\. Open New leads under Follow-ups in Groundroot to see who could take them\.$/],
 };
 
 describe("each trigger", () => {
@@ -103,7 +112,7 @@ describe("each trigger", () => {
     expect(posted[0]).not.toMatch(/Tern|Ada|Our own label|Ignore/);
   });
 
-  test.each(["standout", "deal_stale", "deal_pushed", "lead_waiting"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
+  test.each(["standout", "deal_stale", "deal_pushed", "lead_waiting", "lead_unowned"] as const)("%s: nothing for the sample company, but the test run shows it", async (when) => {
     await db.delete(sources);
     await loadSample(env, { timeZone: "America/New_York" }, NOW);
     await on(rule(when), "a1", ago(400 * DAYS));
@@ -112,6 +121,27 @@ describe("each trigger", () => {
     const events = await eventsOf({ db, now: NOW, workspace: await settings() }, rule(when), { since: ago(200 * DAYS), sample: true });
     expect(events.length).toBeGreaterThan(0);
   });
+});
+
+test("a note about leads without an owner ends with a link to the page, and never names anyone", async () => {
+  const added = await ask("POST", "/api/automations", rule("lead_unowned"));
+  await ask("POST", `/api/automations/${added.body.id}`, { on: true });
+  await db.update(automations).set({ updatedAt: ago(7 * DAYS) });
+  await happen.lead_unowned();
+  await run();
+  expect(posted).toEqual([expect.stringMatching(/to see who could take them\. https?:\/\/[^/ ]+\/m\/follow-ups\/leads$/)]);
+  expect(posted[0]).not.toMatch(/Ada|Tern/);
+  const before = await db.select().from(leads);
+  await run();
+  // One that comes in now is told once its hour is over, together with any that follow.
+  await newLead("di", ago(1));
+  await db.update(leads).set({ createdAt: new Date(NOW.getTime() + 5 * 60_000) }).where(eq(leads.id, "l-di"));
+  await run(new Date(NOW.getTime() + 10 * 60_000));
+  expect(posted.slice(1)).toEqual([]);
+  await run(new Date(NOW.getTime() + 65 * 60_000));
+  expect(posted[1]).toMatch(/^A new lead has come in that nobody owns/);
+  await db.delete(leads).where(eq(leads.id, "l-di"));
+  expect([posted.length - 1, await db.select().from(leads)]).toEqual([1, before]);
 });
 
 test("a tool that brings no new days is told apart from one that stopped", async () => {

@@ -44,6 +44,12 @@ If the page says it doesn't know who you are in the CRM, an owner can link you u
 2. Press a reason to see the record behind it.
 3. Do the next step, or press **Start a draft**. A reason goes away once your CRM or calendar shows that it no longer holds.
 
+### Find someone for each new lead
+
+1. Open **Follow-ups**, then **New leads**. Each lead without an owner has a suggestion and the rule behind it.
+2. Press **Add a rule** to say who gets which leads, by region, size or kind of company. Pick several people to let them take turns.
+3. If you agree with a suggestion, set the owner in your CRM. Groundroot doesn't do it for you.
+
 ## Good to know
 
 - No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.
