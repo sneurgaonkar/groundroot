@@ -113,7 +113,7 @@ function CantKnow({ list: { state, missing } }: { list: List }) {
   );
 }
 
-function Whose({ people, who, linked }: { people: NonNullable<List["people"]>; who: string; linked: boolean }) {
+export function Whose({ people, who, linked }: { people: NonNullable<List["people"]>; who: string; linked: boolean }) {
   const navigate = useNavigate();
   const options = [...(linked ? [{ value: "mine", label: "Mine" }] : []), { value: "all", label: "Everyone's" }, ...people.map(({ id, name }) => ({ value: id, label: name }))];
   return <div className="whose"><SelectField name="who" label="Whose list" options={options} value={who} onChange={(next) => void navigate(`?${new URLSearchParams({ who: next })}`)} /></div>;

@@ -1209,6 +1209,12 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .inbox .owner { display: flex; align-items: center; gap: 0.375rem; margin-top: 0.125rem; }
 .inbox .actions { gap: 0.25rem 0.5rem; }
 .inbox .note { flex-basis: 100%; }
+.risks > li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.risks .inbox-text { gap: 0.25rem; }
+.risks h2 { font-size: inherit; line-height: inherit; }
+.risk-list { display: grid; gap: 0.25rem; margin-block: 0.25rem; padding-inline-start: 1.125rem; }
+.risk-list li { list-style: disc; }
+.risk-list li::marker { color: var(--soft); }
 
 /* Signals */
 .feed { display: grid; }
@@ -1377,6 +1383,8 @@ summary { cursor: pointer; min-height: 1.75rem; }
   .brief-parts { grid-template-columns: minmax(0, 1fr); }
     .inbox > li, .campaigns > li { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .inbox .actions, .campaigns > li > :nth-child(3) { grid-column: 2; }
+  .risks > li { grid-template-columns: minmax(0, 1fr); }
+  .risks .actions { grid-column: 1; }
   .inbox .actions .quiet { min-height: 2.25rem; }
   .results { text-align: start; }
   .whose, .whose .field { width: 100%; }

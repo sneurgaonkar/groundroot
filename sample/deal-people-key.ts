@@ -16,3 +16,37 @@ export function peopleInDeal(rows: SampleRows, dealId: string, now: Date): strin
   for (const one of rows.activities) if (one.dealId === dealId && one.personId && ["email", "call", "meeting"].includes(one.kind) && one.happenedAt <= now) ids.add(one.personId);
   return [...ids].filter((id) => rows.people.some((one) => one.id === id && !one.isInternal && one.companyId === deal.companyId)).sort();
 }
+
+const DAY = 86_400_000;
+export type Risk = { deal: string; kinds: string[]; stay?: [longerThan: number, won: number] };
+/** Every open deal with a reason to look at it, and its reasons in the order of the alphabet. `today` is the day in the workspace. */
+export function dealsAtRisk(rows: SampleRows, today: string, now: Date): Risk[] {
+  const eventsOf = (dealId: string) => rows.dealEvents.filter((one) => one.dealId === dealId).sort((a, b) => a.happenedAt.getTime() - b.happenedAt.getTime());
+  const stagesOf = (dealId: string) => eventsOf(dealId).filter((one) => one.field === "stage");
+  /** In whole days, for each stage of each pipeline that a won deal left again. */
+  const stays = new Map<string, number[]>();
+  for (const deal of rows.deals.filter((one) => one.isWon)) {
+    const steps = stagesOf(deal.id), seen = new Map<string, number>();
+    const note = (stage: string | null | undefined, from: Date, to: Date) => { if (stage) seen.set(stage, Math.max(seen.get(stage) ?? 0, Math.floor((to.getTime() - from.getTime()) / DAY))); };
+    if (steps[0]) note(steps[0].oldValue, deal.createdOn, steps[0].happenedAt);
+    steps.slice(1).forEach((step, i) => note(steps[i]!.newValue, steps[i]!.happenedAt, step.happenedAt));
+    for (const [stage, days] of seen) stays.set(`${deal.pipelineId} ${stage}`, [...stays.get(`${deal.pipelineId} ${stage}`) ?? [], days]);
+  }
+  const competitors = rows.facts.filter((one) => one.type === "competitor").map((one) => (one.valueJson as { name: string }).name);
+  return rows.deals.filter((deal) => deal.isOpen).flatMap((deal): Risk[] => {
+    const events = eventsOf(deal.id), kinds: string[] = [];
+    const calls = rows.calls.filter((one) => (one.dealId ? one.dealId === deal.id : one.companyId === deal.companyId) && one.consentConfirmed && one.startedAt >= deal.createdOn && one.startedAt <= now).map(({ id }) => id);
+    const lines = new Set(rows.utterances.filter((one) => calls.includes(one.callId) && one.isCustomer).map(({ id }) => id));
+    if (rows.quotes.some((one) => one.utteranceId && lines.has(one.utteranceId) && competitors.some((name) => one.text.includes(name)))) kinds.push("competitor");
+    if (deal.closeDate! < today) kinds.push("late");
+    if (events.filter((one) => one.field === "close_date" && one.oldValue && one.newValue! > one.oldValue).length >= 2) kinds.push("moved");
+    const booked = rows.meetings.some((one) => one.companyId === deal.companyId && one.startsAt > now) || rows.activities.some((one) => one.kind === "meeting" && one.dealId === deal.id && one.happenedAt > now);
+    if (!booked) kinds.push("no_meeting");
+    if (peopleInDeal(rows, deal.id, now).length === 1) kinds.push("one_contact");
+    const won = stays.get(`${deal.pipelineId} ${deal.stage}`) ?? [], days = Math.floor((now.getTime() - (stagesOf(deal.id).at(-1)?.happenedAt ?? deal.createdOn).getTime()) / DAY), shorter = won.filter((stay) => stay < days).length;
+    const isSlow = won.length >= 5 && shorter / won.length >= 0.75;
+    if (isSlow) kinds.push("slow");
+    if (now.getTime() - (events.at(-1)?.happenedAt ?? deal.createdOn).getTime() >= 60 * DAY) kinds.push("stale");
+    return kinds.length > 0 ? [{ deal: deal.id, kinds, ...(isSlow && { stay: [shorter, won.length] }) }] : [];
+  });
+}

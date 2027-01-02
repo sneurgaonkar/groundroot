@@ -25,7 +25,7 @@ defineErrors({
 
 export type ListContext = { env: Env; db: Db; workspace: Workspace; now: Date; person: { id: string; role: Role; ipHash: string } };
 type Mark = (typeof followupMarks.$inferSelect)["action"];
-type Seen = Followups & { crm: CrmOwner[]; own: string[]; who: string; items: Followup[] };
+type Seen = Followups & { crm: CrmOwner[]; own: string[]; who: string; people: { id: string; name: string }[] | null; items: Followup[] };
 
 const isOn = (one: Followup, ids: readonly string[]) => one.ownerIds.some((id) => ids.includes(id));
 /** Two records of one colleague in the CRM are one person. */
@@ -34,18 +34,26 @@ const recordsOf = (all: readonly CrmOwner[], id: string): string[] => {
   return all.filter((other) => other.id === id || (one?.personId && other.personId === one.personId)).map((other) => other.id);
 };
 
-async function look(ctx: ListContext, asked: string | undefined, marked = true): Promise<Seen> {
-  const [found, { owners: crm }] = await Promise.all([readFollowups(ctx, { marked }), onlySample(ctx.db).then((sample) => readOwners(ctx, sample))]);
-  const own = ownNumbers(crm, ctx.person.id);
+/** Whose records someone sees, and whose an owner can pick. `ids` are their records in the CRM, and mean nothing with "all". */
+export async function whoseList(ctx: ListContext, asked: string | undefined): Promise<Pick<Seen, "crm" | "own" | "who"> & { sample: boolean; ids: string[]; people: { id: string; name: string }[] | null }> {
+  const sample = await onlySample(ctx.db), { owners: crm } = await readOwners(ctx, sample);
+  const own = ownNumbers(crm, ctx.person.id), isOwner = ctx.person.role === "owner";
   // Only an owner can ask for more than their own. Anyone else gets their own, whatever stands in the address.
-  const who = ctx.person.role !== "owner" ? "mine" : asked === "all" || asked === "mine" || crm.some((one) => one.id === asked) ? asked! : own.length > 0 ? "mine" : "all";
-  const ids = who === "mine" ? own : recordsOf(crm, who);
-  return { ...found, crm, own, who, items: who === "all" ? found.items : found.items.filter((one) => isOn(one, ids)) };
+  const who = !isOwner ? "mine" : asked === "all" || asked === "mine" || crm.some((one) => one.id === asked) ? asked! : own.length > 0 ? "mine" : "all";
+  return {
+    sample, crm, own, who, ids: who === "mine" ? own : recordsOf(crm, who),
+    people: isOwner ? crm.filter((one, i) => crm.findIndex((other) => (one.personId ? other.personId === one.personId : other.id === one.id)) === i).map((one) => ({ id: one.id, name: nameOfOwner(one) })) : null,
+  };
+}
+
+async function look(ctx: ListContext, asked: string | undefined, marked = true): Promise<Seen> {
+  const [found, { crm, own, who, ids, people }] = await Promise.all([readFollowups(ctx, { marked }), whoseList(ctx, asked)]);
+  return { ...found, crm, own, who, people, items: who === "all" ? found.items : found.items.filter((one) => isOn(one, ids)) };
 }
 
 export async function listFollowups(ctx: ListContext, asked?: string): Promise<Returns<"followups">> {
   const { person: { role }, now, workspace } = ctx;
-  const { knowledge, rules, rulesFrom, crm, own, who, items } = await look(ctx, asked);
+  const { knowledge, rules, rulesFrom, crm, own, who, people, items } = await look(ctx, asked);
   const extra = new Set(items.filter((one) => one.kind === "lead").slice(MOST_LEADS));
   const shown = items.filter((one) => !extra.has(one)).slice(0, MOST_FOLLOWUPS);
   const contacts = await lastContacts(ctx, knowledge, shown.filter((one) => one.kind === "deal" && one.since === null).map((one) => one.deal!.id));
@@ -54,7 +62,7 @@ export async function listFollowups(ctx: ListContext, asked?: string): Promise<R
   return {
     state: knowledge.state, missing: knowledge.missing, through: knowledge.through?.toISOString() ?? null, late: knowledge.late, sample: knowledge.sample, rules, rulesFrom, noShows: knowledge.told.includes("meeting") && knowledge.silent.length === 0, silent: knowledge.silent, crms: knowledge.tools,
     linked: own.length > 0, who, canMark: canRead, total: items.length, today: localDay(now, workspace.timeZone),
-    people: role === "owner" ? crm.filter((one, i) => crm.findIndex((other) => (one.personId ? other.personId === one.personId : other.id === one.id)) === i).map((one) => ({ id: one.id, name: names.get(one.id)! })) : null,
+    people,
     items: shown.map(({ item, kind, company, deal, person, title, lead, since, ownerIds }) => ({
       item, kind, company, deal, person: canRead ? person : null, title: canRead ? title : null, since: since ?? (deal && contacts.get(deal.id)) ?? null,
       lead: lead && { channel: lead.channel, hours: lead.hours },

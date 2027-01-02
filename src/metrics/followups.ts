@@ -235,10 +235,24 @@ function together(found: readonly Found[], zone: string): Followup[] {
   });
 }
 
+const isCalendar = and(inArray(sources.kind, [...CALENDAR_KINDS]), eq(sources.route, "direct"), ne(sources.status, "disconnected"));
+/** Who tells us about meetings: a calendar, which knows those of every deal, or else the CRMs that bring their own. */
+export async function knowsMeetings(ctx: MetricsContext): Promise<{ knowledge: Knowledge; calendar: boolean }> {
+  const [calendars, knowledge] = await Promise.all([ctx.db.select().from(sources).where(isCalendar), readKnowledge(ctx, ["meeting"])]);
+  const isLate = !knowledge.sample && calendars.some((one) => isSyncLate(one, ctx.now));
+  return { knowledge: isLate ? { ...knowledge, late: true } : knowledge, calendar: knowledge.sample || calendars.some((one) => one.lastOkAt) };
+}
+/** Is a meeting booked for this deal? One that names no deal counts for each deal of its company, as in the follow-ups. */
+export async function readMeetingsAhead(ctx: MetricsContext, knowledge: Knowledge): Promise<(deal: { deal: string; company: string | null; domain: string | null }) => boolean> {
+  const now = ctx.now.getTime(), booked = new Latest();
+  for (const one of eventsOf((await readRecords(ctx, knowledge, now, now, false)).meetings)) if (!one.missed && one.at > now) booked.add(one.keys, one.at);
+  return ({ deal, company, domain }) => { const own = realCompany(company, domain); return booked.of([`d:${deal}`, ...(own ? [`loose:${own}`] : [])]) > now; };
+}
+
 /** Does the CRM tell us enough to say that nobody answered? The list and the time to a first answer both ask this. */
 export async function knowsAnswers(ctx: MetricsContext): Promise<{ knowledge: Knowledge }> {
   const { db, now } = ctx;
-  const connected = db.select().from(sources).where(and(inArray(sources.kind, [...CALENDAR_KINDS]), eq(sources.route, "direct"), ne(sources.status, "disconnected"))).then((rows) => rows);
+  const connected = db.select().from(sources).where(isCalendar).then((rows) => rows);
   // The next meeting can also stand in a calendar.
   const wanted = connected.then((calendars): ContactKind[] => (calendars.some((one) => one.lastOkAt) ? ["email", "call"] : ["email", "call", "meeting"]));
   const [calendars, knowledge] = await Promise.all([connected, readKnowledge(ctx, wanted)]);

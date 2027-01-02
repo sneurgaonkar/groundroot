@@ -4,6 +4,7 @@ import { route } from "../core/http.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
 import { showOwnActivity, showTeamActivity } from "./activity.ts";
+import { listDealsAtRisk } from "./at-risk.ts";
 import { countFollowups, listFollowups, markFollowup, unmarkFollowup, type ListContext } from "./list.ts";
 import { linkOwner } from "./people.ts";
 import { readSetup } from "./setup.ts";
@@ -12,6 +13,7 @@ const open = async ({ env, db, actor, ipHash }: { env: Env; db: Db; actor: Actor
 
 export const followupsRoutes: Route[] = [
   route({ ...API.followups, handler: async (ctx) => listFollowups(await open(ctx), ctx.query.who) }),
+  route({ ...API.dealsAtRisk, handler: async (ctx) => listDealsAtRisk(await open(ctx), ctx.query.who) }),
   route({ ...API.followupCount, handler: async (ctx) => countFollowups(await open(ctx)) }),
   route({ ...API.ownActivity, handler: async (ctx) => showOwnActivity(await open(ctx)) }),
   route({ ...API.teamActivity, handler: async (ctx) => showTeamActivity(await open(ctx)) }),

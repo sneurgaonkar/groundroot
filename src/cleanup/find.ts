@@ -13,10 +13,9 @@ import { jsonChunks } from "../db/bulk.ts";
 import { SAMPLE_PREFIX, sources, type proposals } from "../db/schema.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
 import { FREE_MAIL } from "../core/domains.ts";
+import { isPastClose, LAST_CHANGE, LIVE, staleBefore } from "../metrics/index.ts";
 import type { ProposalKind } from "./kinds.ts";
 
-export const STALE_DAYS = 60;
-const DAY = 24 * 60 * 60_000;
 /** Of each kind. Nobody goes through more in one sitting, and the next search finds the rest. */
 const MOST = 1000;
 /** Nearly everyone goes from one stage to the other, and hardly anyone back. */
@@ -34,9 +33,6 @@ type Found = Pick<typeof proposals.$inferInsert, "field" | "oldValue" | "newValu
   /** The same from before we knew stages by ID. What someone left out then stays away. */
   oldState?: Found["state"];
 };
-
-// What a disconnected tool brought is old, and nobody can act on it there.
-const LIVE = sql`(select id, kind from sources where status <> 'disconnected')`;
 
 /** Looks at everything again. Returns how many proposals are new. */
 export async function findProposals(context: Context): Promise<number> {
@@ -82,13 +78,12 @@ const statesOf = (deal: Deal, state: (stage: string) => Found["state"]): Pick<Fo
 /** Open deals that nobody touched for 60 days, that should have closed already, or that have no close date. One deal, one proposal. */
 async function quietDeals({ db, workspace: { timeZone }, now }: Context): Promise<Found[]> {
   const today = localDay(now, timeZone);
-  const before = now.getTime() - STALE_DAYS * DAY;
-  const last = sql`coalesce((select max(e.happened_at) from deal_events e where e.deal_id = d.id), d.created_on)`;
-  const list = await db.all<Deal>(sql`select * from (select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.stage_id, d.amount, d.close_date, ${last} as last
+  const before = staleBefore(now);
+  const list = await db.all<Deal>(sql`select * from (select d.id, d.source_id as source, s.kind as tool, d.external_id as external, d.stage, d.stage_id, d.amount, d.close_date, ${LAST_CHANGE} as last
     from deals d join ${LIVE} s on s.id = d.source_id where d.is_open and d.deleted_at is null)
     where last <= ${before} or close_date is null or close_date < ${today} order by last <= ${before} desc, coalesce(amount, 0) desc, id limit ${2 * MOST}`);
   return list.map((deal) => {
-    const late = deal.close_date !== null && deal.close_date < today ? formatDay(deal.close_date) : null;
+    const late = isPastClose(deal.close_date, today) ? formatDay(deal.close_date) : null;
     const stale = deal.last <= before;
     const why = stale
       ? `Nothing on this open deal has changed since ${formatDay(localDay(new Date(deal.last), timeZone))}.${late ? ` It was due to close on ${late}.` : ""}`

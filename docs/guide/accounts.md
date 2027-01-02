@@ -38,6 +38,12 @@ This needs HubSpot or Salesforce, connected with a key, with emails, calls and m
 
 If the page says it doesn't know who you are in the CRM, an owner can link you under **Follow-ups**, **Who is who**.
 
+### Look at the deals at risk
+
+1. Open **Follow-ups**, then **Deals at risk**. Each deal says why it is there.
+2. Press a reason to see the record behind it.
+3. Do the next step, or press **Start a draft**. A reason goes away once your CRM or calendar shows that it no longer holds.
+
 ## Good to know
 
 - No known company, no brief. Groundroot compares guests' email domains with your CRM, and doesn't guess. Gmail and other free addresses never match.

@@ -49,6 +49,22 @@ Under **Clean-up**, **Automations**, you can add one that posts to Slack or Team
 
 How fast new leads hear back, by source and by week, is in the [Funnel report](reports.md#funnel).
 
+## Deals at risk
+
+**Deals at risk** lists the open deals that need a look, the biggest first. Each has its reasons, and each reason opens the record that says so. There is no score and no forecast. It works with every CRM, also with uploaded files.
+
+- **It was due to close.** The close date is over and the deal is still open.
+- **They named a competitor.** The customer said the name of a competitor on a recorded call since the deal began. The [Brain](brain.md) has to know the name, and everyone on the call must have agreed to the recording. A call that names no deal counts only if the company has one open deal.
+- **No next meeting is booked,** in your calendars or in the CRM. If neither is connected, the page says that it can't know this.
+- **Only one person from the customer is involved.** Who counts is the same as under [Who is involved](accounts.md#companies) on the company's page. If your CRM links nobody to a deal, that is unknown, and it isn't a reason.
+- **The close date moved to a later day** twice or more.
+- **Longer in its stage than most won deals were.** It has been there longer than at least three in four won deals stayed in that stage of that pipeline. It takes five won deals to say so.
+- **Nothing has changed for 60 days.** This and the passed close date follow the same rules as [Clean-up](clean-up.md), so the two pages never disagree.
+
+Below the reasons is one next step for the most pressing one, and **Start a draft** opens the recipe in [Write](write.md) that fits. The steps are fixed sentences. No AI picks them.
+
+A reason goes away by itself once your tools show that it no longer holds. There is no **Done** here, because nothing is settled by pressing a button.
+
 ## Who sees what
 
 Everyone sees their own list: the customers of the CRM owner with their email address. If the addresses differ, an owner of the workspace picks the right person under **Who is who**. A customer that nobody owns in the CRM is only on the list of everyone.
@@ -56,6 +72,8 @@ Everyone sees their own list: the customers of the CRM owner with their email ad
 Groundroot doesn't copy who owns a contact or a lead in your CRM. So a new lead is on someone's own list only if their company has an open deal, and then it is on the list of the deal's owner. All others are on the list of everyone, which owners of the workspace see.
 
 Owners can open anyone's list, or everyone's. There is no count per person anywhere, and no ranking. Editors see their own. Readers see their own without the titles of emails and meetings and without contacts' names, and can't press **Done**.
+
+**Deals at risk** follows the same rule: everyone sees the deals they own, and owners of the workspace can open anyone's or everyone's. Readers don't get the link to a draft. If readers may not open calls, they see a named competitor only from a quote that was marked safe to use.
 
 Your own count is on Home and above the briefs.
 

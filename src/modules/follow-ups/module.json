@@ -11,6 +11,12 @@
   "menu": { "group": "customers", "note": "Who waits to hear from you" },
   "pages": [
     {
+      "name": "at-risk",
+      "title": "Deals at risk",
+      "section": "Look ahead",
+      "description": "Open deals that need a look, each with plain reasons and one next step. There is no score."
+    },
+    {
       "name": "activity",
       "title": "Your activity",
       "section": "Look back",

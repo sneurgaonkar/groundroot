@@ -53,6 +53,28 @@ export const setupView = z.object({
   people: z.array(z.object({ id, name: z.string() })),
 });
 
+export const MOST_AT_RISK = 100;
+export const atRiskView = z.object({
+  sample: z.boolean(), linked: z.boolean(), who: z.string(), people: z.array(z.object({ id, name: z.string() })).nullable(),
+  /** All open deals on this list, and how many of them have a reason. */
+  open: z.number(), total: z.number(),
+  /** Can we know whether a meeting is booked, and does Brain name any competitor? Without it, that reason is never given. */
+  meetings: z.boolean(), competitors: z.boolean(),
+  late: z.boolean(), through: z.iso.datetime().nullable(),
+  /** The biggest first. Each has at least one reason, the most pressing first. */
+  deals: z.array(z.object({
+    id, name: z.string(), stage: z.string(), company: z.object({ id, name: z.string() }).nullable(), value: z.string().nullable(), closeDate: z.iso.date().nullable(),
+    /** Only on the list of everyone, and null if nobody owns it. */
+    owner: z.string().nullable(),
+    reasons: z.array(z.object({
+      kind: z.enum(["late", "competitor", "no_meeting", "one_contact", "moved", "slow", "stale"]),
+      day: z.iso.date().nullable(), times: z.number().nullable(), stay: z.object({ days: z.number(), longerThan: z.number(), won: z.number() }).nullable(), /** The competitor. */ name: z.string().nullable(),
+      /** The record that says so: a call, or a place on the company's page. null for a deal without a company. */
+      row: z.object({ in: z.enum(["account", "call"]), id: z.string() }).nullable(),
+    })).min(1),
+  })),
+});
+
 const counts = { email: z.number().nullable(), call: z.number().nullable(), meeting: z.number().nullable() };
 const seen = { sample: z.boolean(), late: z.boolean(), through: z.iso.datetime().nullable(), kinds: z.array(z.object({ kind: z.enum(["email", "call", "meeting"]), state })) };
 /** One's own weeks, whoever asks. A value is null when that kind can't be known. */
@@ -66,6 +88,7 @@ export const teamActivity = z.object({ least: z.number(), ...seen, weeks: z.arra
 
 export const followupsApi = {
   followups: { method: "GET", path: "/api/followups", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: followupsView },
+  dealsAtRisk: { method: "GET", path: "/api/followups/at-risk", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: atRiskView },
   /** For Home and the briefs. `all` is null unless an owner asks who has no list of their own. */
   followupCount: { method: "GET", path: "/api/followups/count", access: everyone, returns: z.object({ mine: z.number().nullable(), all: z.number().nullable() }) },
   /** `until` is a day, not a number of days, so that asking twice puts nothing off twice. */
