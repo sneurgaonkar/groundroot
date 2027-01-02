@@ -30,6 +30,25 @@ Good to know:
 
 Both only change this list. Nothing is sent, and nothing changes in your CRM.
 
+## Lost deals worth another look
+
+**Follow-ups**, **Lost deals** lists deals you lost whose reason has changed since:
+
+- **The feature they missed is live now.** The reason in your CRM names it, and your approved facts in the [Brain](brain.md) say that it is live.
+- **The date they named has come.** The reason says something like "ask again in May" or "locked in until March 2027". A month counts from its first day.
+- **The company got active again,** by the same rule as in [Signals](signals.md).
+
+Each one shows the old reason, what changed and the last quote from before the deal ended. **Start a draft** makes an outline from the recipe **Reopen a lost deal**, without AI and with what changed beside it. Nothing is sent. **Done** and **Later** work as above, with one difference: a deal marked as done stays off the list, unless a later date comes or the company gets active again.
+
+Good to know:
+
+- **A deal lost for a feature that isn't live is never listed,** also not when a date has come. The same goes for a reason that says a feature is missing but not which, or names one that the Brain doesn't know. The page says how many are left out.
+- A reason in other words, such as "no way to swap shifts", can't be matched. Use the feature's name from the Brain in your CRM.
+- If the CRM has no reason, a feature that the customer missed on a call stands in.
+- Left out: deals lost less than 60 days or more than two years ago, companies with a newer deal, deals without a company, and every company where someone asked not to be contacted.
+- An owner picks the field that holds the reason under [Connections](connect.md), in the settings of your CRM.
+- Owners see all of these deals, and editors and readers their own. Readers see no reason, and only quotes marked safe to use, unless an owner opens calls to readers.
+
 ## When it can't know
 
 A list like this can be wrong in a way that hurts: it says nobody answered, when someone did. So:

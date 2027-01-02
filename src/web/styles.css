@@ -1226,6 +1226,10 @@ ol.bullets { list-style: decimal; }
 .risk-list { display: grid; gap: 0.25rem; margin-block: 0.25rem; padding-inline-start: 1.125rem; }
 .risk-list li { list-style: disc; }
 .risk-list li::marker { color: var(--soft); }
+.again { margin-top: 1rem; }
+.again > li { align-items: start; }
+.again .inbox-text { gap: 0.25rem; }
+.again + .notes { margin-top: 1.25rem; }
 
 /* Signals */
 .feed { display: grid; }

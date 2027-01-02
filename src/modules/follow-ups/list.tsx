@@ -15,7 +15,7 @@ import { Initial } from "../accounts/initial.tsx";
 import { detailOf, KIND_ORDER, KINDS, kindsInWords, nameOf, type Item, type List } from "./words.ts";
 
 const REFRESH_MS = 30 * 60_000;
-type Cleared = { item: string; name: string; said: string };
+export type Cleared = { item: string; name: string; said: string };
 
 export function FollowupList({ came }: { /** The list that the page came with. */ came: List | null }) {
   const [query] = useSearchParams();
@@ -38,7 +38,7 @@ export function FollowupList({ came }: { /** The list that the page came with. *
 }
 
 /** The row someone acted on is gone, so the keyboard goes on from here. */
-function Undo({ cleared, onBack }: { cleared: Cleared; onBack: () => Promise<void> }) {
+export function Undo({ cleared, onBack }: { cleared: Cleared; onBack: () => Promise<void> }) {
   const { say } = useSignedIn();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);

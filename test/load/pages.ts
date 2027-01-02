@@ -49,6 +49,7 @@ export const LATER: typeof PAGES = [
   { name: "Campaign: its plan", path: `/m/campaigns?campaign=${idOf("campaign", 3)}`, shows: ".section-body > *" },
   { name: "Campaign: its report", path: `/m/campaigns?campaign=${idOf("campaign", 3)}&view=report`, shows: ".report-table tbody tr" },
   { name: "Follow-ups", path: "/m/follow-ups", shows: ".section-body li" },
+  { name: "Follow-ups: lost deals", path: "/m/follow-ups/reopen", shows: "details.more" },
   { name: "Follow-ups: activity", path: "/m/follow-ups/activity", shows: "article.card" },
   { name: "Follow-ups: who is who", path: "/m/follow-ups/setup", shows: ".section-body > *" },
   { name: "Clean-up", path: "/m/clean-up", shows: "#automations li" },

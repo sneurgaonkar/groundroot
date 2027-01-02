@@ -187,3 +187,18 @@ export function winLossKey(rows: SampleRows, timeZone: string, { from, to }: { f
     verdicts: ["Do more: 50 to 99 people", "Stop, or change how you sell: 100 to 249 people"],
   };
 }
+
+/** Lost deals that are worth another look on a day, by what they missed and by the month they named. Shift trades are the one missed feature that is live. */
+export function reopenKey(rows: SampleRows, timeZone: string, today: string) {
+  const lost = rows.deals.filter((deal) => !deal.isOpen && !deal.isWon && localDay(deal.closedAt!, timeZone) <= addDays(today, -60)
+    && !rows.deals.some((other) => other.companyId === deal.companyId && other.id !== deal.id && (other.isOpen || other.closedAt! > deal.closedAt!)));
+  const quiet = new Set(rows.people.filter((person) => person.optedOutAt).map((person) => person.companyId));
+  const ids = (deals: typeof lost) => deals.map((deal) => deal.id!).sort();
+  const asked = lost.filter((deal) => !quiet.has(deal.companyId));
+  return {
+    lost: lost.length, optedOut: ids(lost.filter((deal) => quiet.has(deal.companyId))),
+    feature: ids(asked.filter((deal) => deal.closeReason === "Missing feature: shift trades")),
+    never: ids(asked.filter((deal) => /payroll|Spanish/.test(deal.closeReason ?? ""))),
+    date: ids(asked.filter((deal) => { const named = deal.closeReason?.match(/ask again in (\w+ \d{4})$/); return !!named && new Date(`1 ${named[1]} UTC`).toISOString().slice(0, 10) <= today; })),
+  };
+}

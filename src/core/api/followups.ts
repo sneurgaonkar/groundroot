@@ -6,7 +6,7 @@ const everyone = ["owner", "editor", "reader"] as const;
 const id = z.string().min(1).max(64);
 const ok = z.object({ ok: z.literal(true) });
 /** "deal:" and the ID of the record it is about. */
-const item = z.string().regex(/^(email|lead|meeting|deal):[\w-]{1,64}$/, "This isn't something from the list.");
+const item = z.string().regex(/^(email|lead|meeting|deal|reopen):[\w-]{1,64}$/, "This isn't something from the list.");
 /** Longer than this isn't putting something off, it is forgetting it. */
 export const LONGEST_SNOOZE_DAYS = 90;
 export const MOST_FOLLOWUPS = 100;
@@ -114,6 +114,22 @@ export const ownActivity = z.object({
 /** Finished weeks of everyone together. A value is null when too few people did it. No names, and no sums of these. */
 export const teamActivity = z.object({ least: z.number(), ...seen, weeks: z.array(z.object({ weekStart: z.iso.date(), ...counts })) });
 
+/** Lost deals whose reason has changed. */
+export const reopensView = z.object({
+  /** Does the CRM know this person? An owner sees every deal either way. */
+  linked: z.boolean(), canMark: z.boolean(), today: z.iso.date(), total: z.number(),
+  /** What was looked at and left out, over everyone's deals. null for whoever sees only their own. */
+  all: z.object({ lost: z.number(), noReason: z.number(), notLive: z.number(), optedOut: z.number() }).nullable(),
+  items: z.array(z.object({
+    item: z.string(), company: z.object({ id, name: z.string() }), deal: z.object({ id, name: z.string(), value: z.string().nullable() }), lostOn: z.iso.date(),
+    reason: z.string().nullable(), /** True when there is one that this role doesn't see. */ reasonHidden: z.boolean(),
+    changes: z.array(z.object({ kind: z.enum(["feature", "date", "active"]), says: z.string() })).min(1),
+    quote: z.object({ text: z.string(), on: z.iso.date() }).nullable(),
+    /** Only for an owner. */
+    owner: z.string().nullable(),
+  })),
+});
+
 export const followupsApi = {
   followups: { method: "GET", path: "/api/followups", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: followupsView },
   dealsAtRisk: { method: "GET", path: "/api/followups/at-risk", access: everyone, query: z.object({ who: z.string().max(64).optional() }), returns: atRiskView },
@@ -127,6 +143,9 @@ export const followupsApi = {
   /** `until` is a day, not a number of days, so that asking twice puts nothing off twice. */
   markFollowup: { method: "POST", path: "/api/followups/mark", access: ["owner", "editor"], body: z.object({ item, action: z.enum(["done", "snooze"]), until: z.iso.date("Pick a day.").nullable() }).refine((body) => body.action === "done" || body.until !== null, { path: ["until"], error: "Pick a day." }), returns: ok },
   unmarkFollowup: { method: "POST", path: "/api/followups/unmark", access: ["owner", "editor"], body: z.object({ item }), returns: ok },
+  reopens: { method: "GET", path: "/api/followups/reopen", access: everyone, returns: reopensView },
+  /** An outline under Write, without AI. Asking twice gives the same one. */
+  draftReopen: { method: "POST", path: "/api/followups/reopen/draft", access: ["owner", "editor"], body: z.object({ item }), returns: z.object({ id: z.string() }) },
   /** There is no way to ask for someone else's: the address takes nothing. */
   ownActivity: { method: "GET", path: "/api/followups/activity", access: everyone, returns: ownActivity },
   teamActivity: { method: "GET", path: "/api/followups/activity/team", access: ["owner"], returns: teamActivity },
@@ -143,5 +162,6 @@ export const followupsActions: Record<string, [done: string, tried: string]> = {
   "routing.save": ["Saved a rule for new leads", "save a rule for new leads"],
   "routing.remove": ["Deleted a rule for new leads", "delete a rule for new leads"],
   "routing.order": ["Changed the order of the rules for new leads", "change the order of the rules for new leads"],
+  "followup.draft": ["Started a draft from a lost deal", "start a draft from a lost deal"],
   "followup.link": ["Changed who someone is in the CRM", "change who someone is in the CRM"],
 };
