@@ -150,7 +150,7 @@ function checked(definition: Api[Key], body: unknown): unknown {
 }
 
 /** Fetches a file and hands it to the browser, so a refusal shows as an error and not as a broken download. */
-export async function download(key: "exportAudit" | "downloadBackup" | "exportBrain" | "downloadExport" | "exportLinks" | "exportDraft", fallbackName: string, params: Record<string, string> = {}): Promise<void> {
+export async function download(key: "exportAudit" | "downloadBackup" | "exportBrain" | "downloadExport" | "exportLinks" | "exportDraft" | "cleanList" | "takenOutList", fallbackName: string, params: Record<string, string> = {}): Promise<void> {
   const response = await call(key, { params });
   let file: Blob;
   try {

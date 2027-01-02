@@ -53,6 +53,7 @@ Cloudflare keeps the two databases in one region, near where your team works if 
 | Who doesn't count as a signup: domains as you typed them, and testers as one-way fingerprints of their emails | Main database | Until an owner changes the list |
 | Uploaded transcripts, as they came. Encrypted | Your file storage (R2) | As long as the words of that call |
 | Uploaded CSV files, encrypted. Columns you don't match are deleted as soon as the import is done. The matched ones stay, so that a sync can read them again | Your file storage (R2) | The newest import of each tool, until the next one or until you disconnect. One upload that was never imported can wait beside it, until the next upload |
+| A list of contacts that someone checked for a campaign, encrypted. Nobody on it becomes a contact | Your file storage (R2) | One day, or until someone deletes it. The counts stay with the campaign |
 | Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Quotes from calls, with a one-line summary that the AI wrote, a theme, the kind of job the speaker said they have, and what kind of company it was. Names of people in them become [name] | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
 | For the search by meaning, if your install has it: a list of numbers for each quote and customer line, and its ID. No text, name or company | Search index (Vectorize), and the IDs in the search database | Until the line or quote is deleted. If the index doesn't answer at that moment, that night |
@@ -121,7 +122,7 @@ Each tool you connect adds one or two more. Before you connect, the app shows th
 | Slack channels, with the token of an app you make | That Groundroot reads the channels you picked, and one fixed notice in each. It has the messages already. The token could read every channel the app is in, so invite it only where you want it |
 | PostHog, with your personal key | That Groundroot asks who signed up and when, and with daily totals on, how often each event happened. It has the events already |
 | Google BigQuery, with the key of a service account | Which columns of which tables Groundroot reads. It has the data already. If an owner turns on [the daily copy](connect.md#copy-to-your-bigquery), also Groundroot's own tables, in your company's project there |
-| A CSV file or a transcript you upload | Only Cloudflare. It goes straight to your own account |
+| A CSV file, a list for a campaign or a transcript you upload | Only Cloudflare. It goes straight to your own account |
 
 No other company stands in between. Groundroot only reads with a key, and an address from Slack or Teams can only post to one channel. There are three exceptions: the notice in a Slack channel that is read, the second HubSpot key that [Clean-up](clean-up.md) needs to change close dates, and the key of its own that the daily copy to your BigQuery needs. Groundroot also has its own short list of what it may ask for, and refuses everything else. What it holds of a key is encrypted: for Google, that is the service account's address and its private key, and nothing else from the file.
 
@@ -204,7 +205,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Questions and answers in Ask, saved or in a chat, suggested facts, sources of facts and reasons that quote them | Deleted as a whole | They make no sense without the quote, or say it again in other words |
 | Their full name, email and copied words in any other text: the names of chats, facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
 | A fact or document whose short name is the person's name | Deleted | It is about them |
-| Their rows in uploaded files | Deleted. | |
+| Their rows in uploaded files and in checked lists | Deleted. | |
 | Searches with their full name in them | Deleted, and the same search doesn't come back with the next sync | |
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |

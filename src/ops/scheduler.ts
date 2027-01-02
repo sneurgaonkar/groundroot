@@ -31,6 +31,7 @@ import { askModel } from "../ai/index.ts";
 import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
 import { keepHistories } from "../metrics/history.ts";
+import { dropLooseLists, dropOldLists } from "../lists/store.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
 import { tidyExports } from "../your-data/export.ts";
@@ -57,7 +58,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "sta
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "utterances", "quotes", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); } },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "utterances", "quotes", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); await dropLooseLists({ env, now }); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "outputs", "search_text", "vectors"], run: expireCalls },
   // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
   { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
@@ -86,6 +87,7 @@ export const coreJobs: Job[] = [
 /** On every call: a night is too long to wait to hear about a break-in attempt. */
 export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module is on. */ module?: string })[] = [
   { name: "old_connections", tables: ["sources"], run: retireOldConnections },
+  { name: "old_lists", tables: ["checked_lists"], run: dropOldLists },
   { name: "old_exports", tables: ["jobs"], run: ({ env, db, now }) => tidyExports(env, db, now) },
   { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },

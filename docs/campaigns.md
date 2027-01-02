@@ -46,6 +46,25 @@ How it counts:
 - Your CRM doesn't tell us which form a contact sent, or what their job is. So the report names the campaign's forms without counting them, and shows no job titles.
 - Money in another currency is left out of the sums, and the report says so.
 
+## Check a list before you use it
+
+Open a campaign and press **Check a list**. Upload a CSV file with a column for emails, up to 5,000 rows. Columns for name, company, website, job title, employees and industry help.
+
+| Verdict | What it means |
+| --- | --- |
+| Go | Use the clean list, and not the file you uploaded |
+| Fix | Some emails are missing or can't be right, some rows can't be read, some companies don't fit your ideal customer, or no CRM is connected |
+| Stop | Nobody with a usable email is left, or more than half of the people had to be taken out |
+
+Taken out, each with its reason: people who asked to be forgotten or opted out, your own team, customers, companies with an open deal, competitors, and anyone who is on the list twice. A company is recognized by the person's email, its website or its name.
+
+- A customer has a deal that was won, or a subscription that runs. Groundroot reads this from your CRM and your billing tool, so a list is only as good as they are. The page says what it couldn't check.
+- People who opted out come from your CRM, if it tells us, and from the results of a cold email campaign.
+- Competitors and the ideal customer come from approved facts in the Brain.
+- Rows with a missing or broken email, and companies that don't fit, stay on the list and are marked. You decide.
+
+Nobody on the list becomes a contact. The file is encrypted and deleted one day after the upload, and only the counts stay. To use it later, upload it again, which also checks it again.
+
 ## Note a change
 
 Use **Note a change** for anything that could move your numbers, such as a new price page or a trade show.

@@ -3,6 +3,7 @@
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
 import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, linkSuggestions, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import { OPTED_OUT } from "./people-lists.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addArticles } from "./articles.ts";
 import { answersFor } from "./answers.ts";
@@ -603,7 +604,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
 
   return addDealPeople({
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
-    companies: companyRows, people: everyone,
+    companies: companyRows, people: everyone.map((one) => (OPTED_OUT.includes(one.id!) ? { ...one, optedOutAt: time(monday(20), 10 * 60) } : { ...one, optedOutAt: one.optedOutAt ?? null })),
     campaigns: CAMPAIGNS.map(({ starts, ends, steps, page, ...campaign }) => ({
       ...campaign, currency: "USD", startsOn: dayText(starts), endsOn: ends === null ? null : dayText(ends),
       checklistJson: steps && steps.map(([text, done], i) => ({ id: `step_${i + 1}`, text, done })),

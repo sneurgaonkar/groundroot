@@ -23,6 +23,9 @@ import { addSource, count, later, runOf, sync, TUESDAY } from "../sync/test-kit.
 import { countForgotten, isForgotten, leaveOutForgotten, recordPrint } from "./forgotten.ts";
 import { goneOf, pointsTo } from "./person.ts";
 import { yourDataRoutes } from "./routes.ts";
+import { LIST_COLUMNS } from "../lists/check.ts";
+import { readList, saveList } from "../lists/store.ts";
+import { readPeople } from "../lists/table.ts";
 import { everything, tableNames, whereIs } from "./test-kit.ts";
 
 const EASTERN = "America/New_York";
@@ -412,6 +415,19 @@ describe("what comes in afterwards", () => {
     await db.insert(schema.people).values({ id: "px", sourceId: "s1", externalId: "zz", name: "Bram Tallowell" });
     await forget({ email: "bram@larkhollow.example", name: "", picked: [] });
     expect(await whereIs(["bram@larkhollow.example"])).toEqual([]);
+  });
+
+  test("a list that was checked for a campaign loses their row, and the next one never takes them in", async () => {
+    await db.insert(schema.user).values({ id: "lister", name: "Someone", email: "lister@quillmere.example", role: "editor" });
+    await db.insert(schema.campaigns).values({ id: "k1", name: "Clinics", channel: "Email", status: "planned" });
+    const list = async () => saveList(env, db, { id: "lister", ipHash: "x" }, "k1", await readPeople(streamOf(`Email,Name\n${EMAIL},Someone\nold@mail.example,${NAME}\nbram@larkhollow.example,Bram Tallowell\n`), LIST_COLUMNS), new Date());
+    await list();
+    expect((await whereIs(["old@mail.example"]))).toHaveLength(1);
+    expect((await forget({ email: EMAIL, name: NAME, picked: [] })).body.counts.uploads).toBe(2);
+    expect(await whereIs([EMAIL, "Vantrell", "old@mail.example"])).toEqual([]);
+    expect((await readList(env, db, "k1", new Date()))!.file!.rows.map((row) => [row.n, row.out ?? null, row.cells.length])).toEqual([[2, "forgotten", 0], [3, "forgotten", 0], [4, null, 2]]);
+    // By email now. A name alone is no proof, so the row with another email is someone else.
+    expect((await list()).file.rows.map((row) => row.out ?? null)).toEqual(["forgotten", null, null]);
   });
 
   test("an email in another kind of file loses only the email", async () => {

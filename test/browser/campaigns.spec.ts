@@ -53,11 +53,22 @@ const REPORT: Returns<"campaignReport"> = {
   deals: { total: 1, open: 1_200_000, won: 0, rows: [{ id: "d1", name: "Larkhollow rollout", company: "Larkhollow Family Clinic", stage: "Demo", state: "open", amount: 1_200_000, currency: "USD", on: "2027-01-20" }] },
   notes: ["3 companies got a deal, but were in the CRM before this campaign. So they aren't counted as coming from it."],
 };
+type List = NonNullable<Returns<"campaignList">["list"]>;
+const LIST: List = {
+  id: "l1", checkedAt: "2027-03-01T14:10:00.000Z", expiresAt: "2027-03-02T14:10:00.000Z", verdict: "fix", title: "Fix: look at a few things first", why: ["Some emails are missing or can't be right. Correct them in your file and upload it again, or leave those people out."],
+  rows: 212, left: 187, usable: 184, out: [{ id: "opted_out", title: "Opted out of emails", count: 2 }, { id: "customer", title: "Customers", count: 19 }, { id: "duplicate", title: "On the list twice", count: 4 }], marked: [{ id: "broken_email", title: "An email that can't be right", count: 3 }],
+  notes: ["The Brain has no approved competitors, so none could be taken out."],
+  file: {
+    outTotal: 25, out: [{ n: 4, who: "Priya Nair", email: "priya@larkhollow.example", company: "Larkhollow Family Clinic", say: "Larkhollow Family Clinic is a customer." }, { n: 9, who: null, email: null, company: null, say: "Asked to be forgotten, so the row isn't shown." }],
+    markedTotal: 3, marked: [{ n: 31, who: "Tom Okafor", email: "tom(at)tarn.example", company: null, say: "The email can't be right." }],
+  },
+};
+const csv = (name: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from("Email\na@tarn.example\n") });
 const EMPTY: Body = { ...FULL, campaigns: [], unplanned: [], changes: [] };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
 const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
   session: owner, module: pageOf(body), campaignReport: REPORT, addCampaign: { id: "clinics" }, editCampaign: { ok: true }, moveCampaign: { ok: true }, deleteCampaign: { ok: true }, addStep: { ok: true }, tickStep: { ok: true }, removeStep: { ok: true },
-  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, ...more,
+  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, campaignList: { list: LIST }, checkList: LIST, deleteList: { ok: true }, ...more,
 });
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (within: Page | ReturnType<typeof dialog>, name: string) => within.getByRole("button", { name, exact: true }).click();
@@ -276,6 +287,37 @@ test("an ad campaign without a plan is added with one press, and a change is not
   expect(server.last("removeChange").params).toEqual({ id: "c1" });
 });
 
+test("a list is checked, says why each row went, and can be deleted at once", async ({ page, api }) => {
+  const server = await api(answers(FULL, { campaignList: NEVER }));
+  await page.goto("/m/campaigns?campaign=clinics");
+  await page.getByRole("link", { name: "Check a list" }).click();
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  server.now({ campaignList: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Something went wrong on our side.");
+  server.now({ campaignList: { list: null } });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await press(page, "Check this list");
+  await expect(page.getByRole("alert")).toContainText("No file is chosen yet.");
+  await page.getByLabel("File with your contacts").setInputFiles(csv("clinics.csv"));
+  await expect(page.getByText("Ready: clinics.csv")).toBeVisible();
+  server.now({ campaignList: { list: LIST } });
+  await press(page, "Check this list");
+  await expect(page.getByRole("heading", { name: "Fix: look at a few things first" })).toBeVisible();
+  await page.getByText("Show 25 rows and why").click();
+  await expect(page.getByRole("row", { name: /Priya Nair/ })).toContainText("is a customer");
+  await expect(page.getByRole("row", { name: /^9 Not shown/ })).toContainText("Asked to be forgotten");
+  await press(page, "Delete it now");
+  server.now({ campaignList: { list: null } });
+  await press(dialog(page), "Delete it");
+  await expect(page.getByRole("heading", { name: "Choose a file" })).toBeVisible();
+  // A day later only the counts are there.
+  server.now({ campaignList: { list: { ...LIST, file: null } } });
+  await page.reload();
+  await expect(page.getByText("only these counts are left")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Download/ })).toHaveCount(0);
+});
+
 test("a reader reads everything and is offered nothing that changes it", async ({ page, api }) => {
   await api(answers({ ...FULL, canEdit: false, people: [] }, { session: reader }));
   for (const path of ["/m/campaigns", "/m/campaigns?campaign=clinics"]) {
@@ -284,12 +326,15 @@ test("a reader reads everything and is offered nothing that changes it", async (
     await expect(page.locator("main").getByRole("button", { name: /Add|Edit|Delete|Pause|Start|End|Remove|Note/ })).toHaveCount(0);
   }
   await expect(page.getByText("To do: Sales knows it's coming")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Check a list" })).toHaveCount(0);
+  await page.goto("/m/campaigns?campaign=clinics&view=list");
+  await expect(page.getByText("only owners and editors can open it")).toBeVisible();
 });
 
 const looks: [name: string, path: string, body: Body, open?: (page: Page) => Promise<unknown>][] = [
   ["campaigns", "/m/campaigns", FULL], ["campaigns-empty", "/m/campaigns", EMPTY], ["campaign", "/m/campaigns?campaign=clinics", FULL], ["campaign-planned", "/m/campaigns?campaign=late", FULL],
   ["campaign-add", "/m/campaigns", FULL, async (page) => { await press(page, "Add a campaign"); await press(dialog(page), "Add the campaign"); await dialog(page).getByText("Enter a name.").waitFor(); }],
-  ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
+  ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-list", "/m/campaigns?campaign=clinics&view=list", FULL, async (page) => { await page.getByText("Show 25 rows and why").click(); await page.getByText("Show 3 rows").click(); }], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
 ];
 for (const [name, path, body, open] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {

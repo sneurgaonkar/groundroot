@@ -7,7 +7,7 @@ import { call } from "../../web/api.ts";
 import { Field, Form, SelectField } from "../../web/form.tsx";
 import { day, number } from "../../web/format.ts";
 import { Icon } from "../../web/icons.tsx";
-import { Button, Confirm, ErrorNote, Section, Tag } from "../../web/parts.tsx";
+import { Button, Confirm, ErrorNote, Rows, Section, Tag } from "../../web/parts.tsx";
 import { useAction } from "../../web/use.ts";
 import { type Move, MoveForm, PlanForm } from "./forms.tsx";
 import { Copy, Notes, usePage } from "./shared.tsx";
@@ -56,6 +56,8 @@ export function Detail({ campaign }: { campaign: Campaign }) {
             <Steps campaign={campaign} />
           </Section>
         </div>
+        <div>
+        {canEdit && <Section title="Who it goes to"><Ways campaign={campaign} /></Section>}
         <Section title="The plan">
           <dl className="key-facts">
             <div><dt>Goal</dt><dd>{campaign.goal ?? "Not set"}</dd></div>
@@ -68,6 +70,7 @@ export function Detail({ campaign }: { campaign: Campaign }) {
             {campaign.matchRules.length > 0 && <div><dt>Other names</dt><dd>{campaign.matchRules.join(", ")}</dd></div>}
           </dl>
         </Section>
+        </div>
       </div>
       {open === "edit" && <PlanForm campaign={campaign} onClose={close} />}
       {open === "delete" && (
@@ -82,6 +85,14 @@ export function Detail({ campaign }: { campaign: Campaign }) {
       {open !== null && open !== "edit" && open !== "delete" && <MoveForm campaign={campaign} to={open} onClose={close} />}
     </div>
   );
+}
+
+/** What someone does before and after: each has a page of its own. */
+function Ways({ campaign: { id } }: { campaign: Campaign }) {
+  const ways = [
+    { view: "list", title: "Check a list", detail: "Takes out customers, open deals, opt-outs and doubles, before you write to anyone." },
+  ];
+  return <Rows empty="" items={ways.map(({ view, title, detail }) => ({ id: view, title: <Link to={`/m/campaigns?campaign=${id}&view=${view}`}>{title}</Link>, detail }))} />;
 }
 
 function Results({ campaign: { id, status, budget, currency: own, result: { leads, qualified, spend, costPerQualified, notes } } }: { campaign: Campaign }) {
