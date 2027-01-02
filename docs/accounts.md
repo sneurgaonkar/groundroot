@@ -41,6 +41,47 @@ Companies with a meeting coming up are first, then those with an open deal, then
 
 **Promises from calls** are picked out of what was said. Groundroot can't tell whether one was kept. So an owner or editor presses **Mark as done** when it was, and **Undo** takes that back. It changes only this page, and a new brief no longer mentions the promise. The tick goes with the call. The name of the call opens it, with its [write-up](calls.md#write-up-a-call).
 
+## Lists of companies to win
+
+Under **Accounts**, **Target lists** holds the companies you want to win next. Each list has a name and someone who looks after it. An owner or editor presses **New list** and starts it in one of three ways:
+
+- **By hand.** Find a company by its name and press **Add**.
+- **From a file.** Upload a CSV file with a column for the website or the name. Groundroot looks for each by its website first, then by its full name. It tells you which ones it doesn't know and which names belong to more than one company. It never guesses, and it doesn't keep the file.
+- **From what companies have in common:** industry, region, number of staff, the owner in your CRM, or never having had a deal. The list is filled once. A company that fits later doesn't join by itself.
+
+Only companies in your CRM can be on a list. Groundroot doesn't sell or look up companies or contacts. New ones come in with your CRM, or from a file under [Connections](connect.md). A list changes nothing in your CRM. You can have 50 lists, each with up to 500 companies.
+
+For each company you see whether it fits your ideal customer, how many contacts you have, the last contact, the meetings of the last twelve weeks, and the open deal. The last line adds up each column. **By week** shows the same for the whole list: how many companies you were in contact with, meetings and new deals.
+
+Good to know:
+
+- **Last contact** is the newest email, call or meeting, by either side. Calendar notices and meetings that didn't take place don't count. If your CRM doesn't give emails or calls, the page says so.
+- **A meeting** that is in the calendar and in your CRM at the same time counts once.
+- **The value of open deals** has only those in your workspace's currency. The page says how many others there are.
+
+**More like the ones you won** lists companies in your CRM that never had a deal and aren't on the list. Each one shares at least two of these with customers you won: industry, size, and where it came from. You see what it shares, and how many of your customers have the same. At least three customers must have it, and at least one in ten. There is no score.
+
+## News about the companies on a list
+
+An owner can press **Turn news on** on a list's page. It's off until then. From the next night on, Groundroot visits each company's public website about once a week and keeps what the company says about itself:
+
+| You see | What it means |
+| --- | --- |
+| New funding | It raised money or got a loan |
+| New product | It brought out something new |
+| New office or region | It opens a place, or starts in a new region |
+| A merger or a purchase | It buys, joins or is bought |
+| New job in a team you serve | An open job has the name of a persona in Brain, such as `persona.office_manager` |
+| A job ad names a tool | The ad names a CRM or marketing tool that Groundroot knows, or a competitor in Brain |
+
+Each piece has its day, a link to the page, and the sentence word for word. News without a day on the page isn't shown, and neither is news older than 90 days. A job has the day on which we first saw it. You find news on the company's page, in the brief for its next meeting, and under **Signals**. **Dismiss** puts one away for good.
+
+- It reads the company's own website from your CRM, and its jobs on the job board Lever if the careers page leads there. Other job boards and public filings are left out, because they don't clearly allow it.
+- A page that asks programs not to visit is left alone. The list's page tells you which companies those are, and which have no website in your CRM.
+- At most 100 pages a night are opened for all lists together. With many companies, a round takes longer than a week.
+- It's about companies. Sentences that name a person are left out.
+- The AI decides which sentences are news, so nothing is visited while it is off or its limit is used up. Some websites build their pages in the browser, and we can't read those.
+
 ## A plan for a deal with a competitor
 
 When a customer names a competitor on a call, and the deal is open, the company's page shows **Competitors in an open deal**. Press **Open the plan**. It is one page:
@@ -65,3 +106,5 @@ Good to know:
 | Names and job titles of contacts | Yes | Only how many there are, also for each role in a deal |
 | Quotes | Yes | Only quotes marked safe to use, unless an owner opens calls to readers |
 | Briefs, and plans against a competitor | Yes | No |
+| Target lists | Yes, and can change them | Can look at them |
+| News about companies | Yes, and can dismiss it. Only an owner turns it on | Yes |

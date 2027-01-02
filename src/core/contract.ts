@@ -1,6 +1,8 @@
 // The agreement between the Worker and the screens: every address, what it
 // takes and what it returns. Both sides import it, so they can't drift apart.
 import { z } from "zod";
+import { accountListsApi } from "./api/account-lists.ts";
+import { newsApi } from "./api/news.ts";
 import { accountsApi } from "./api/accounts.ts";
 import { answersApi } from "./api/answers.ts";
 import { linksApi } from "./api/links.ts";
@@ -381,7 +383,7 @@ export const API = {
   ...voicesApi,
   ...reviewApi,
   ...leadershipApi,
-  ...accountsApi,
+  ...accountsApi, ...accountListsApi, ...newsApi,
   ...followupsApi,
   ...writeApi,
   ...campaignsApi,

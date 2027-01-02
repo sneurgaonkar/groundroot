@@ -122,7 +122,8 @@ test("loading stays far below D1's limits", async () => {
   } });
   await loadSample({ ...env, DB }, EASTERN, NOW);
   expect(batches).toBe(1);
-  expect(statements).toBeLessThan(120);
+  // All of them go in one batch, which D1 counts as one question. Each table of the sample adds one or two.
+  expect(statements).toBeLessThan(140);
   expect(most).toBeLessThan(20);
   expect(largest).toBeGreaterThan(10_000);
   expect(largest).toBeLessThan(500_000);

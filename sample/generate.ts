@@ -10,6 +10,7 @@ import { answersFor } from "./answers.ts";
 import { linksFor } from "./links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
+import { addAccountLists, type AccountListRows } from "./account-lists.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
 import { addDealPeople, type DealPeopleRows } from "./deal-people.ts";
 import { ticketsFor } from "./tickets.ts";
@@ -37,7 +38,7 @@ export type SampleRows = {
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
   aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[]; linkSuggestions: Row<typeof linkSuggestions>[];
   tickets: ReturnType<typeof ticketsFor>;
-} & DealPeopleRows;
+} & DealPeopleRows & AccountListRows;
 
 // --- Chance, always the same ---
 
@@ -605,7 +606,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
   const everyone = [...staff, ...contacts, ...duplicates];
   addOutcomes({ deals: dealRows, companies: companyRows, people: everyone, calls: callRows, lines });
 
-  return addDealPeople({
+  return addAccountLists(addDealPeople({
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
     companies: companyRows, people: everyone.map((one) => (OPTED_OUT.includes(one.id!) ? { ...one, optedOutAt: time(monday(20), 10 * 60) } : { ...one, optedOutAt: one.optedOutAt ?? null })),
     campaigns: CAMPAIGNS.map(({ starts, ends, steps, page, ...campaign }) => ({
@@ -627,5 +628,5 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     ...website,
     tickets: ticketsFor(companyRows, SOURCE_ID, time(LAST_DAY - 1, 18 * 60)),
     forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
-  }, personName);
+  }, personName), time(LAST_DAY - 20, 10 * 60), time(LAST_DAY - 2, 4 * 60 + 15));
 }

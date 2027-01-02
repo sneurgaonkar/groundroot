@@ -870,6 +870,7 @@ ol.bullets { list-style: decimal; }
 .report-numbers { padding-block: 0.75rem 2.25rem; }
 .report-table th[scope="row"] { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
 .report-table td.num { white-space: nowrap; }
+.targets th[scope="row"] { min-width: 12rem; }
 .report-table.drawn th[scope="row"] { width: 34%; }
 .report-table.drawn td:nth-child(2) { width: 26%; min-width: 5rem; }
 .report-table .sum th[scope="row"], .report-table .sum td { font-weight: 650; }
@@ -1234,6 +1235,7 @@ ol.bullets { list-style: decimal; }
 
 /* Signals */
 .feed { display: grid; }
+.news-says { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--line); }
 .feed .signal { gap: 1rem; padding-block: 1.25rem 1.75rem; border-top: 1px solid var(--line); }
 .section > .section-body > .more > .feed { margin-top: 0.75rem; }
 .signal-head { display: flex; flex-wrap: wrap; align-items: start; gap: 0.5rem 0.75rem; }

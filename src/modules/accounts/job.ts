@@ -1,6 +1,7 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { BRIEF_TABLES, comingDays, eveningBriefs } from "../../accounts/briefs.ts";
 import { listAccounts } from "../../accounts/list.ts";
+import { showLists } from "../../accounts/lists.ts";
 import { isSyncLate } from "../../connectors/late.ts";
 import { CALENDAR_KINDS } from "../../connectors/index.ts";
 import { defineJob, type ReadContext } from "../../core/module.ts";
@@ -25,13 +26,14 @@ export const job = defineJob<Body>({
   schedule: { at: "18:00" },
   tables: BRIEF_TABLES,
   async read(ctx) {
-    const { db, now, workspace, role, query = {} } = ctx;
+    const { db, now, workspace, role, page, query = {} } = ctx;
+    if (page === "lists") return { briefs: null, calendar: "ok", list: null, lists: query.list ? null : await showLists(ctx) };
     const [briefs, calendar, list] = await Promise.all([
       role === "reader" ? null : comingDays(db, workspace, now),
       calendarState(ctx),
       query.company || query.day ? null : listAccounts(db, now, {}),
     ]);
-    return { briefs, calendar, list };
+    return { briefs, calendar, list, lists: null };
   },
   run: eveningBriefs,
 });

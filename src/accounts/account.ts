@@ -12,6 +12,7 @@ import { calls, companies, dealEvents, deals, followupMarks, leads, meetings, pe
 import { formatValue } from "../metrics/index.ts";
 import { openTickets, ticketQuery } from "../metrics/tickets.ts";
 import { readRivals } from "../metrics/said-on-deals.ts";
+import { newsOfCompany } from "../news/show.ts";
 import { fitOf } from "./fit.ts";
 import { isSample, plansOn } from "./plans.ts";
 
@@ -43,7 +44,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
   const mine = db.select({ id: deals.id }).from(deals).where(eq(deals.companyId, id));
 
   // The quotes stay out of the batch: it loses columns that share a name, and they join three tables.
-  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows, [ticketRow]], said, promised, facts, rivals] = await Promise.all([
+  const [[[company], [counted], names, dealRows, coming, past, callRows, leadRows, eventRows, [ticketRow]], said, promised, facts, rivals, news] = await Promise.all([
     db.batch([
       db.select().from(companies).where(eq(companies.id, id)),
       db.select({ rows: count() }).from(people).where(and(eq(people.companyId, id), eq(people.isInternal, false))),
@@ -58,7 +59,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
       ticketQuery(db, id),
     ]),
     saidIn(false), saidIn(true),
-    readFacts(db, { types: ["ideal_customer"] }), mayName ? readRivals(db, isSample(id)) : [],
+    readFacts(db, { types: ["ideal_customer"] }), mayName ? readRivals(db, isSample(id)) : [], newsOfCompany(db, workspace, id),
   ]);
   if (!company) return null;
 
@@ -93,7 +94,7 @@ export async function readAccount({ db, workspace, role, now }: AccountContext, 
     tickets: openTickets(ticketRow, zone, now),
     quotes: shown, promises: allowed(promised).map((row) => ({ ...quote(row), done: row.done === 1, callId: all ? row.callId : null })),
     quotesHidden: !all && [...said, ...promised].some((row) => !row.cleared),
-    timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline, plans,
+    timeline: entries.slice(0, MOST.timeline).map(({ at: _at, ...entry }) => entry), older: entries.length > MOST.timeline, plans, news,
   };
 }
 

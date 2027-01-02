@@ -1,5 +1,6 @@
 // Accounts, calendars and meeting briefs. Part of the agreement in ../contract.ts.
 import { z } from "zod";
+import { newsView, newsVisit } from "./news.ts";
 
 const address = z.email("Enter a full address, such as maya@quillmere.example.").max(254).transform((value) => value.toLowerCase());
 /** More people than this rarely sell in one company, and each calendar is read on its own. */
@@ -64,6 +65,8 @@ export const accountView = z.object({
   older: z.boolean(),
   /** Competitors that came up on an open deal, once for each deal and competitor, and when last. Empty for a reader: a competitor card is for the team. */
   plans: z.array(z.object({ dealId: id, deal: z.string(), key: z.string(), name: z.string(), on: z.iso.date() })),
+  /** What it published about itself, newest first. `watched`: it is on a list with the switch for news on. */
+  news: z.object({ watched: z.boolean(), last: newsVisit.nullable(), items: z.array(newsView) }),
 });
 /** The plan for one deal. `rivals` is empty when no competitor came up, or the deal is over. */
 export const planView = z.object({

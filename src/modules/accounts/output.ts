@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountListsApi } from "../../core/api/account-lists.ts";
 import { accountsApi } from "../../core/api/accounts.ts";
 
 const coming = z.object({ day: z.iso.date(), meetings: z.number() });
@@ -9,5 +10,7 @@ export const output = z.object({
   calendar: z.enum(["none", "late", "old_file", "ok"]),
   /** Null when the address asks for one company or one day. */
   list: accountsApi.accounts.returns.nullable(),
+  /** The lists of companies to win. Null on every other page. */
+  lists: accountListsApi.accountLists.returns.nullable(),
 });
 export type Body = z.output<typeof output>;

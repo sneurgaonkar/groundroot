@@ -12,6 +12,7 @@ const PRICES: Body["changes"][number] = {
   added: ["One plan at $14 per person per month, on a three-year contract."], removed: ["One plan at $12 per person per month, on a three-year contract.", "Free setup for new clinics."], more: 3, summary: "The price went from $12 to $14 per person per month, and free setup is no longer listed.",
 };
 const watched = (id: string, url: string, title: string | null, more: Partial<Body["pages"][number]> = {}): Body["pages"][number] => ({ id, url, title, kind: "competitor", state: "ok", misses: 0, flagged: false, lastSeenAt: "2027-03-01T11:45:00.000Z", sample: false, ...more });
+const NEWS: Body["news"]["items"][number] = { id: "n1", kind: "funding", title: "New funding", sentence: "Larkhollow Clinic has raised $4 million to open two more sites.", url: "https://larkhollow.example/news/funding", day: "2027-02-24", dayFrom: "page", dismissed: false, sample: false, company: { id: "a1", name: "Larkhollow Clinic" } };
 const FULL: Body = {
   canEdit: true, ai: "on",
   changes: [
@@ -24,15 +25,17 @@ const FULL: Body = {
     active: [{ id: "a1", name: "Larkhollow Clinic", count: 14, why: "5 leads, 1 call, and 8 deal updates in 7 days. Usually less than one a week.", rows: [{ kind: "deal", on: "2027-02-27", title: "Larkhollow: all sites" }, { kind: "call", on: "2027-02-26", title: "Call" }, { kind: "lead", on: "2027-02-25", title: "Lead from LinkedIn" }] }],
     hidden: [{ id: "a2", name: "Fernbank Pediatrics", until: "2027-03-20T15:00:00.000Z" }],
   },
+  news: { watching: false, items: [] },
   pages: [
     watched("p1", "https://brindlecrew.example/pricing", "Brindlecrew pricing"), watched("p2", "https://clinicpartners.example/tools", "Tools our members use", { kind: "partner" }),
     watched("p3", "https://www.ovelshift.example/plans/", null, { state: "refused" }), watched("p4", "https://shiftwell.example/news", "Shiftwell news", { state: "failed", misses: 4, flagged: true }), watched("p5", "https://quillmere.example/pricing", "Quillmere pricing", { kind: "own", state: "failed", misses: 1 }),
   ],
 };
-const EMPTY: Body = { canEdit: true, ai: "on", changes: [], accounts: { period: null, notes: ["Nothing here belongs to a company yet. Connect your CRM, calls or calendar under Connections."], active: [], hidden: [] }, pages: [] };
+const WITH_NEWS: Body = { ...FULL, news: { watching: true, items: [NEWS, { ...NEWS, id: "n2", kind: "hiring", title: "New job in a team you serve: office manager", sentence: "Office Manager, full time", url: "https://tidewell.example/careers", dayFrom: "seen", company: { id: "a4", name: "Tidewell Pediatrics" } }, { ...NEWS, id: "n3", dismissed: true }] } };
+const EMPTY: Body = { canEdit: true, ai: "on", changes: [], accounts: { period: null, notes: ["Nothing here belongs to a company yet. Connect your CRM, calls or calendar under Connections."], active: [], hidden: [] }, news: { watching: false, items: [] }, pages: [] };
 const AS_READER: Body = { ...FULL, canEdit: false, ai: null, changes: [FULL.changes[1]!], accounts: { ...FULL.accounts, hidden: [] } };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
-const answers = (body: Body = FULL, more: Answers = {}): Answers => ({ session: owner, module: pageOf(body), addPage: { id: "p9" }, checkPage: { state: "ok", changed: false }, removePage: { ok: true }, settleSignal: { ok: true }, draftFromSignal: { added: true }, hideAccount: { ok: true }, ...more });
+const answers = (body: Body = FULL, more: Answers = {}): Answers => ({ session: owner, module: pageOf(body), addPage: { id: "p9" }, checkPage: { state: "ok", changed: false }, removePage: { ok: true }, settleSignal: { ok: true }, draftFromSignal: { added: true }, hideAccount: { ok: true }, dismissNews: { ok: true }, ...more });
 const bodies = (server: { sent: { key: string; body: unknown }[] }, key: string) => server.sent.filter((one) => one.key === key).map((one) => one.body);
 const dialog = (page: Page) => page.getByRole("dialog");
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -208,3 +211,27 @@ for (const [name, body, session, open] of [["signals", FULL, owner, null], ["sig
     await looksRight(page, name, !open);
   });
 }
+
+test("news from companies on your lists: dismiss it, and bring it back", async ({ page, api }) => {
+  const server = await api(answers(WITH_NEWS));
+  await page.goto("/m/signals");
+  const news = page.getByRole("region", { name: "News from companies on your lists" });
+  await expect(news.getByRole("article").first()).toContainText("Larkhollow Clinic: New fundingFeb 24, 2027, larkhollow.example");
+  await expect(news.getByRole("article").nth(1)).toContainText("First seen Feb 24, 2027");
+  await news.getByRole("button", { name: "Dismiss: New funding, Larkhollow Clinic" }).click();
+  await expect.poll(() => server.last("dismissNews")).toMatchObject({ params: { id: "n1" }, body: { dismissed: true } });
+  await news.getByText("Show 1 dismissed").click();
+  await news.getByRole("button", { name: "Bring back: New funding, Larkhollow Clinic" }).click();
+  await expect.poll(() => server.last("dismissNews")).toMatchObject({ params: { id: "n3" }, body: { dismissed: false } });
+  server.now(answers({ ...WITH_NEWS, canEdit: false, ai: null, news: { watching: true, items: [] } }, { session: reader }));
+  await page.goto("/m/signals");
+  await expect(news).toContainText("Nothing new. Each company gets a visit about once a week.");
+  await expect(news.getByRole("button")).toHaveCount(0);
+});
+
+test("how it looks: news in Signals", async ({ page, api }) => {
+  await api(answers(WITH_NEWS));
+  await page.goto("/m/signals");
+  await expect(page.getByText("Office Manager, full time")).toBeVisible();
+  await looksRight(page, "signals-news", true);
+});

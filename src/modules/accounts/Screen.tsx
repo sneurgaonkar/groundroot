@@ -12,13 +12,18 @@ import { useLoad } from "../../web/use.ts";
 import { Account } from "./account.tsx";
 import { Briefs } from "./briefs.tsx";
 import { Initial } from "./initial.tsx";
+import { Lists } from "./lists.tsx";
 import type { Body } from "./output.ts";
 import { Plan } from "./plan.tsx";
 import { longDay } from "./words.ts";
 
 type Page = Returns<"accounts">;
 
-export default function Screen({ body }: ScreenProps<Body>) {
+export default function Screen({ page, body }: ScreenProps<Body>) {
+  return page === "lists" ? <Lists came={body.lists} /> : <Companies body={body} />;
+}
+
+function Companies({ body }: { body: Body }) {
   const [query] = useSearchParams();
   const { person } = useSignedIn();
   const company = query.get("company"), day = query.get("day"), plan = query.get("plan");

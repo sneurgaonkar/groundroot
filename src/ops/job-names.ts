@@ -12,6 +12,7 @@ export const JOBS: Record<string, Words> = {
   sync_often: { title: "Hourly syncs", does: "Starts a sync of each tool that an owner set to every hour or every few hours, when its time has come." },
   save_weeks: { title: "Saving the finished weeks", does: "Counts the numbers of each week that is over, and keeps them." },
   search_by_meaning: { title: "Search by meaning", does: "Reads new quotes, so that a search also finds other words for the same thing." },
+  company_news: { title: "News about companies on your lists", does: "Visits the websites of companies on a list, if an owner turned that on, and keeps what they published about themselves." },
   check_facts: { title: "Nightly check of the facts", does: "Looks for facts that are due for a review or don't agree, and opens a question for each." },
   links_between_pages: { title: "Places for internal links", does: "Once someone has looked for them, opens your own pages again every four weeks and lists new places for a link. A person approves each." },
   morning_briefs: { title: "Morning meeting briefs", does: "Writes a brief for today's meetings with companies you know." },

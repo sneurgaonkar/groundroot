@@ -6,8 +6,9 @@ import { fill, idsIn, sentencesOf, verify, type Packet } from "../ai/verify.ts";
 import { namesIn } from "../ask/answer.ts";
 import { unsafe } from "../ask/words.ts";
 import type { briefView } from "../core/api/accounts.ts";
-import { formatDay } from "../core/dates.ts";
+import { daysBetween, formatDay } from "../core/dates.ts";
 import type { Db } from "../db/index.ts";
+import { NEWS_DAYS } from "../news/find.ts";
 import type { Account } from "./account.ts";
 
 export type Brief = z.output<typeof briefView>;
@@ -16,7 +17,7 @@ type Source = Brief["sources"][number];
 export type Meeting = { id: string; startsAt: Date; title: string; companyId: string; company: string };
 export type Guests = { known: { id: string; name: string | null }[]; count: number };
 
-const MOST = { deals: 2, quotes: 3, summary: 3, questions: 3, guests: 8, rivals: 2 };
+const MOST = { deals: 2, quotes: 3, summary: 3, questions: 3, guests: 8, rivals: 2, news: 2 };
 
 /** What the AI adds. It is kept with IDs in place of facts and quotes, so no customer's words or names are stored twice. */
 export const written = z.object({ summary: z.array(z.string().max(500)).max(MOST.summary), questions: z.array(z.object({ about: z.string().max(8), ask: z.string().max(250) })).max(MOST.questions) });
@@ -94,6 +95,11 @@ export function draftBrief(meeting: Meeting, account: Account, guests: Guests, r
   if (call) {
     uses.add(call.id);
     fact("Last call", formatDay(call.day), () => cite(unsafe(call.title) ? "The last call" : call.title, `${page}#entry-${call.id}`));
+  }
+  // From a public page and not from your records, so the AI doesn't get it. Older news says little about this meeting.
+  for (const one of account.news.items.filter(({ day }) => daysBetween(day, meeting.startsAt.toISOString().slice(0, 10)) <= NEWS_DAYS).slice(0, MOST.news)) {
+    uses.add(one.id);
+    fact(one.title, `"${one.sentence}" ${one.dayFrom === "page" ? "On their website" : "Seen on their website"}, ${formatDay(one.day)}`, () => cite(`News: ${one.title}`, `${page}#news-${one.id}`), false);
   }
   fact("Staff", account.employees, () => cite("Company details", `${page}#company`));
   for (const { key, statement, answer, why } of account.fit) {

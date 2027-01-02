@@ -11,6 +11,7 @@ import { formatValue } from "../format.ts";
 import { spanOf } from "../periods.ts";
 import { numbered, page, ROWS_AT_ONCE } from "../rows.ts";
 import { readRivals, rivalsIn, saidOnDeals, type SaidQuote } from "../said-on-deals.ts";
+import { SIZES, sizeOf } from "../sizes.ts";
 import { coverage, isLate, pickSources, type Picked } from "../sources.ts";
 import type { MetricsContext, Period, RowPage } from "../types.ts";
 import { chanceOfDifference, middle } from "../usual.ts";
@@ -26,7 +27,6 @@ const LEAST_APART = 0.1, LUCK = 0.05;
 const LEAST_REASON = 3, LONGEST_REASON = 60;
 const MOST_GROUPS = 12;
 const MOST_DEALS = 20_000;
-const SIZES: [label: string, most: number][] = [["Under 50 people", 49], ["50 to 99 people", 99], ["100 to 249 people", 249], ["250 to 999 people", 999], ["1,000 people or more", Infinity]];
 const DAY = 86_400_000;
 
 export const WIN_LOSS_SHOWS = ["wl_win_rate", "wl_won", "wl_lost", "wl_deals", "wl_size", "wl_quotes"] as const;
@@ -68,7 +68,7 @@ async function read(ctx: MetricsContext, source: Picked, period: Period): Promis
       ...row, won: row.won === 1, days: Math.max(0, Math.round((row.closedAt - row.createdOn) / DAY)),
       in: {
         reason: [group("reason", reason)], industry: [group("industry", plain(row.industry))], source: [group("source", plain(row.source))],
-        size: [group("size", row.employees === null ? "" : SIZES.find(([, most]) => row.employees! <= most)![0])],
+        size: [group("size", row.employees === null ? "" : sizeOf(row.employees))],
         // Silence says nothing about competitors, so a deal without a call is in neither.
         competitor: !heard || rivals.length === 0 ? [] : against.length > 0 ? against.map((name) => group("competitor", name)) : [group("competitor", NONE_NAMED)],
         topic: [...topics.get(row.id) ?? []].map((topic) => group("topic", topic)),

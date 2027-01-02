@@ -146,7 +146,7 @@ test("every line in the sample's briefs links to a source that is on the page it
     expect(brief).toMatchObject({ state: "ready", summary: [expect.anything()], questions: [expect.anything(), expect.anything(), expect.anything()] });
     expect(brief.who.length * brief.standing.length * brief.said.length).toBeGreaterThan(0);
     const account = API.account.returns.parse((await get(`/api/accounts/${brief.meeting.companyId}`)).body);
-    const anchors = new Set(["company", "people", ...account.deals.map((one) => `deal-${one.id}`), ...account.timeline.map((one) => `entry-${one.id}`), ...account.quotes.map((one) => `quote-${one.id}`)]);
+    const anchors = new Set(["company", "people", ...account.deals.map((one) => `deal-${one.id}`), ...account.timeline.map((one) => `entry-${one.id}`), ...account.quotes.map((one) => `quote-${one.id}`), ...account.news.items.map((one) => `news-${one.id}`)]);
     const facts = new Set(account.fit.map((one) => one.key));
     for (const line of [brief.summary, brief.who, brief.standing, brief.said, brief.questions].flat()) {
       const links = line.flatMap((part) => (part.source === null ? [] : [brief.sources.find((source) => source.id === part.source)!.link]));
@@ -332,9 +332,10 @@ test("the busiest evening stays well inside the 1,000 questions that D1 answers 
   const using = { ...env, DB };
   expect(await makeBriefsFor(await context({ env: using, db: openDb(using) }), "2027-03-14")).toMatchObject({ inputIds: { length: 30 } });
   expect(calledWith).toHaveLength(30);
-  // The AI's own questions, about five for each, come on top.
+  // The AI's own questions, about five for each, come on top. Together they stay below 1,000, which is the limit on Cloudflare's
+  // free plan. Tickets and news are two more questions for each company.
   expect(asked).toBeGreaterThan(200);
-  expect(asked).toBeLessThan(650);
+  expect(asked).toBeLessThan(750);
 });
 
 test("a brief says how many tickets are open, and the AI gets none of it", async () => {

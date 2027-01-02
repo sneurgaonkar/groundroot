@@ -43,6 +43,10 @@ A deal counts once a day, however often it was changed. Contacts that you import
 
 **Hide for 30 days** takes a company off the list. It comes back after that if it is still active, or when you press **Show again**.
 
+## News from companies on your lists
+
+What companies on your [target lists](accounts.md#news-about-the-companies-on-a-list) published about themselves, found in the last 30 days. It shows once an owner turned news on for a list. Everyone sees it, and an owner or editor can dismiss a piece or bring it back.
+
 ## AI answers
 
 A page under Signals. It shows who AI models name when a buyer asks, and what they get wrong about you.
