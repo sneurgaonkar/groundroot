@@ -294,13 +294,13 @@ describe("deleting one call", () => {
     const other = (await upload(file(CALL.replace(SAID, "Paper rosters are killing us, honestly.")))).body.id as string;
     const lines = await db.select().from(schema.utterances).where(eq(schema.utterances.callId, id));
     await db.insert(schema.quotes).values([
-      { id: "q1", callId: id, utteranceId: lines[1]!.id, topic: "price", text: SAID, approvedForUse: true }, { id: "q2", callId: other, topic: "price", text: "Paper rosters are killing us, honestly." },
+      { id: "quote-to-go", callId: id, utteranceId: lines[1]!.id, topic: "price", text: SAID, approvedForUse: true }, { id: "q2", callId: other, topic: "price", text: "Paper rosters are killing us, honestly." },
     ]);
-    await db.insert(schema.outputs).values({ id: "o1", module: "voices", kind: "theme", subjectRef: "x", bodyJson: { text: SAID }, sourcesJson: ["q1"], status: "draft" } as never);
+    await db.insert(schema.outputs).values({ id: "o1", module: "voices", kind: "theme", subjectRef: "x", bodyJson: { text: SAID }, sourcesJson: ["quote-to-go"], status: "draft" } as never);
     await updateIndex(env);
     expect((await whereIs([SAID])).length).toBeGreaterThan(2);
     expect((await send("DELETE", `/api/calls/${id}`, undefined, "editor")).status).toBe(200);
-    expect(await whereIs([SAID, id, "q1", lines[1]!.id]).then((places) => places.filter((place) => !place.includes("audit_events")))).toEqual([]);
+    expect(await whereIs([SAID, id, "quote-to-go", lines[1]!.id]).then((places) => places.filter((place) => !place.includes("audit_events")))).toEqual([]);
     expect((await env.FILES.list({ prefix: "uploads/" })).objects).toHaveLength(1);
     expect([await count("calls"), await count("utterances"), await count("quotes")]).toEqual([1, 4, 1]);
     expect(await env.SEARCH.prepare("SELECT count(*) AS n FROM search_text WHERE kind IN ('line', 'quote')").first("n")).toBe(3);
