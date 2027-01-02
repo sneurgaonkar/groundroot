@@ -288,6 +288,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Pipedrive | The API token of one user. Or CSV | The token can do all that its user can, so our own list of requests is what keeps us to reading. Each user has one token, and a new one stops other tools. No list of emails. Not yet tried with a real account |
 | Gong | Upload its transcripts, then our own connector | Add when a pilot team asks |
 | Intercom | The access token of an app in their own workspace. Or CSV | It always sends what people wrote along, so the connector names only the fields without text and drops the rest. No word can be searched for. Not yet tried with a real account |
+| Zendesk | The identifier and secret of an OAuth client that the admin makes. Or CSV | API tokens end on April 30, 2027. The [incremental exports are being closed](https://support.zendesk.com/hc/en-us/articles/11275429993498) to programs of others, so read the plain list, 100 at a time. It has no tickets closed for 120 days. It always sends the text along, which the connector drops. Not yet tried with a real account |
 | Support tickets from any tool | CSV | Never the text, not even a subject. The file is the whole list, so a ticket that isn't in it goes |
 | LinkedIn Ads | CSV | [Needs LinkedIn's approval](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start) |
 

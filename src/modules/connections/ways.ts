@@ -415,6 +415,26 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "The numbers look too low", text: "The token sees only the conversations that the person who made the app may see. Conversations that your team began, such as a message to many people, don't count as tickets.", links: [] },
     ],
   },
+  // https://support.zendesk.com/hc/en-us/articles/4408845965210-Using-OAuth-authentication-with-your-application
+  zendesk: {
+    label: "Secret", heading: "Make an OAuth client that can only read, then paste its secret", submit: "Connect", isFile: false, letIn: null,
+    how: "A Zendesk admin makes an OAuth client in your own Zendesk. Each night Groundroot reads how many tickets a company has open, since when and about what. Zendesk can't leave out what people wrote, so it sends that along, and Groundroot drops it at once. It takes about 10 minutes.",
+    steps: [
+      "Sign in to Zendesk as an admin, best with an account made for such connections. The client sees what this person sees, and stops when they leave.",
+      "In Admin Center, open Apps and integrations, APIs, then OAuth clients. Press Add OAuth client and name it Groundroot.",
+      "As client kind, choose Confidential. If it asks for a redirect URL, enter https://localhost. Groundroot doesn't use it.",
+      "Under scopes, allow these three and no others: tickets:read, organizations:read and account_settings:read. The last one is for the names in your drop-downs. Left empty, every scope is allowed.",
+      "Save. Copy the identifier and the secret, which Zendesk shows in full only once, and paste them below.",
+    ],
+    links: [{ title: "Read Zendesk's guide", url: "https://support.zendesk.com/hc/en-us/articles/4408845965210-Using-OAuth-authentication-with-your-application" }],
+    clientId: { label: "Identifier", hint: "Also called unique identifier. Such as groundroot." },
+    address: { label: "Address of your Zendesk", hint: "Copy it from the browser. Such as https://harborlane.zendesk.com." },
+    trouble: [
+      { title: "We have an API token", text: "Zendesk ends its API tokens on April 30, 2027, and one can do all that its admin can. So Groundroot takes only an OAuth client.", links: [] },
+      { title: "A company shows no tickets", text: "Groundroot finds the company by the organization of the ticket: by its first domain, or by its exact name. In Zendesk, check that the customer belongs to an organization, and that it has the same domain as the website in your CRM.", links: [] },
+      { title: "Every topic says Question or Incident", text: "Groundroot found no drop-down for the topic. It looks for an active one with a name such as Topic, Category, Contact reason or Request type. Check also that the client may use the scope account_settings:read.", links: [] },
+    ],
+  },
   // https://docs.granola.ai/help-center/sharing/integrations/granola-api
   granola: {
     label: "Granola workspace key", heading: "Make a key, then paste it", submit: "Connect", isFile: false, letIn: null,

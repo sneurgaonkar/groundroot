@@ -34,6 +34,16 @@ const PIPEDRIVE_NAME = String.raw`(?!(?:api|app|oauth|www|developers|support|mar
 export const PIPEDRIVE_HOST = new RegExp(`^${PIPEDRIVE_NAME}$`);
 const pipedrive = (path: string) => new RegExp(`^https://${PIPEDRIVE_NAME}/api${path}$`);
 
+/**
+ * Each company's Zendesk has an address of its own as well: one part that it picked, and always the same end.
+ * https://developer.zendesk.com/api-reference/introduction/requests/
+ */
+const ZENDESK_NAME = String.raw`(?!(?:api|app|apps|www|developer|developers|support|help|marketplace|status|static|assets|cdn|login)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zendesk\.com`;
+export const ZENDESK_HOST = new RegExp(`^${ZENDESK_NAME}$`);
+const zendesk = (path: string) => new RegExp(`^https://${ZENDESK_NAME}${path}$`);
+/** The rights that a token for Zendesk may ask for. Each one reads. The last is for the names of the choices in a drop-down. */
+export const ZENDESK_RIGHTS = "tickets:read organizations:read", ZENDESK_FIELDS = "account_settings:read";
+
 const UUID_TEXT = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const attio = (path: string) => new RegExp(`^https://api\\.attio\\.com/v2${path}$`);
 
@@ -153,6 +163,11 @@ const ALLOWED = {
   intercom: [
     ["POST", intercom("(?:conversations|tickets)/search")],
     ["GET", intercom(String.raw`companies(?:/[\w-]{1,100})?`)],
+  ],
+  // The one post swaps the client's secret for a token that can only read. Nothing here opens a ticket's comments, a person or a file. What is asked is checked too: see onlyAsksZendesk.
+  zendesk: [
+    ["POST", zendesk("/oauth/tokens")],
+    ["GET", zendesk("/api/v2/(?:tickets|ticket_fields|organizations/show_many)")],
   ],
   // The list of notes, one note, and the lines of a long one.
   granola: [["GET", /^https:\/\/public-api\.granola\.ai\/v1\/notes(?:\/not_[A-Za-z0-9]{14}(?:\/transcript)?)?$/]],
@@ -275,6 +290,19 @@ function onlyAsksIntercom(method: string, address: string, url: URL, body: unkno
   return body === undefined && url.search === (url.pathname === "/companies" ? "?page=1&per_page=1" : "");
 }
 
+const ZENDESK_SIGN_IN = z.strictObject({ grant_type: z.literal("client_credentials"), client_id: z.string().min(1).max(200), client_secret: z.string().min(1).max(300), scope: z.enum([ZENDESK_RIGHTS, `${ZENDESK_RIGHTS} ${ZENDESK_FIELDS}`]) });
+const ZENDESK_LIST = { "page[size]": /^(?:[1-9]\d?|100)$/, "page[after]": /^[\w+/=.~:-]{1,1000}$/ };
+/** No words to search for, and nothing sent along but the times of a ticket: "comments", "users" and the like would bring text and names. */
+const ZENDESK_PARAMS: Record<string, Record<string, RegExp>> = {
+  tickets: { ...ZENDESK_LIST, include: /^metric_sets$/ }, ticket_fields: ZENDESK_LIST, "organizations/show_many": { ids: /^[1-9]\d{0,19}(?:,[1-9]\d{0,19}){0,99}$/ },
+};
+function onlyAsksZendesk(method: string, address: string, url: URL, body: unknown): boolean {
+  if (address.split("?")[0] !== url.origin + url.pathname) return false;
+  if (method === "POST") return !address.includes("?") && ZENDESK_SIGN_IN.safeParse(body).success;
+  const known = ZENDESK_PARAMS[url.pathname.replace("/api/v2/", "")] ?? {};
+  return body === undefined && url.searchParams.size > 0 && [...url.searchParams].every(([name, value], i, all) => Object.hasOwn(known, name) && known[name]!.test(value) && all.findIndex(([other]) => other === name) === i);
+}
+
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
   const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
@@ -309,7 +337,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "intercom" && !onlyAsksIntercom(method, address, url, body)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "intercom" && !onlyAsksIntercom(method, address, url, body)) || (service === "zendesk" && !onlyAsksZendesk(method, address, url, body)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

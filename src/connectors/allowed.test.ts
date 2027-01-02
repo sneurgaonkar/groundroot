@@ -20,6 +20,7 @@ const ZOOM = "https://api.zoom.us/v2", ZOOM_FILE = "https://us02web.zoom.us/rec/
 const SF = "https://harborlane.my.salesforce.com/services";
 const ATTIO = "https://api.attio.com/v2";
 const PD = "https://harborlane.pipedrive.com/api";
+const ZD = "https://harborlane.zendesk.com", ZD_LIST = "page%5Bsize%5D=100";
 const IC = "https://api.intercom.io";
 const ONE = "0d1e2f3a-0000-4000-8000-000000000001";
 const asking = (question: string, path = "query") => `${SF}/data/v68.0/${path}?${new URLSearchParams({ q: question })}`;
@@ -126,6 +127,15 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
     `GET ${OUTLOOK_LINK.replace("@harborlane.example", "@harborlane.example%2f..")}`, `GET ${OUTLOOK_LINK.replace("@harborlane.example", "")}`, `GET ${OUTLOOK_LINK.replace(/[0-9a-f]{40}/, "short")}`,
     "GET https://outlook.office365.com/owa/calendar/maya@harborlane.example/Calendar/calendar.ics", "GET https://outlook.office.com/api/v2.0/me/events", "GET https://graph.microsoft.com/v1.0/me/calendarView", "GET https://graph.microsoft.com/v1.0/users", "POST https://login.microsoftonline.com/common/oauth2/v2.0/token",
   ],
+  zendesk: [
+    ...["tickets", "organizations", "users", "ticket_fields", "macros", "webhooks"].flatMap((what) => [`POST ${ZD}/api/v2/${what}`, ...["GET", "PUT", "PATCH", "DELETE"].map((method) => `${method} ${ZD}/api/v2/${what}/1`), `POST ${ZD}/api/v2/${what}/create_many`, `PUT ${ZD}/api/v2/${what}/update_many?ids=1`, `DELETE ${ZD}/api/v2/${what}/destroy_many?ids=1`]),
+    // What shows conversations, people and files, and the exports that Zendesk closes.
+    ...["tickets/1/comments", "tickets/1/audits", "tickets/show_many?ids=1", "ticket_audits", "incremental/tickets/cursor?start_time=1", "incremental/tickets?start_time=1", "search?query=x", "search/export?query=x", "users?page%5Bsize%5D=1", "users/me", "requests", "attachments/1", "satisfaction_ratings", "suspended_tickets", "deleted_tickets", "organizations", "oauth/tokens", "oauth/clients", "views/1/tickets"].map((path) => `GET ${ZD}/api/v2/${path}`),
+    ...["", "?", "?include=metric_sets,users", "?include=comments", `?${ZD_LIST}&include=users`, "?page%5Bsize%5D=101", "?page%5Bsize%5D=0", "?page=2", `?${ZD_LIST}&${ZD_LIST}`, `?${ZD_LIST}&external_id=x`, `?${ZD_LIST}&page%5Bafter%5D=a%20b`, `?${ZD_LIST}&constructor=1`].map((question) => `GET ${ZD}/api/v2/tickets${question}`),
+    ...["?ids=", "?ids=1,x", "?external_ids=1", "?ids=1&include=users"].map((question) => `GET ${ZD}/api/v2/organizations/show_many${question}`), `GET ${ZD}/api/v2/ticket_fields?${ZD_LIST}&include=metric_sets`,
+    `GET ${ZD}/oauth/tokens`, `DELETE ${ZD}/oauth/tokens`, `POST ${ZD}/oauth/tokens?x=1`, `GET ${ZD}/oauth/authorizations/new`, `GET ${ZD}/access/jwt`,
+    ...["support", "www", "api", "developer", "apps", "a.b", "HarborLane", "harborlane%2e", ""].map((name) => `GET https://${name}.zendesk.com/api/v2/tickets?${ZD_LIST}`), `GET https://zendesk.com/api/v2/tickets?${ZD_LIST}`, `GET https://harborlane.zendesk.co/api/v2/tickets?${ZD_LIST}`,
+  ],
   intercom: [
     // One conversation or one ticket brings every message in it, and the lists without a question bring all.
     ...["conversations", "tickets"].flatMap((what) => [`GET ${IC}/${what}`, `POST ${IC}/${what}`, `GET ${IC}/${what}/1`, `PUT ${IC}/${what}/1`, `DELETE ${IC}/${what}/1`, `POST ${IC}/${what}/1/reply`, `GET ${IC}/${what}/search`, `POST ${IC}/${what}/search?x=1`, `POST ${IC}/${what}/1/tags`]),
@@ -137,9 +147,10 @@ const REFUSED: Record<Exclude<Service, "example">, string[]> = {
   anthropic: ["POST https://api.anthropic.com/v1/messages/batches", "GET https://api.anthropic.com/v1/files", "POST https://api.anthropic.com/v1/files", "GET https://api.anthropic.com/v1/organizations/users"],
   perplexity: ["POST https://api.perplexity.ai/chat/completions", "POST https://api.perplexity.ai/v1/async/sonar", "POST https://api.perplexity.ai/v1/models"],
 };
-const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, intercom: `POST ${IC}/conversations/search`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
+const RIGHT: Record<keyof typeof REFUSED, string> = { hubspot: `GET ${HUB}/deals`, salesforce: `GET ${SF}/data/v68.0/sobjects/Lead/describe`, attio: `POST ${ATTIO}/objects/people/records/query`, pipedrive: `GET ${PD}/v2/deals`, intercom: `POST ${IC}/conversations/search`, zendesk: `POST ${ZD}/oauth/tokens`, google_sign_in: "POST https://oauth2.googleapis.com/token", google_analytics: `POST ${DATA}/properties/1:runReport`, search_console: `POST ${SITE}/searchAnalytics/query`, google_calendar: `GET ${CALENDAR}/events`, google_ads: `POST ${ADS}/customers/1/googleAds:search`, posthog: "POST https://us.posthog.com/api/projects/1/query/", bigquery: `GET ${BQ}/datasets/d/tables/t`, google_sheets: `GET ${SHEET}/values/'Spend'?${ONE_TAB}`, fireflies: "POST https://api.fireflies.ai/graphql", fathom: "GET https://api.fathom.ai/external/v1/meetings", zoom: `GET ${ZOOM_FILE}`, granola: `GET ${NOTE}`, slack: `POST ${SLACK_ADDRESS}`, teams: `POST ${TEAMS_ADDRESS}`, outlook_calendar: `GET ${OUTLOOK_LINK}`, slack_channels: "POST https://slack.com/api/auth.test", openai: "POST https://api.openai.com/v1/responses", anthropic: "POST https://api.anthropic.com/v1/messages", perplexity: "POST https://api.perplexity.ai/v1/agent" };
 const SELECT = { query: { kind: "HogQLQuery", query: "SELECT 1" } };
 const OPEN_ONES = { query: { operator: "AND", value: [{ field: "open", operator: "=", value: true }] }, pagination: { per_page: 150 }, sort: { field: "created_at", order: "ascending" } };
+const SIGN_IN = { grant_type: "client_credentials", client_id: "made-up", client_secret: "made-up", scope: "tickets:read organizations:read" };
 const ASKED = { limit: 200, offset: 0, sorts: [{ attribute: "created_at", direction: "asc" }] };
 const services = Object.keys(REFUSED) as (keyof typeof REFUSED)[];
 
@@ -150,7 +161,7 @@ const QUESTION = {
 };
 const attempt = (service: Service, line: string) => {
   const [method, address] = line.split(" ") as [string, string];
-  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service === "attio" && method === "POST" && { body: ASKED }), ...(service === "intercom" && method === "POST" && { body: OPEN_ONES }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  return send(service, address, { method: method as "GET", key: "made-up", ...(address.endsWith("/graphql") && { body: { query: "query One { transcripts(limit: 1) { id } }" } }), ...(address.endsWith("/query/") && { body: SELECT }), ...(service === "teams" && method === "POST" && { body: cardOf("Hello") }), ...(service === "attio" && method === "POST" && { body: ASKED }), ...(service === "intercom" && method === "POST" && { body: OPEN_ONES }), ...(service === "zendesk" && method === "POST" && { body: SIGN_IN }), ...(service in QUESTION && method === "POST" && { body: QUESTION[service as keyof typeof QUESTION] }) }).then(() => null, (error: unknown) => (error as { code: string }).code);
 };
 
 describe("what may leave", () => {
@@ -177,6 +188,16 @@ describe("what may leave", () => {
     for (const unknown of ["constructor", "__proto__", "other"]) expect(await attempt(unknown as Service, RIGHT[service])).toBe("tool_action_refused");
     expect(sent).toHaveLength(1);
   });
+});
+
+test("Zendesk is asked for a token that reads tickets and organizations, and for no other", async () => {
+  const sent = answerWith(() => json({}));
+  const ask = (more: object) => send("zendesk", `${ZD}/oauth/tokens`, { method: "POST", body: { ...SIGN_IN, ...more } }).then(() => null, (error: { code: string }) => error.code);
+  expect(await ask({})).toBeNull();
+  expect(await ask({ scope: `${SIGN_IN.scope} account_settings:read` })).toBeNull();
+  for (const other of [{ scope: "read" }, { scope: "read write" }, { scope: `${SIGN_IN.scope} tickets:write` }, { scope: "" }, { grant_type: "password" }, { username: "x" }, { expires_in: 172_800 }]) expect(await ask(other), JSON.stringify(other)).toBe("tool_action_refused");
+  for (const good of [`${ZD}/api/v2/tickets?${ZD_LIST}&page%5Bafter%5D=eyJvIjoi&include=metric_sets`, `${ZD}/api/v2/ticket_fields?${ZD_LIST}`, `${ZD}/api/v2/organizations/show_many?ids=1%2C22`]) await send("zendesk", good, { method: "GET", key: "made-up" });
+  expect(sent).toHaveLength(5);
 });
 
 test("Intercom is asked for what is open or changed lately, and never for a word that someone wrote", async () => {

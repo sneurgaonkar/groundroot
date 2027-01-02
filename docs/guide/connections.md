@@ -67,6 +67,7 @@ It is read again every night.
 | PostHog | Signups, setup steps and who came back | Key |
 | Another product tool | The same | File or Google Sheet |
 | Intercom | How many tickets a company has open, how old and about what. Never the text | Key or file |
+| Zendesk | The same as Intercom | Key or file |
 | Another support tool | The same | File |
 | OpenAI, Anthropic, Perplexity | What their AI answers to your buyers' questions | Key |
 

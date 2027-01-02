@@ -9,7 +9,7 @@ import { earlierIds } from "./earlier.ts";
 import { topicWord } from "./tickets.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
+export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "zendesk", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
@@ -18,7 +18,7 @@ export const isAnswerKind = (kind: string): kind is AnswerKind => (ANSWER_KINDS 
 /** Where meetings come from. Each can also take a calendar file. */
 export const CALENDAR_KINDS = ["google_calendar", "outlook_calendar"] as const satisfies readonly ToolKind[];
 /** Where support tickets come from. */
-export const TICKET_KINDS = ["intercom", "ticket_files"] as const satisfies readonly ToolKind[];
+export const TICKET_KINDS = ["intercom", "zendesk", "ticket_files"] as const satisfies readonly ToolKind[];
 export const isTickets = (kind: string): boolean => (TICKET_KINDS as readonly string[]).includes(kind);
 export const isCalendar = (kind: string): boolean => (CALENDAR_KINDS as readonly string[]).includes(kind);
 /** What Google calls a spreadsheet by, in the middle of its address. */

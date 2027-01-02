@@ -118,6 +118,16 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
     ],
     wider: "Whatever you tick for the app. The right to read conversations shows all that was ever written in them to whoever has the token. Intercom has none that leaves out the text. To end the access for good, also delete the app in Intercom's Developer Hub.",
   },
+  zendesk: {
+    company: "Zendesk",
+    reads: [
+      "Tickets: the number, when it was opened and solved, its status, whether it is urgent, and one topic. All that are open, and the ones solved or closed in the last 120 days",
+      "The topic is what your team picked in a drop-down named Topic, Category, Contact reason or the like. Without one, it is Zendesk's own type, such as Question. Tags are never used",
+      "The name and email domains of the organization behind each ticket, to find it in your CRM. They aren't kept with the ticket",
+      "Zendesk always sends subjects, descriptions and other fields along. Groundroot drops them at once. They are never saved and never logged",
+    ],
+    wider: "The right to read tickets shows all that was ever written in them to whoever has the secret. Zendesk has none that leaves out the text. With the three scopes in the steps it can change nothing. To end the access for good, also delete the OAuth client in Zendesk's Admin Center.",
+  },
   granola: {
     company: "Granola",
     reads: ["Meetings: title, time, length, the names and email addresses of who was there, and the transcript. Only meetings with someone from outside your company are kept", "Granola sends its summary along with each note. It isn't kept"],
