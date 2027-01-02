@@ -10,6 +10,7 @@ import { linksFor } from "./links.ts";
 import { addDays, clock, mondayOf } from "./dates.ts";
 import { ACTIVITY, CLINIC_KINDS, COMPETITOR_PAGE, COMPETITORS, CUSTOMER, DOCUMENTS, FACTS, FIRST_NAMES, FORMS, JOBS, LAST_NAMES, LEFT_OUT, LIBRARY, PAGE_CHANGE, PIPELINES, PLANTED, REP, STAGES, STEM_ENDS, STEM_STARTS, WITH_A_NAME, type Line, type Topic } from "./text.ts";
 import { addAds, platformLeads, type AdDay } from "./ads.ts";
+import { addDealPeople, type DealPeopleRows } from "./deal-people.ts";
 import { addEmails } from "./email.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
@@ -32,7 +33,7 @@ export type SampleRows = {
   searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
   aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[]; linkSuggestions: Row<typeof linkSuggestions>[];
-};
+} & DealPeopleRows;
 
 // --- Chance, always the same ---
 
@@ -596,7 +597,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
       : { kind: "document", ref: documentRows[doc]!.id!, quote: fact.statement, seenAt: approvedOn }) });
   });
 
-  return {
+  return addDealPeople({
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
     companies: companyRows, people: [...staff, ...contacts, ...duplicates],
     campaigns: CAMPAIGNS.map(({ starts, ends, steps, page, ...campaign }) => ({
@@ -615,5 +616,5 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,
     ...website,
     forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
-  };
+  }, personName);
 }

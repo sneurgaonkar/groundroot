@@ -29,6 +29,7 @@ export { readSearchGaps, type SearchGap } from "./reports/search.ts";
 export { readRule } from "./groups/rule.ts";
 export { USUAL_WEEKS } from "./usual.ts";
 export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
+export { readDealPeople, type DealPerson } from "./deal-people.ts";
 export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";
 export { LEAST_PEOPLE, readOwnActivity, readTeamActivity, type OwnActivity, type TeamActivity } from "./team-activity.ts";
 export { readHeard, type Heard } from "./heard.ts";

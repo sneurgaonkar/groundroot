@@ -1163,6 +1163,16 @@ summary { cursor: pointer; min-height: 1.75rem; }
 .none { color: var(--soft); }
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; }
 .contacts { display: grid; gap: 0.25rem; }
+.involved { display: grid; gap: 0.75rem; }
+.involved + .involved { margin-top: 1.5rem; }
+.roles > div { display: grid; gap: 0.25rem 1rem; padding-block: 0.625rem; border-top: 1px solid var(--line); }
+.roles > div:first-child { border-top: 0; padding-top: 0; }
+.roles dt { color: var(--soft); font-size: var(--small); padding-top: 0.125rem; }
+.roles dd { min-width: 0; overflow-wrap: anywhere; }
+.roles ul { display: grid; gap: 0.625rem; }
+.roles li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; }
+.roles li > div:first-child { flex: 1 1 12rem; min-width: 0; }
+@media (min-width: 40rem) { .roles > div { grid-template-columns: 6.5rem minmax(0, 1fr); } }
 .fit { display: grid; gap: 1rem; }
 .fit li { display: grid; justify-items: start; gap: 0.25rem; }
 .timeline { display: grid; }

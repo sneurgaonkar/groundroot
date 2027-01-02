@@ -1,5 +1,6 @@
 // Dates as this page writes them, and a brief as text to paste elsewhere.
 import type { Returns } from "../../core/contract.ts";
+import type { DealRole } from "../../core/api/accounts.ts";
 import { addDays, localDay } from "../../core/dates.ts";
 import { clock } from "../../web/format.ts";
 
@@ -30,3 +31,14 @@ export function briefText(brief: Brief, zone: string, origin: string): string {
     ...(brief.notes.length > 0 ? ["", ...brief.notes] : []),
   ].join("\n");
 }
+
+/** What someone does in a deal. `does` goes after "Nobody on this deal". */
+export const ROLES: Record<DealRole, { title: string; hint: string; does: string }> = {
+  decides: { title: "Decides", hint: "has the last word", does: "decides" },
+  pays: { title: "Pays", hint: "holds the budget", does: "pays" },
+  uses: { title: "Uses it", hint: "works with it every day", does: "would use it" },
+  checks: { title: "Checks", hint: "looks at contract, security or law", does: "checks it" },
+};
+export const NO_ROLE = "No role yet";
+export const peopleOnDeal = (count: number): string =>
+  count === 0 ? "We see no contact on this deal. Link one in your CRM, or add one here." : count === 1 ? "Only one contact is on this deal. If they leave, you know nobody there." : `${count} contacts are on this deal.`;

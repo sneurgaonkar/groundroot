@@ -9,6 +9,7 @@ import { Button, ErrorNote, Load, Section, Tag } from "../../web/parts.tsx";
 import { useCanOpen, useSignedIn } from "../../web/session.tsx";
 import { useAction, useLoad } from "../../web/use.ts";
 import { Initial } from "./initial.tsx";
+import { Involved } from "./involved.tsx";
 import type { Body } from "./output.ts";
 import { CalendarNote } from "./Screen.tsx";
 import { dayOfMeeting, longDay, nearDay } from "./words.ts";
@@ -77,6 +78,7 @@ function Page({ view, calendar, reload }: { view: View; calendar: Body["calendar
               </ul>
             )}
           </Section>
+          <Involved view={view.involved} at={at} canSet={briefed} reload={reload} />
           {view.promises.length > 0 && (
             <Section title="Promises from calls" note={`Picked out of what was said, by either side. We can't tell whether one was kept.${briefed ? " Tick it off when it was." : ""}`}>
               <ul className="said-list">{view.promises.map((one) => <li key={one.id} {...at(`quote-${one.id}`)}><PromiseLine one={one} canTick={briefed} onChanged={reload} /></li>)}</ul>

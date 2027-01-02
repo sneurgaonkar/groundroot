@@ -25,7 +25,8 @@ Briefs are for owners and editors. They need a CRM and a calendar connected.
 
 1. Open **Accounts**, type a name into **Find a company**, and press **Find**.
 2. Open the company to see its deals, what they said, promises from calls and what happened day by day.
-3. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
+3. Look at **Who is involved** to see who decides, pays, uses it and checks it, and who is missing. Press **Change** to correct a role.
+4. Press **Mark as done** next to a promise that was kept. **Undo** takes it back.
 
 ### Work through your follow-ups
 
