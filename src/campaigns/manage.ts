@@ -12,7 +12,7 @@ import { AppError, defineErrors } from "../core/errors.ts";
 import { idFrom, newId } from "../core/ids.ts";
 import type { Workspace } from "../core/module.ts";
 import type { Db } from "../db/index.ts";
-import { campaigns, changes, SAMPLE_PREFIX } from "../db/schema.ts";
+import { campaigns, outputs, changes, SAMPLE_PREFIX } from "../db/schema.ts";
 import { readCampaignResults } from "../metrics/index.ts";
 import { PLACES, TAG, tagOf, type Place } from "./links.ts";
 
@@ -160,7 +160,7 @@ export async function moveCampaign(db: Db, by: Person, id: string, to: "running"
 /** What it changed while it ran stays in the log of changes: that happened. */
 export async function deleteCampaign(db: Db, by: Person, id: string): Promise<void> {
   await find(db, id);
-  await changeIf(db, { no_access: mayEdit(db, by) }, [db.delete(campaigns).where(eq(campaigns.id, id)), note(db, by, "campaign.delete", id)]);
+  await changeIf(db, { no_access: mayEdit(db, by) }, [db.delete(outputs).where(and(eq(outputs.module, "campaigns"), eq(outputs.subjectRef, id))), db.delete(campaigns).where(eq(campaigns.id, id)), note(db, by, "campaign.delete", id)]);
 }
 
 const OURS = new Set(["utm_source", "utm_medium", "utm_campaign"]);

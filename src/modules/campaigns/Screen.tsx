@@ -12,12 +12,13 @@ import { Detail } from "./detail.tsx";
 import { ChangeForm, kindName, PlanForm } from "./forms.tsx";
 import { ListPage } from "./list.tsx";
 import { type Body, output } from "./output.ts";
+import { OutreachPage } from "./outreach.tsx";
 import { Report } from "./report.tsx";
 import { PageContext, usePage } from "./shared.tsx";
 import { type Campaign, isDue, money, signOf, type Status, when } from "./words.ts";
 
 /** Pages of one campaign, behind its own. */
-const VIEWS = [{ name: "report", Page: Report }, { name: "list", Page: ListPage }];
+const VIEWS = [{ name: "report", Page: Report }, { name: "list", Page: ListPage }, { name: "outreach", Page: OutreachPage }];
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
   const { say } = useSignedIn();

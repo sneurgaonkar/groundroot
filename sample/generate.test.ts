@@ -67,7 +67,7 @@ test("the company has the size the plan gives it", () => {
   expect(leads).toBeLessThan(930);
   expect(rows.deals).toHaveLength(160);
   expect(new Set(rows.utterances.map((line) => line.callId)).size).toBe(124);
-  expect([rows.campaigns.length, rows.meetings.length, rows.facts.length, COMPETITORS.length]).toEqual([6, 20, 52, 3]);
+  expect([rows.campaigns.length, rows.meetings.length, rows.facts.length, COMPETITORS.length]).toEqual([7, 20, 52, 3]);
   expect(new Set(rows.facts.map((fact) => fact.type)).size).toBe(14);
   expect((rows.facts.find((fact) => fact.key === "company.reach")!.valueJson as { states: string[] }).states).toHaveLength(14);
   for (const key of ["lead", "qualified_lead", "won", "lost", "brand_search_terms"]) {

@@ -65,6 +65,46 @@ Taken out, each with its reason: people who asked to be forgotten or opted out, 
 
 Nobody on the list becomes a contact. The file is encrypted and deleted one day after the upload, and only the counts stay. To use it later, upload it again, which also checks it again.
 
+## Prepare a cold email
+
+Groundroot writes and checks the emails, and your own sending tool sends them. Groundroot never sends an email itself.
+
+1. Plan a campaign with the channel **Cold email**, open it and press **The emails**.
+2. Say who it is for, why you write to them now and what they should do next. Enter who the emails are from and your postal address.
+3. Write two to four emails, or let the AI write each one. The AI gets the same recipe as a cold email under Write, and is told what the earlier emails said. Press **Save the emails**.
+4. Press **Check a list** and upload the people.
+5. Once everything under **Before you get the files** is done, download both files: `people.csv` with one row for each person, and `emails.txt` with the emails and the steps for your tool.
+
+There is no file while one of these is open:
+
+| What is checked | What to do |
+| --- | --- |
+| A list was checked, and its file is still here | The file is deleted after one day. Upload the list again, which checks it again |
+| Every email has its text, your postal address and a way to opt out | Fill in what is named |
+| Every claim has a source in the Brain | Change the sentence, or get the fact approved |
+| Legal, tax, medical and money topics are signed off | Read the sentences and sign off |
+
+Each download looks up everyone again. Whoever opted out, became a customer or asked to be forgotten since the check isn't in the file.
+
+To test two versions, press **Test a second version of email 1**. Each person gets A or B by chance, and the column `version` says which.
+
+### Your sending tool
+
+The columns are `email`, `firstName`, `lastName`, `companyName`, `jobTitle`, `senderName`, `postalAddress`, `optOut` and `version`. In the emails, a place such as `{{firstName}}` has the name of its column. This follows what the help pages of Instantly and lemlist ask for, as we read them on January 2, 2027: a CSV file in UTF-8, a column for the email, short headings without spaces or special characters, and places in two braces. We haven't loaded a file in either tool yet.
+
+If someone has no first name, the file says "there", and for a company "your company".
+
+### Load the results
+
+Export the results from your sending tool and load them on the same page. The file needs a column for the email and one of these:
+
+- a column named Event or Status, with words such as sent, bounced, replied or unsubscribed
+- columns named Delivered, Bounced, Replied and Opted out, with yes, a count or a date
+
+A column named Step says which email of the series it was, counted from 1. If you test two versions, keep the column `version`. The same file twice counts once.
+
+Only a one-way fingerprint of each address is kept. Whoever opted out is taken off every list you check from now on. Tell your CRM too, because Groundroot doesn't write to it here. For those who replied and are in your CRM, the page and the report show whether a meeting, a call or a deal followed. "Sent" counts as delivered unless the email bounced, because most of these tools don't say more.
+
 ## Note a change
 
 Use **Note a change** for anything that could move your numbers, such as a new price page or a trade show.

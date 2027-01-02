@@ -14,7 +14,9 @@ const day = z.iso.date("Pick a day.");
 const words = (most: number) => z.string().trim().max(most, `Use ${most} characters or fewer.`).transform((text) => text || null).nullable();
 
 /** "Import" is how contacts got in, not somewhere to run a campaign. */
-export const CAMPAIGN_CHANNELS = CHANNELS.filter((channel) => channel !== "Import" && channel !== "Direct" && channel !== "AI assistants");
+export const COLD_EMAIL = "Cold email";
+/** Nobody can tell a cold email by where a lead came from, so it is a channel for plans only. */
+export const CAMPAIGN_CHANNELS = [...CHANNELS.filter((channel) => channel !== "Import" && channel !== "Direct" && channel !== "AI assistants"), COLD_EMAIL] as const;
 const channel = z.enum(CAMPAIGN_CHANNELS, "Pick a channel from the list.");
 /** What people may note by hand. The weekly review reads these to say what else happened that week. */
 export const CHANGE_KINDS = ["website", "price", "product", "sales", "email", "event", "campaign", "press", "other"] as const;
@@ -44,6 +46,8 @@ const campaignReport = z.object({
   waiting: z.object({ total: z.number(), rows: z.array(z.object({ id, company: z.string().nullable(), employees: z.number().nullable(), segment: z.string().nullable(), person: z.string().nullable(), since: z.iso.date(), days: z.number() })) }).nullable(),
   waitingSay: z.string(), sizes: z.array(z.object({ label: z.string(), people: z.number() })),
   deals: z.object({ total: z.number(), open: z.number(), won: z.number(), rows: z.array(z.object({ id, name: z.string(), company: z.string().nullable(), stage: z.string(), state: z.enum(["open", "won", "lost"]), amount: z.number().nullable(), currency: z.string(), on: z.iso.date() })) }).nullable(),
+  /** Steps that only some campaigns have, counted from the files that someone loaded for them. */
+  more: z.array(z.object({ id: z.enum(["emails", "event"]), title: z.string(), note: z.string(), rows: z.array(z.object({ id: z.string(), title: z.string(), unit: z.enum(["count", "money"]), ...known })) })),
   notes: z.array(z.string()), asOf: z.iso.datetime().nullable(), late: z.boolean(),
 });
 

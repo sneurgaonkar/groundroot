@@ -1,6 +1,7 @@
 // One campaign: its plan, what it brought in, its tagged links and its launch list.
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { COLD_EMAIL } from "../../core/api/campaigns.ts";
 import { PLACES, type Place } from "../../campaigns/links.ts";
 import { Act } from "../../web/act.tsx";
 import { call } from "../../web/api.ts";
@@ -88,8 +89,9 @@ export function Detail({ campaign }: { campaign: Campaign }) {
 }
 
 /** What someone does before and after: each has a page of its own. */
-function Ways({ campaign: { id } }: { campaign: Campaign }) {
+function Ways({ campaign: { id, channel } }: { campaign: Campaign }) {
   const ways = [
+    ...(channel === COLD_EMAIL ? [{ view: "outreach", title: "The emails", detail: "Write two to four of them, get the files for your sending tool, and load what came back." }] : []),
     { view: "list", title: "Check a list", detail: "Takes out customers, open deals, opt-outs and doubles, before you write to anyone." },
   ];
   return <Rows empty="" items={ways.map(({ view, title, detail }) => ({ id: view, title: <Link to={`/m/campaigns?campaign=${id}&view=${view}`}>{title}</Link>, detail }))} />;
@@ -154,7 +156,7 @@ function Links({ campaign }: { campaign: Campaign }) {
   );
 }
 /** The most likely place for a campaign of this channel. */
-const PLACE_OF: Record<string, Place> = { LinkedIn: "linkedin_ad", "Google Ads": "google_ad", "Other ads": "facebook_ad", "Organic social": "linkedin_post", Email: "email", Referral: "partner", Events: "event" };
+const PLACE_OF: Record<string, Place> = { LinkedIn: "linkedin_ad", "Google Ads": "google_ad", "Other ads": "facebook_ad", "Organic social": "linkedin_post", Email: "email", "Cold email": "email", Referral: "partner", Events: "event" };
 
 function Steps({ campaign: { id, steps } }: { campaign: Campaign }) {
   const { body: { canEdit }, done, reread } = usePage();

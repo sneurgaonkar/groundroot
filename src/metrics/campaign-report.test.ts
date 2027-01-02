@@ -23,7 +23,7 @@ const plan = (report: Awaited<ReturnType<typeof read>>) => Object.fromEntries(re
 test("the sample's campaigns match what was generated", async () => {
   await loadSample(env, { timeZone: zone }, NOW);
   const rows = generateSample(localDay(NOW, zone), zone);
-  for (const campaign of rows.campaigns.filter((one) => one.status === "running" && one.id !== "smp_campaign_4")) {
+  for (const campaign of rows.campaigns.filter((one) => one.status === "running" && !["smp_campaign_4", "smp_campaign_7"].includes(one.id!))) {
     const tag = campaign.linkTag!, report = await read(campaign.id!), own = rows.leads.filter((lead) => lead.campaign === tag && !lead.createdByImport);
     const sum = (metric: string) => rows.dailyMetrics.filter((row) => row.metric === metric && row.dimensionsJson.campaign === tag).reduce((all, row) => all + row.value, 0);
     expect(steps(report), tag).toMatchObject({ clicks: sum("ad_clicks"), people: own.length });

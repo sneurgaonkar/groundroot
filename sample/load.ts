@@ -23,7 +23,7 @@ const ROWS_AT_ONCE = 1_000;
 const OURS = `GLOB '${schema.SAMPLE_PREFIX}*'`;
 
 /** Every table that can hold sample rows. A table comes after the ones it points to. */
-const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "people", "campaigns", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
+const TABLES = ["sources", "syncCursors", "syncRuns", "owners", "companies", "people", "campaigns", "emailResults", "optOuts", "leads", "pipelines", "stages", "forms", "deals", "dealEvents", "dealPeople", "routingRules", "activities", "dailyMetrics", "searchRows", "sitePages", "pageGroups", "settingsSnapshots", "metricSnapshots", "calls", "utterances", "meetings", "changes", "watchedPages", "facts", "factSources", "aiQuestions", "aiAnswers", "linkSuggestions", "proposedChanges", "documents", "quotes", "decisions", "moduleRuns", "outputs", "findings", "reasons", "proposals"] as const;
 const COUNTED = ["companies", "people", "leads", "deals", "calls", "meetings", "campaigns", "facts", "documents", "quotes"] as const;
 
 /** One bound value, however many rows: D1 allows about 100 values and a string of 2 MB in one statement. */
@@ -75,7 +75,7 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
   const saved = await env.DB.prepare("SELECT position FROM sync_cursors WHERE id = 'smp_cursor'").first<string>("position");
   if (saved === position) return readSample(env);
 
-  const { people, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
+  const { people, emailResults, meetings, facts, documents, sources, owners, ...rest } = generateSample(today, workspace.timeZone);
   const secret = env.ENCRYPTION_SECRET;
   const hashes = new Map(await Promise.all(people.map(async ({ email }) => [email, await emailFingerprint(secret, email)] as const)));
   const sealed = await Promise.all(people.map(async ({ email, ...person }) => ({ ...person, emailHash: hashes.get(email)!, emailEncrypted: await encryptText(secret, `person:${person.id}`, email) })));
@@ -92,6 +92,9 @@ export async function loadSample(env: SampleEnv, workspace: { timeZone: string }
     sources: sources.map((source) => ({ ...source, lastOkAt: now })),
     syncCursors: [{ id: "smp_cursor", sourceId: SOURCE_ID, object: "sample", position, updatedThrough: now }],
     people: sealed,
+    emailResults: emailResults.map(({ email, ...result }) => ({ ...result, emailHash: hashes.get(email)!, personId: people.findLast((one) => one.email === email)!.id })),
+    // Only those who said so in reply to an email. The CRM knows the others.
+    optOuts: emailResults.filter(({ event }) => event === "opted_out").map(({ email, happenedOn }, i) => ({ id: `smp_optout_${i + 1}`, emailHash: hashes.get(email)!, origin: "results", optedOutAt: new Date(`${happenedOn}T12:00:00Z`) })),
     owners: owners.map(({ email, ...owner }) => ({ ...owner, emailHash: hashes.get(email)! })),
     meetings: meetings.map(({ guests, ...meeting }) => ({ ...meeting, guestsHashJson: guests.map((email) => hashes.get(email)!) })),
     documents: documents.filter((document) => !kept.has(document.slug)),

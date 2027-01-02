@@ -39,7 +39,7 @@ const FULL: Body = {
   forms: [{ id: "f1", name: "Demo request" }, { id: "f2", name: "Newsletter" }],
 };
 const REPORT: Returns<"campaignReport"> = {
-  id: "clinics", name: "LinkedIn: clinic managers", currency: "USD", asOf: "2027-03-01T08:10:00.000Z", late: false,
+  id: "clinics", name: "LinkedIn: clinic managers", currency: "USD", asOf: "2027-03-01T08:10:00.000Z", late: false, more: [],
   plan: [
     { id: "time", title: "Days", unit: "days", planned: null, value: 57, share: null, say: "Since Jan 4, 2027. The plan has no last day." }, { id: "spend", title: "Spend", unit: "money", planned: 960_000, value: 412_000, share: 0.43, say: "$5,480 of the budget is left." },
     { id: "leads", title: "Leads", unit: "count", planned: 40, value: 58, share: 1.45, say: "The plan is reached." }, { id: "cost", title: "Cost per lead", unit: "money", planned: 24_000, value: 7_103, share: 0.3, say: "$168.97 less than planned." },
@@ -54,6 +54,27 @@ const REPORT: Returns<"campaignReport"> = {
   notes: ["3 companies got a deal, but were in the CRM before this campaign. So they aren't counted as coming from it."],
 };
 type List = NonNullable<Returns<"campaignList">["list"]>;
+const MAIL = (text: string, wait: number, subject = "") => ({ subject, text: `Hi {{firstName}},\n\n${text}\n\n{{senderName}}\n\n{{postalAddress}}\n{{optOut}}`, wait });
+const WINTER: Campaign = campaign("winter", "Winter: clinics with more than one site", { channel: "Cold email" });
+const OUTREACH: Returns<"outreach"> = {
+  series: { who: "Office managers at clinics with more than one site", whyNow: "Winter is when many people call in sick.", nextStep: "Reply with a yes.", sender: "Maya from Quillmere Shifts", address: "12 Sample Street, Columbus, OH 43004",
+    emails: [MAIL("who finds the cover at {{companyName}} when someone calls in sick?", 0, "Sick calls at six"), MAIL("one more thought: try writing down for a week who you called first.", 4), MAIL("this is my last email. Have a good winter.", 7)], other: { subject: "Who covers a sick day?", text: "Hi {{firstName}},\n\nwhom do you call first?\n\n{{senderName}}\n{{postalAddress}}\n{{optOut}}" } },
+  saved: { mark: "m1", at: "2027-03-01T14:00:00.000Z", by: "Maya Ortiz" }, ai: "on", list: { usable: 412, checkedAt: "2027-03-01T13:00:00.000Z" },
+  checks: [
+    { id: "list", title: "A list that was just checked", ok: true, say: "412 people with a usable email. They're looked up again at each download.", items: [] }, { id: "words", title: "Every email is complete", ok: true, say: "Each has its text, your postal address and a way to opt out.", items: [] },
+    { id: "claims", title: "Every claim has a source", ok: true, say: "Nothing is claimed that the Brain can't back.", items: [] }, { id: "topics", title: "Nobody is given legal, tax, medical or money advice by accident", ok: true, say: "No such topic is touched.", items: [] },
+  ],
+  signedOff: null,
+  results: {
+    emails: [{ step: 1, delivered: 388, bounced: 24, replied: 21, optedOut: 6 }, { step: 2, delivered: 361, bounced: 0, replied: 9, optedOut: 4 }], people: { delivered: 388, replied: 30, optedOut: 10, known: 26, met: 11, deals: 3, amount: 2_400_000 }, currency: "USD", notes: ["4 people who replied aren't in your CRM, so we can't see whether a meeting or a deal followed."],
+    test: { title: "Too early, about 500 more delivered emails needed for each version", why: "A has 6.2% and B has 4.6%. If both were the same, luck alone would show a gap this large about 51 in 100 times.", versions: [{ name: "A", delivered: 193, replied: 12 }, { name: "B", delivered: 195, replied: 9 }] },
+  },
+};
+const NOT_YET: Returns<"outreach"> = { ...OUTREACH, results: null, list: null, checks: [
+  { ...OUTREACH.checks[0]!, ok: false, say: "No list is checked for this campaign yet." }, OUTREACH.checks[1]!,
+  { ...OUTREACH.checks[2]!, ok: false, say: "These sentences have no source. Change them, or add what is true to the Brain.", items: [{ where: "Email 2", text: "Our customers cut overtime by 31 percent.", why: "No approved fact has this number." }] },
+  { ...OUTREACH.checks[3]!, ok: false, say: "Read these sentences. If they are right, sign them off.", items: [{ where: "Email 1, version A", text: "What did your lawyer say?", why: "This may be about a legal topic." }] },
+] };
 const LIST: List = {
   id: "l1", checkedAt: "2027-03-01T14:10:00.000Z", expiresAt: "2027-03-02T14:10:00.000Z", verdict: "fix", title: "Fix: look at a few things first", why: ["Some emails are missing or can't be right. Correct them in your file and upload it again, or leave those people out."],
   rows: 212, left: 187, usable: 184, out: [{ id: "opted_out", title: "Opted out of emails", count: 2 }, { id: "customer", title: "Customers", count: 19 }, { id: "duplicate", title: "On the list twice", count: 4 }], marked: [{ id: "broken_email", title: "An email that can't be right", count: 3 }],
@@ -68,10 +89,10 @@ const EMPTY: Body = { ...FULL, campaigns: [], unplanned: [], changes: [] };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
 const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
   session: owner, module: pageOf(body), campaignReport: REPORT, addCampaign: { id: "clinics" }, editCampaign: { ok: true }, moveCampaign: { ok: true }, deleteCampaign: { ok: true }, addStep: { ok: true }, tickStep: { ok: true }, removeStep: { ok: true },
-  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, campaignList: { list: LIST }, checkList: LIST, deleteList: { ok: true }, ...more,
+  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, campaignList: { list: LIST }, checkList: LIST, outreach: OUTREACH, saveSeries: OUTREACH, writeEmail: { subject: "A new subject", text: "Hi {{firstName}},\n\nwritten by the AI.\n\n{{senderName}}\n{{postalAddress}}\n{{optOut}}" }, signOffSeries: OUTREACH, loadResults: { rows: 412, added: 430, known: 12, skipped: 2, optedOut: 10 }, deleteList: { ok: true }, ...more,
 });
 const dialog = (page: Page) => page.getByRole("dialog");
-const press = (within: Page | ReturnType<typeof dialog>, name: string) => within.getByRole("button", { name, exact: true }).click();
+const press = (within: Page | ReturnType<typeof dialog>, name: string | RegExp) => within.getByRole("button", { name, exact: true }).click();
 
 test("loading, empty, error and late", async ({ page, api }) => {
   const server = await api(answers(EMPTY, { module: NEVER }));
@@ -331,15 +352,70 @@ test("a reader reads everything and is offered nothing that changes it", async (
   await expect(page.getByText("only owners and editors can open it")).toBeVisible();
 });
 
+const WITH_WINTER: Body = { ...FULL, campaigns: [...FULL.campaigns, WINTER] };
+test("a cold email: what stops the files is named, the AI writes one email, and saving goes on from what was open", async ({ page, api }) => {
+  const server = await api(answers(WITH_WINTER, { outreach: NOT_YET }));
+  await page.goto("/m/campaigns?campaign=winter");
+  await page.getByRole("link", { name: "The emails" }).click();
+  const gate = page.getByRole("region", { name: "Before you get the files" });
+  await expect(gate).toContainText("Our customers cut overtime by 31 percent.");
+  await expect(gate.getByRole("button", { name: /^Download/ })).toHaveCount(0);
+  await press(gate, "Sign off these words");
+  await press(dialog(page), "I answer for it");
+  await expect(page.getByText("Signed off.")).toBeVisible();
+  expect(server.sent.find((one) => one.key === "signOffSeries")!.body).toEqual({ mark: "m1" });
+
+  const second = page.getByRole("group", { name: "Email 2" });
+  await press(second, /^Write it with AI/);
+  await expect(second.getByRole("textbox", { name: "Text" })).toHaveValue(/written by the AI/);
+  await expect(gate).toContainText("You changed something.");
+  await press(second, /^Put back/);
+  await expect(second.getByRole("textbox", { name: "Text" })).toHaveValue(/writing down for a week/);
+  await expect(gate).not.toContainText("You changed something.");
+  await second.getByLabel("Days after the one before").fill("");
+  await press(page, "Save the emails");
+  await expect(second.getByText(/number of days/i)).toBeVisible();
+  await second.getByLabel("Days after the one before").fill("3");
+  server.now({ saveSeries: new Refusal(409, "outreach_changed", "Someone else changed these emails since you opened them, so yours weren't saved.", "Copy your text, and reload the page.") });
+  await press(page, "Save the emails");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(second.getByLabel("Days after the one before")).toHaveValue("3");
+  server.now({ saveSeries: { ...OUTREACH, saved: { ...OUTREACH.saved!, mark: "m2" } }, outreach: { ...OUTREACH, saved: { ...OUTREACH.saved!, mark: "m2" } } });
+  await press(page, "Save the emails");
+  await expect(page.getByText("The emails are saved and checked.")).toBeVisible();
+  expect(server.sent.findLast((one) => one.key === "saveSeries")!.body).toMatchObject({ seen: "m1", series: { emails: [{}, { wait: 3 }, {}] } });
+  await expect(gate.getByRole("button", { name: /^Download the people/ })).toBeVisible();
+});
+
+test("a cold email: results are loaded from a file, and a campaign of another channel says how to get here", async ({ page, api }) => {
+  await api(answers(WITH_WINTER));
+  await page.goto("/m/campaigns?campaign=winter&view=outreach");
+  await page.getByLabel("File with the results").setInputFiles({ name: "results.csv", mimeType: "text/csv", buffer: Buffer.from("Email,Status,Version\na@b.example,replied,A\n") });
+  await press(page, "Load the results");
+  await expect(page.getByText("430 new results from 412 rows. 12 were known already. 2 rows said nothing we could count. 10 people opted out")).toBeVisible();
+  await page.goto("/m/campaigns?campaign=clinics&view=outreach");
+  await expect(page.getByText(/for campaigns with the channel Cold email/)).toBeVisible();
+});
+
+test("a cold email: loading and a failure show", async ({ page, api }) => {
+  const server = await api(answers(WITH_WINTER, { outreach: NEVER }));
+  await page.goto("/m/campaigns?campaign=winter&view=outreach");
+  await expect(page.getByRole("status").filter({ hasText: "Loading" }).first()).toBeAttached();
+  server.now({ outreach: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toBeVisible();
+});
+
 const looks: [name: string, path: string, body: Body, open?: (page: Page) => Promise<unknown>][] = [
   ["campaigns", "/m/campaigns", FULL], ["campaigns-empty", "/m/campaigns", EMPTY], ["campaign", "/m/campaigns?campaign=clinics", FULL], ["campaign-planned", "/m/campaigns?campaign=late", FULL],
   ["campaign-add", "/m/campaigns", FULL, async (page) => { await press(page, "Add a campaign"); await press(dialog(page), "Add the campaign"); await dialog(page).getByText("Enter a name.").waitFor(); }],
-  ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-list", "/m/campaigns?campaign=clinics&view=list", FULL, async (page) => { await page.getByText("Show 25 rows and why").click(); await page.getByText("Show 3 rows").click(); }], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
+  ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-list", "/m/campaigns?campaign=clinics&view=list", FULL, async (page) => { await page.getByText("Show 25 rows and why").click(); await page.getByText("Show 3 rows").click(); }], ["campaign-outreach", "/m/campaigns?campaign=winter&view=outreach", WITH_WINTER], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
 ];
 for (const [name, path, body, open] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {
     await api(answers(body));
     await page.goto(path);
+    if (path.includes("view=outreach")) await expect(page.getByText("What came back")).toBeVisible();
     await expect(page.locator("main h2").first()).toBeVisible();
     if (path.includes("view=report")) await expect(page.getByRole("heading", { name: "Good to know" })).toBeVisible();
     await open?.(page);

@@ -14,6 +14,7 @@ export { readTargets, type Target } from "./targets.ts";
 export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
 export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
 export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
+export { readOutreach, type Outreach } from "./outreach.ts";
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";

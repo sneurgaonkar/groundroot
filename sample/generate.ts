@@ -2,8 +2,8 @@
 // always give the same rows. Weeks run from 1 to 26, and week 26 is the last
 // whole week before today. Chance only picks details: weekly totals follow
 // STEADY, so that an ordinary week never looks like news and a planted one does.
-import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, facts, factSources, forms, leads, linkSuggestions, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
-import { OPTED_OUT } from "./people-lists.ts";
+import type { activities, aiAnswers, aiQuestions, calls, campaigns, changes, companies, dailyMetrics, dealEvents, deals, documents, emailResults, facts, factSources, forms, leads, linkSuggestions, meetings, outputs, owners, pageGroups, people, pipelines, quotes, searchRows, settingsSnapshots, sitePages, sources, stages, utterances, watchedPages } from "../src/db/schema.ts";
+import { COLD_SERIES, coldResults, OPTED_OUT } from "./people-lists.ts";
 import { PLACES } from "../src/campaigns/links.ts";
 import { addArticles } from "./articles.ts";
 import { answersFor } from "./answers.ts";
@@ -29,7 +29,7 @@ export type MeetingRow = Omit<Row<typeof meetings>, "guestsHashJson"> & { guests
 export type SampleRows = {
   sources: Row<typeof sources>[]; companies: Row<typeof companies>[]; people: PersonRow[]; campaigns: Row<typeof campaigns>[];
   leads: Row<typeof leads>[]; deals: Row<typeof deals>[]; dealEvents: Row<typeof dealEvents>[]; dailyMetrics: Row<typeof dailyMetrics>[]; settingsSnapshots: Row<typeof settingsSnapshots>[];
-  calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; changes: Row<typeof changes>[];
+  calls: Row<typeof calls>[]; utterances: Row<typeof utterances>[]; meetings: MeetingRow[]; emailResults: (Omit<Row<typeof emailResults>, "emailHash"> & { email: string })[]; changes: Row<typeof changes>[];
   watchedPages: Row<typeof watchedPages>[]; outputs: Row<typeof outputs>[]; facts: Row<typeof facts>[]; factSources: Row<typeof factSources>[];
   documents: Row<typeof documents>[]; quotes: Row<typeof quotes>[];
   searchRows: Row<typeof searchRows>[]; sitePages: Row<typeof sitePages>[]; pageGroups: Row<typeof pageGroups>[];
@@ -200,6 +200,7 @@ export const CAMPAIGNS = [
   { id: "smp_campaign_6", name: "Open house for clinic managers", goal: "25 visitors in Columbus", channel: "Events", linkTag: "open-house", plannedLeads: 25, formIds: null as string[] | null, budget: 600_000, starts: LAST_DAY + 35, ends: LAST_DAY + 36, status: "planned", audience: "Clinic managers near Columbus",
     steps: [["Book the room", true], ["Invite the clinics on our list", true], ["The sign-up form works, and a test lead shows up in the CRM", false], ["Sales knows it's coming and what to say", false]] as [string, boolean][],
     page: { place: "partner", path: "open-house" } },
+  { id: "smp_campaign_7", name: "Winter: clinics with more than one site", goal: "10 calls with office managers", channel: "Cold email", linkTag: "winter-clinics", plannedLeads: null, formIds: null as string[] | null, budget: null, starts: LAST_DAY - 27, ends: null, status: "running", audience: "Office managers at clinics with more than one site", steps: null, page: null },
 ] as const;
 
 /** Leads per week by channel. The small changes stay well inside the noise rules. */
@@ -614,7 +615,8 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     calls: callRows, utterances: lines, meetings: meetingRows, changes: changeRows,
     watchedPages: [{ id: "smp_page_1", url: COMPETITOR_PAGE.url, kind: "competitor", title: "Brindlecrew pricing", lastHash: null, lastSeenAt: time(LAST_DAY, 6 * 60 + 45), misses: 0, lastState: "ok", addedBy: null }],
     // No program can visit a made-up page, so what it changed is written down here.
-    outputs: [{ id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
+    outputs: [{ id: "smp_campaign_7_series", module: "campaigns", kind: "email_series", subjectRef: "smp_campaign_7", bodyJson: { series: COLD_SERIES, signed: null, savedAt: time(LAST_DAY - 28, 15 * 60).toISOString(), savedBy: "" }, sourcesJson: {}, status: "draft", createdAt: time(LAST_DAY - 28, 15 * 60) }, { id: "smp_signal_1", module: "signals", kind: "page_change", subjectRef: "smp_page_1", bodyJson: { url: COMPETITOR_PAGE.url, ...PAGE_CHANGE }, sourcesJson: [{ kind: "website", ref: COMPETITOR_PAGE.url }], status: "draft", createdAt: time(monday(WEEKS) + 2, 6 * 60 + 45) }],
+    emailResults: coldResults({ people: contacts, deals: dealRows }, (after) => dayText(LAST_DAY - 27 + after)).map((one, i) => ({ id: id("emailresult", i + 1, 3), campaignId: "smp_campaign_7", ...one })),
     linkSuggestions: linksFor(at(today, 6 * 60)),
     ...answersFor(today, (day) => at(day, 6 * 60 + 45), (key) => factRows.find((row) => row.key === key)!.id!),
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
