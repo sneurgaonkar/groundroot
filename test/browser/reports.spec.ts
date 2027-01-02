@@ -1,7 +1,7 @@
 // The reports: a minute's read, the copy that stays while a new one is made, and the rows behind each number.
 import { looksRight } from "./looks.ts";
 import { expect, NEVER, READER, REFUSED, test } from "./mock.ts";
-import { abPage, allReports, ASSISTANTS, BEHIND, CONTENT, EMAIL, EVENTS, FUNNEL, GROUP, groupsPage, LOST_BEHIND, NO_WEBSITE, PAID, PIPELINE, QUOTES_BEHIND, reportPage, SEARCH, SIGNUPS, WEBSITE, WIN_LOSS, withReports } from "./report-answers.ts";
+import { abPage, allReports, ASSISTANTS, BEHIND, CONTENT, EMAIL, EVENTS, FUNNEL, GROUP, groupsPage, LOST_BEHIND, NO_WEBSITE, NOT_BILLED_BEHIND, PAID, PIPELINE, QUOTES_BEHIND, reportPage, REVENUE, SEARCH, SIGNUPS, WEBSITE, WIN_LOSS, withReports } from "./report-answers.ts";
 
 const session = withReports();
 
@@ -279,6 +279,7 @@ for (const [name, path, answers] of [
   ["pipeline", "/m/reports/pipeline", { subPage: reportPage(PIPELINE) }],
   ["funnel", "/m/reports/funnel", { subPage: reportPage(FUNNEL) }],
   ["win and loss", "/m/reports/win-loss", { subPage: reportPage(WIN_LOSS) }],
+  ["revenue", "/m/reports/revenue", { subPage: reportPage(REVENUE) }],
   ["signups", "/m/reports/signups", { subPage: reportPage(SIGNUPS) }],
   ["product events", "/m/reports/events", { subPage: reportPage(EVENTS) }],
   ["rows", "/m/reports/website?show=sessions&part=LinkedIn&from=2027-02-01&to=2027-02-28", { subPage: reportPage(WEBSITE), reportRows: BEHIND }],
@@ -311,6 +312,22 @@ test("Win and loss opens the deals and the quotes behind a number, by keyboard, 
   await expect(page.getByRole("columnheader", { name: "Count" })).toHaveCount(0);
   await expect(page.getByText("You can read this once an owner or editor clears it for use.")).toBeVisible();
   await looksRight(page, "report-win-loss-quotes", true);
+});
+
+test("Revenue shows each currency in its own table, and a gap opens its customers by keyboard", async ({ page, api }) => {
+  await api({ session, subPage: reportPage(REVENUE), reportRows: NOT_BILLED_BEHIND });
+  await page.goto("/m/reports/revenue");
+  await expect(page.locator(".report-main")).toContainText("2 customers that were won more than a month ago have no invoice yet.");
+  await expect(page.getByText("next to the month before")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What stands out" })).toHaveCount(0);
+  const canada = page.getByRole("group", { name: "How recurring revenue moved, CAD" });
+  await expect(canada.getByRole("row", { name: /February 2027/ })).toContainText("CA$3,796");
+  await expect(page.getByRole("group", { name: "How recurring revenue moved, USD" }).getByRole("row", { name: /February 2027/ })).toContainText("-$1,730");
+  await page.getByRole("link", { name: "2, Won, and nothing billed, Customers" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Won deals beside what was billed" })).toBeFocused();
+  await expect(page.getByRole("cell", { name: /Aspen Clinic/ })).toContainText("Won $23,800, billed $0");
+  await looksRight(page, "report-revenue-gap", true);
 });
 
 test("Funnel and Pipeline show the targets for their numbers, and how much of the time has passed", async ({ page, api }) => {

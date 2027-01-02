@@ -90,19 +90,19 @@ const fedBy = (kind: string): ReportId[] => {
   const objects = TOOLS[kind as ToolKind]?.objects ?? [];
   const visits = kind === "google_analytics", searches = kind === "search_console" || kind === "seo_files";
   const emails = kind === "email_files", ads = kind === "google_ads" || kind === "ad_spend", crm = objects.includes("deals") || objects.includes("contacts");
-  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, email: emails || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, "win-loss": crm, signups: objects.includes("signups") || crm, events: objects.includes("events") };
+  const fed: Record<ReportId, boolean> = { website: visits, assistants: visits, paid: ads || crm, email: emails || crm, search: searches, content: searches || visits, pipeline: crm, funnel: crm, "win-loss": crm, revenue: objects.includes("invoices") || crm, signups: objects.includes("signups") || crm, events: objects.includes("events") };
   return REPORTS.filter((id) => fed[id]);
 };
 
 /** After a sync. A report that can't be made is noted, and never makes the sync look failed: its records are all here. */
 export async function reportsAfterSync(db: Db, kind: string, now: Date, runId: string): Promise<true> {
-  const [found] = await db.select({ workspace: workspaces, ads: sql<number>`exists(select 1 from daily_metrics where metric = 'ad_spend')`, emails: sql<number>`exists(select 1 from daily_metrics where metric = 'email_sent')`, signups: sql<number>`exists(select 1 from signups)` }).from(workspaces);
+  const [found] = await db.select({ workspace: workspaces, ads: sql<number>`exists(select 1 from daily_metrics where metric = 'ad_spend')`, emails: sql<number>`exists(select 1 from daily_metrics where metric = 'email_sent')`, signups: sql<number>`exists(select 1 from signups)`, revenue: sql<number>`exists(select 1 from revenue_months)` }).from(workspaces);
   if (!found) return true;
   const { workspace } = found;
   // First, because the reports count from it. Without it they count from the deals themselves, which takes longer.
   try { await keepHistories({ db, workspace, now }); } catch (error) { await recordError(db, codeOf(error), "job:deal_history", runId); }
-  // Without any ad spend, emails or signups, a CRM's sync has nothing to add to those pages. A visit still makes them.
-  const empty: ReportId[] = [...(found.ads ? [] : ["paid" as const]), ...(found.emails ? [] : ["email" as const]), ...(found.signups || TOOLS[kind as ToolKind]?.objects.includes("signups") ? [] : ["signups" as const])];
+  // Without any ad spend, emails, signups or invoices, a CRM's sync has nothing to add to those pages. A visit still makes them.
+  const empty: ReportId[] = [...(found.ads ? [] : ["paid" as const]), ...(found.emails ? [] : ["email" as const]), ...(found.signups || TOOLS[kind as ToolKind]?.objects.includes("signups") ? [] : ["signups" as const]), ...(found.revenue ? [] : ["revenue" as const])];
   for (const id of fedBy(kind).filter((one) => !empty.includes(one))) {
     try {
       await make({ db, workspace, now }, id);

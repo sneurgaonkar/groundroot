@@ -8,7 +8,7 @@ import { HUB, NIGHT_INSPECTOR, sleep, startApp, stopApp } from "./app.ts";
 import { seconds, type Line } from "./report.ts";
 
 const LONG_MS = 5_000;
-const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"];
+const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "revenue", "signups", "events"];
 const STEPS: [name: string, step: string][] = [
   ["Night: the history of deals, the first time", "history"],
   ["Night: the history of deals, after 200 deals changed", "history"],

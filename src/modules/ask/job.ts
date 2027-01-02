@@ -4,10 +4,10 @@ import { EXAMPLES, READY, type ReadyId } from "../../ask/ready.ts";
 import { tidyIndex } from "../../ask/words.ts";
 import { crmText } from "../../crm-text/store.ts";
 import { defineJob, type DataKind } from "../../core/module.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, signups, searchRows } from "../../db/schema.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, revenueMonths, signups, searchRows } from "../../db/schema.ts";
 import type { Body } from "./output.ts";
 
-const TABLES = { companies, leads, deals, daily_metrics: dailyMetrics, search_rows: searchRows, calls, meetings, signups, campaigns, facts } satisfies Record<DataKind, unknown>;
+const TABLES = { companies, leads, deals, daily_metrics: dailyMetrics, search_rows: searchRows, calls, meetings, signups, revenue_months: revenueMonths, campaigns, facts } satisfies Record<DataKind, unknown>;
 
 export const job = defineJob<Body>({
   // After the nightly syncs, so that a morning question finds yesterday's calls.

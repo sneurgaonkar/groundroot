@@ -1,6 +1,6 @@
 # Use a file instead of a connection
 
-HubSpot, Salesforce, Attio, Pipedrive, Intercom, Zendesk, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results and Another support tool take only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
+HubSpot, Salesforce, Attio, Pipedrive, Intercom, Zendesk, Google Analytics and Google Search Console take a CSV file instead of a key. Another CRM, Ad spend, Links and rankings and Another product tool take a file, or a [Google Sheet that is read each night](connect.md#google-sheets). Email results, Another support tool and Another billing tool take only a file. Use a file or a sheet if you can't or don't want to make a key for a tool, or if a connection stops working. A file passes through no other company. You need to be an owner.
 
 ## Upload a file
 
@@ -57,6 +57,13 @@ Pick columns that count people, not every click. Groundroot counts each person o
 | Mailchimp, HubSpot, MailerLite and others | We couldn't confirm the headings. Check each column when you upload the first file |
 
 What isn't matched you pick by hand once, and Groundroot remembers it. We have read those help pages, and haven't tried an export from a real account of any of these tools.
+
+**Another billing tool.** Two files: one of your subscriptions and one of your invoices. Chargebee, Recurly and others can export both. Stripe can too, if you don't want to make a key.
+
+- Subscriptions: an ID, the customer's ID, the amount without tax for all seats together, how often it is paid, the currency and the day it started. Add the customer's email, the product, the status, the renewal date and the end if you have them. If the file has no column for how often it is paid, pick Month, Quarter or Year for the whole file.
+- Invoices: an ID, the customer's ID, the date, the amount **without tax** and the currency. Add the customer's email, what was paid and the status. Drafts and void invoices are left out.
+
+Each time, export the whole list, canceled subscriptions too. A subscription that is only missing from the newest file goes on counting. The email is used to find the company in your CRM, and isn't kept. What a price was before your first upload isn't known, as [with Stripe](connect.md#stripe).
 
 **Signups from another product tool.** One row for each person: an ID, when they signed up, and if you have them the email, when they did each setup step, when they first really used the product, and when they were last there. Connect it at **Another product tool**, then press **Set the steps** to name them and to say who doesn't count. If you change who doesn't count, that goes for the people in your newest file. Upload older files again if they should follow. While PostHog is connected, its events decide the steps.
 If the export has the campaign's status and budget, add them too. A report by day shows what they are on the day you made it, so Groundroot notes them for the day of the upload, unless the report's newest day is more than eight days old. From one upload to the next, it sees which campaign was paused, started or given another budget, and the weekly review can name that. Upload at least once a week, or the review can't tell when it happened.

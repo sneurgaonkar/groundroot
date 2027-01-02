@@ -72,7 +72,7 @@ const NIGHT_OVERLAP_HOURS = 26;
 const MESSAGE_OVERLAP_DAYS = 7;
 const HOUR = 60 * 60_000;
 /** What the numbers are made of. The other kinds only add to it, so they don't decide whether the numbers are fresh. */
-const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups", "events", "tickets"];
+const RECORDS: readonly ObjectName[] = ["companies", "contacts", "deals", "days", "meetings", "calls", "messages", "signups", "events", "tickets", "subscriptions", "invoices"];
 /** Where a source brings nothing else, these are what its state goes by. Next to daily numbers they only add to them. */
 const ONLY_IF_ALONE: readonly ObjectName[] = ["searches", "links"];
 const decides = (object: ObjectName, all: readonly ObjectName[]): boolean => RECORDS.includes(object) || (ONLY_IF_ALONE.includes(object) && !all.some((one) => RECORDS.includes(one)));

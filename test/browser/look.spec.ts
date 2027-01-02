@@ -12,7 +12,7 @@ import { atRiskAnswer, LEADS, leadsAnswer, TEAM_RISKS, withLists } from "./follo
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers, WITH_CONNECTIONS } from "./mock.ts";
 import { dark } from "./looks.ts";
 import { REOPENS, reopenPage, withReopen } from "./reopen-answers.ts";
-import { abPage, EMAIL, reportPage, WIN_LOSS, withReports } from "./report-answers.ts";
+import { abPage, EMAIL, reportPage, REVENUE, WIN_LOSS, withReports } from "./report-answers.ts";
 
 const alerts = { alerts: [ALERT] };
 const link = { url: `https://hub.example/reset#${TOKEN}`, expiresAt: "2027-03-08T15:00:00.000Z" };
@@ -55,6 +55,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["a part of the bridge", "/m/numbers?bridge=lost", { session: withNumbers() }],
   ["the email report", "/m/reports/email", { session: withReports(), subPage: reportPage(EMAIL) }],
   ["the win and loss report", "/m/reports/win-loss", { session: withReports(), subPage: reportPage(WIN_LOSS) }],
+  ["the revenue report", "/m/reports/revenue", { session: withReports(), subPage: reportPage(REVENUE) }],
   ["a plan against a competitor", "/m/accounts?company=c1&plan=d1", { session: withAccounts(OWNER), module: ACCOUNTS_PAGE, plan: PLAN }, async (page) => { await page.getByRole("heading", { name: "Where you win" }).waitFor(); }],
   ["lists of companies to win", "/m/accounts/lists", { session: withTargets(OWNER), subPage: listsAnswer(LISTS), accountLists: LISTS }],
   ["a new list dialog", "/m/accounts/lists", { session: withTargets(OWNER), subPage: listsAnswer(LISTS), accountLists: LISTS }, async (page) => { await click("New list")(page); await page.getByLabel("Start with").selectOption("filter"); }],

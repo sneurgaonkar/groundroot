@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { isLate, newestDays } from "../connectors/late.ts";
 import { syncs } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
-import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, signups, searchRows, sources, workspace } from "../db/schema.ts";
+import { calls, campaigns, companies, dailyMetrics, deals, facts, leads, meetings, moduleSettings, revenueMonths, signups, searchRows, sources, workspace } from "../db/schema.ts";
 import { manifests } from "../modules/manifests.gen.ts";
 import { auditInsert } from "./audit.ts";
 import { API, type modulePage, type moduleView } from "./contract.ts";
@@ -19,7 +19,7 @@ type View = z.output<typeof moduleView>;
 type Listed = Pick<LoadedModule, "manifest">;
 
 /** Tables filled by a source, and tables people fill in here. */
-const SYNCED = { companies, leads, deals, daily_metrics: dailyMetrics, search_rows: searchRows, calls, meetings, signups } satisfies Partial<Record<DataKind, unknown>>;
+const SYNCED = { companies, leads, deals, daily_metrics: dailyMetrics, search_rows: searchRows, calls, meetings, signups, revenue_months: revenueMonths } satisfies Partial<Record<DataKind, unknown>>;
 const TABLES = { ...SYNCED, campaigns, facts } satisfies Record<DataKind, unknown>;
 
 defineErrors({

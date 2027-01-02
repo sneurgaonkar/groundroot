@@ -9,7 +9,7 @@ import { earlierIds } from "./earlier.ts";
 import { topicWord } from "./tickets.ts";
 import { approvedTable } from "./warehouse/names.ts";
 
-export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "zendesk", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
+export const TOOL_KINDS = ["hubspot", "salesforce", "attio", "pipedrive", "google_analytics", "search_console", "google_calendar", "outlook_calendar", "google_ads", "ad_spend", "email_files", "stripe", "billing_files", "other_crm", "seo_files", "fireflies", "fathom", "zoom", "granola", "call_files", "intercom", "zendesk", "ticket_files", "slack", "teams", "slack_channels", "posthog", "other_product", "bigquery", "openai", "anthropic", "perplexity"] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 /** Companies whose AI models are asked what buyers ask. Nothing is copied from them, so they have no syncs. */
 export const ANSWER_KINDS = ["openai", "anthropic", "perplexity"] as const satisfies readonly ToolKind[];
@@ -41,11 +41,11 @@ export const textFlag = (kind: TextKind): string => `${kind}_text`;
 /** Each kind is read by itself, because a key may be allowed to read one and not another. */
 export type ActivityObject = `activity_${ActivityKind}`;
 export const ACTIVITY_OBJECTS = ["activity_email", "activity_call", "activity_meeting", "activity_note", "activity_task"] as const satisfies readonly ActivityObject[];
-export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "tickets", "pipelines", "owners", "forms", "messages", "signups", "events", ...ACTIVITY_OBJECTS] as const;
+export const OBJECTS = ["companies", "contacts", "deals", "days", "searches", "links", "meetings", "calls", "tickets", "pipelines", "owners", "forms", "messages", "signups", "events", "subscriptions", "invoices", ...ACTIVITY_OBJECTS] as const;
 export type ObjectName = (typeof OBJECTS)[number];
 export const isActivity = (object: string): object is ActivityObject => (ACTIVITY_OBJECTS as readonly string[]).includes(object);
 /** What a table can hold. Transcripts have an upload of their own, in src/calls. */
-export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links" | "tickets";
+export type TableObject = "companies" | "contacts" | "deals" | "days" | "meetings" | "signups" | "searches" | "links" | "tickets" | "subscriptions" | "invoices";
 export type Action = `${ObjectName}.page` | "index.page" | "count" | "choices" | "fields";
 export const ACTIONS: readonly Action[] = [...OBJECTS.map((object) => `${object}.page` as const), "index.page", "count", "choices", "fields"];
 
@@ -159,6 +159,21 @@ export const activityRecord = z.strictObject({
   /** Everyone from outside who was part of it. Only the first is kept. */
   contactExternalIds: z.array(externalId), outcome: short.nullable(), subject: short.nullable(),
 });
+const currency = z.string().regex(/^[A-Z]{3}$/), wholeMoney = z.number().int();
+/** How many months of invoices are read, and how far back the subscriptions of today are followed. */
+export const REVENUE_MONTHS = 36;
+/** Something a customer pays for again and again. The email only finds the company, and isn't kept. */
+export const subscriptionRecord = z.object({
+  externalId, customerRef: externalId, email: z.string().max(254).nullable(), product: short.nullable(), status: z.enum(["trial", "active", "late", "paused", "ended"]),
+  /** What it brings each month, in minor units and without tax. */
+  monthlyAmount: wholeMoney.nonnegative(), currency, startedOn: day, renewsOn: day.nullable(), /** The day it ended, or will end. */ endedOn: day.nullable(),
+  /** The first day that isn't free. null while nobody pays. */
+  paysFrom: day.nullable(),
+});
+/** One invoice that was sent, without its lines. Amounts are in minor units, without tax and less what was credited. */
+export const invoiceRecord = z.object({ externalId, customerRef: externalId, email: z.string().max(254).nullable(), month: z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/), currency, billed: wholeMoney, paid: wholeMoney.nonnegative() });
+export type SubscriptionRecord = z.output<typeof subscriptionRecord>;
+export type InvoiceRecord = z.output<typeof invoiceRecord>;
 export type PipelineRecord = z.output<typeof pipelineRecord>;
 export type OwnerRecord = z.output<typeof ownerRecord>;
 export type FormRecord = z.output<typeof formRecord>;
@@ -224,6 +239,9 @@ export type Reads = {
   "signups.page": { params: Position & { from: string; to: string }; gives: Page<SignupRecord> };
   /** How often each event happened on each day. `from` and `to` are days in the workspace's time zone. */
   "events.page": { params: Position & { from: string; to: string }; gives: Page<DayRecord> };
+  "subscriptions.page": { params: Position; gives: Page<SubscriptionRecord> };
+  /** Those of the last three years. */
+  "invoices.page": { params: Position; gives: Page<InvoiceRecord> };
   "pipelines.page": { params: Position; gives: Page<PipelineRecord> };
   "owners.page": { params: Position; gives: Page<OwnerRecord> };
   "forms.page": { params: Position; gives: Page<FormRecord> };

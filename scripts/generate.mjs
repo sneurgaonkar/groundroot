@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const MODULE_FILES = ["module.json", "job.ts", "recipe.md", "output.ts", "Screen.tsx"];
 
 // The same lists as src/core/module.ts and src/db/schema.ts, checked by the test.
-export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "campaigns", "facts"];
+export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "revenue_months", "campaigns", "facts"];
 export const ROLES = ["owner", "editor", "reader"];
 export const MENU_GROUPS = ["main", "customers", "work", "setup"];
 export const ONLY_IF = ["sells_by_usage"];

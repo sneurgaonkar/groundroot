@@ -19,18 +19,18 @@ export const SEARCH_DELAY_DAYS = TOOLS.search_console.daysBehind!;
 export const ENOUGH_ROWS = 20;
 
 /** Counted from rows of their own, and not from daily numbers. */
-const BY_ROW = ["leads", "deals", "signups"] as const;
+const BY_ROW = ["leads", "deals", "signups", "revenue"] as const;
 type RowFamily = (typeof BY_ROW)[number];
 const isByRow = (family: Family): family is RowFamily => (BY_ROW as readonly Family[]).includes(family);
 /** Best first. */
 const KINDS: Record<Family, readonly string[]> = {
-  leads: ["hubspot", "salesforce", "attio", "pipedrive", "other_crm", "bigquery"], deals: ["hubspot", "salesforce", "attio", "pipedrive", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"], events: ["posthog"], emails: ["email_files"],
+  leads: ["hubspot", "salesforce", "attio", "pipedrive", "other_crm", "bigquery"], deals: ["hubspot", "salesforce", "attio", "pipedrive", "other_crm", "bigquery"], visits: ["google_analytics"], search: ["search_console"], spend: ["google_ads", "ad_spend"], signups: ["posthog", "other_product"], events: ["posthog"], emails: ["email_files"], revenue: ["stripe", "billing_files"],
 };
 export const DAY_METRICS: Record<Exclude<Family, RowFamily>, readonly string[]> = { visits: ["sessions", "key_events"], search: ["search_clicks"], spend: ["ad_spend"], events: ["event_count"], emails: ["email_sent"] };
 const WORDS: Record<Family, { rows: string; tool: string }> = {
   leads: { rows: "contacts", tool: "your CRM" }, deals: { rows: "deals", tool: "your CRM" }, visits: { rows: "visits", tool: "Google Analytics" },
   search: { rows: "search clicks", tool: "Google Search Console" }, spend: { rows: "ad spend", tool: "Google Ads or upload a file with your ad spend" }, signups: { rows: "signups", tool: "PostHog or another product tool" }, events: { rows: "events", tool: "PostHog" },
-  emails: { rows: "emails", tool: "Email results, with a file from your email tool," },
+  emails: { rows: "emails", tool: "Email results, with a file from your email tool," }, revenue: { rows: "invoices or subscriptions", tool: "Stripe or another billing tool" },
 };
 
 type Row = {
@@ -102,7 +102,7 @@ function rowsFor(db: MetricsContext["db"], family: Family): Promise<Row[]> {
   const byRow = isByRow(family);
   const metrics = byRow ? "[]" : JSON.stringify(DAY_METRICS[family]);
   const has = byRow
-    ? sql`(select count(*) from (select 1 from ${sql.identifier(family)} r where r.source_id = s.id ${family === "leads" ? sql`and ${sql.raw(leadCounts("r"))}` : family === "deals" ? sql`and r.deleted_at is not 0` : sql``} limit ${ENOUGH_ROWS}))`
+    ? sql`(select count(*) from (select 1 from ${sql.identifier(family === "revenue" ? "revenue_months" : family)} r where r.source_id = s.id ${family === "leads" ? sql`and ${sql.raw(leadCounts("r"))}` : family === "deals" ? sql`and r.deleted_at is not 0` : sql``} limit ${ENOUGH_ROWS}))`
     : sql`exists(select 1 from json_each(${metrics}) m cross join daily_metrics r where r.metric = m.value and r.source_id = s.id)`;
   const edge = (order: "min" | "max", more: boolean) => (byRow || (more && family !== "spend") ? sql`null` : sql`(select ${sql.raw(order)}((select day from daily_metrics r where r.metric = m.value and r.source_id = s.id ${more ? sql`and r.source <> ${GOOGLE}` : sql``} order by day ${sql.raw(order === "min" ? "asc" : "desc")} limit 1)) from json_each(${metrics}) m)`);
   const google = family === "spend" ? sql`exists(select 1 from daily_metrics r where r.metric = 'ad_spend' and r.source_id = s.id and r.source = ${GOOGLE})` : sql`0`;

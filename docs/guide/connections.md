@@ -69,6 +69,8 @@ It is read again every night.
 | Intercom | How many tickets a company has open, how old and about what. Never the text | Key or file |
 | Zendesk | The same as Intercom | Key or file |
 | Another support tool | The same | File |
+| Stripe | Monthly revenue, and what you billed | Key |
+| Another billing tool | The same | File |
 | OpenAI, Anthropic, Perplexity | What their AI answers to your buyers' questions | Key |
 
 ## Good to know
@@ -80,7 +82,7 @@ It is read again every night.
 - Files don't update by themselves. A Google Sheet does, each night.
 - **Late** means nothing new came in when it should have. Press **Sync now**.
 - An owner can choose how often a tool syncs and what of a CRM counts, under **Manage**, **Sync settings**. [The steps for each tool](../connect.md) say how.
-- We haven't tried Google Ads with a real account yet, nor Google Sheets with a real sheet.
+- We haven't tried Stripe or Google Ads with a real account yet, nor Google Sheets with a real sheet.
 
 ## More
 

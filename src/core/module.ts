@@ -68,7 +68,7 @@ export type SubPage = {
 /** Switches of the workspace that a page can hang on. */
 export const ONLY_IF = ["sells_by_usage"] as const;
 export type OnlyIf = (typeof ONLY_IF)[number];
-export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "campaigns", "facts"] as const;
+export const DATA_KINDS = ["companies", "leads", "deals", "daily_metrics", "search_rows", "calls", "meetings", "signups", "revenue_months", "campaigns", "facts"] as const;
 export const MENU_GROUPS = ["main", "customers", "work", "setup"] as const;
 export type MenuGroup = (typeof MENU_GROUPS)[number];
 export type DataKind = (typeof DATA_KINDS)[number];

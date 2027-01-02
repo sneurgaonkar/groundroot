@@ -16,6 +16,7 @@ import { addDealPeople, type DealPeopleRows } from "./deal-people.ts";
 import { ticketsFor } from "./tickets.ts";
 import { addEmails } from "./email.ts";
 import { addOutcomes } from "./outcomes.ts";
+import { addRevenue, type RevenueRows } from "./revenue.ts";
 import { addWeb, type WebDay } from "./web.ts";
 
 export const SOURCE_ID = "smp_source";
@@ -38,7 +39,7 @@ export type SampleRows = {
   owners: OwnerRow[]; pipelines: Row<typeof pipelines>[]; stages: Row<typeof stages>[]; forms: Row<typeof forms>[]; activities: Row<typeof activities>[];
   aiQuestions: Row<typeof aiQuestions>[]; aiAnswers: Row<typeof aiAnswers>[]; linkSuggestions: Row<typeof linkSuggestions>[];
   tickets: ReturnType<typeof ticketsFor>;
-} & DealPeopleRows & AccountListRows;
+} & DealPeopleRows & AccountListRows & RevenueRows;
 
 // --- Chance, always the same ---
 
@@ -605,6 +606,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
 
   const everyone = [...staff, ...contacts, ...duplicates];
   addOutcomes({ deals: dealRows, companies: companyRows, people: everyone, calls: callRows, lines });
+  const revenue = addRevenue({ deals: dealRows, companies: companyRows, today, timeZone, sourceId: SOURCE_ID });
 
   return addAccountLists(addDealPeople({
     sources: [{ id: SOURCE_ID, kind: "sample", route: "sample", label: "Sample data", status: "connected", allowedActions: [] }],
@@ -626,7 +628,7 @@ export function generateSample(today: string, timeZone: string): SampleRows {
     facts: factRows, factSources: factSourceRows, documents: documentRows, quotes: quoteRows,
     owners: ownerRows, pipelines: pipelineRows, stages: stageRows, activities: activityRows,
     ...website,
-    tickets: ticketsFor(companyRows, SOURCE_ID, time(LAST_DAY - 1, 18 * 60)),
+    tickets: ticketsFor(companyRows, SOURCE_ID, time(LAST_DAY - 1, 18 * 60)), ...revenue,
     forms: FORMS.map(([name, isActive], i) => ({ ...synced(id("form", i + 1, 1)), name, kind: "hubspot", isActive })),
   }, personName), time(LAST_DAY - 20, 10 * 60), time(LAST_DAY - 2, 4 * 60 + 15));
 }

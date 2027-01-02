@@ -7,7 +7,7 @@ import { presetPeriod } from "../periods.ts";
 import type { Judged, Standouts } from "../standouts.ts";
 import type { MetricsContext, MetricValue, Period, Unit, WeekPoint } from "../types.ts";
 
-export const REPORTS = ["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"] as const;
+export const REPORTS = ["website", "paid", "email", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "revenue", "signups", "events"] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Which rows a number opens. */
@@ -22,7 +22,7 @@ export type Trend = { title: string; note: string; unit: Unit; currency: string 
 export type ColumnUnit = Unit | "days" | "hours" | "place" | "change";
 /** `opens` has one entry for each value: the rows behind it, or null. */
 export type ReportRow = { label: string; /** A second line, such as the reason. */ note?: string; /** The page on the website that the row is about. */ link?: string; total?: boolean; values: (number | null)[]; opens: (Opens | null)[] };
-export type ReportTable = { id: string; title: string; note: string | null; /** What the rows are, such as "Channel". */ rowTitle: string; columns: { title: string; unit: ColumnUnit }[]; /** Draws the first column to scale. */ bars: boolean; rows: ReportRow[] };
+export type ReportTable = { id: string; title: string; note: string | null; /** What the rows are, such as "Channel". */ rowTitle: string; columns: { title: string; unit: ColumnUnit }[]; /** Draws the first column to scale. */ bars: boolean; /** Of its amounts, if that isn't the one of the report. */ currency?: string; rows: ReportRow[] };
 export type Report = {
   report: ReportId; period: Period; before: Period; currency: string;
   /** The one thing to know first. */

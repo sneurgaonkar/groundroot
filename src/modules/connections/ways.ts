@@ -257,6 +257,24 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
       { title: "I uploaded files from Pipedrive before", text: "They stay. If the files stand under Another CRM and come from this same Pipedrive, Groundroot moves them here when you connect, and the history goes on.", links: [] },
     ],
   },
+  // https://docs.stripe.com/keys/restricted-api-keys
+  stripe: {
+    label: "Restricted key from Stripe", heading: "Make a key that can only read, then paste it", submit: "Connect", isFile: false, letIn: null,
+    how: "You make a restricted key in Stripe that may read six things and change nothing, and paste it here. Groundroot refuses a key with full access. An admin of your Stripe account needs about 5 minutes.",
+    steps: [
+      "Sign in to Stripe as an admin or a developer, and open the API keys page. Check that you look at your live account and not at a sandbox.",
+      "Press Create secret key. Choose to set the permissions yourself, and not the choice with full access. Name the key Groundroot.",
+      "Set these six to Read: Customers, Subscriptions, Invoices, Products, Prices and Coupons. Leave everything else on None.",
+      "Press Create key, copy it, and paste it below. It starts with rk_live_.",
+    ],
+    links: [{ title: "Open the API keys page", url: "https://dashboard.stripe.com/apikeys" }, { title: "Read Stripe's guide", url: "https://docs.stripe.com/keys/restricted-api-keys" }],
+    trouble: [
+      { title: "My key starts with sk_", text: "That is a key with full access, which can also move money. Make one where you choose the permissions yourself. It then starts with rk_.", links: [] },
+      { title: "It says that the key may not read all that is needed", text: "On the API keys page, open the menu beside the key and edit it. All six from the steps have to be on Read. Stripe groups them, so Products, Prices and Coupons may stand under one heading.", links: [] },
+      { title: "We sell in Stripe without subscriptions", text: "Connect it all the same. What you billed then stands beside your won deals. Monthly recurring revenue stays at zero.", links: [] },
+      { title: "We use another billing tool", text: "Close this and pick Another billing tool. It takes a file with your subscriptions and one with your invoices.", links: [] },
+    ],
+  },
   // https://attio.com/help/reference/apps/generating-an-api-key
   attio: {
     label: "Attio access token", heading: "Make a token that can only read, then paste it", submit: "Connect", isFile: false, letIn: null,

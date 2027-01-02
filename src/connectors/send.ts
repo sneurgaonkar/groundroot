@@ -26,6 +26,8 @@ export type Request = {
   version?: "2023-06-01";
   /** Intercom answers in the form of this version, whatever the workspace is set to. */
   intercomVersion?: "2.19";
+  /** Stripe changes its answers with each version, and sends the account's own one if none is named. */
+  stripeVersion?: `${number}-${number}-${number}.${string}`;
   /** For an answer that takes longer than a tool usually may. */
   timeoutMs?: number;
   /** Asks for a calendar instead of JSON, and gives its whole text. */
@@ -52,6 +54,7 @@ export async function sendChecked(url: string, request: Request): Promise<Answer
   if (request.key !== undefined) headers[request.keyHeader ?? "authorization"] = request.keyHeader ? request.key : `Bearer ${request.key}`;
   if (request.version) headers["anthropic-version"] = request.version;
   if (request.intercomVersion) headers["intercom-version"] = request.intercomVersion;
+  if (request.stripeVersion) headers["stripe-version"] = request.stripeVersion;
   if (request.body) headers["content-type"] = "application/json";
   if (request.form) headers["content-type"] = "application/x-www-form-urlencoded";
   const { answer, whole } = await leave(url, { method: request.method, headers, body: request.form ? new URLSearchParams(request.form).toString() : request.body && JSON.stringify(request.body) }, request.timeoutMs, request.tooLarge, request.calendar ? MAX_BYTES : MAX_TEXT);

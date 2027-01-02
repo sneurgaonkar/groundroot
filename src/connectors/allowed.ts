@@ -62,6 +62,8 @@ const zoom = (path: string) => new RegExp(`^https://api\\.zoom\\.us/v2/${path.re
 
 const intercom = (path: string) => new RegExp(`^https://api\\.(?:eu\\.|au\\.)?intercom\\.io/${path}$`);
 
+const stripe = (path: string) => new RegExp(`^https://api\\.stripe\\.com/v1/${path}$`);
+
 const HUBSPOT_ROLES = /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/contacts\/batch\/read$/;
 const rolesQuestion = z.strictObject({ properties: z.tuple([z.literal("hs_buying_role")]), inputs: z.array(z.strictObject({ id: z.string().regex(/^\d{1,30}$/) })).min(1).max(100) });
 
@@ -148,6 +150,8 @@ const ALLOWED = {
     ["GET", pipedrive("/v2/(?:organizations|persons|deals|deals/archived|activities|pipelines|stages|organizationFields|personFields|dealFields|activityFields)")],
     ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/(?:changelog|participants)`)],
   ],
+  // Lists of what customers pay for, and one price. Nothing that leads to a card, a bank account, a payment or an invoice's lines. What a question may name is checked too: see onlyAsksStripe.
+  stripe: [["GET", stripe("(?:customers|subscriptions|invoices|products|prices)")], ["GET", stripe(String.raw`prices/\w{1,200}`)]],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
   fathom: [["GET", /^https:\/\/api\.fathom\.ai\/external\/v1\/meetings$/]],
@@ -303,6 +307,28 @@ function onlyAsksZendesk(method: string, address: string, url: URL, body: unknow
   return body === undefined && url.searchParams.size > 0 && [...url.searchParams].every(([name, value], i, all) => Object.hasOwn(known, name) && known[name]!.test(value) && all.findIndex(([other]) => other === name) === i);
 }
 
+/**
+ * What may be asked of each list. Stripe sends a whole record for every ID it is told to open up ("expand"), so only the
+ * ones named here pass: never a payment method, a charge or a payment. Without "expand", an answer holds only their IDs.
+ * https://docs.stripe.com/expand
+ */
+const STRIPE_PAGE = { limit: /^(?:[1-9]\d?|100)$/, starting_after: /^\w{1,200}$/ };
+const STRIPE_LISTS: Record<string, Record<string, RegExp>> = {
+  customers: { limit: /^1$/ }, prices: { limit: /^1$/ },
+  subscriptions: { ...STRIPE_PAGE, status: /^all$/, "expand[]": /^data\.(?:customer|discounts\.source\.coupon)$/ },
+  invoices: { ...STRIPE_PAGE, "created[gte]": /^\d{9,11}$/ },
+  products: { limit: STRIPE_PAGE.limit, "ids[]": /^\w{1,200}$/ },
+};
+const STRIPE_PRICE = { "expand[]": /^(?:tiers|currency_options)$/ };
+function onlyAsksStripe(address: string, url: URL, body: unknown): boolean {
+  if (body !== undefined || address.split("?")[0] !== url.origin + url.pathname) return false;
+  const [, , list = "", one] = url.pathname.split("/"), may: Record<string, RegExp> = one === undefined ? STRIPE_LISTS[list] ?? {} : STRIPE_PRICE;
+  const asked = [...url.searchParams];
+  // Only the ones with [] may come more than once, and then never the same twice.
+  return asked.filter(([name]) => name === "ids[]").length <= 100 && asked.every(([name, value], i) =>
+    Object.hasOwn(may, name) && may[name]!.test(value) && asked.findIndex(([other, same]) => other === name && (same === value || !name.endsWith("[]"))) === i);
+}
+
 /** One question that reads, and nothing beside it. PostHog's own language can't change anything, and the key only has the right to ask. */
 const onlySelects = (body: unknown): boolean => {
   const { query, ...rest } = (body ?? {}) as { query?: Record<string, unknown> };
@@ -337,7 +363,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "intercom" && !onlyAsksIntercom(method, address, url, body)) || (service === "zendesk" && !onlyAsksZendesk(method, address, url, body)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "intercom" && !onlyAsksIntercom(method, address, url, body)) || (service === "zendesk" && !onlyAsksZendesk(method, address, url, body)) || (service === "hubspot" && !onlyAsksHubspot(url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "stripe" && !onlyAsksStripe(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

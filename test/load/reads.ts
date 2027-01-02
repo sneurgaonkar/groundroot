@@ -14,7 +14,7 @@ type Read = { name: string; method?: "POST"; path: string; /** `person` is their
 
 /** Making a report anew is as much work as opening its page without a copy, so it has the time of a page. */
 const REFRESH_MS = 1_500;
-export const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "signups", "events"] as const;
+export const REPORTS = ["website", "paid", "search", "content", "assistants", "pipeline", "funnel", "win-loss", "revenue", "signups", "events"] as const;
 
 const READY = ["leads_week", "qualified_month", "pipeline_change", "won_quarter", "spend_channels", "customers_price", "campaigns_now", "facts_price"] as const;
 

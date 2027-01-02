@@ -9,7 +9,7 @@ import { isKept, pageAddress, type SearchPart } from "../searches.ts";
 import { shortId } from "../salesforce/ids.ts";
 import type { Upload } from "../tools.ts";
 import { isUrgentWord, stateFrom, topicWord } from "../tickets.ts";
-import { companyRecord, contactRecord, dealRecord, linkRecord, signupRecord, SIGNUP_STEPS, ticketRecord, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
+import { companyRecord, contactRecord, dealRecord, invoiceRecord, linkRecord, subscriptionRecord, signupRecord, SIGNUP_STEPS, ticketRecord, type SettingRecord, type TableObject, type ToolKind } from "../types.ts";
 import type { Row } from "./table.ts";
 import { type DateReader, isNoNumber, isShortenedNumber, readCount, readCurrency, readMoney, readStatus, readYesNo, stageOutcome, type Reading } from "./values.ts";
 
@@ -159,6 +159,53 @@ function ticket(cells: Cells, { dates, topics }: Setting) {
   };
 }
 
+/** What billing tools call the state of a subscription. null for one that never began. */
+const STATES: [RegExp, "trial" | "active" | "late" | "paused" | "ended" | null][] = [
+  [/^(?:in )?(?:free )?trial(?:ing)?$/, "trial"], [/^(?:active|live|current|future|non renewing|canceling|cancelling)$/, "active"], [/^(?:past due|overdue|late|dunning)$/, "late"],
+  [/^(?:paused|unpaid|on hold|suspended)$/, "paused"], [/^(?:canceled|cancelled|ended|expired|terminated|churned)$/, "ended"], [/^incomplete(?: expired)?$/, null],
+];
+const words = (value: string): string => value.toLowerCase().replaceAll(/[\s_-]+/g, " ").trim();
+function readState(value: string): Reading<{ state: (typeof STATES)[number][1] }> {
+  const known = STATES.find(([rule]) => rule.test(words(value)));
+  return known ? { value: { state: known[1] } } : { why: "we don't know this status. Use Active, Trial, Past due, Paused or Canceled" };
+}
+/** How many months one payment stands for, such as 12 for a year. */
+function readEvery(value: string): Reading<number> {
+  const word = words(value).replace(/^(?:per|every|each|a) /, ""), names: Record<string, number> = { monthly: 1, quarterly: 3, annual: 12, annually: 12, yearly: 12, "half yearly": 6, "semi annual": 6, biennial: 24, weekly: 12 * 7 / 365, daily: 12 / 365 };
+  const [, count = "1", unit] = /^(?:(\d{1,3}) )?(day|week|month|quarter|year)s?$/.exec(word) ?? [], of = { day: 12 / 365, week: 12 * 7 / 365, month: 1, quarter: 3, year: 12 };
+  const months = names[word] ?? (unit ? Number(count) * of[unit as keyof typeof of] : 0);
+  return months > 0 ? { value: months } : { why: "we couldn't read how often this is paid. Use Month, Quarter or Year" };
+}
+const money = (cells: Cells, name: string, { currency, headingCurrency }: Setting) => {
+  const code = cells.maybe("currency", readCurrency), found = isNoNumber(cells.text(name)) ? null : cells.maybe(name, (value) => readMoney(value, code ?? headingCurrency[name] ?? currency));
+  if (code && found && found.currency !== code) cells.stop("currency", "this names another currency than the amount does");
+  return found;
+};
+/** The day comes first if both are in the row: one that ended on a day in the past has ended, whatever a report calls it. */
+function paidAgain(cells: Cells, setting: Setting) {
+  const { dates, today } = setting, said = cells.maybe("status", readState)?.state ?? "active";
+  const price = money(cells, "amount", setting) ?? cells.stop("amount", EMPTY), startedOn = cells.need("startedOn", dates.day), endedOn = cells.maybe("endedOn", dates.day);
+  if (price.amount < 0) cells.stop("amount", "this is less than zero");
+  if (said === "ended" && !endedOn) cells.stop("endedOn", "this subscription ended, but nothing says when");
+  const status = endedOn && endedOn <= today ? "ended" : said === "ended" ? "active" : said;
+  return {
+    externalId: cells.need("externalId", readId), customerRef: cells.need("customerRef", readId), email: cells.extra("email", readEmail), product: cells.extra("product", text), status,
+    monthlyAmount: Math.round(price.amount / cells.need("every", readEvery)), currency: price.currency, startedOn, endedOn, renewsOn: endedOn ? null : cells.extra("renewsOn", dates.day), paysFrom: status === "trial" ? null : startedOn,
+  };
+}
+const NOT_SENT = /^(?:draft|void|voided|canceled|cancelled|deleted|pending)$/, IS_PAID = /^(?:paid|paid in full|succeeded|settled)$/;
+function billed(cells: Cells, setting: Setting) {
+  const sum = money(cells, "billed", setting) ?? cells.stop("billed", EMPTY), isPaid = IS_PAID.test(words(cells.text("status")));
+  const said = /^(?:true|false|yes|no)$/i.test(cells.text("paid")) ? null : money(cells, "paid", setting), yes = /^(?:true|yes)$/i.test(cells.text("paid"));
+  if (said === null && !cells.has("paid") && !cells.has("status")) cells.stop("paid", "nothing says whether this was paid. Match the paid amount or the status");
+  const most = Math.max(0, sum.amount);
+  return {
+    externalId: cells.need("externalId", readId), customerRef: cells.need("customerRef", readId), email: cells.extra("email", readEmail), month: cells.need("billedOn", setting.dates.day).slice(0, 7), currency: sum.currency, billed: sum.amount,
+    // What was paid has the tax in it, so it is at most what was billed without.
+    paid: said ? Math.min(most, Math.max(0, said.amount)) : isPaid || yes ? most : 0,
+  };
+}
+
 /** The Won and Closed columns decide where they are filled in. The stage's own words fill the gap. */
 function outcome(cells: Cells, stage: string): "open" | "won" | "lost" {
   const won = cells.maybe("isWon", readYesNo);
@@ -280,7 +327,7 @@ function isAdSum(cells: Cells): boolean {
   return cells.has("lastDay") && (name === "all" || (name === "" && cells.text("day") !== cells.text("lastDay")));
 }
 
-const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, links: linkRecord, signups: signupRecord, tickets: ticketRecord };
+const SCHEMAS = { companies: companyRecord, contacts: contactRecord, deals: dealRecord, links: linkRecord, signups: signupRecord, tickets: ticketRecord, subscriptions: subscriptionRecord, invoices: invoiceRecord };
 
 export function convertRow(object: TableObject, row: { values: Record<string, string>; fault?: Row["fault"]; total?: true }, setting: Setting): { result: Converted; notes: Problem[] } {
   if (row.fault) return { result: { [row.fault === "second_table" || row.fault === "forgotten" ? "note" : "problem"]: { column: null, why: FAULTS[row.fault] } } as Converted, notes: [] };
@@ -288,11 +335,14 @@ export function convertRow(object: TableObject, row: { values: Record<string, st
   const cells = new Cells(row.values);
   if (object === "days" && ((row.total && !cells.has("day")) || (setting.kind === "ad_spend" && isAdSum(cells)))) return { result: { note: { column: null, why: "This looks like a line of totals, so it was left out." } }, notes: [] };
   if (setting.kind === "email_files" && cells.has("channel") && !/^e-?mails?$/i.test(cells.text("channel"))) return { result: { note: { column: "channel", why: "this wasn't sent as an email, so the row was left out" } }, notes: [] };
+  const state = object === "subscriptions" && cells.has("status") ? readState(cells.text("status")) : null;
+  if (state && "value" in state && state.value.state === null) return { result: { note: { column: "status", why: "this subscription never began, so the row was left out" } }, notes: [] };
+  if (object === "invoices" && NOT_SENT.test(words(cells.text("status")))) return { result: { note: { column: "status", why: "this invoice was never sent or was taken back, so the row was left out" } }, notes: [] };
   try {
     if (object === "days") return { result: days(cells, setting), notes: cells.notes };
     if (object === "searches") return { result: { search: search(cells, setting) }, notes: cells.notes };
     const record = object === "links" ? { page: cells.need("page", readPageAddress), sites: cells.need("sites", (value) => readCount(value)), on: setting.today }
-      : object === "companies" ? company(cells, setting) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : object === "tickets" ? ticket(cells, setting) : deal(cells, setting);
+      : object === "companies" ? company(cells, setting) : object === "contacts" ? contact(cells, setting) : object === "signups" ? signup(cells, setting) : object === "tickets" ? ticket(cells, setting) : object === "subscriptions" ? paidAgain(cells, setting) : object === "invoices" ? billed(cells, setting) : deal(cells, setting);
     const checked = SCHEMAS[object].safeParse(record);
     if (!checked.success) return { result: { problem: { column: String(checked.error.issues[0]?.path[0] ?? "") || null, why: "this can't be used" } }, notes: [] };
     return { result: { record: checked.data }, notes: cells.notes };
