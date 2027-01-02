@@ -2,10 +2,12 @@
 // "steps" as its action, which no older version knows, so after a rollback it
 // stands still and never sends a note to the wrong place. What was made before
 // there were rules is shown as one, and becomes one when someone edits it.
+import { ne } from "drizzle-orm";
 import { z } from "zod";
 import { rule as ruleShape, type AutomationInput, type Rule } from "../core/api/automations.ts";
+import { syncs, TOOLS } from "../connectors/tools.ts";
 import type { Db } from "../db/index.ts";
-import { automations, owners, pipelines, stages, user } from "../db/schema.ts";
+import { automations, owners, pipelines, sources, stages, user } from "../db/schema.ts";
 import { nameOfOwner } from "../followups/people.ts";
 import { ruleSentence, textFor, WHEN, type Names } from "./words.ts";
 
@@ -27,7 +29,8 @@ export const toColumns = ({ title, days, move, anytime, when, at, only, steps }:
   name: ruleSentence({ when, days, move, at, only, steps, anytime }, PLAIN(currency)), triggerKind: when, triggerJson: { title, days, move, anytime, origin }, actionKind: STEPS, actionJson: {},
   scheduleJson: at, conditionsJson: only, stepsJson: steps, targetJson: null,
 });
-const PLAIN = (currency: string): Names => ({ currency, stage: () => "one of your stages", pipeline: () => "one of your pipelines", owner: () => "one owner", person: () => "one person", chat: "Slack or Teams" });
+export const PLAIN = (currency: string): Names => ({ currency, stage: () => "one of your stages", pipeline: () => "one of your pipelines", owner: () => "one owner", person: () => "one person", tool: toolName, chat: "Slack or Teams" });
+export const toolName = (kind: string): string => (Object.hasOwn(TOOLS, kind) ? TOOLS[kind as keyof typeof TOOLS].title : "a tool that is gone");
 
 /** One from before, in the shape of a rule. A lead is then told one by one, and not by the hour. */
 export function fromOld({ when, then, amount, names, to }: AutomationInput, currency: string): Rule {
@@ -40,14 +43,15 @@ export function fromOld({ when, then, amount, names, to }: AutomationInput, curr
 }
 
 /** What the IDs in rules are called now. */
-export async function readNames(db: Db, currency: string, chat: string): Promise<{ names: Names; lists: { stages: { id: string; name: string; pipeline: string }[]; pipelines: { id: string; name: string }[]; owners: { id: string; name: string }[] } }> {
-  const [ways, steps, sellers, people] = await db.batch([
+export async function readNames(db: Db, currency: string, chat: string): Promise<{ names: Names; lists: { stages: { id: string; name: string; pipeline: string }[]; pipelines: { id: string; name: string }[]; owners: { id: string; name: string }[]; /** Those that are connected and bring something, by their kind. */ tools: { id: string; name: string }[] } }> {
+  const [ways, steps, sellers, people, connected] = await db.batch([
     db.select({ id: pipelines.id, name: pipelines.name }).from(pipelines).orderBy(pipelines.position, pipelines.id),
     db.select({ id: stages.id, name: stages.name, pipelineId: stages.pipelineId }).from(stages).orderBy(stages.pipelineId, stages.position),
     db.select({ id: owners.id, name: owners.name }).from(owners).orderBy(owners.name, owners.id),
     db.select({ id: user.id, name: user.name }).from(user),
+    db.selectDistinct({ kind: sources.kind }).from(sources).where(ne(sources.status, "disconnected")),
   ]);
-  const lists = { pipelines: ways, owners: sellers.map((one) => ({ id: one.id, name: nameOfOwner(one) })), stages: steps.map(({ id, name, pipelineId }) => ({ id, name, pipeline: ways.find((one) => one.id === pipelineId)?.name ?? "" })) };
+  const lists = { tools: connected.filter(({ kind }) => syncs(kind)).map(({ kind }) => ({ id: kind, name: toolName(kind) })).sort((a, b) => a.name.localeCompare(b.name)), pipelines: ways, owners: sellers.map((one) => ({ id: one.id, name: nameOfOwner(one) })), stages: steps.map(({ id, name, pipelineId }) => ({ id, name, pipeline: ways.find((one) => one.id === pipelineId)?.name ?? "" })) };
   const called = (rows: readonly { id: string; name: string }[], gone: string) => { const all = new Map(rows.map(({ id, name }) => [id, name])); return (id: string) => all.get(id) ?? gone; };
-  return { lists, names: { currency, chat, stage: called(lists.stages, "a stage that is gone"), pipeline: called(ways, "a pipeline that is gone"), owner: called(lists.owners, "an owner who is gone"), person: called(people, "someone who isn't here any more") } };
+  return { lists, names: { currency, chat, stage: called(lists.stages, "a stage that is gone"), pipeline: called(ways, "a pipeline that is gone"), owner: called(lists.owners, "an owner who is gone"), person: called(people, "someone who isn't here any more"), tool: toolName } };
 }

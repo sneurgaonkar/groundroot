@@ -15,11 +15,17 @@ export const nextKey = () => ++keys;
 export const newStep = (when: When, does: Step["do"] = "note"): DraftStep => ({ key: nextKey(), do: does, waits: false, after: "7", to: BY_ADDRESS, text: textFor(when, false), names: false });
 export const isOneOf = (about: About): about is (typeof ONE_OF)[number] => (ONE_OF as readonly string[]).includes(about);
 
+export const toConditions = (only: readonly Condition[]): DraftCondition[] => only.map((one) => ({ key: nextKey(), about: one.about, is: "is" in one ? one.is : String("value" in one ? one.value : one.days) }));
+const amount = (text: string) => whole(text) || 0;
+export const asConditions = (only: readonly DraftCondition[]): Condition[] => only.map(({ about, is }): Condition => (isOneOf(about) ? { about, is } : about === "quiet" ? { about, days: amount(is) } : { about, value: amount(is) }));
+/** What isn't ready yet, by the name of its field. */
+export const wrongConditions = (only: readonly DraftCondition[]): Record<string, string> => Object.fromEntries(only.flatMap(({ about, is }, i) => ((isOneOf(about) ? !is : Number.isNaN(whole(is))) ? [[`only.${i}.is`, isOneOf(about) ? "Pick one." : "Enter a whole number, such as 10000."]] : [])));
+
 /** Without our Slack app only the team's chat can be picked, so a ready-made one starts there. */
-const placeFor = (to: Place, { app }: Places): Place => (app || ["chat", "slack", "teams"].includes(to.to) ? to : BY_ADDRESS);
+export const placeFor = (to: Place, { app }: Places): Place => (app || ["chat", "slack", "teams"].includes(to.to) ? to : BY_ADDRESS);
 export const toDraft = (rule: Rule, places: Places, isNew: boolean): Draft => ({
   title: rule.title, when: rule.when, days: String(rule.days ?? EVENTS[rule.when].days ?? 14), move: rule.move ?? "any", weekday: rule.at?.weekday ?? 1, clock: rule.at?.clock ?? "09:00", anytime: rule.anytime,
-  only: rule.only.map((one) => ({ key: nextKey(), about: one.about, is: "is" in one ? one.is : String("value" in one ? one.value : one.days) })),
+  only: toConditions(rule.only),
   steps: rule.steps.map((step) => ({ ...newStep(rule.when, step.do), waits: step.after !== null, after: String(step.after ?? 7), ...(step.do === "note" && { to: isNew ? placeFor(step.to, places) : step.to, text: step.text, names: step.names }) })),
 });
 
@@ -35,15 +41,14 @@ export function withWhen(draft: Draft, when: When): Draft {
   };
 }
 
-const whole = (text: string) => { const typed = text.replace(/[$,\s]/g, ""); return /^\d{1,10}$/.test(typed) ? Number(typed) : NaN; };
+export const whole = (text: string) => { const typed = text.replace(/[$,\s]/g, ""); return /^\d{1,10}$/.test(typed) ? Number(typed) : NaN; };
 /** As it stands, for the sentence. A number that isn't one counts as 0 here. */
 export const asRule = (draft: Draft): Rule => {
   const { days, later } = EVENTS[draft.when];
-  const number = (text: string) => whole(text) || 0;
   return {
-    title: draft.title.trim(), when: draft.when, days: days === null ? null : number(draft.days), move: draft.when === "deal_moved" ? draft.move : null, at: draft.when === "quiet_list" ? { weekday: draft.weekday, clock: draft.clock } : null, anytime: draft.anytime,
-    only: draft.only.map(({ about, is }): Condition => (isOneOf(about) ? { about, is } : about === "quiet" ? { about, days: number(is) } : { about, value: number(is) })),
-    steps: draft.steps.map((step, i): Step => { const after = step.waits && later && i === draft.steps.length - 1 ? number(step.after) : null; return step.do === "note" ? { do: "note", after, to: step.to, text: step.text, names: step.names } : { do: step.do, after }; }),
+    title: draft.title.trim(), when: draft.when, days: days === null ? null : amount(draft.days), move: draft.when === "deal_moved" ? draft.move : null, at: draft.when === "quiet_list" ? { weekday: draft.weekday, clock: draft.clock } : null, anytime: draft.anytime,
+    only: asConditions(draft.only),
+    steps: draft.steps.map((step, i): Step => { const after = step.waits && later && i === draft.steps.length - 1 ? amount(step.after) : null; return step.do === "note" ? { do: "note", after, to: step.to, text: step.text, names: step.names } : { do: step.do, after }; }),
   };
 };
 /** The finished rule. Throws with a mark at each field that isn't ready. */
@@ -51,9 +56,7 @@ export function finished(draft: Draft): Rule {
   const wrong: Record<string, string> = {}, rule = asRule(draft);
   if (!rule.title) wrong.title = "Give it a name.";
   if (rule.days !== null && !(whole(draft.days) >= 1)) wrong.days = "Enter a number of days, such as 14.";
-  draft.only.forEach(({ about, is }, i) => {
-    if (isOneOf(about) ? !is : Number.isNaN(whole(is))) wrong[`only.${i}.is`] = isOneOf(about) ? "Pick one." : "Enter a whole number, such as 10000.";
-  });
+  Object.assign(wrong, wrongConditions(draft.only));
   rule.steps.forEach((step, i) => {
     if (step.after !== null && !(step.after >= 1)) wrong[`steps.${i}.after`] = "Enter a number of days, such as 7.";
     if (step.do === "note" && step.to.to === "person" && !step.to.id) wrong[`steps.${i}.to`] = "Pick someone.";

@@ -14,15 +14,15 @@ import { TryDialog } from "./try.tsx";
 import { WhereField, whoSees, type Places } from "./where.tsx";
 
 const DOES: Record<Step["do"], string> = { note: "Send a note", question: "Ask the team what to do, under Brain", draft: "Start a draft under Write", change: "Write it down in the list of changes" };
-const CLOCKS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+export const CLOCKS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
-type Props = { id: string | null; rule: Rule; /** Nobody has looked at its places yet. */ isNew: boolean; onClose: () => void };
+type Props = { id: string | null; rule: Rule; /** Nobody has looked at its places yet. */ isNew: boolean; /** What the box left open. */ open?: readonly string[]; onClose: () => void };
 export function Builder(props: Props) {
   const places = useLoad("automationPlaces");
   return <Load from={places} name="the builder" rows={6}>{(list) => <Build {...props} places={list} />}</Load>;
 }
 
-function Build({ id, rule, isNew, places, onClose }: Props & { places: Places }) {
+function Build({ id, rule, isNew, open = [], places, onClose }: Props & { places: Places }) {
   const { done, body: { contact } } = usePage();
   const names = useNames();
   const [draft, setDraft] = useState<Draft>(() => toDraft(rule, places, isNew));
@@ -34,6 +34,7 @@ function Build({ id, rule, isNew, places, onClose }: Props & { places: Places })
   return (
     <>
       <p className="lead automation-says" aria-live="polite">{ruleSentence(asRule(draft), names)}</p>
+      <StillOpen open={open} />
       <div className="builder">
         <Form submit={id ? "Save" : "Save, switched off"} busyLabel="Saving…" onCancel={onClose} onSubmit={async () => {
           const body = finished(draft);
@@ -86,9 +87,14 @@ function Build({ id, rule, isNew, places, onClose }: Props & { places: Places })
     </>
   );
 }
-const NEEDS_CONTACT: readonly When[] = ["deal_quiet", "deal_no_meeting", "quiet_list", "email_waiting", "guest_missed", "lead_waiting"];
+export const NEEDS_CONTACT: readonly When[] = ["deal_quiet", "deal_no_meeting", "quiet_list", "email_waiting", "guest_missed", "lead_waiting"];
 
-function Asked({ one, i, about, places, onChange, onRemove }: { one: DraftCondition; i: number; about: readonly About[]; places: Places; onChange: (next: DraftCondition) => void; onRemove: () => void }) {
+/** From the box: what it couldn't find in the words, or only assumed. */
+export function StillOpen({ open }: { open: readonly string[] }) {
+  return open.length === 0 ? null : <div className="fixed still-open" role="status"><strong>Check before you turn it on</strong><ul>{open.map((one) => <li key={one}>{one}</li>)}</ul></div>;
+}
+
+export function Asked({ one, i, about, places, onChange, onRemove }: { one: DraftCondition; i: number; about: readonly About[]; places: Places; onChange: (next: DraftCondition) => void; onRemove: () => void }) {
   const { body: { lists, currency } } = usePage();
   const plain = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
   const named = (rows: readonly { id: string; name: string }[]) => rows.map(({ id, name }) => ({ value: id, label: name }));

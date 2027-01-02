@@ -5,6 +5,7 @@
 // one and never for the short one that brings only activity by day. A step of a
 // Workflow can run twice, so a listener must be safe to repeat: use `runId` as
 // its key. If one throws, the sync stays as it is and the error is written down.
+import { routinesAfterSync } from "../automations/routine-round.ts";
 import type { ObjectName } from "../connectors/types.ts";
 import type { Db } from "../db/index.ts";
 import { codeOf, recordError } from "../ops/errors.ts";
@@ -19,7 +20,9 @@ export type Synced = {
   at: string;
 };
 export type Listener = { name: string; run(context: { env: Env; db: Db; now: Date }, synced: Synced): Promise<void> };
-export const AFTER_SYNC: readonly Listener[] = [];
+export const AFTER_SYNC: readonly Listener[] = [
+  { name: "routines", run: (context, synced) => routinesAfterSync(context, synced) },
+];
 
 /** Returns how many of them worked. */
 export async function afterSync(context: { env: Env; db: Db; now: Date }, synced: Synced, listeners: readonly Listener[] = AFTER_SYNC): Promise<number> {

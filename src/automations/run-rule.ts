@@ -26,7 +26,13 @@ const SLOW: readonly Rule["when"][] = ["standout", "deal_quiet", "deal_no_meetin
 /** These can still be true later, but they happen at one moment. */
 const HAPPENS: readonly Rule["when"][] = ["deal_moved", "lead_unowned"];
 const state = z.object({ since: z.number() });
-const isTurn = (rule: Rule, now: Date) => !(SLOW.includes(rule.when) || rule.only.some(({ about }) => about === "quiet")) || now.getUTCMinutes() < 15;
+export const isTurn = (rule: Pick<Rule, "when" | "only">, now: Date) => !(SLOW.includes(rule.when) || rule.only.some(({ about }) => about === "quiet")) || now.getUTCMinutes() < 15;
+
+/** What is true from today on counts from the morning of the day someone turned it on. A set time and an event count from that very moment. */
+export function newsSince(row: Pick<Row, "updatedAt">, when: Rule["when"], timeZone: string, now: Date): Date {
+  const on = EVENTS[when].later && !HAPPENS.includes(when) ? instantOf(localDay(row.updatedAt, timeZone), "00:00", timeZone) : row.updatedAt;
+  return new Date(Math.max(on.getTime() - 1, now.getTime() - NEWS_DAYS * DAY));
+}
 
 export async function runRule(context: JobContext, row: Row, { rule, origin }: { rule: Rule; origin: string }): Promise<void> {
   const { db, now, workspace } = context;
@@ -34,9 +40,7 @@ export async function runRule(context: JobContext, row: Row, { rule, origin }: {
   await db.delete(automationWaits).where(and(eq(automationWaits.automationId, row.id), sql`${automationWaits.status} <> 'waiting'`, lt(automationWaits.createdAt, new Date(now.getTime() - 90 * DAY))));
   const due = await db.select().from(automationWaits).where(and(eq(automationWaits.automationId, row.id), eq(automationWaits.status, "waiting"), lte(automationWaits.dueAt, now))).orderBy(automationWaits.dueAt).limit(200);
   if (!isTurn(rule, now)) return;
-  // What is true from today on counts from the morning of the day someone turned it on. A set time and an event count from that very moment.
-  const on = EVENTS[rule.when].later && !HAPPENS.includes(rule.when) ? instantOf(localDay(row.updatedAt, timeZone), "00:00", timeZone) : row.updatedAt;
-  const since = new Date(Math.max(on.getTime() - 1, now.getTime() - NEWS_DAYS * DAY));
+  const since = newsSince(row, rule.when, timeZone, now);
   if (rule.at && lastTime(rule.at, timeZone, now) <= since) return;
 
   // For a second look, also what began long ago is needed. Some days more, in case the rules under Follow-ups changed since.

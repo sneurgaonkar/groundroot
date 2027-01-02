@@ -57,6 +57,11 @@ export const JOBS: Record<AiJob, JobSettings> = {
   "signals.tell": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000 },
   // Two sentences. Left alone, it once used all its room to think about them.
   "reports.reason": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_000, timeoutMs: 45_000, effort: "low" },
+  // Someone wrote what they want, and waits for the form to open.
+  "automations.say": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_500, timeoutMs: 25_000 },
+  // By itself, a few minutes after the hour. Each run does the first once and then the second.
+  "automations.plan": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 2_500, timeoutMs: 30_000 },
+  "automations.write": { model: DEEPSEEK, fallback: GPT_OSS, maxTokens: 3_500, timeoutMs: 45_000 },
 };
 
 /**

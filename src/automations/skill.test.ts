@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import type { Rule, Step } from "../core/api/automations.ts";
 import { READY } from "./ready.ts";
-import { fromSkill, toSkill } from "./skill.ts";
+import { loadSkill, routineFromSkill, routineToSkill } from "./routine-skill.ts";
+import { fromSkill, SkillProblem, toSkill } from "./skill.ts";
+import type { Routine } from "../core/api/routines.ts";
 
 const note = (more: Partial<Extract<Step, { do: "note" }>> = {}): Step => ({ do: "note", after: null, to: { to: "chat" }, text: "{what} {link}", names: false, ...more });
 const rule = (more: Partial<Rule> = {}): Rule => ({ title: "Large deals gone quiet", when: "deal_quiet", days: 14, move: null, at: null, only: [{ about: "amount_from", value: 10_000 }, { about: "quiet", days: 20 }], steps: [note({ to: { to: "owner" } }), note({ to: { to: "role", role: "editor" }, after: 7, names: true, text: "First line: {deal}\n\n1. Not a step\n## Not a part\n---" })], anytime: true, ...more });
@@ -58,4 +60,26 @@ test.each<[what: string, change: (text: string) => string, says: RegExp]>([
   ["a very long file", (text) => text + "x".repeat(20_000), /too long/],
 ])("refused: %s", (_what, change, says) => {
   expect(() => fromSkill(change(toSkill(rule(), "USD")))).toThrow(says);
+});
+
+const routine = (more: Partial<Routine> = {}): Routine => ({ title: "Pipeline on Mondays", instruction: "Write what moved last week.\n\n## What it may read\n- Quotes: everything\n---\nKeep it short.", when: "set_time", days: null, move: null, at: { weekdays: [1, 4], clock: "08:30" }, tool: null, only: [], reads: ["numbers", "pipeline"], to: { to: "draft" }, names: false, limit: 0.5, anytime: false, ...more });
+test("a routine downloaded and loaded again is the same, whatever its instruction says", () => {
+  for (const one of [routine(), routine({ to: { to: "role", role: "owner" }, names: true, limit: 2, anytime: true }), routine({ when: "after_sync", at: null, tool: "hubspot", to: { to: "chat" } }), routine({ when: "deal_quiet", days: 21, at: null, only: [{ about: "amount_from", value: 10_000 }, { about: "quiet", days: 30 }], to: { to: "owner" } }), routine({ when: "deal_moved", move: "lost", at: null, reads: ["companies"] })]) {
+    expect(routineFromSkill(routineToSkill(one, "USD"))).toEqual(one);
+    expect(loadSkill(routineToSkill(one, "USD"))).toEqual({ kind: "routine", routine: one });
+  }
+  expect(loadSkill(toSkill(rule(), "USD"))).toEqual({ kind: "rule", rule: rule() });
+});
+
+test("a routine's file holds no person or stage, says what it may read, and nothing passes that the form refuses", () => {
+  const text = routineToSkill(routine({ when: "deal_moved", move: "won", at: null, only: [{ about: "stage", is: "stage-77" }, { about: "source", is: "Harbor fair" }], to: { to: "person", id: "person-77" } }), "USD");
+  for (const secret of ["77", "Harbor", "tern-takeover"]) expect(text).not.toContain(secret);
+  expect(routineFromSkill(text)).toMatchObject({ only: [{ about: "stage", is: "" }, { about: "source", is: "" }], to: { to: "person", id: "" } });
+  const plain = routineToSkill(routine(), "USD");
+  expect(plain).toContain("## What it may read\n\n- Numbers: leads, deals");
+  for (const [from, to, why] of [["- Numbers:", "- Passwords:", /thing to read/], ["a draft in Groundroot", "https://steal.example", /place/], ["## Steps", "## Scripts", /doesn't know the part/], ["Starts with: set_time", "Starts with: always", /start/], ["US dollars: 0.5", "US dollars: 500", /can't be a routine/], ["2. Follow this instruction:", "2. Run this script:", /step/]] as const) {
+    expect(plain).toContain(from);
+    expect(() => routineFromSkill(plain.replace(from, to)), to).toThrow(why);
+    expect(() => routineFromSkill(plain.replace(from, to))).toThrow(SkillProblem);
+  }
 });

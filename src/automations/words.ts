@@ -60,7 +60,7 @@ export const changeTitle = ({ say }: Happened): string => say.replace(/\.$/, "")
 // --- A rule as one sentence ---
 
 /** What a rule's IDs are called, for whoever may see those names. */
-export type Names = { currency: string; stage: (id: string) => string; pipeline: (id: string) => string; owner: (id: string) => string; person: (id: string) => string; chat: string };
+export type Names = { currency: string; stage: (id: string) => string; pipeline: (id: string) => string; owner: (id: string) => string; person: (id: string) => string; /** By its kind. */ tool: (kind: string) => string; chat: string };
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export const MOVED: Record<Move, string> = { any: "moves to another stage", forward: "moves forward", back: "moves back", won: "is won", lost: "is lost" };

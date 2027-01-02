@@ -7,7 +7,7 @@
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { postNote } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
-import type { NoteStep, Rule } from "../core/api/automations.ts";
+import type { NoteStep, Place, Rule } from "../core/api/automations.ts";
 import { addDays, instantOf, localDay } from "../core/dates.ts";
 import { idFrom } from "../core/ids.ts";
 import type { JobContext } from "../core/module.ts";
@@ -37,14 +37,19 @@ export const noteText = (when: Rule["when"], step: NoteStep, found: Found, origi
 export async function queueNote({ env, db, now, workspace }: JobContext, row: { id: string }, rule: Rule, step: NoteStep, found: Found, runKey: string, origin: string): Promise<string> {
   // The morning message goes to the same place. A person that someone picked hears of it during the day.
   if (workspace.morningNote && isShared(step.to)) return HELD;
-  const receivers = await receiversOf({ env, db }, step.to, found.ownerIds);
+  const rows = await noteRows({ env, db, now, workspace }, row, step.to, { eventKey: `${runKey}@${rule.steps.indexOf(step)}`, text: noteText(rule.when, step, found, origin), subject: found.subject, ownerIds: found.ownerIds, anytime: rule.anytime });
+  if (rows.length === 0) return DROPPED;
+  await db.batch(rows as unknown as Parameters<Db["batch"]>[0]);
+  return WAITS;
+}
+/** The same for any text: one line for each person or channel that gets it, none if nobody wants it. Writing them twice changes nothing. */
+export async function noteRows({ env, db, now, workspace }: Pick<JobContext, "env" | "db" | "now" | "workspace">, row: { id: string }, to: Place, { eventKey, text, subject, ownerIds, anytime }: { eventKey: string; text: string; subject: string | null; ownerIds: readonly string[]; anytime: boolean }) {
+  const receivers = await receiversOf({ env, db }, to, ownerIds);
   const mutes = new Set((await db.select({ id: automationMutes.userId }).from(automationMutes).where(eq(automationMutes.automationId, row.id))).map(({ id }) => id));
   const wanted = receivers.filter(({ kind, ref }) => kind !== "person" || !mutes.has(ref));
-  if (wanted.length === 0) return DROPPED;
-  const eventKey = `${runKey}@${rule.steps.indexOf(step)}`, text = noteText(rule.when, step, found, origin), dueAt = rule.anytime ? now : nextWorkTime(now, workspace.timeZone);
-  const rows = await Promise.all(wanted.map(async ({ kind, ref }) => ({ id: await idFrom("note_", row.id, eventKey, kind, ref), createdAt: now, updatedAt: now, automationId: row.id, eventKey, targetKind: kind, targetRef: ref, subjectRef: found.subject, text, dueAt, status: "waiting" as const })));
-  await db.batch(rows.map((one) => db.insert(notesWaiting).values(one).onConflictDoNothing()) as unknown as Parameters<Db["batch"]>[0]);
-  return WAITS;
+  const dueAt = anytime ? now : nextWorkTime(now, workspace.timeZone);
+  const rows = await Promise.all(wanted.map(async ({ kind, ref }) => ({ id: await idFrom("note_", row.id, eventKey, kind, ref), createdAt: now, updatedAt: now, automationId: row.id, eventKey, targetKind: kind, targetRef: ref, subjectRef: subject, text, dueAt, status: "waiting" as const })));
+  return rows.map((one) => db.insert(notesWaiting).values(one).onConflictDoNothing());
 }
 
 type Waiting = { id: string; automationId: string; targetKind: Receiver["kind"]; targetRef: string; text: string; title: string | null; origin: string | null };

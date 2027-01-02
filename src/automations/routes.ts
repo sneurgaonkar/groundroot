@@ -9,28 +9,32 @@ import { auditInsert } from "../core/audit.ts";
 import { changeIf, personExists } from "../core/auth/guard.ts";
 import { originOf } from "../core/auth/session.ts";
 import { chatNames } from "../core/chat.ts";
-import { API } from "../core/contract.ts";
+import { API, type Returns } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import { route, type Route, type SignedIn } from "../core/http.ts";
 import { newId } from "../core/ids.ts";
 import { takeTry } from "../core/limits.ts";
 import { getWorkspace } from "../core/settings.ts";
 import type { Db } from "../db/index.ts";
-import { automationMutes, automations, automationVersions, automationWaits, notesWaiting, user } from "../db/schema.ts";
+import { automationMutes, automations, automationVersions, automationWaits, notesWaiting, outputs, user } from "../db/schema.ts";
 import { findHappenings, type Found } from "./find.ts";
 import { noteText } from "./notes.ts";
 import { checkPlace, readPlaces, receiversOf } from "./places.ts";
+import { changeRoutine, routineRoutes } from "./routine-routes.ts";
+import { MODULE } from "./routine-run.ts";
+import { readRoutine, readVersion, type routineVersion } from "./routine.ts";
+import { routineSentence } from "./routine-words.ts";
 import { fromOld, readNames, readRule, STEPS, toColumns, type Row } from "./rules.ts";
 import { readAutomation } from "./run.ts";
 import { canName, changeTitle, draftNote, placeWords, questionFor, ruleSentence, type Names } from "./words.ts";
 
-const MOST = 50;
+export const MOST = 50;
 const TRY_DAYS = 30;
 const EXAMPLES = 5;
 /** Of one automation. Older ones go. */
 const KEEP_VERSIONS = 30;
-const audit = ({ db, actor, ipHash }: SignedIn<unknown, unknown>, action: string, id: string) => auditInsert(db, { actorId: actor.id, action, targetKind: "automation", targetId: id, result: "ok", ipHash });
-async function find(db: Db, id: string): Promise<Row> {
+export const audit = ({ db, actor, ipHash }: SignedIn<unknown, unknown>, action: string, id: string) => auditInsert(db, { actorId: actor.id, action, targetKind: "automation", targetId: id, result: "ok", ipHash });
+export async function find(db: Db, id: string): Promise<Row> {
   const [row] = await db.select().from(automations).where(eq(automations.id, id)).limit(1);
   if (!row) throw new AppError("not_found");
   return row;
@@ -45,8 +49,9 @@ async function checked(where: { env: Env; db: Db }, rule: Rule): Promise<Rule> {
 const sameAs = (columns: ReturnType<typeof toColumns>, id: string) => sql`exists (select 1 from automations where id <> ${id} and action_kind = ${STEPS} and trigger_kind = ${columns.triggerKind} and trigger_json ->> '$.days' is ${columns.triggerJson.days} and trigger_json ->> '$.move' is ${columns.triggerJson.move}
   and conditions_json = ${JSON.stringify(columns.conditionsJson)} and steps_json = ${JSON.stringify(columns.stepsJson)} and schedule_json is ${columns.scheduleJson && JSON.stringify(columns.scheduleJson)})`;
 const ofOne = (id: string) => eq(automationVersions.automationId, id);
-const saveVersion = (db: Db, id: string, rule: Rule, by: string | null) => db.insert(automationVersions).values({ id: newId(), automationId: id, version: sql`(select coalesce(max(version), 0) + 1 from automation_versions where automation_id = ${id})`, bodyJson: rule, changedBy: by });
-const dropWaiting = (db: Db, id: string) => [
+export const saveVersion = (db: Db, id: string, body: Rule | ReturnType<typeof routineVersion>, by: string | null) => db.insert(automationVersions).values({ id: newId(), automationId: id, version: sql`(select coalesce(max(version), 0) + 1 from automation_versions where automation_id = ${id})`, bodyJson: body, changedBy: by });
+export const dropVersions = (db: Db, id: string) => db.delete(automationVersions).where(and(ofOne(id), sql`${automationVersions.version} <= (select max(version) from automation_versions where automation_id = ${id}) - ${KEEP_VERSIONS}`));
+export const dropWaiting = (db: Db, id: string) => [
   db.update(automationWaits).set({ status: "dropped" }).where(and(eq(automationWaits.automationId, id), eq(automationWaits.status, "waiting"))),
   db.update(notesWaiting).set({ status: "dropped", text: "" }).where(and(eq(notesWaiting.automationId, id), eq(notesWaiting.status, "waiting"))),
 ];
@@ -55,6 +60,8 @@ const dropWaiting = (db: Db, id: string) => [
 async function change(ctx: SignedIn<unknown, unknown>, id: string, asked: Rule, action: string): Promise<void> {
   const { db, actor, request } = ctx;
   const row = await find(db, id);
+  // A rule and a routine are two things, and neither becomes the other.
+  if (row.mode !== "rule") throw new AppError("not_found");
   const { currency } = await getWorkspace(db);
   const rule = await checked(ctx, asked), columns = toColumns(rule, originOf(request), currency);
   const old = readAutomation(row);
@@ -65,13 +72,14 @@ async function change(ctx: SignedIn<unknown, unknown>, id: string, asked: Rule, 
     ...(old ? [saveVersion(db, id, fromOld(old, currency), row.createdBy)] : []),
     db.update(automations).set(columns).where(eq(automations.id, id)),
     saveVersion(db, id, rule, actor.id),
-    db.delete(automationVersions).where(and(ofOne(id), sql`${automationVersions.version} <= (select max(version) from automation_versions where automation_id = ${id}) - ${KEEP_VERSIONS}`)),
+    dropVersions(db, id),
     ...dropWaiting(db, id),
     audit(ctx, action, id),
   ]);
 }
 
 export const automationsRoutes: Route[] = [
+  ...routineRoutes,
   route({
     ...API.addAutomation,
     handler: async (ctx) => {
@@ -97,13 +105,18 @@ export const automationsRoutes: Route[] = [
         connectedChat(db).then((chats) => readNames(db, currency, chatNames(chats))),
       ]);
       // One that a newer version of Groundroot saved can't be read here, and isn't on offer.
-      return { versions: rows.flatMap(({ version, at, body, by }) => { const read = ruleShape.safeParse(body); return read.success ? [{ version, at: at.toISOString(), by, title: read.data.title, sentence: ruleSentence(read.data, names) }] : []; }) };
+      return { versions: rows.flatMap(({ version, at, body, by }): Returns<"automationVersions">["versions"] => {
+        const routine = readVersion(body), rule = routine ? null : ruleShape.safeParse(body).data, when = { version, at: at.toISOString(), by };
+        return routine ? [{ ...when, title: routine.title, sentence: routineSentence(routine, names), instruction: routine.instruction }] : rule ? [{ ...when, title: rule.title, sentence: ruleSentence(rule, names), instruction: null }] : [];
+      }) };
     },
   }),
   route({
     ...API.restoreAutomation,
     handler: async (ctx) => {
       const [row] = await ctx.db.select({ body: automationVersions.bodyJson }).from(automationVersions).where(and(ofOne(ctx.params.id!), sql`${automationVersions.version} = ${Number(ctx.params.version)}`));
+      const routine = readVersion(row?.body);
+      if (routine) { await changeRoutine(ctx, ctx.params.id!, routine, "routine.restore"); return { ok: true as const }; }
       const read = ruleShape.safeParse(row?.body);
       if (!read.success) throw new AppError("not_found");
       await change(ctx, ctx.params.id!, read.data, "automation.restore");
@@ -142,7 +155,7 @@ export const automationsRoutes: Route[] = [
       const { db, params, body: { on }, request } = ctx;
       const id = params.id!;
       const row = await find(db, id);
-      if (on && !readRule(row) && !readAutomation(row)) throw new AppError("automation_newer");
+      if (on && !readRule(row) && !readRoutine(row) && !readAutomation(row)) throw new AppError("automation_newer");
       await changeIf(db, { no_access: mayEdit(db, personOf(ctx)) }, [
         // Saved again only if it really changes, because it acts on what happens after this moment.
         db.update(automations).set({ enabled: on, ...(on && { triggerJson: { ...(row.triggerJson as object), origin: originOf(request) } }) }).where(sql`${automations.id} = ${id} and ${automations.enabled} <> ${on ? 1 : 0}`),
@@ -169,7 +182,10 @@ export const automationsRoutes: Route[] = [
     handler: async (ctx) => {
       const { db, params } = ctx;
       await find(db, params.id!);
-      await changeIf(db, { no_access: mayEdit(db, personOf(ctx)) }, [db.delete(automations).where(eq(automations.id, params.id!)), audit(ctx, "automation.remove", params.id!)]);
+      await changeIf(db, { no_access: mayEdit(db, personOf(ctx)) }, [
+        // What its runs wrote goes with it.
+        db.delete(outputs).where(and(eq(outputs.module, MODULE), eq(outputs.subjectRef, `automation:${params.id!}`))),
+        db.delete(automations).where(eq(automations.id, params.id!)), audit(ctx, "automation.remove", params.id!)]);
       return { ok: true as const };
     },
   }),

@@ -13,5 +13,5 @@ export const usePage = (): Page => use(PageContext)!;
 export function useNames(): Names {
   const { body: { lists, currency } } = usePage(), { workspace: { chat } } = useSignedIn();
   const called = (rows: readonly { id: string; name: string }[]) => (id: string) => rows.find((one) => one.id === id)?.name ?? "";
-  return { currency, chat: chatNames(chat), stage: called(lists.stages), pipeline: called(lists.pipelines), owner: called(lists.owners), person: called(lists.people) };
+  return { currency, chat: chatNames(chat), stage: called(lists.stages), pipeline: called(lists.pipelines), owner: called(lists.owners), person: called(lists.people), tool: called(lists.tools) };
 }

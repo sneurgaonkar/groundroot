@@ -40,9 +40,8 @@ const DEAL_STEPS = ["note", "question", "draft"] as const;
  * picks, and what it starts with. `later`: does it make sense to ask after some days whether it is still true? `does`: the steps that fit.
  * A question never leads to another question, and nothing here is set off by what an automation did.
  *
- * Places for what comes next, each with its reading in src/automations/find.ts:
+ * A place for what comes next, with its reading in src/automations/find.ts:
  * - renewal_near (#109): a contract ends in `days` days, from companies.renews_on. about: "company", later: true.
- * - after_sync (#147, part 4): a tool was read.
  */
 export const EVENTS = {
   deal_quiet: { about: "deal", days: 14, later: true, does: DEAL_STEPS },
@@ -105,7 +104,7 @@ export type Step = z.output<typeof step>;
 export type NoteStep = Extract<Step, { do: "note" }>;
 export const MOST_CONDITIONS = 5, MOST_STEPS = 3;
 
-/** One automation that runs in code. A routine, which asks the AI, will be a second kind beside it (`automations.mode`). */
+/** One automation that runs in code. A routine, which asks the AI, is the second kind beside it: see ./routines.ts. */
 export const rule = z.object({
   title: z.string().trim().min(1, "Give it a name.").max(80, "Keep the name under 80 characters."),
   when: z.enum(WHENS),
@@ -141,7 +140,7 @@ export const automationsApi = {
   changeAutomation: { method: "POST", path: "/api/automations/:id/rule", access: EDITORS, body: rule, returns: ok },
   switchAutomation: { method: "POST", path: "/api/automations/:id", access: EDITORS, body: z.object({ on: z.boolean() }), returns: ok },
   removeAutomation: { method: "DELETE", path: "/api/automations/:id", access: EDITORS, returns: ok },
-  automationVersions: { method: "GET", path: "/api/automations/:id/versions", access: EDITORS, returns: z.object({ versions: z.array(z.object({ version: z.number(), at: z.iso.datetime(), by: z.string().nullable(), title: z.string(), sentence: z.string() })) }) },
+  automationVersions: { method: "GET", path: "/api/automations/:id/versions", access: EDITORS, returns: z.object({ versions: z.array(z.object({ version: z.number(), at: z.iso.datetime(), by: z.string().nullable(), title: z.string(), sentence: z.string(), /** Of a routine. */ instruction: z.string().nullable() })) }) },
   /** An earlier version becomes the newest one. */
   restoreAutomation: { method: "POST", path: "/api/automations/:id/versions/:version", access: EDITORS, returns: ok },
   /** For oneself only. */

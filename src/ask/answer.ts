@@ -167,10 +167,10 @@ async function blankAnswer({ db, now }: AskContext, question: string): Promise<A
 export const sampleLoaded = async (db: Db): Promise<boolean> => (await db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1)).length > 0;
 
 /** Runs the lookups. The answer it gives is already complete, only without prose. */
-async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null): Promise<{ answer: Answer; gathered: Gathered | null }> {
+async function collect(ctx: AskContext, blank: Answer, lookups: readonly Lookup[], missing: Missing | null, known: readonly Found[] = []): Promise<{ answer: Answer; gathered: Gathered | null }> {
   const chosen = joinLookups(ctx, lookups.slice(0, MAX_LOOKUPS));
   const inner = { env: ctx.env, db: ctx.db, workspace: ctx.workspace, now: ctx.now, role: ctx.role, doors: ctx.doors ?? realDoors, ownNames: manyTimes(ctx, chosen), withoutCrmText: ctx.withoutCrmText };
-  const found: Found[] = [];
+  const found: Found[] = [...known];
   for (const lookup of chosen) found.push(await look(inner, lookup));
   const gathered = gather(found);
   const pages = [...gathered.sources.values()].some((source) => source.link) ? await inner.doors.openPages(ctx.db, ctx.role) : [];
@@ -204,8 +204,30 @@ function withLines(answer: Answer, kind: "answer" | "plain", sentences: readonly
   return { ...answer, kind, lines, sources: [...known].filter(([id]) => used.has(id)).map(([id, source]) => ({ id, ...source })) };
 }
 
+/** Who writes, and how. Ask does unless someone else says so. */
+export type Writer = { job: "ask.write" | "automations.write"; module: string; instruction: (sources: Gathered["sources"]) => Promise<string> };
+const askWriter = (db: Db): Writer => ({ job: "ask.write", module: MODULE, instruction: async (sources) => `${await recipeOf(db, MODULE)}\n${WRITE_RULES}${[...sources.values()].some((source) => source.crm) ? CRM_WRITE : ""}` });
+
+/**
+ * For a routine: lookups that were chosen before, and then the same way as in Ask. Code counts, the AI writes around the IDs, the
+ * verifier checks, and code fills in. `known` is what set it off. Without the AI's words it is what code found, line by line.
+ */
+export async function answerTask(ctx: AskContext, task: string, lookups: readonly Lookup[], known: readonly Found[], missing: Missing | null, writer: Writer): Promise<Answer> {
+  const blank = await blankAnswer(ctx, task);
+  const { answer, gathered } = await collect(ctx, blank, lookups, missing, known);
+  if (!gathered) return answer;
+  try {
+    const lines = await write(ctx, ctx.ask ?? askModel, task, gathered, writer);
+    if (Array.isArray(lines)) return withLines(answer, "answer", lines, gathered);
+    return { ...blank, kind: "not_found", lines: [[plainText(NOT_FOUND)]], next: MISSING_TEXT[lines.missing ?? "other"], notes: answer.notes };
+  } catch (error) {
+    if (error instanceof AppError && ["ai_off", "ai_limit", "ai_unavailable", "ai_unreadable"].includes(error.code)) return answer;
+    throw error;
+  }
+}
+
 /** Sentences, or what is missing if the AI finds that these rows are about something else than the question. */
-async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes, sources, from, textFacts }: Gathered): Promise<string[] | { missing: Missing | null }> {
+async function write(ctx: AskContext, ask: AskModel, question: string, { packet, grades, notes, sources, from, textFacts }: Gathered, writer = askWriter(ctx.db)): Promise<string[] | { missing: Missing | null }> {
   const material = {
     question,
     packet: {
@@ -233,7 +255,7 @@ async function write(ctx: AskContext, ask: AskModel, question: string, { packet,
     });
     if (sentences.flatMap(idsIn).length > 30) check.addIssue({ code: "custom", message: "That is too much. Pick what answers the question." });
   });
-  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: "ask.write", module: MODULE, instruction: `${await recipeOf(ctx.db, MODULE)}\n${WRITE_RULES}${[...sources.values()].some((source) => source.crm) ? CRM_WRITE : ""}`, material, schema });
+  const written = await ask({ env: ctx.env, db: ctx.db, now: ctx.now, timeoutMs: ctx.timeoutMs }, { job: writer.job, module: writer.module, instruction: await writer.instruction(sources), material, schema });
   return written.answered === "none" ? { missing: written.missing } : written.sentences;
 }
 

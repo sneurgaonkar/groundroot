@@ -20,6 +20,7 @@ import { cleanupActions } from "../core/api/cleanup.ts";
 import { copyOutActions } from "../core/api/copy-out.ts";
 import { learnActions } from "../core/api/learn.ts";
 import { automationsActions } from "../core/api/automations.ts";
+import { routinesActions } from "../core/api/routines.ts";
 import { assistantActions } from "../core/api/assistant.ts";
 import { askActions } from "../core/api/ask.ts";
 import { syncingActions } from "../core/api/syncing.ts";
@@ -47,6 +48,7 @@ export const ACTIONS: Record<string, [done: string, tried: string]> = {
   ...copyOutActions,
   ...learnActions,
   ...automationsActions,
+  ...routinesActions,
   ...assistantActions,
   ...askActions,
   ...opsActions,
