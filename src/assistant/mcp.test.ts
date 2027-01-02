@@ -11,7 +11,7 @@ async function start(): Promise<string> {
   await switchOn(owner);
   return makeKey(owner);
 }
-const NAMES = ["list_metrics", "read_metric", "search_facts", "search_quotes", "find_company", "list_changes", "find_page", "read_weekly_review"];
+const NAMES = ["list_metrics", "read_metric", "search_facts", "search_quotes", "find_company", "list_changes", "find_page", "read_weekly_review", "read_report", "list_campaigns", "list_signals", "read_meeting_briefs"];
 const META = "io.modelcontextprotocol/";
 
 test("the newest revision: discover, list and call, without a handshake", async () => {

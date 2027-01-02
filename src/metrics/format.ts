@@ -35,3 +35,11 @@ export function readMoney(typed: string, currency: string): number | null {
   const minor = Number(match[1]!.replaceAll(",", "") + (match[2] ?? "").slice(0, digits).padEnd(digits, "0"));
   return Number.isSafeInteger(minor) ? minor : null;
 }
+
+const many = (count: number, one: string): string => `${new Intl.NumberFormat(US).format(count)} ${count === 1 ? one : `${one}s`}`;
+/** Less than an hour is said in minutes. */
+const hours = (value: number): string => { const minutes = Math.round(value * 60); return minutes < 60 ? many(minutes, "minute") : many(Math.round(value * 10) / 10, "hour"); };
+/** One number of a report. "–" if nobody knows it. */
+export const formatCell = (value: number | null, unit: Unit | "days" | "hours" | "place" | "change", currency: string | null): string =>
+  value === null ? "–" : unit === "days" ? many(value, "day") : unit === "hours" ? hours(value) : unit === "place" ? value.toFixed(1)
+    : unit === "change" ? `${value > 0 ? "+" : ""}${formatValue(value, "count", null)}` : formatValue(value, unit, currency);

@@ -83,7 +83,7 @@ describe.each(ROLES)("a page with a lowest role, as %s", (role) => {
   test("Ask and an assistant don't name it", async () => {
     const ctx = { env, db, workspace: await getWorkspace(db), role, now: NOW, doors, ask: (async () => ({ refuse: null, missing: "other", lookups: [] })) as AskModel };
     const asked = JSON.stringify(await answerQuestion(ctx, "Which page shows the quarterly cash for the board?"));
-    const told = (await assistantServer({ ...ctx, origin: ORIGIN }).call("find_page", { text: "quarterly cash for the board" }))!.text;
+    const told = (await assistantServer({ ...ctx, personId: "someone", origin: ORIGIN }).call("find_page", { text: "quarterly cash for the board" }))!.text;
     for (const said of [asked, told]) {
       expect(said.includes("/m/money/runway")).toBe(role === "owner");
       for (const name of hidden) expect(said).not.toMatch(new RegExp(name, "i"));

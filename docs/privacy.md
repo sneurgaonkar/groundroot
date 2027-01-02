@@ -159,7 +159,7 @@ To switch the AI off, see [Ask](ask.md#the-spending-limit).
 
 ### Your own assistant
 
-An owner can let people connect an assistant of their own, such as Claude or Cursor. It's off until then. The company behind that assistant, such as Anthropic, then sees everything the person asks it for: numbers, approved facts, customer quotes with the company's name, a company's deals, logged changes, and the approved weekly review. The person's own agreement with that company applies, not Cloudflare's.
+An owner can let people connect an assistant of their own, such as Claude or Cursor. It's off until then. The company behind that assistant, such as Anthropic, then sees everything the person asks it for: numbers, approved facts, customer quotes with the company's name, a company's deals, logged changes, reports, campaigns with their goals and results, changes on watched pages that someone shared, the approved weekly review and, for owners and editors, what a meeting brief says without its guests. The person's own agreement with that company applies, not Cloudflare's.
 
 Never sent: contact records, emails and phone numbers, what was written in your CRM, whole transcripts, drafts, keys, or data that the person's role can't see. Names of people that we know are taken out of a quote when it is made. One that we missed, or that stands in an older quote, is sent with it. Forgetting a person here doesn't reach what an assistant has already read.
 

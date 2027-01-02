@@ -110,7 +110,7 @@ export const assistantRoutes: Route[] = [
       await takeTry(db, `key-address:${ipHash}`, PER_ADDRESS);
       if (!(await switchedOn(db))) throw new AppError("assistant_off");
       await noteUse(db, actor.sessionId);
-      const server = assistantServer({ env, db, workspace: await getWorkspace(db), role: actor.role, now: new Date(), origin: originOf(request) });
+      const server = assistantServer({ env, db, workspace: await getWorkspace(db), role: actor.role, personId: actor.id, now: new Date(), origin: originOf(request) });
       const { status, body: answer } = await answerMessage(body, request.headers, server);
       return answer === null ? new Response(null, { status }) : Response.json(answer, { status });
     },

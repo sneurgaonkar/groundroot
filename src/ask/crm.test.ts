@@ -136,7 +136,7 @@ test("it stands beside what customers said on calls, a period counts, and a topi
 test("an AI assistant doesn't get it: an owner turned it on for Ask only", async () => {
   await write("They want the contract to start in May.");
   const tool = TOOLS.find(({ name }) => name === "search_quotes")!;
-  const answer = await tool.run({ env: plain, db, workspace: space, role: "owner", now: TUESDAY, doors: realDoors, origin: "https://hub.example" }, { words: ["contract"] } as never);
+  const answer = await tool.run({ env: plain, db, workspace: space, role: "owner", now: TUESDAY, doors: realDoors, personId: "someone", origin: "https://hub.example" }, { words: ["contract"] } as never);
   expect(JSON.stringify(answer)).not.toMatch(/start in May|CRM/);
 });
 

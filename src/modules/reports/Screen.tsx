@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
-import { formatValue } from "../../metrics/format.ts";
+import { formatCell } from "../../metrics/format.ts";
 import { call } from "../../web/api.ts";
 import { Behinds, Detail, List } from "../../web/behind.tsx";
-import { days, number, plural, when } from "../../web/format.ts";
+import { days, when } from "../../web/format.ts";
 import { Button, Empty, ErrorNote, Section, Tag } from "../../web/parts.tsx";
 import { useSignedIn } from "../../web/session.tsx";
 import { Targets, useOpensBrain } from "../../web/targets.tsx";
@@ -21,7 +21,6 @@ type Saved = Omit<Extract<Body, { report: object }>, "page">;
 type Report = Saved["report"];
 type Opens = Report["numbers"][number]["opens"];
 type Table = Report["tables"][number];
-type Unit = Table["columns"][number]["unit"];
 
 const TITLES = { website: "Website", paid: "Paid media", email: "Email", search: "Search", content: "Content", assistants: "AI assistants", pipeline: "Pipeline", funnel: "Funnel", signups: "Signups", events: "Product events" } as const;
 const ONE_EACH = "One row for each email, with its own rate. Large emails weigh more in the number above.";
@@ -30,11 +29,6 @@ const ABOUT_ROWS: Record<string, string> = { win_rate: "Every deal won or lost i
 /** Someone else may be making the new copy. After this many looks the button is there for it. */
 const LOOKS = 6, LOOK_AGAIN_MS = 10_000;
 
-/** Less than an hour is said in minutes. */
-const hours = (value: number): string => { const minutes = Math.round(value * 60); return minutes < 60 ? plural(minutes, "minute") : `${number(Math.round(value * 10) / 10)} ${Math.round(value * 10) === 10 ? "hour" : "hours"}`; };
-const write = (value: number | null, unit: Unit, currency: string | null): string =>
-  value === null ? "–" : unit === "days" ? `${number(value)} ${value === 1 ? "day" : "days"}` : unit === "hours" ? hours(value) : unit === "place" ? value.toFixed(1)
-    : unit === "change" ? `${value > 0 ? "+" : ""}${formatValue(value, "count", null)}` : formatValue(value, unit, currency);
 /** Every report covers whole weeks, and is put next to as many days before. */
 const lengthOf = ({ from, to }: Report["period"]): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
@@ -127,9 +121,9 @@ function Headline({ one, before, to }: { one: Report["numbers"][number]; before:
   return (
     <article className={unusual ? "card unusual" : "card"}>
       <h2 className="card-title">{one.value === null ? one.title : <Link to={to}>{one.title}</Link>}</h2>
-      {one.value === null ? <p className="card-none">Not known</p> : <p className="card-value">{write(one.value, one.unit, one.currency)}</p>}
+      {one.value === null ? <p className="card-none">Not known</p> : <p className="card-value">{formatCell(one.value, one.unit, one.currency)}</p>}
       <Against state={one.value === null ? "unknown" : one.state}>{one.value === null ? one.notes[0] ?? one.say : one.say}</Against>
-      <p className="muted">{one.before === null ? `Not known for ${before}.` : `${write(one.before, one.unit, one.currency)} in ${before}.`}</p>
+      <p className="muted">{one.before === null ? `Not known for ${before}.` : `${formatCell(one.before, one.unit, one.currency)} in ${before}.`}</p>
       {(one.sample || one.late || (!one.complete && one.value !== null)) && <p className="actions">{one.sample && <Tag>Sample</Tag>}{one.late && <Tag tone="warn">Late</Tag>}{!one.complete && one.value !== null && <Tag>Not complete</Tag>}</p>}
     </article>
   );
@@ -148,7 +142,7 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
               {bars && <td><svg className="bar" aria-hidden="true"><rect className="whole" x="0" y="8" height="8" rx="1" width={`${((row.values[0] ?? 0) / top) * 100}%`} /></svg></td>}
               {row.values.map((value, i) => {
                 const { unit, title: column } = columns[i]!, opens = row.opens[i];
-                const text = write(value, unit, currency);
+                const text = formatCell(value, unit, currency);
                 return <td key={column} className="num">{opens ? <Link to={address(back, opens)} aria-label={`${text}, ${row.label}, ${column}`}>{text}</Link> : text}</td>;
               })}
             </tr>
@@ -162,9 +156,9 @@ function Parts({ table: { title, rowTitle, columns, rows, bars }, currency, back
 const same = (a: Opens | null | undefined, b: Opens): boolean => !!a && a.show === b.show && a.part === b.part && a.from === b.from && a.to === b.to;
 /** What the page said this number was, and which part it is. */
 function lookUp({ numbers, tables, currency }: Report, opens: Opens): { value: string; part: string | null } | null {
-  for (const table of tables) for (const row of table.rows) for (const [i, one] of row.opens.entries()) if (same(one, opens)) return { value: write(row.values[i]!, table.columns[i]!.unit, currency), part: row.label };
+  for (const table of tables) for (const row of table.rows) for (const [i, one] of row.opens.entries()) if (same(one, opens)) return { value: formatCell(row.values[i]!, table.columns[i]!.unit, currency), part: row.label };
   const number = numbers.find((one) => same(one.opens, opens));
-  return number ? { value: write(number.value, number.unit, number.currency), part: null } : null;
+  return number ? { value: formatCell(number.value, number.unit, number.currency), part: null } : null;
 }
 
 function Behind({ report, opens, back }: { report: Report; opens: Opens; back: string }) {

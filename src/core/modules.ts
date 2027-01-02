@@ -104,34 +104,38 @@ function viewOf({ name, pages = [] }: ModuleManifest, role: Role, views: View[])
   return view && { ...view, pages: view.pages.filter((page) => pages.some((one) => one.name === page.name && reaches(role, one))) };
 }
 
-export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
-  /** The module's own page, or one of its others. Both answer in the same way. */
-  const open = async ({ db, env, actor, params, query }: SignedIn<undefined, Record<string, string>>): Promise<z.output<typeof modulePage>> => {
-    const { manifest, job, output } = find(list, params.name);
-    // The same answer as for a page that doesn't exist. "You may not" would say that it does.
-    if (!manifest.roles.includes(actor.role) || (params.page !== undefined && !manifest.pages?.some((page) => page.name === params.page && reaches(actor.role, page)))) throw new AppError("not_found");
-    const [views, [settings], [sample]] = await Promise.all([
-      listModules(db, "owner", list), db.select().from(workspace).limit(1), db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1),
-    ]);
-    const view = viewOf(manifest, actor.role, views);
-    if (!view || !settings) throw new AppError("not_found");
-    if (!view.enabled) throw new AppError("module_off");
-    const found = params.page === undefined ? undefined : view.pages.find((page) => page.name === params.page);
-    // Its switch in Settings is off, so nobody has this page.
-    if (params.page !== undefined && !found) throw new AppError("not_found");
-    const page = { module: view, ...(found && { page: found }), sample: sample !== undefined };
-    const { needs, reads, dataReady } = found ?? view;
-    if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
+export type PageAsk = Pick<SignedIn, "db" | "env"> & { role: Role; personId: string; now: Date; query: Readonly<Record<string, string>> };
 
-    const now = new Date();
-    const [{ asOf, late }, read] = await Promise.all([
-      job.synced === false ? { asOf: null, late: false } : freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now),
-      job.read({ db, env, now, workspace: settings, role: actor.role, query, personId: actor.id, ...(found && { page: found.name }) }),
-    ]);
-    const body = output.safeParse(read);
-    if (!body.success) throw new AppError("module_output");
-    return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
-  };
+/** The module's own page, or one of its others. Screens and the person's own assistant both read through here, so what someone can't open is closed in both. */
+export async function readPage(list: readonly LoadedModule[], name: string | undefined, sub: string | undefined, { db, env, role, personId, now, query }: PageAsk): Promise<z.output<typeof modulePage>> {
+  const { manifest, job, output } = find(list, name);
+  // The same answer as for a page that doesn't exist. "You may not" would say that it does.
+  if (!manifest.roles.includes(role) || (sub !== undefined && !manifest.pages?.some((page) => page.name === sub && reaches(role, page)))) throw new AppError("not_found");
+  const [views, [settings], [sample]] = await Promise.all([
+    listModules(db, "owner", list), db.select().from(workspace).limit(1), db.select({ id: sources.id }).from(sources).where(eq(sources.route, "sample")).limit(1),
+  ]);
+  const view = viewOf(manifest, role, views);
+  if (!view || !settings) throw new AppError("not_found");
+  if (!view.enabled) throw new AppError("module_off");
+  const found = sub === undefined ? undefined : view.pages.find((page) => page.name === sub);
+  // Its switch in Settings is off, so nobody has this page.
+  if (sub !== undefined && !found) throw new AppError("not_found");
+  const page = { module: view, ...(found && { page: found }), sample: sample !== undefined };
+  const { needs, reads, dataReady } = found ?? view;
+  if (!dataReady) return { ...page, state: "needs_data", asOf: null, body: null };
+
+  const [{ asOf, late }, read] = await Promise.all([
+    job.synced === false ? { asOf: null, late: false } : freshness(db, DATA_KINDS.filter((kind) => needs.includes(kind) || reads.includes(kind)), now),
+    job.read({ db, env, now, workspace: settings, role, query, personId, ...(found && { page: found.name }) }),
+  ]);
+  const body = output.safeParse(read);
+  if (!body.success) throw new AppError("module_output");
+  return { ...page, state: late ? "late" : "ready", asOf, body: body.data };
+}
+
+export function buildModuleRoutes(list: readonly LoadedModule[]): Route[] {
+  const open = ({ db, env, actor, params, query }: SignedIn<undefined, Record<string, string>>) =>
+    readPage(list, params.name, params.page, { db, env, role: actor.role, personId: actor.id, now: new Date(), query });
   return [
     route({ ...API.module, handler: open }),
     route({ ...API.subPage, handler: open }),
