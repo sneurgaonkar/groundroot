@@ -10,7 +10,7 @@ import { collect, expectShape } from "../records.ts";
 import { companyRecord, contactRecord, dealRecord, type Connector, type ContactRecord, type ObjectName, type Page } from "../types.ts";
 import { activityReads, type ActivityPath } from "./activity.ts";
 import { formsPage, ownersPage, pipelinesOf, pipelinesPage } from "./lists.ts";
-import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, refOf, toCompany, toContact, toDeal, type DealContext } from "./map.ts";
+import { COMPANY_FIELDS, CONTACT_FIELDS, DEAL_FIELDS, DEAL_HISTORY, peopleIn, refOf, roleOf, toCompany, toContact, toDeal, type DealContext } from "./map.ts";
 
 export type HubspotObject = "companies" | "contacts" | "deals";
 export type ListQuery = { limit: number; after?: string; properties: string[]; propertiesWithHistory?: string[]; associations?: string[] };
@@ -23,6 +23,8 @@ export type HubspotApi = {
   newContacts(question: object): Promise<unknown>;
   /** All pipelines for deals with their stages. */
   pipelines(): Promise<unknown>;
+  /** The buying role of these contacts, and nothing else of them. */
+  roles(ids: readonly string[]): Promise<unknown>;
   owners(query: Record<string, string>): Promise<unknown>;
   forms(query: Record<string, string>): Promise<unknown>;
   /** A search in one kind of activity. The question names the fields it wants. */
@@ -51,12 +53,21 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
     throw error;
   }));
 
-  async function page<T>(object: HubspotObject, position: string | null, query: Omit<ListQuery, "after">, schema: z.ZodType<T>, make: (item: unknown) => object | null): Promise<Page<T>> {
+  async function page<T>(object: HubspotObject, position: string | null, query: Omit<ListQuery, "after">, schema: z.ZodType<T>, prepare: (items: readonly unknown[]) => Promise<(item: unknown) => object | null>): Promise<Page<T>> {
     const answer = expectShape(list, await api.list(object, position ? { ...query, after: position } : query));
     const next = answer.paging?.next?.after ?? null;
     // The same place again would never end.
     if (next !== null && next === position) throw new AppError("tool_bad_answer");
-    return { ...collect(answer.results, schema, make, refOf), next };
+    return { ...collect(answer.results, schema, await prepare(answer.results), refOf), next };
+  }
+
+  async function rolesOf(ids: readonly string[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    for (let at = 0; at < ids.length; at += PAGE) {
+      const { results } = expectShape(list, await api.roles(ids.slice(at, at + PAGE)));
+      for (const one of results) { const role = roleOf(one); if (role) found.set(...role); }
+    }
+    return found;
   }
 
   /** As with activity, the next ones are asked for by their ID, which only grows. So a new contact can't move the pages. */
@@ -73,11 +84,11 @@ export function hubspotReads(db: Db, api: HubspotApi): Connector["read"] {
   }
 
   const reads = {
-    "companies.page": ({ position }: { position: string | null }) => page("companies", position, { limit: PAGE, properties: COMPANY_FIELDS }, companyRecord, toCompany),
-    "contacts.page": ({ position, createdSince }: { position: string | null; createdSince?: string }) => createdSince ? newContacts(position, createdSince) : page("contacts", position, { limit: PAGE, properties: CONTACT_FIELDS }, contactRecord, toContact),
+    "companies.page": ({ position }: { position: string | null }) => page("companies", position, { limit: PAGE, properties: COMPANY_FIELDS }, companyRecord, async () => toCompany),
+    "contacts.page": ({ position, createdSince }: { position: string | null; createdSince?: string }) => createdSince ? newContacts(position, createdSince) : page("contacts", position, { limit: PAGE, properties: CONTACT_FIELDS }, contactRecord, async () => toContact),
     "deals.page": async ({ position }: { position: string | null }) => {
       const about = await dealContext();
-      return page("deals", position, { limit: PAGE_WITH_HISTORY, properties: DEAL_FIELDS, propertiesWithHistory: DEAL_HISTORY, associations: ["companies"] }, dealRecord, (item) => toDeal(item, about));
+      return page("deals", position, { limit: PAGE_WITH_HISTORY, properties: DEAL_FIELDS, propertiesWithHistory: DEAL_HISTORY, associations: ["companies", "contacts"] }, dealRecord, async (items) => { const roles = await rolesOf(peopleIn(items)); return (item) => toDeal(item, about, roles); });
     },
     "pipelines.page": async () => pipelinesPage(await api.pipelines()),
     "owners.page": ({ position }: { position: string | null }) => ownersPage(api, position),

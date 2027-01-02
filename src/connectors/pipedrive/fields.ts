@@ -8,13 +8,20 @@ export const WANTED = {
   organizations: {
     segment: { names: ["segment", "customer segment"], types: WORDS },
     website: { names: ["website", "domain", "web site"], types: ["varchar", "varchar_auto", "text"] },
+    region: { names: ["region", "territory", "sales region"], types: WORDS },
+    contractStart: { names: ["contract start", "contract start date", "contract starts on", "customer since"], types: DAYS },
+    renewal: { names: ["renewal date", "renewal", "renews on", "contract end", "contract end date"], types: DAYS },
   },
   persons: {
     source: { names: ["lead source", "source", "original source"], types: WORDS },
     qualified: { names: ["qualified on", "qualified date", "date qualified", "qualified at"], types: DAYS },
     campaign: { names: ["campaign", "utm campaign"], types: WORDS },
   },
-  deals: { source: { names: ["deal source", "lead source", "source", "original source"], types: WORDS } },
+  deals: {
+    source: { names: ["deal source", "lead source", "source", "original source"], types: WORDS },
+    // Pipedrive has a place of its own for why a deal was lost, and none for why it was won.
+    wonReason: { names: ["won reason", "win reason", "closed won reason", "reason won"], types: WORDS },
+  },
 } as const;
 export type PipedriveObject = keyof typeof WANTED;
 

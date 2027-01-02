@@ -17,8 +17,8 @@ export const short = (start: string, n: number): string => sfId(start, n).slice(
 type Value = string | number | boolean | null;
 export type Records = Record<string, Record<string, Value>[]>;
 const MAIN = {
-  Account: ["Id", "Name", "Website", "NumberOfEmployees", "Industry"], Contact: ["Id", "Name", "Email", "AccountId", "LeadSource", "CreatedDate"],
-  Lead: ["Id", "Name", "Email", "LeadSource", "CreatedDate", "IsConverted", "ConvertedDate", "ConvertedContactId"],
+  Account: ["Id", "Name", "Website", "NumberOfEmployees", "Industry", "OwnerId", "BillingCountry"], Contact: ["Id", "Name", "Email", "AccountId", "LeadSource", "CreatedDate", "Title", "OwnerId", "HasOptedOutOfEmail"],
+  Lead: ["Id", "Name", "Email", "LeadSource", "CreatedDate", "IsConverted", "ConvertedDate", "ConvertedContactId", "Title", "OwnerId", "HasOptedOutOfEmail"],
   Opportunity: ["Id", "Name", "StageName", "Amount", "CloseDate", "AccountId", "OwnerId", "LeadSource", "CreatedDate", "IsClosed", "IsWon"],
 } as Record<string, string[]>;
 const DEFAULTS: Record<string, Record<string, Value>> = { Lead: { IsConverted: false }, Task: { IsRecurrence: false, IsClosed: true }, Event: { IsChild: false, IsPrivate: false, IsRecurrence: false, IsAllDayEvent: false }, User: { UserType: "Standard" }, EmailMessage: { Status: "3" } };

@@ -4,10 +4,10 @@ import { z } from "zod";
 import { localDay } from "../../core/dates.ts";
 import { channelFrom, channelOf } from "../channels.ts";
 import { minorUnits } from "../money.ts";
-import { instantText, shortText } from "../records.ts";
+import { countryName, instantText, shortOrUnknown, shortText } from "../records.ts";
 import type { DealChange } from "../types.ts";
 
-export const COMPANY_FIELDS = ["name", "domain", "numberofemployees", "industry"];
+export const COMPANY_FIELDS = ["name", "domain", "numberofemployees", "industry", "hubspot_owner_id", "country"];
 export const CONTACT_FIELDS = [
   "firstname", "lastname", "email", "associatedcompanyid", "createdate",
   // The day sales accepted the contact. The first is older and being retired:
@@ -17,11 +17,14 @@ export const CONTACT_FIELDS = [
   "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2", "hs_object_source",
   // A merged contact gets a new ID, and this lists every ID it had before.
   "hs_merged_object_ids",
+  "jobtitle", "hubspot_owner_id", "hs_email_optout",
 ];
 export const DEAL_FIELDS = [
   "dealname", "dealstage", "pipeline", "hubspot_owner_id", "amount", "deal_currency_code", "createdate", "closedate", "hs_is_closed", "hs_is_closed_won",
-  "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2",
+  "hs_analytics_source", "hs_analytics_source_data_1", "hs_analytics_source_data_2", "closed_lost_reason", "closed_won_reason",
 ];
+/** HubSpot keeps the buying role on the contact, and not on its link to a deal. */
+export const ROLE_FIELD = "hs_buying_role";
 const HISTORY = { dealstage: "stage", amount: "amount", closedate: "close_date", hubspot_owner_id: "owner" } as const;
 export const DEAL_HISTORY = Object.keys(HISTORY) as (keyof typeof HISTORY)[];
 
@@ -32,12 +35,13 @@ const STAGES: Record<string, string> = {
 };
 
 const value = z.union([z.string(), z.number(), z.boolean()]).nullish();
+const linked = z.object({ results: z.array(z.object({ id: z.union([z.string(), z.number()]).transform(String), type: z.string().optional() })), paging: z.object({ next: z.unknown().optional() }).nullish() });
 const raw = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
   createdAt: value,
   properties: z.record(z.string(), value),
   propertiesWithHistory: z.record(z.string(), z.array(z.object({ value, timestamp: value }))).nullish(),
-  associations: z.object({ companies: z.object({ results: z.array(z.object({ id: z.union([z.string(), z.number()]).transform(String), type: z.string().optional() })) }).optional() }).nullish(),
+  associations: z.object({ companies: linked.optional(), contacts: linked.optional() }).nullish(),
 });
 
 export type DealContext = {
@@ -47,6 +51,15 @@ export type DealContext = {
   /** Stage names by ID. */
   stages: ReadonlyMap<string, string>;
 };
+/** The contacts of a deal, by ID. */
+const contactsOf = (item: z.output<typeof raw>): string[] => [...new Set(item.associations?.contacts?.results.map(({ id }) => id) ?? [])];
+/** Everyone who belongs to one of these deals. */
+export const peopleIn = (items: readonly unknown[]): string[] => [...new Set(items.flatMap((item) => { const one = raw.safeParse(item); return one.success ? contactsOf(one.data) : []; }))].filter((id) => /^\d{1,30}$/.test(id));
+/** The buying roles of a contact, such as "Decision maker, Budget holder". */
+export function roleOf(item: unknown): [id: string, role: string] | null {
+  const one = raw.safeParse(item), text = one.success ? shortText(one.data.properties[ROLE_FIELD]) : null;
+  return one.success && text ? [one.data.id, text.split(";").filter(Boolean).map((role) => readable(role.trim())).join(", ")] : null;
+}
 
 export function refOf(item: unknown): string | null {
   const id = z.object({ id: z.union([z.string(), z.number()]).transform(String) }).safeParse(item);
@@ -63,7 +76,8 @@ export function toCompany(item: unknown): object | null {
     externalId: parsed.data.id, name: shortText(p.name) ?? domain ?? "Unnamed company", domain,
     // Not worth losing a company over.
     employees: Number.isSafeInteger(employees) && employees >= 0 ? employees : null,
-    segment: readable(shortText(p.industry)),
+    segment: readable(shortText(p.industry)), ownerExternalId: shortOrUnknown(p.hubspot_owner_id),
+    region: p.country === undefined ? undefined : countryName(shortText(p.country)),
   };
 }
 
@@ -77,10 +91,12 @@ export function toContact(item: unknown): object | null {
     createdAt: instantText(p.createdate ?? createdAt), qualifiedAt: qualified.sort()[0] ?? null,
     ...sourceOf(p), createdByImport: p.hs_object_source === "IMPORT" || isImport(p),
     mergedFrom: String(p.hs_merged_object_ids ?? "").split(";").map((old) => old.trim()).filter((old) => /^\d{1,64}$/.test(old) && old !== id),
+    jobTitle: shortOrUnknown(p.jobtitle), ownerExternalId: shortOrUnknown(p.hubspot_owner_id), optedOut: p.hs_email_optout === undefined ? undefined : isTrue(p.hs_email_optout),
   };
 }
 
-export function toDeal(item: unknown, context: DealContext): object | null {
+/** `roles`: the buying role of each contact that has one. */
+export function toDeal(item: unknown, context: DealContext, roles: ReadonlyMap<string, string> = new Map()): object | null {
   const parsed = raw.safeParse(item);
   if (!parsed.success) return null;
   const { id, createdAt, properties: p, propertiesWithHistory, associations } = parsed.data;
@@ -110,6 +126,8 @@ export function toDeal(item: unknown, context: DealContext): object | null {
     ownerRef: null, ownerExternalId: shortText(p.hubspot_owner_id), stage: stageName(stage), stageExternalId: stage, pipelineExternalId: shortText(p.pipeline), amount: money(shortText(p.amount)), currency,
     createdAt: instantText(p.createdate ?? createdAt), closedAt: isClosed ? instantText(p.closedate) : null, closeDate: day(shortText(p.closedate)),
     source: sourceOf(p).source, isOpen: !isClosed, isWon,
+    closeReason: isClosed ? shortOrUnknown(isWon ? p.closed_won_reason : p.closed_lost_reason) : null,
+    people: contactsOf(parsed.data).map((contactExternalId) => ({ contactExternalId, role: roles.get(contactExternalId) ?? null })), ...(associations?.contacts?.paging?.next != null && { morePeople: true }),
     history: history ? history.sort((a, b) => (a.happenedAt < b.happenedAt ? -1 : a.happenedAt > b.happenedAt ? 1 : 0)) : null,
   };
 }

@@ -56,6 +56,10 @@ Some things have no fixed place in Pipedrive. Groundroot looks for custom fields
 | The source of a deal | Deal source, Lead source, Source, Original source, and else Pipedrive's own channel | Single option, multiple options or text |
 | The segment of an organization | Segment, Customer segment, and else Pipedrive's own industry | Single option, multiple options or text |
 | The website of an organization | Website, Domain, Web site, if Pipedrive's own website is empty | Text |
+| The region of an organization | Region, Territory, Sales region, and else the country of its address | Single option, multiple options or text |
+| The start of a contract | Contract start, Contract start date, Contract starts on, Customer since | Date |
+| The day a contract renews | Renewal date, Renewal, Renews on, Contract end, Contract end date | Date |
+| Why a deal was won | Won reason, Win reason, Closed won reason, Reason won. Why it was lost has a place of its own | Single option, multiple options or text |
 
 If a source, a campaign or the qualified day is missing, **Connections** says which numbers stay empty because of it. To add one, click your name in Pipedrive, then **Personal preferences**, **Data fields**. Or rename the one you have. Then press **Sync now**.
 

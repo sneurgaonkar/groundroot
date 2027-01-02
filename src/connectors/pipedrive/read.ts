@@ -4,7 +4,7 @@ import { AppError } from "../../core/errors.ts";
 import { getWorkspace } from "../../core/settings.ts";
 import type { Db } from "../../db/index.ts";
 import { owners } from "../../db/schema.ts";
-import { knownPast, withNewest, type KnownPast } from "../known.ts";
+import { knownLinks, knownPast, withNewest, type KnownPast } from "../known.ts";
 import { reader } from "../reader.ts";
 import { collect } from "../records.ts";
 import { stateOf } from "../status.ts";
@@ -13,7 +13,7 @@ import { activityReads } from "./activity.ts";
 import { NotThere, pipedriveApi, type PageOf, type Row, type Stage } from "./call.ts";
 import { findFields, standard, type Field } from "./fields.ts";
 import { idText } from "./ids.ts";
-import { refOf, stageNow, toCompany, toContact, toDeal, toHistory, toOwner, toPipeline, utc } from "./map.ts";
+import { refOf, stageNow, toCompany, toContact, toDeal, toHistory, toOwner, toPipeline, utc, type People } from "./map.ts";
 
 const PAGE = 500;
 /** Few are new in a day. */
@@ -24,6 +24,9 @@ const DEALS = 50;
 const MARGIN_MS = 10 * 60_000;
 /** Pipedrive notes the making of a deal and its first save a moment apart. */
 const AT_ONCE_MS = 2_000;
+const changedAt = (row: Row): number => Date.parse(utc(row.update_time) ?? utc(row.add_time) ?? "");
+/** Since we last read it. */
+const hasChanged = (row: Row, { readAt }: KnownPast): boolean => !(changedAt(row) < readAt.getTime() - MARGIN_MS);
 type Position = { position: string | null };
 
 export function pipedriveConnector(db: Db, settings: ConnectionSettings, sourceId = ""): Omit<Connector, "describeAccess"> {
@@ -54,22 +57,42 @@ export function pipedriveConnector(db: Db, settings: ConnectionSettings, sourceI
     const about = await space();
     const [all, stageList] = await needed(() => Promise.all([api.fields("deals"), api.stages()]));
     const fields = findFields("deals", all), channel = standard(all, "channel"), stages = new Map(stageList.map((one) => [String(one.id), one]));
+    const own = [fields.source, fields.wonReason];
     const lacks = fields.source || (channel && channel.options.size > 0) ? [] : ["deals_source"];
-    const page = await (archived ? ofArchive(() => api.records("deals/archived", DEALS, cursor, [fields.source])) : needed(() => api.records("deals", DEALS, cursor, [fields.source])));
+    const page = await (archived ? ofArchive(() => api.records("deals/archived", DEALS, cursor, own)) : needed(() => api.records("deals", DEALS, cursor, own)));
     if (!page) return { records: [], skipped: [], next: null, lacks: [...lacks, "deals_archived"] };
-    const rows = alive(page.rows), known = await knownPast(db, sourceId, rows.flatMap((one) => refOf(one) ?? []));
+    const rows = alive(page.rows), ids = rows.flatMap((one) => refOf(one) ?? []), [known, links] = await Promise.all([knownPast(db, sourceId, ids), knownLinks(db, sourceId, ids)]);
     let asked = 0;
     const pasts = new Map<Row, DealChange[]>();
     for (const row of rows) pasts.set(row, await pastOf(row, known.get(String(row.id)), stages));
+    const people = new Map<Row, People | undefined>();
+    let hidden = false;
+    for (const row of rows) people.set(row, await peopleOf(row, known.get(String(row.id)), links.get(String(row.id)) ?? 0));
     return {
-      ...collect(rows, dealRecord, (item) => toDeal(item, fields, channel, stages, about, pasts.get(item as Row)!), refOf), asked,
-      next: page.next ? `${archived ? "archived" : "open"}:${page.next}` : archived ? null : "archived:", lacks: [...lacks, ...(await ownersAreKnown(rows) ? [] : ["owners"])],
+      ...collect(rows, dealRecord, (item) => toDeal(item, fields, channel, stages, about, pasts.get(item as Row)!, people.get(item as Row)), refOf), asked,
+      next: page.next ? `${archived ? "archived" : "open"}:${page.next}` : archived ? null : "archived:", lacks: [...lacks, ...(await ownersAreKnown(rows) ? [] : ["owners"]), ...(hidden ? ["deals_people"] : [])],
     };
 
+    /** A deal names one person. Only for one with several is there a question more, and only if something about them can be new. */
+    async function peopleOf(row: Row, saved: KnownPast | undefined, linked: number): Promise<People | undefined> {
+      const main = idText(row.person_id), count = row.participants_count;
+      if (typeof count !== "number") return { ids: main ? [main] : [], more: true };
+      if (count <= (main ? 1 : 0)) return { ids: main ? [main] : [], more: false };
+      if (hidden || (saved && linked === count && !hasChanged(row, saved))) return undefined;
+      asked++;
+      try {
+        const found = await api.participants(String(row.id));
+        return found ? { ids: [...new Set([...(main ? [main] : []), ...found.ids.map(String)])], more: found.more } : undefined;
+      } catch (error) {
+        if (!(error instanceof MissingRight)) throw error;
+        hidden = true;
+        return undefined;
+      }
+    }
     /** Asks only if the deal changed since we last read it. Each answer counts against the company's limit for the day. */
     async function pastOf(row: Row, saved: KnownPast | undefined, stagesById: ReadonlyMap<string, Stage>): Promise<DealChange[]> {
-      const changed = Date.parse(utc(row.update_time) ?? utc(row.add_time) ?? "");
-      if (saved && changed < saved.readAt.getTime() - MARGIN_MS) return withNewest(saved.changes, { stage: stageNow(row, stagesById).ref, owner: idText(row.owner_id) });
+      const changed = changedAt(row);
+      if (saved && !hasChanged(row, saved)) return withNewest(saved.changes, { stage: stageNow(row, stagesById).ref, owner: idText(row.owner_id) });
       const isNew = changed - Date.parse(utc(row.add_time) ?? "") <= AT_ONCE_MS;
       if (isNew && row.status === "open") return toHistory(row, [], stagesById, about);
       asked++;
@@ -95,7 +118,7 @@ export function pipedriveConnector(db: Db, settings: ConnectionSettings, sourceI
     read: reader({
       "companies.page": async ({ position }) => {
         const all = await needed(() => api.fields("organizations")), fields = findFields("organizations", all), industry = standard(all, "industry");
-        const { rows, next } = await needed(() => api.records("organizations", PAGE, position, [fields.segment, fields.website]));
+        const { rows, next } = await needed(() => api.records("organizations", PAGE, position, [fields.segment, fields.website, fields.region, fields.contractStart, fields.renewal]));
         return { ...collect(alive(rows), companyRecord, (item) => toCompany(item, fields, industry), refOf), next };
       },
       "contacts.page": async ({ position, createdSince }: Position & { createdSince?: string }) => {

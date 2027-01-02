@@ -35,6 +35,8 @@ In Groundroot, press **Connect** beside HubSpot, paste the key and press **Conne
 
 **Did you make your key before owners were read?** It keeps working. Under HubSpot, **Your key can't read everything** says what is missing and which boxes to tick. In HubSpot, open **Development**, **Keys**, **Service keys**, click the key's name, press **Edit**, add the boxes and press **Update**. The key stays the same, so you paste nothing. Then press **Sync now** in Groundroot.
 
+Your key doesn't have to change for these, which come in since version 0.1.2: who owns a company or a contact, job titles, who unsubscribed from all email, the country of a company, why a deal was lost or won, and the contacts on a deal. Records from before get them with the next nightly sync. HubSpot keeps the buying role on the contact, so it is the same on all of their deals.
+
 You can rename a stage or move a deal to another pipeline in HubSpot. Groundroot knows each stage by HubSpot's own ID, so a new name isn't a change, and a deal keeps its whole history.
 
 ### Activity from HubSpot
@@ -76,6 +78,7 @@ To move to a different HubSpot account, disconnect first and choose **Delete it*
 - **A permission is missing?** Groundroot looks at each kind of record and each field before it connects, and names the one that is missing.
 - **View All Records** is the one it can't check. Without it, Salesforce leaves records out and doesn't say so, and your numbers are too low.
 - **One person counts once.** Salesforce keeps a converted lead next to the contact it became. Groundroot counts only the contact, from the day the lead came in. It counts as qualified on the day it was converted.
+- **Owners, titles, who opted out of email, the billing country and the contacts on an opportunity** come in too. If the user may not see one of these fields, everything else still comes in, and Connections says what is missing. Salesforce has no field of its own for why a deal was lost.
 - **Money** stays in the currency of each opportunity.
 - **Earlier owners** of an opportunity come in only if your company tracks that field, and only as far back as Salesforce keeps it. Otherwise a new owner shows from the next night on.
 - **Activity:** emails, calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Never what was written. Notes aren't offered, because Salesforce keeps most of them as files. Emails that Einstein Activity Capture shows aren't stored in Salesforce, so they can't come in either.
@@ -95,6 +98,7 @@ To move to a different Salesforce, disconnect first and choose **Delete it**. Ot
 - **Deals** are off in Attio until an admin switches them on. Without them, companies and leads come in, and Connections says what stays empty.
 - **Your own attributes:** a close date, a source, a campaign and the day someone was qualified have no fixed place in Attio. Groundroot looks for the names in [the guide](guide/attio.md#3-give-it-what-attio-has-no-place-for), and Connections says which it didn't find.
 - **Won and lost** come from the names of your stages.
+- **The people on a deal, job titles and the country of a company** come from Attio's own attributes. Attio has no buying roles. Who owns a company or a person, who opted out of email, and why a deal was lost come in if you have an attribute for it.
 - **People that Attio added by itself,** from a mailbox or a calendar, don't count as leads.
 - **Earlier values** of stage, owner, value and close date come in for every deal, with the day of each change.
 - **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and how it ended. Of a task not even the title, because Attio has only its text. Emails and notes don't come in.
@@ -115,6 +119,8 @@ To move to a different Attio workspace, disconnect first and choose **Delete it*
 - **Each user has only one token.** A new one stops every tool that uses the old one. So don't share the user with another tool.
 - **Won and lost** show as two more stages after your last one, because in Pipedrive a won deal stays where it was.
 - **Your own fields:** a source, a campaign and the day someone was qualified have no fixed place in Pipedrive. Groundroot looks for the names in [the guide](guide/pipedrive.md#4-give-it-what-pipedrive-has-no-place-for), and Connections says which it didn't find.
+- **The people on a deal** come in with it. A deal with more than one costs a question of its own, and only when something changed. Pipedrive has no buying roles.
+- **Job titles** come only if contact sync is on in Pipedrive, and **who unsubscribed** only if your company has Campaigns.
 - **Earlier values** of stage, status, owner, value and close date come in for every deal, with the day of each change. Pipedrive limits how much all your tools may ask in a day. With many deals, the first sync takes some nights.
 - **Activity:** calls, meetings and tasks, if an owner picks them under **Manage**, **Choose activity**. Only the title, when, with whom and the outcome. Emails and notes don't come in.
 - **New people** come in every few hours along with the activity, if an owner picked any. Everything else comes in at night.

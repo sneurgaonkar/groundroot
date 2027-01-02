@@ -11,7 +11,7 @@ export const settings: ConnectionSettings = { key: JSON.stringify({ host: HOST, 
 type Obj = Record<string, unknown>;
 export type Row = { id: number } & Obj;
 /** `past`: what the list of changes says about a deal, in any order. */
-export type DealRow = Row & { past?: Obj[] };
+export type DealRow = Row & { past?: Obj[]; /** The IDs of everyone on it. */ participants?: number[] };
 export type Field = { code: string; name: string; type: string; custom?: boolean; options?: { id: number; label: string }[] };
 export type World = { organizations: Row[]; persons: Row[]; deals: DealRow[]; archived: DealRow[]; activities: Row[]; users: Row[]; pipelines: Row[]; stages: Row[]; fields: { organizations: Field[]; persons: Field[]; deals: Field[]; activities: Field[] } };
 
@@ -42,12 +42,12 @@ export const STAGES: Row[] = [{ id: 11, name: "Lead in", order_nr: 1, pipeline_i
 export const USERS: Row[] = [{ id: 1, name: "Maya Lind", email: "maya@harborlane.example", active_flag: true, is_deleted: false }, { id: 2, name: "Jonas Reed", email: "jonas@harborlane.example", active_flag: false, is_deleted: false }];
 export const world = (own: Partial<World> = {}): World => ({ organizations: [], persons: [], deals: [], archived: [], activities: [], users: USERS, pipelines: PIPELINES, stages: STAGES, fields: WITH_ALL, ...own });
 
-export type Options = { wrongToken?: boolean; /** What the user may not see, as the end of a path. */ hidden?: string[]; /** The company that the token belongs to. */ company?: string; /** Instead of an answer to anything but the question whose token this is. */ instead?: (sent: Sent) => Response | Promise<Response> | undefined };
+export type Options = { wrongToken?: boolean; /** The fields that come only if they are named. `marketing_status` belongs to a product of its own. */ extras?: string[]; /** What the user may not see, as the end of a path. */ hidden?: string[]; /** The company that the token belongs to. */ company?: string; /** Instead of an answer to anything but the question whose token this is. */ instead?: (sent: Sent) => Response | Promise<Response> | undefined };
 export const refusal = (status: number): Response => json({ success: false, error: "Made up", error_info: "Made up", data: null, additional_data: null }, status);
 /** What comes from the guard in front of Pipedrive after too many requests. */
 export const guard = (): Response => new Response("<html>This error is produced by Cloudflare</html>", { status: 403, headers: { "content-type": "text/html" } });
 
-export function fakePipedrive(data: World, { wrongToken = false, hidden = [], company = "harborlane", instead }: Options = {}): (sent: Sent) => Response | Promise<Response> {
+export function fakePipedrive(data: World, { wrongToken = false, hidden = [], extras = ["participants_count"], company = "harborlane", instead }: Options = {}): (sent: Sent) => Response | Promise<Response> {
   return async (sent) => {
     const { method, path, url, headers } = sent, asked = url.searchParams;
     if (url.host !== HOST || method !== "GET") return refusal(404);
@@ -67,10 +67,15 @@ export function fakePipedrive(data: World, { wrongToken = false, hidden = [], co
     if (listed) {
       const ids = asked.get("ids")?.split(","), since = asked.get("updated_since"), wanted = asked.get("custom_fields")?.split(",");
       const rows = listed.filter((row) => (!ids || ids.includes(String(row.id))) && (!since || Date.parse(String(row.update_time ?? row.add_time)) >= Date.parse(since)) && (!asked.has("done") || row.done === true)).toSorted((a, b) => (asked.get("sort_by") === "add_time" ? Date.parse(String(b.add_time)) - Date.parse(String(a.add_time)) : a.id - b.id));
-      return reply(rows.map(({ past: _past, ...row }) => ({ ...row, custom_fields: Object.fromEntries(Object.entries((row.custom_fields ?? {}) as Obj).filter(([name]) => !wanted || wanted.includes(name))) })));
+      const extra = asked.get("include_fields");
+      // Where a company doesn't have a field, naming it is refused.
+      if (extra && !extras.includes(extra)) return refusal(400);
+      return reply(rows.map(({ past: _past, participants, marketing_status, ...row }) => ({ ...row, ...(what === "v2/activities" && { participants }), ...(extra === "participants_count" && { participants_count: (participants as number[] | undefined)?.length ?? (row.person_id ? 1 : 0) }), ...(extra === "marketing_status" && { marketing_status }), custom_fields: Object.fromEntries(Object.entries((row.custom_fields ?? {}) as Obj).filter(([name]) => !wanted || wanted.includes(name))) })));
     }
     const fields = { "v2/organizationFields": data.fields.organizations, "v2/personFields": data.fields.persons, "v2/dealFields": data.fields.deals, "v2/activityFields": data.fields.activities }[what];
     if (fields) return reply(fields.map((one) => ({ field_name: one.name, field_code: one.code, field_type: one.type, is_custom_field: one.custom ?? false, is_optional_response_field: false, options: one.options ?? null, subfields: null })));
+    const { participants } = [...data.deals, ...data.archived].find((one) => what === `v1/deals/${one.id}/participants`) ?? {};
+    if (participants) return json({ success: true, data: participants.map((value, i) => ({ id: i + 1, person_id: { value, name: "PLANTED name", email: [] } })), additional_data: { pagination: { start: 0, limit: 500, more_items_in_collection: false } } });
     const deal = [...data.deals, ...data.archived].find((one) => what === `v1/deals/${one.id}/changelog`);
     return deal ? reply(deal.past ?? []) : refusal(404);
   };

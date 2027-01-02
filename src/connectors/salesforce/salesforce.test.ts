@@ -147,6 +147,33 @@ describe("a permission that is missing", () => {
   });
 });
 
+describe("what is good to have", () => {
+  const records = {
+    Account: [{ Id: sfId("001", 1), Name: "Brightwave", OwnerId: sfId("005", 1), BillingCountry: "France" }],
+    Lead: [lead(1, { Title: "Buyer", OwnerId: sfId("00G", 1), HasOptedOutOfEmail: false })], Contact: [person(1, { Title: "Head of Finance", OwnerId: sfId("005", 1), HasOptedOutOfEmail: true })],
+    Opportunity: [deal(1), deal(2)],
+    OpportunityContactRole: [{ Id: sfId("00K", 1), OpportunityId: sfId("006", 1), ContactId: sfId("003", 1), Role: "Decision Maker" }, { Id: sfId("00K", 2), OpportunityId: sfId("006", 1), ContactId: sfId("003", 1), Role: "Influencer" }, { Id: sfId("00K", 3), OpportunityId: sfId("006", 1), ContactId: sfId("003", 2), Role: null }],
+  };
+  const lacksOf = async (action: Action) => (await (await open()).read(action, { position: null } as never) as Page<unknown>).lacks;
+
+  test("owners, titles, opt-outs, countries and the contacts on a deal", async () => {
+    const sent = onSalesforce(records);
+    expect((await readAll("companies.page")).records).toMatchObject([{ ownerExternalId: short("005", 1), region: "France" }]);
+    expect((await readAll("contacts.page")).records).toMatchObject([{ jobTitle: "Buyer", optedOut: false }, { jobTitle: "Head of Finance", ownerExternalId: short("005", 1), optedOut: true }]);
+    expect((await readAll("deals.page")).records.map(({ people }) => people)).toEqual([[{ contactExternalId: short("003", 1), role: "Decision Maker, Influencer" }, { contactExternalId: short("003", 2), role: null }], []]);
+    // No field was hidden, so nothing had to be asked twice.
+    expect(questions(sent).filter((one) => / FROM Account /.test(one))).toHaveLength(1);
+  });
+
+  test("a field that the user may not see is left out and named, and the rest comes in", async () => {
+    onSalesforce(records, { hidden: ["Account.OwnerId", "Contact.Title", "Lead.HasOptedOutOfEmail"], closed: ["OpportunityContactRole"] });
+    expect((await readAll("companies.page")).records).toMatchObject([{ name: "Brightwave", ownerExternalId: undefined, region: "France" }]);
+    expect((await readAll("contacts.page")).records).toMatchObject([{ jobTitle: "Buyer", optedOut: undefined }, { jobTitle: undefined, optedOut: true }]);
+    expect((await readAll("deals.page")).records.map(({ people }) => people)).toEqual([undefined, undefined]);
+    expect([await lacksOf("companies.page"), await lacksOf("contacts.page"), await lacksOf("deals.page")]).toEqual([["companies_owner"], ["people_optedOut"], ["deals_people"]]);
+  });
+});
+
 describe("one person counts once", () => {
   test("a lead that became a contact is that contact, new on the day of the lead", async () => {
     onSalesforce({

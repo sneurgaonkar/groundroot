@@ -12,6 +12,13 @@ export const NEEDED = {
     fields: { Name: "Opportunity Name", StageName: "Stage", Amount: "Amount", CloseDate: "Close Date", AccountId: "Account Name", OwnerId: "Opportunity Owner", LeadSource: "Lead Source", CreatedDate: "Created Date", IsClosed: "Closed", IsWon: "Won" },
   },
 } as const satisfies Record<string, Needed>;
+/** Worth having, and not needed. One that the user may not see, or that isn't there, is left out. `lack` is what the sync then notes. */
+export const OPTIONAL = {
+  Account: { OwnerId: "companies_owner", BillingCountry: "companies_region" },
+  Contact: { Title: "people_jobTitle", OwnerId: "people_owner", HasOptedOutOfEmail: "people_optedOut" },
+  Lead: { Title: "people_jobTitle", OwnerId: "people_owner", HasOptedOutOfEmail: "people_optedOut" },
+  Opportunity: {},
+} as const satisfies Record<keyof typeof NEEDED, Record<string, string>>;
 export type MainObject = keyof typeof NEEDED;
 export const MAIN_OBJECTS = Object.keys(NEEDED) as MainObject[];
 

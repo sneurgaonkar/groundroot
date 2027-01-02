@@ -61,6 +61,16 @@ export function saveRows(db: D1Database, table: SQLiteTable, rows: readonly Reco
   return [...jsonChunks(plain)].map((chunk) => db.prepare(sql).bind(chunk));
 }
 
+/** The same for rows where some columns may be left out. What is undefined in a row isn't touched, and null empties it. */
+export function saveKnown(db: D1Database, table: SQLiteTable, rows: readonly Record<string, unknown>[], options: Options = {}): D1PreparedStatement[] {
+  const alike = new Map<string, Record<string, unknown>[]>();
+  for (const row of rows) {
+    const known = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)), keys = Object.keys(known).join();
+    alike.set(keys, [...(alike.get(keys) ?? []), known]);
+  }
+  return [...alike.values()].flatMap((some) => saveRows(db, table, some, options));
+}
+
 /** Notes that these rows are still there. After a full read, rows with an older `updated_at` are gone at the source. */
 export function markSeen(db: D1Database, table: SQLiteTable, sourceId: string, externalIds: readonly string[], seen: Date): D1PreparedStatement[] {
   const sql = `UPDATE "${getTableName(table)}" SET updated_at = ?3 WHERE source_id = ?1 AND external_id IN (SELECT value FROM json_each(?2))`;

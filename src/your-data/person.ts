@@ -22,7 +22,7 @@ import { cleanLists } from "../lists/store.ts";
 import { cleanWatched } from "../signals/store.ts";
 import { forgetVectors } from "../voices/vectors.ts";
 import { cleanColumn, cleaner, isFullName, mayHold, type Cleaner } from "./clean.ts";
-import { addPrints, emailPrint, NAME_OF, NAME_REMOVED, onTheList, recordPrint, type Nameless } from "./forgotten.ts";
+import { addPrints, emailPrint, NAME_OF, NAME_REMOVED, onTheList, recordPrint, WORDS_OF, type Nameless, type Wordy } from "./forgotten.ts";
 
 /** What the owner typed and ticked. */
 export type Who = { email: string; name: string; picked: readonly string[] };
@@ -93,7 +93,7 @@ export async function printsOf({ ENCRYPTION_SECRET: secret }: Env, { records, em
 
 /** Tables that are not gone through for names in text. */
 const NOT_SEARCHED = new Set([
-  "people", // their own rows are deleted, and someone else may have the same name
+  "people", // their own rows are deleted, and someone else may have the same name. For job titles see cleanTitles
   "user", "account", "two_factor", "invites", "workspace", // the team's own, see "People"
   "owners", // see cleanOwners
   "activity_text", // see src/crm-text: one that names them goes whole
@@ -197,6 +197,7 @@ export async function sweep(env: Env, target: Target, zone: string, apply: boole
   counts.leads = await cutLeads(DB, records, zone, run);
   // A clean-up proposal holds no name, only the IDs of the two contacts that look the same.
   await run(byIds("DELETE FROM proposals WHERE record_kind = 'contact' AND EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(' ' || record_ref || ' ', ' ' || value || ' ') > 0)", records.map(({ id }) => id)));
+  counts.mentions += await cleanTitles(env, target, run);
   // Like the contact records, an owner's name leads a second try to the rest, so it goes last.
   counts.mentions += await cleanOwners(env, target, run);
   if (apply) await crmText.forget(env, inCrm);
@@ -273,6 +274,19 @@ async function cleanGuests(env: Env, emails: string[], run: Run): Promise<number
   return count!;
 }
 
+/** Someone else's job title can name them, as in "Assistant to" and a name. */
+async function cleanTitles(env: Env, { names, emails }: Target, run: Run): Promise<number> {
+  const { DB, ENCRYPTION_SECRET: secret } = env;
+  const { text } = cleaner({ names, emails });
+  const { results } = await DB.prepare("SELECT p.id, p.external_id AS externalId, p.job_title AS title, s.kind AS tool FROM people p JOIN sources s ON s.id = p.source_id WHERE p.job_title LIKE '% %'").all<{ id: string; externalId: string; title: string; tool: string }>();
+  const naming = results.filter((one) => text(one.title).named);
+  await run([
+    ...addPrints(DB, await Promise.all(naming.map((one) => recordPrint(secret, one.tool, "people_words", one.externalId)))),
+    ...[...jsonChunks(naming.map(({ id }) => id))].map((chunk) => DB.prepare("UPDATE people SET job_title = NULL WHERE id IN (SELECT value FROM json_each(?1))").bind(chunk)),
+  ]);
+  return naming.length;
+}
+
 /** An owner in the CRM who is this person stays as one, because deals and activity count by owner, but without a name or an email. */
 async function cleanOwners(env: Env, { names, emails }: Target, run: Run): Promise<number> {
   const { DB, ENCRYPTION_SECRET: secret } = env;
@@ -340,6 +354,9 @@ async function cleanTables(env: Env, { names, emails, clean, goneIds, quotes, dr
         if (Object.hasOwn(NAME_OF, table) && cleaned.some(({ column }) => column === NAME_OF[table as Nameless])) {
           // Its name comes from the tool, and would come back with the next sync.
           statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, table as Nameless, row.external_id!)]));
+        }
+        if (Object.hasOwn(WORDS_OF, table) && cleaned.some(({ column }) => (WORDS_OF[table as Wordy] as readonly string[]).includes(column))) {
+          statements.push(...addPrints(DB, [await recordPrint(secret, tools.get(row.source_id!)!, `${table as Wordy}_words`, row.external_id!)]));
         }
         // A file's address is needed to delete the file. The address goes with it.
         const changes = cleaned.filter(({ column }) => !(table === "calls" && column === "file_key")) /* the file itself is dealt with above */.map(({ column, value }) => ({ column, value: column === "external_id" ? `removed-${newId()}` : value }));

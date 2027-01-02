@@ -3,7 +3,7 @@ import { instantOf } from "../../core/dates.ts";
 import { channelOf } from "../channels.ts";
 import { domainFrom } from "../csv/convert.ts";
 import { minorUnits } from "../money.ts";
-import { instantText, shortText } from "../records.ts";
+import { countryName, instantText, shortOrUnknown, shortText } from "../records.ts";
 import type { DealChange } from "../types.ts";
 import type { Row } from "./call.ts";
 import { RECORD_ID, shortId } from "./ids.ts";
@@ -15,6 +15,8 @@ export const PIPELINE = "opportunities";
 /** An ID as we keep it. null for anything that isn't one. */
 export const link = (value: unknown): string | null => (typeof value === "string" && RECORD_ID.test(value) ? shortId(value) : null);
 export const refOf = (item: unknown): string | null => link((item as Row).Id);
+/** An owner, or undefined if it wasn't asked for. A lead can also wait in a queue, which is nobody. */
+const ownerOf = (value: unknown): string | null | undefined => (value === undefined ? undefined : link(value));
 const day = (value: unknown): string | null => shortText(value);
 /** A day without a time starts at midnight where the company is, as in a file. */
 export const startOf = (value: unknown, zone: string): string | null => {
@@ -30,6 +32,7 @@ export function toCompany(item: unknown): object | null {
     externalId: link(Id), name: shortText(Name) ?? domain ?? "Unnamed company", domain,
     // Not worth losing a company over.
     employees: Number.isSafeInteger(employees) && Number(employees) >= 0 ? employees : null, segment: shortText(Industry),
+    ownerExternalId: ownerOf((item as Row).OwnerId), region: (item as Row).BillingCountry === undefined ? undefined : countryName(shortText((item as Row).BillingCountry)),
   };
 }
 
@@ -46,11 +49,12 @@ export function toContact(item: unknown, zone: string, leads: readonly Row[] = [
     source: channelOf(shortText(first.find((lead) => shortText(lead.LeadSource))?.LeadSource) ?? shortText(LeadSource)), campaign: null,
     // Salesforce doesn't say whether someone came in with a list.
     createdByImport: false, mergedFrom: [...new Set(merged.map(shortId))],
+    jobTitle: shortOrUnknown((item as Row).Title), ownerExternalId: ownerOf((item as Row).OwnerId), optedOut: (item as Row).HasOptedOutOfEmail === undefined ? undefined : (item as Row).HasOptedOutOfEmail === true,
   };
 }
 
-/** `history` has one row for each change of the stage, the amount or the close date, with all three as they were then. `owners` has one for each change of owner that Salesforce still has. */
-export function toDeal(item: unknown, { currency: usual, timeZone }: Workspace, history: readonly Row[], owners: readonly Row[], now: Date): object {
+/** `people` are the contacts on it, or null if the user may not see them. `history` has one row for each change of the stage, the amount or the close date, with all three as they were then. `owners` has one for each change of owner that Salesforce still has. */
+export function toDeal(item: unknown, { currency: usual, timeZone }: Workspace, history: readonly Row[], owners: readonly Row[], people: readonly Row[] | null, now: Date): object {
   const { Id, Name, AccountId, OwnerId, StageName, Amount, CurrencyIsoCode, CreatedDate, CloseDate, LeadSource, IsClosed, IsWon } = item as Row;
   const currency = shortText(CurrencyIsoCode)?.toUpperCase() ?? usual;
   const money = (value: unknown) => (value == null ? null : minorUnits(String(value), currency) ?? "not an amount");
@@ -65,7 +69,18 @@ export function toDeal(item: unknown, { currency: usual, timeZone }: Workspace, 
     // Salesforce writes the first row when a deal is made. Without one, a change shows by comparing with the last sync.
     history: history.length === 0 ? null : [...changesOf(history, money), ...ownersOf(owners, createdAt, now)].sort((a, b) => Date.parse(a.happenedAt) - Date.parse(b.happenedAt)),
     ownerHistory: owners.length > 0,
+    ...(people && { people: rolesOf(people) }),
   };
+}
+
+/** Someone can stand there twice, each time with another role. */
+function rolesOf(rows: readonly Row[]): { contactExternalId: string; role: string | null }[] {
+  const found = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const id = link(row.ContactId), role = shortText(row.Role);
+    if (id) found.set(id, new Set([...(found.get(id) ?? []), ...(role ? [role] : [])]));
+  }
+  return [...found].map(([contactExternalId, roles]) => ({ contactExternalId, role: [...roles].join(", ").slice(0, 500) || null }));
 }
 
 const inOrder = (rows: readonly Row[]): Row[] => rows.toSorted((a, b) => Date.parse(String(instantText(a.CreatedDate))) - Date.parse(String(instantText(b.CreatedDate))) || String(a.Id).localeCompare(String(b.Id)));

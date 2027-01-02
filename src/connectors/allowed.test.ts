@@ -252,6 +252,15 @@ test("BigQuery gets named columns of one whole table, with a limit on the cost, 
   expect(await ask(right)).toBeNull();
 });
 
+test("HubSpot gives the buying role of named contacts, and nothing else of them, by that question", async () => {
+  const sent = answerWith(() => json({ results: [] }));
+  const ask = (body: object, more = "") => send("hubspot", `${HUB}/contacts/batch/read${more}`, { method: "POST", key: "made-up", body }).then(() => null, (error: unknown) => (error as { code: string }).code);
+  const inputs = [{ id: "71" }], properties = ["hs_buying_role"];
+  for (const body of [{}, { properties }, { inputs }, { properties: ["email"], inputs }, { properties: [...properties, "email"], inputs }, { properties, propertiesWithHistory: ["email"], inputs }, { properties, inputs: [{ id: "a@b.example" }] }, { properties, inputs: [{ id: "71", properties: { email: "x" } }] }, { properties, inputs, idProperty: "email" }, { properties, inputs: [] }, { properties, inputs: Array(101).fill({ id: "1" }) }]) expect(await ask(body), JSON.stringify(body).slice(0, 80)).toBe("tool_action_refused");
+  expect(sent).toEqual([]);
+  expect(await ask({ properties, inputs })).toBeNull();
+});
+
 describe("Pipedrive, where every company has an address of its own", () => {
   const ME = "/api/v1/users/me";
   const attemptAt = (host: string) => send("pipedrive", `https://${host}${ME}`, { method: "GET", key: "made-up", keyHeader: "x-api-token" }).then(() => null, (error: { code: string }) => error.code);
@@ -285,7 +294,7 @@ describe("Pipedrive, where every company has an address of its own", () => {
     const ask = (path: string, more: object = {}) => send("pipedrive", `${PD}${path}`, { method: "GET", key: "made-up", ...more }).then(() => null, (error: unknown) => (error as { code: string }).code);
     expect(await ask("/v2/deals", { body: { title: "x" } })).toBe("tool_action_refused");
     expect(sent).toEqual([]);
-    for (const path of ["/v2/deals?limit=50&sort_by=id&sort_direction=asc&custom_fields=ab12,cd34&cursor=eyJ0aW1l%3D%3D", "/v2/persons?ids=1,22&limit=2", "/v2/activities?limit=500&updated_since=2027-01-01T00%3A00%3A00Z&done=true", "/v1/deals/12/changelog?limit=500", "/v1/users"]) expect(await ask(path), path).toBeNull();
+    for (const path of ["/v2/deals?limit=50&sort_by=id&sort_direction=asc&custom_fields=ab12,cd34&cursor=eyJ0aW1l%3D%3D", "/v2/persons?ids=1,22&limit=2", "/v2/activities?limit=500&updated_since=2027-01-01T00%3A00%3A00Z&done=true", "/v1/deals/12/changelog?limit=500", "/v1/deals/12/participants?limit=500", "/v2/deals?include_fields=participants_count", "/v2/persons?include_fields=marketing_status", "/v1/users"]) expect(await ask(path), path).toBeNull();
   });
 });
 

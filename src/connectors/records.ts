@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   externalId: "ID", name: "name", domain: "website domain", employees: "number of employees", segment: "segment", email: "email address",
   companyExternalId: "company", createdAt: "created date", qualifiedAt: "qualified date", source: "source", campaign: "campaign", ownerRef: "owner",
   stage: "stage", amount: "amount", currency: "currency", closedAt: "closed date", closeDate: "close date", history: "history", day: "day", value: "number",
+  ownerExternalId: "owner", ownerName: "owner", region: "region", contractStartsOn: "contract start", renewsOn: "renewal date", jobTitle: "job title", optedOut: "opt-out", closeReason: "reason", people: "contacts",
   title: "title", startedAt: "start time", minutes: "length", happenedAt: "time", subject: "title", outcome: "outcome", stages: "stages", guests: "guest list", lines: "transcript",
 };
 
@@ -53,3 +54,16 @@ export function instantText(value: unknown): string | null {
   const time = new Date(/^\d{11,}$/.test(text) ? Number(text) : text);
   return Number.isNaN(time.getTime()) ? text : time.toISOString();
 }
+
+/** The same, and undefined for a field that isn't in the answer at all, so that what is saved of it stays. */
+export const shortOrUnknown = (value: unknown): string | null | undefined => (value === undefined ? undefined : shortText(value));
+
+/** A day such as 2027-03-01, or null. What isn't one is left out, because no record is worth losing over it. */
+export function dayText(value: unknown): string | null {
+  const text = shortText(value)?.slice(0, 10) ?? null;
+  return text && /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) ? text : null;
+}
+
+const COUNTRIES = new Intl.DisplayNames("en-US", { type: "region", fallback: "none" });
+/** The name of a country that a tool gives as two letters. Anything else stays as it is. */
+export const countryName = (text: string | null): string | null => (text && /^[A-Z]{2}$/.test(text) ? COUNTRIES.of(text) ?? text : text);

@@ -33,9 +33,10 @@ const DIRECT: Record<Fault, () => Response> = {
   slow_down: () => json({ policyName: "SECONDLY" }, 429, { "retry-after": "7" }), time_out: timeOut, wrong_key: () => json({ category: "INVALID_AUTHENTICATION" }, 401),
   no_permission: () => json({ category: "MISSING_SCOPES" }, 403),
 };
-const direct = (all: object[], fault?: Fault) => answerWith((sent) => {
+const direct = (all: object[], fault?: Fault, roles: object[] = []) => answerWith((sent) => {
   if (fault) return DIRECT[fault]();
   if (sent.path === "/crm/pipelines/2026-09/deals") return json({ results: [{ id: "default", label: "Sales", stages: [{ id: "contractsent", label: "Paperwork" }, { id: "88123", label: "Pilot running" }] }] });
+  if (sent.path === "/crm/objects/2026-09/contacts/batch/read") return json({ results: roles });
   if (sent.method === "POST" && sent.path.endsWith("/search")) return json({ total: all.length, results: [] });
   const query = sent.url.searchParams;
   return listed(all, { limit: Number(query.get("limit")), after: query.get("after") ?? undefined, propertiesWithHistory: query.get("propertiesWithHistory") });
@@ -53,6 +54,28 @@ const read = async <T>(object: "contacts" | "deals", raw: object): Promise<T> =>
   expect(page.skipped).toEqual([]);
   return page.records[0] as T;
 };
+test("who belongs to a deal, with the buying role that HubSpot keeps on the contact", async () => {
+  await addWorkspace();
+  const sent = direct([{ ...FULL_DEAL, properties: { ...FULL_DEAL.properties, closed_won_reason: "Fast setup", closed_lost_reason: "Too expensive" }, associations: { contacts: { results: [{ id: "71", type: "deal_to_contact" }, { id: "72", type: "deal_to_contact" }, { id: "71", type: "deal_to_contact_unlabeled" }], paging: { next: { after: "72" } } } } }],
+    undefined, [{ id: "71", properties: { hs_buying_role: ";DECISION_MAKER;BUDGET_HOLDER" } }, { id: "72", properties: { hs_buying_role: null } }]);
+  const { records } = await (await openDirect()).read("deals.page", { position: null });
+  expect(records).toMatchObject([{ closeReason: "Fast setup", people: [{ contactExternalId: "71", role: "Decision maker, Budget holder" }, { contactExternalId: "72", role: null }], morePeople: true }]);
+  // One question for everyone on the page, and for nothing but the role.
+  expect(sent.filter(({ path }) => path.endsWith("/batch/read")).map(({ body }) => body)).toEqual([{ properties: ["hs_buying_role"], inputs: [{ id: "71" }, { id: "72" }] }]);
+});
+test("why a deal was lost, and nothing while it is open", async () => {
+  await addWorkspace();
+  const reasons = { closed_won_reason: "Fast setup", closed_lost_reason: "Too expensive" };
+  expect(await deal({ ...reasons, hs_is_closed: "true" })).toMatchObject({ isWon: false, closeReason: "Too expensive" });
+  expect(await deal(reasons)).toMatchObject({ closeReason: null });
+});
+test("the newer fields of a company and a contact, and nothing said where HubSpot says nothing", async () => {
+  expect(await contact({ jobtitle: "Head of Finance", hubspot_owner_id: "55", hs_email_optout: "true" })).toMatchObject({ jobTitle: "Head of Finance", ownerExternalId: "55", optedOut: true });
+  expect(await contact({ jobtitle: null, hubspot_owner_id: null, hs_email_optout: null })).toMatchObject({ jobTitle: null, ownerExternalId: null, optedOut: false });
+  expect(await contact({})).toMatchObject({ jobTitle: undefined, ownerExternalId: undefined, optedOut: undefined });
+  direct([{ id: "1", properties: { ...PROPERTIES.companies, hubspot_owner_id: "55", country: "FR" } }, { id: "2", properties: { ...PROPERTIES.companies, country: "United States" } }]);
+  expect((await (await openDirect()).read("companies.page", { position: null })).records).toMatchObject([{ ownerExternalId: "55", region: "France" }, { region: "United States" }]);
+});
 const contact = (properties: object) => read<ContactRecord>("contacts", { id: "7", properties: { ...PROPERTIES.contacts, ...properties } });
 const deal = (properties: object, extra: object = {}) => read<DealRecord>("deals", { id: "8", properties: { ...PROPERTIES.deals, ...properties }, ...extra });
 
@@ -73,6 +96,7 @@ describe("a HubSpot deal", () => {
     await addWorkspace();
     const expected: DealRecord = {
       externalId: "8", name: "Harbor Lane, 40 seats", companyExternalId: "30", ownerRef: null, ownerExternalId: "55", stage: "Closed won", stageExternalId: "closedwon", pipelineExternalId: "default", amount: 150_000, currency: "USD", createdAt: CREATED,
+      people: [],
       // Late evening on June 1 in New York is already June 2 in London.
       closedAt: "2026-06-02T02:15:00.000Z", closeDate: "2026-06-01", source: "Google Ads", isOpen: false, isWon: true,
       history: [

@@ -6,7 +6,7 @@ import type { Action, Page } from "../types.ts";
 import { findFields, WANTED } from "./fields.ts";
 import { toChanges } from "./map.ts";
 import { attioConnector } from "./read.ts";
-import { AT, byAttio, day, id, idOf, mail, member, money, onAttio, pastsAsked, person, READS, refusal, select, settings, site, stageAt, STANDARD, text, to, TOKEN, world, type Options, type Row, type World } from "./test-fake.ts";
+import { AT, box, byAttio, country, day, id, idOf, mail, member, money, onAttio, pastsAsked, person, READS, refusal, select, settings, site, stageAt, STANDARD, text, to, TOKEN, world, type Options, type Row, type World } from "./test-fake.ts";
 
 beforeEach(() => addWorkspace({ currency: "USD" }));
 afterEach(() => void vi.restoreAllMocks());
@@ -80,24 +80,39 @@ describe("the token", () => {
   });
 });
 
+const NOTHING = { ownerExternalId: null, region: null, contractStartsOn: null, renewsOn: null };
 describe("records", () => {
   test("a company, with the company's own attributes where it has them", async () => {
     onAttio(world({ companies: [company(1, { name: [text("Brightwave")], industry: [select("Software")], employees: [{ value: 40 }] }), company(2, { name: [], employees: [{ value: 2.5 }] }), company(3, { name: [], domains: [] })] }));
     expect((await readAll("companies.page")).records).toEqual([
-      { externalId: idOf("companies", 1), name: "Brightwave", domain: "brightwave.example", employees: 40, segment: "Software" },
-      { externalId: idOf("companies", 2), name: "brightwave.example", domain: "brightwave.example", employees: null, segment: null },
-      { externalId: idOf("companies", 3), name: "Unnamed company", domain: null, employees: null, segment: null },
+      { externalId: idOf("companies", 1), name: "Brightwave", domain: "brightwave.example", employees: 40, segment: "Software", ...NOTHING },
+      { externalId: idOf("companies", 2), name: "brightwave.example", domain: "brightwave.example", employees: null, segment: null, ...NOTHING },
+      { externalId: idOf("companies", 3), name: "Unnamed company", domain: null, employees: null, segment: null, ...NOTHING },
+    ]);
+  });
+
+  test("who looks after a company, where it is, and its contract", async () => {
+    onAttio(world({ companies: [
+      company(1, { account_owner: [member(2)], territory: [select("North")], primary_location: [country("FR")], contract_start: [day("2026-04-01")], renewal_date: [day("2027-04-01")] }),
+      company(2, { primary_location: [country("FR")], renewal_date: [{ value: "next spring" }] }),
+    ] }));
+    expect((await readAll("companies.page")).records).toMatchObject([
+      { ownerExternalId: idOf("members", 2), region: "North", contractStartsOn: "2026-04-01", renewsOn: "2027-04-01" },
+      { ownerExternalId: null, region: "France", contractStartsOn: null, renewsOn: null },
     ]);
   });
 
   test("a person, and one that Attio added by itself, which is no new lead", async () => {
-    onAttio(world({ people: [contact(1, { lead_source: [select("Organic Search")], qualified_on: [day("2026-12-10")], campaign: [text("Winter offer")] }), contact(2, { created_by: [byAttio], company: [], email_addresses: [] })] }));
+    onAttio(world({ people: [contact(1, { job_title: [text("Head of Finance")], owner: [member(2)], opted_out: [box(true)], lead_source: [select("Organic Search")], qualified_on: [day("2026-12-10")], campaign: [text("Winter offer")] }), contact(2, { created_by: [byAttio], company: [], email_addresses: [] })] }));
     const { records, lacks } = await readAll("contacts.page");
     expect(records).toEqual([
-      { externalId: idOf("people", 1), name: "Person 1", email: "person1@brightwave.example", companyExternalId: idOf("companies", 1), createdAt: "2026-12-01T15:00:00.123Z", qualifiedAt: "2026-12-10T05:00:00.000Z", source: "Organic search", campaign: "Winter offer", createdByImport: false, mergedFrom: [] },
-      expect.objectContaining({ email: null, companyExternalId: null, createdByImport: true, source: null }),
+      { externalId: idOf("people", 1), name: "Person 1", email: "person1@brightwave.example", companyExternalId: idOf("companies", 1), createdAt: "2026-12-01T15:00:00.123Z", qualifiedAt: "2026-12-10T05:00:00.000Z", source: "Organic search", campaign: "Winter offer", createdByImport: false, mergedFrom: [], jobTitle: "Head of Finance", ownerExternalId: idOf("members", 2), optedOut: true },
+      expect.objectContaining({ email: null, companyExternalId: null, createdByImport: true, source: null, jobTitle: null, ownerExternalId: null, optedOut: false }),
     ]);
     expect(lacks).toEqual([]);
+    // Without a field for it, Attio can't say who opted out. That isn't the same as nobody.
+    onAttio(world({ people: [contact(1)], attributes: STANDARD }));
+    expect((await readAll("contacts.page")).records[0].optedOut).toBeUndefined();
   });
 
   test("by day, only who is new since then", async () => {
@@ -143,7 +158,7 @@ describe("deals", () => {
     const { records, lacks } = await readAll("deals.page");
     expect(records).toEqual([{
       externalId: idOf("deals", 1), name: "Deal 1", companyExternalId: idOf("companies", 1), ownerRef: null, ownerExternalId: idOf("members", 2), stage: "Won 🎉", stageExternalId: idOf("stages", 3), pipelineExternalId: "deals",
-      amount: 120_050, currency: "USD", createdAt: "2026-12-01T15:00:00.123Z", closedAt: "2026-12-20T15:00:00.123Z", closeDate: "2026-12-31", source: "Referral", isOpen: false, isWon: true,
+      closeReason: null, amount: 120_050, currency: "USD", createdAt: "2026-12-01T15:00:00.123Z", closedAt: "2026-12-20T15:00:00.123Z", closeDate: "2026-12-31", source: "Referral", isOpen: false, isWon: true,
       history: [
         { field: "stage", value: "Lead", ref: idOf("stages", 1), happenedAt: "2026-12-01T15:00:00.123Z" }, { field: "amount", value: "100000", happenedAt: "2026-12-01T15:00:00.123Z" }, { field: "owner", value: null, ref: idOf("members", 1), happenedAt: "2026-12-01T15:00:00.123Z" }, { field: "close_date", value: "2026-12-31", happenedAt: "2026-12-01T15:00:00.123Z" },
         { field: "stage", value: "Won 🎉", ref: idOf("stages", 3), happenedAt: "2026-12-20T15:00:00.123Z" }, { field: "amount", value: "120050", happenedAt: "2026-12-20T15:00:00.123Z" }, { field: "owner", value: null, ref: idOf("members", 2), happenedAt: "2026-12-20T15:00:00.123Z" },
@@ -152,6 +167,16 @@ describe("deals", () => {
     expect(lacks).toEqual([]);
     // The close date is as it was from the start, which needs no question.
     expect(pastsAsked(sent)).toEqual(["stage", "value", "owner"]);
+  });
+
+  test("the people on a deal, and why it was lost or won", async () => {
+    const reasons = { lost_reason: [select("Too expensive")], win_reason: [text("Fast setup")] };
+    onAttio(world({ deals: [
+      deal(1, { ...reasons, stage: [stageAt(4, "Lost")], associated_people: [to("people", 1), to("people", 2), to("people", 1)] }), deal(2, { ...reasons, stage: [stageAt(3, "Won 🎉")], associated_people: [] }), deal(3, reasons),
+    ] }));
+    expect((await readAll("deals.page")).records.map(({ closeReason, people }) => [closeReason, people])).toEqual([
+      ["Too expensive", [1, 2].map((n) => ({ contactExternalId: idOf("people", n), role: null }))], ["Fast setup", []], [null, undefined],
+    ]);
   });
 
   test("a deal that came in closed, as from a list, counts on its close date", async () => {

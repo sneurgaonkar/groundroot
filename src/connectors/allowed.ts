@@ -50,6 +50,9 @@ export function isZoomTranscript(address: string): boolean {
 /** The ID of a meeting, with the three signs it can hold written in code once or twice. */
 const zoom = (path: string) => new RegExp(`^https://api\\.zoom\\.us/v2/${path.replace("ID", "(?:[\\w-]|%(?:25)?(?:2F|2B|3D)){1,300}")}$`);
 
+const HUBSPOT_ROLES = /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/contacts\/batch\/read$/;
+const rolesQuestion = z.strictObject({ properties: z.tuple([z.literal("hs_buying_role")]), inputs: z.array(z.strictObject({ id: z.string().regex(/^\d{1,30}$/) })).min(1).max(100) });
+
 /** The whole address before the question mark has to match, so a key only goes where it belongs. */
 const ALLOWED = {
   hubspot: [
@@ -64,6 +67,8 @@ const ALLOWED = {
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes|tasks)\/search$/],
     // What was written, for the kinds that an owner turned on. It names each record, so an email without a deal is never asked for. There is no such thing for tasks.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/objects\/2026-09\/(emails|calls|meetings|notes)\/batch\/read$/],
+    // The buying role of contacts on a deal, and nothing else: see onlyRoles.
+    ["POST", HUBSPOT_ROLES],
     // Which records these belong to. "batch/read" only reads.
     ["POST", /^https:\/\/api\.hubapi\.com\/crm\/associations\/2026-09\/(emails|calls|meetings|notes|tasks)\/(companies|deals|contacts)\/batch\/read$/],
   ],
@@ -110,7 +115,7 @@ const ALLOWED = {
   pipedrive: [
     ["GET", pipedrive("/v1/users(?:/me)?")],
     ["GET", pipedrive("/v2/(?:organizations|persons|deals|deals/archived|activities|pipelines|stages|organizationFields|personFields|dealFields|activityFields)")],
-    ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/changelog`)],
+    ["GET", pipedrive(String.raw`/v1/deals/[1-9]\d{0,15}/(?:changelog|participants)`)],
   ],
   // One address for every question, so what is asked is checked too: see readsOnly.
   fireflies: [["POST", /^https:\/\/api\.fireflies\.ai\/graphql$/]],
@@ -182,7 +187,7 @@ function decoded(text: string): string {
   try { return decodeURIComponent(text); } catch { return ""; }
 }
 /** Named fields of one kind of record. No list inside a list, no field of something else, and no end but the order by ID. */
-const SALESFORCE_QUESTION = /^SELECT (?:COUNT\(\)|[A-Za-z]+(?:, [A-Za-z]+)*) FROM (?:Account|Contact|Lead|Opportunity|OpportunityHistory|OpportunityFieldHistory|OpportunityStage|User|Task|Event|TaskRelation|EventRelation|EmailMessage|EmailMessageRelation)(?: WHERE [\w .:,()'=<>!-]+)?(?: ORDER BY Id LIMIT \d{1,4})?$/;
+const SALESFORCE_QUESTION = /^SELECT (?:COUNT\(\)|[A-Za-z]+(?:, [A-Za-z]+)*) FROM (?:Account|Contact|Lead|Opportunity|OpportunityHistory|OpportunityFieldHistory|OpportunityStage|User|Task|Event|TaskRelation|EventRelation|EmailMessage|EmailMessageRelation|OpportunityContactRole)(?: WHERE [\w .:,()'=<>!-]+)?(?: ORDER BY Id LIMIT \d{1,4})?$/;
 /** "FOR VIEW" and "UPDATE TRACKING" would note something in Salesforce. The others are where it keeps what people wrote. */
 const SALESFORCE_NEVER = /\b(?:FOR|UPDATE|USING|WITH|\w*Description|\w*Body|Headers|Comments)\b/i;
 function onlyAsksSalesforce(address: string, url: URL): boolean {
@@ -213,6 +218,7 @@ function onlyAsksAttio(method: string, address: string, url: URL, body: unknown)
 const PIPEDRIVE_PARAMS: Record<string, RegExp> = {
   limit: /^[1-9]\d{0,2}$/, cursor: /^[\w+/=.~:-]{1,1000}$/, sort_by: /^(?:id|add_time)$/, sort_direction: /^(?:asc|desc)$/, updated_since: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, done: /^true$/,
   ids: /^[1-9]\d{0,15}(?:,[1-9]\d{0,15}){0,99}$/, custom_fields: /^\w{1,100}(?:,\w{1,100}){0,14}$/,
+  include_fields: /^(?:participants_count|marketing_status)$/,
 };
 function onlyAsksPipedrive(address: string, url: URL, body: unknown): boolean {
   if (address.split("?")[0] !== url.origin + url.pathname) return false;
@@ -256,7 +262,7 @@ export function checkAllowed(service: Service, method: string, address: string, 
   const url = URL.canParse(address) ? new URL(address) : null;
   const rules: readonly Rule[] = Object.hasOwn(ALLOWED, service) ? ALLOWED[service] : [];
   const fits = url && !url.username && !url.password && !url.hash && rules.some(([verb, rule]) => verb === method && rule.test(url.origin + url.pathname));
-  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
+  if (!fits || (service === "fireflies" && !readsOnly(body)) || (service === "slack_channels" && !onlyChannels(url, body)) || (service === "teams" && !onlyACard(url, body)) || (service === "outlook_calendar" && url.search !== "") || (service === "google_sheets" && !onlyOneTab(url)) || (service === "salesforce" && !onlyAsksSalesforce(address, url)) || (service === "hubspot" && HUBSPOT_ROLES.test(url.origin + url.pathname) && !rolesQuestion.safeParse(body).success) || (service === "attio" && !onlyAsksAttio(method, address, url, body)) || (service === "pipedrive" && !onlyAsksPipedrive(address, url, body)) || (service === "zoom" && address.includes("/rec/") && !isZoomTranscript(address)) || (service === "posthog" && !onlySelects(body)) || (service === "bigquery" && method === "POST" && !onlyColumns(body))
     || (method === "POST" && Object.hasOwn(FIELDS, service) && !onlyAsks(service, body))) throw new AppError("tool_action_refused");
   return url.href;
 }

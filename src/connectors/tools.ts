@@ -43,6 +43,10 @@ const CRM_UPLOADS: readonly Upload[] = [
     column("domain", "Website domain", "Such as harborlane.example. It links calls and meetings to the company.", ["company domain name", "domain", "website", "website url"]),
     column("employees", "Number of employees", "", ["number of employees", "employees"]),
     column("segment", "Segment", "However you group companies, such as Small or Enterprise.", ["segment", "industry", "type"]),
+    column("ownerName", "Owner", "Who looks after the company.", ["company owner", "account owner", "owner", "organization owner"]),
+    column("region", "Region", "A region, a territory or a country.", ["region", "territory", "sales region", "country/region", "country", "billing country"]),
+    column("contractStartsOn", "Contract start", "", ["contract start", "contract start date", "customer since"]),
+    column("renewsOn", "Renewal date", "The day the contract ends or renews.", ["renewal date", "renews on", "renewal", "contract end", "contract end date"]),
   ] },
   { object: "contacts", title: "Contacts", columns: [
     { ...need("externalId", "Record ID", "The contact's ID in your CRM.", ["record id", "contact id", "id", "lead id"]), ifMissing: noId("Contact ID") },
@@ -57,6 +61,9 @@ const CRM_UPLOADS: readonly Upload[] = [
     column("sourceDetail", "Source detail", "The network of a paid social contact, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
     column("campaign", "Campaign", "", ["campaign", "first touch converting campaign"]),
     column("createdByImport", "Added by an import", "Yes or no. Imported contacts don't count as new leads.", ["imported", "record source"]),
+    column("jobTitle", "Job title", "", ["job title", "title"]),
+    column("ownerName", "Owner", "Who looks after the contact.", ["contact owner", "owner", "lead owner", "person owner"]),
+    column("optedOut", "Doesn't want emails", "Yes or no, or Unsubscribed.", ["unsubscribed from all email", "email opt out", "opted out", "opted out of email", "unsubscribed", "marketing status"]),
   ] },
   { object: "deals", title: "Deals", columns: [
     { ...need("externalId", "Record ID", "The deal's ID in your CRM.", ["record id", "deal id", "id", "opportunity id"]), ifMissing: noId("Opportunity ID") },
@@ -72,6 +79,9 @@ const CRM_UPLOADS: readonly Upload[] = [
     column("sourceDetail", "Source detail", "The network of a paid social deal, such as LinkedIn. HubSpot calls it a drill-down.", ["original traffic source drill-down 1", "original source drill-down 1"]),
     column("isWon", "Won", "Yes or no. Left out, it is read from the stage, such as Closed won.", ["is closed won", "is won", "won"]),
     column("isClosed", "Closed", "Yes or no. Left out, it is read from the stage.", ["is deal closed?", "is closed", "closed"]),
+    column("closeReason", "Why it was lost or won", "The reason that your CRM keeps for a closed deal.", ["closed lost reason", "lost reason", "loss reason", "close reason", "reason lost"]),
+    column("wonReason", "Why it was won", "Only if your file has a column of its own for it.", ["closed won reason", "won reason", "win reason"]),
+    column("contactExternalIds", "Contact record IDs", "The people on the deal, by their IDs in the contacts file, with a semicolon between them.", ["associated contact ids", "associated contact ids (primary)", "contact ids", "contact id", "primary contact id"]),
   ] },
 ];
 

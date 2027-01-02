@@ -85,9 +85,10 @@ export function attioConnector(db: Db, settings: ConnectionSettings, sourceId = 
     status: () => stateOf(check),
     read: reader({
       "companies.page": async ({ position }) => {
+        const { timeZone } = await space();
         const [all, { rows, next }] = await needed(() => Promise.all([api.attributes("companies"), pageFrom(api, "companies", position, PAGE)]));
         const fields = findFields("companies", all);
-        return { ...collect(rows, companyRecord, (item) => toCompany(item, fields), refOf), next };
+        return { ...collect(rows, companyRecord, (item) => toCompany(item, fields, timeZone), refOf), next };
       },
       "contacts.page": async ({ position, createdSince }: Position & { createdSince?: string }) => {
         const { timeZone } = await space();

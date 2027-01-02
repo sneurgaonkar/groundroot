@@ -13,15 +13,18 @@ type Keys = Pick<Env, "DB" | "ENCRYPTION_SECRET">;
 export type Nameless = "companies" | "deals" | "meetings" | "owners" | "activities";
 /** The column that holds the name. */
 export const NAME_OF: Record<Nameless, string> = { companies: "name", deals: "name", meetings: "title", owners: "name", activities: "subject" };
+/** Other words from the tool that can name someone. Once one of them did, they stay empty for that record. */
+export const WORDS_OF = { companies: ["region", "extra_json"], deals: ["close_reason", "extra_json"], people: ["job_title"] } as const;
+export type Wordy = keyof typeof WORDS_OF;
 export const NAME_REMOVED = "Name removed";
 
 /** Apart from the fingerprint in `people`, so the two lists can't be laid side by side. */
 export const emailPrint = (secret: string, email: string): Promise<string> => fingerprint(secret, "forgotten.email", email.trim().toLowerCase());
 /** A deleted call is on the list too, so that the next sync doesn't bring it back. By tool and not by source, because both ways to connect a tool, and a new connection to it, know a record by the same ID. */
-export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | "signups" | "searches" | "activity_text" | Nameless, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
+export const recordPrint = (secret: string, tool: string, table: "contacts" | "calls" | "messages" | "signups" | "searches" | "activity_text" | Nameless | `${Wordy}_words`, externalId: string): Promise<string> => fingerprint(secret, "forgotten.record", JSON.stringify([tool, table, externalId]));
 
 /** The same record under this tool, and under "Another CRM" if its file was uploaded there before the tool itself was connected. This tool comes first. */
-const everyPrint = (secret: string, tool: string, table: "contacts" | Nameless, externalId: string): Promise<string[]> =>
+const everyPrint = (secret: string, tool: string, table: "contacts" | Nameless | `${Wordy}_words`, externalId: string): Promise<string[]> =>
   Promise.all([recordPrint(secret, tool, table, externalId), ...earlierIds(tool, externalId).map((id) => recordPrint(secret, "other_crm", table, id))]);
 
 /** mergedFrom: a merge gives a contact a new ID, which must not bring back someone who was forgotten under an old one. */
@@ -104,6 +107,13 @@ export async function guardNames({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: 
   const rows = (await Promise.all(externalIds.map(async (externalId) => (await everyPrint(secret, tool, table, externalId)).map((print) => [externalId, print])))).flat();
   return [...jsonChunks(rows)].map((chunk) =>
     DB.prepare(`UPDATE ${table} SET ${NAME_OF[table]} = ?3 WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId, NAME_REMOVED));
+}
+
+/** The same for the other words of a company, a deal or a person. */
+export async function guardWords({ DB, ENCRYPTION_SECRET: secret }: Keys, tool: string, table: Wordy, sourceId: string, externalIds: readonly string[]): Promise<D1PreparedStatement[]> {
+  const rows = (await Promise.all(externalIds.map(async (externalId) => (await everyPrint(secret, tool, `${table}_words`, externalId)).map((print) => [externalId, print])))).flat();
+  return [...jsonChunks(rows)].map((chunk) =>
+    DB.prepare(`UPDATE ${table} SET ${WORDS_OF[table].map((column) => `${column} = NULL`).join(", ")} WHERE source_id = ?2 AND external_id IN (SELECT j.value ->> 0 FROM json_each(?1) j JOIN forgotten f ON f.fingerprint = j.value ->> 1)`).bind(chunk, sourceId));
 }
 
 /** For the end of the batch that saves searches: one that was deleted because it named someone doesn't come back. */

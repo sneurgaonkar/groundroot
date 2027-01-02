@@ -8,9 +8,9 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   hubspot: {
     company: "HubSpot",
     reads: [
-      "Companies: name, website domain, number of employees and industry",
-      "Contacts: name, email, company, created date, qualified date, source and campaign",
-      "Deals: name, company, owner, pipeline, stage, amount, dates, source, and earlier values of stage, owner, amount and close date",
+      "Companies: name, website domain, number of employees, industry, owner and country",
+      "Contacts: name, email, job title, company, owner, buying role, whether they unsubscribed from all email, created date, qualified date, source and campaign",
+      "Deals: name, company, contacts, owner, pipeline, stage, amount, dates, source, why they were lost or won, and earlier values of stage, owner, amount and close date",
       "Names of your pipelines, stages, forms and deal owners. An owner's email is kept only as a one-way fingerprint",
       "Only if an owner of Groundroot picks it: that an email, call, meeting, note or task took place, when, with whom, its title and how it ended",
       "Only if an owner turns it on for a kind: what was written in notes, meetings, calls and emails. Emails only if they belong to a deal. It is kept as long as call transcripts are",
@@ -20,9 +20,9 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   salesforce: {
     company: "Salesforce",
     reads: [
-      "Accounts: name, website domain, number of employees and industry",
-      "Contacts and leads: name, email, company, created date, converted date and lead source. A lead that became a contact counts as one person",
-      "Opportunities: name, account, owner, stage, amount, dates, source, and earlier values of stage, amount, close date and, if your company tracks it, owner",
+      "Accounts: name, website domain, number of employees, industry, owner and billing country",
+      "Contacts and leads: name, email, title, company, owner, whether they opted out of email, created date, converted date and lead source. A lead that became a contact counts as one person",
+      "Opportunities: name, account, contacts with their role, owner, stage, amount, dates, source, and earlier values of stage, amount, close date and, if your company tracks it, owner",
       "Names of your stages and users. A user's email is kept only as a one-way fingerprint",
       "Only if an owner of Groundroot picks it: that an email, call, meeting or task took place, when, with whom, its title and how it ended. Never what was written",
     ],
@@ -31,9 +31,9 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   attio: {
     company: "Attio",
     reads: [
-      "Companies: name, website domain, and your own attributes for the industry and the number of employees",
-      "People: name, email, company, created date, whether Attio added them by itself, and your own attributes for source, qualified date and campaign",
-      "Deals: name, company, owner, stage, value, created date, your own attributes for close date and source, and earlier values of stage, owner, value and close date",
+      "Companies: name, website domain, country, and your own attributes for the industry, number of employees, owner, region, contract start and renewal date",
+      "People: name, email, job title, company, created date, whether Attio added them by itself, and your own attributes for owner, opt-out, source, qualified date and campaign",
+      "Deals: name, company, people, owner, stage, value, created date, your own attributes for close date, source and why they were lost or won, and earlier values of stage, owner, value and close date",
       "Names of your stages and members. A member's email is kept only as a one-way fingerprint",
       "Attio always sends all attributes of a record. Groundroot keeps the ones above and drops the rest at once",
       "Only if an owner of Groundroot picks it: that a call, meeting or task took place, when, with whom, a call's or meeting's title and how it ended. Never what was written",
@@ -43,9 +43,9 @@ const DIRECT: Partial<Record<ToolKind, Direct>> = {
   pipedrive: {
     company: "Pipedrive",
     reads: [
-      "Organizations: name, website, industry, number of employees, and your own field for the segment",
-      "People: name, email, organization, created date, and your own fields for source, qualified date and campaign",
-      "Deals: title, organization, owner, stage, value, dates, status, channel, your own field for the source, and earlier values of stage, status, owner, value and close date",
+      "Organizations: name, website, industry, number of employees, owner, country, and your own fields for segment, region, contract start and renewal date",
+      "People: name, email, job title, organization, owner, whether they unsubscribed, created date, and your own fields for source, qualified date and campaign",
+      "Deals: title, organization, people, owner, stage, value, dates, status, channel, why they were lost, your own fields for the source and why they were won, and earlier values of stage, status, owner, value and close date",
       "Names of your stages and users. A user's email is kept only as a one-way fingerprint",
       "Pipedrive sends more with each record, such as phone numbers and, for activities, notes. Groundroot drops the rest at once",
       "Only if an owner of Groundroot picks it: that a call, meeting or task took place, when, with whom and its title. Never what was written",

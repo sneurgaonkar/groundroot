@@ -65,6 +65,15 @@ const SALESFORCE_RIGHTS: Record<string, MissingRight> = {
   activity_email: { what: "Emails. You picked them, but none come in.", box: "Access Activities" },
   ...Object.fromEntries(["call", "meeting", "task"].map((kind) => [`activity_${kind}`, { what: `${kind[0]!.toUpperCase()}${kind.slice(1)}s. You picked them, but none come in.`, box: "Access Activities" }])),
 };
+/** Each of these is a field in Salesforce, or a list of its own. `box` says where its switch is. */
+const SALESFORCE_FIELDS: Record<string, MissingRight> = {
+  companies_owner: { what: "The owners of accounts.", box: "Accounts: Account Owner" },
+  companies_region: { what: "The billing country of accounts, which counts as their region.", box: "Accounts: Billing Address" },
+  people_jobTitle: { what: "The titles of contacts or leads.", box: "Contacts and Leads: Title" },
+  people_owner: { what: "The owners of contacts or leads.", box: "Contacts and Leads: Owner" },
+  people_optedOut: { what: "Who opted out of email. Nobody shows as opted out.", box: "Contacts and Leads: Email Opt Out" },
+  deals_people: { what: "The contacts on an opportunity, and their roles.", box: "Opportunities and Contacts: Read and View All Records" },
+};
 /** For Attio, what a token may not read, and what the company hasn't made a place for. `box` is a scope, and for the rest it is empty. */
 const ATTIO_LACKS: Record<string, MissingRight> = {
   deals: { what: "Deals. They are switched off in Attio, so there are no deals, no pipeline and no won revenue.", box: "" },
@@ -105,6 +114,7 @@ function attioHelp(lacks: readonly string[]): Connection["missing"] {
 }
 /** For Pipedrive, what the user may not see, and what the company has no field for. */
 const PIPEDRIVE_LACKS: Record<string, string> = {
+  deals_people: "The people on a deal, where there is more than one.",
   owners: "The owners of some deals. Those deals show no owner.",
   deals_archived: "Deals in the archive. They are missing from every number.",
   deals_source: "The source of deals. They all count as having none.",
@@ -127,7 +137,7 @@ function pipedriveHelp(lacks: readonly string[]): Connection["missing"] {
     stillWorks: "Everything else comes in as usual. These don't:", what: known.map((one) => PIPEDRIVE_LACKS[one]!),
     steps: [
       ...(known.includes("owners") ? ["In Pipedrive, an admin opens Manage users, then Permission sets, picks the global set of the user you made for Groundroot, and ticks See other users' data. If the owner was deleted in Pipedrive, give the deal a new one."] : []),
-      ...(known.some((one) => one === "deals_archived" || one.startsWith("activity_")) ? ["Sign in to Pipedrive as the user you made for Groundroot, and check that you can see these there. If not, an admin has to let the user see them, under Manage users."] : []),
+      ...(known.some((one) => one === "deals_archived" || one === "deals_people" || one.startsWith("activity_")) ? ["Sign in to Pipedrive as the user you made for Groundroot, and check that you can see these there. If not, an admin has to let the user see them, under Manage users."] : []),
       ...make,
       "Come back here and press Sync now.",
     ],
@@ -140,12 +150,14 @@ export function missingHelp(kind: ToolKind, rights: readonly string[]): Connecti
   if (kind === "pipedrive") return pipedriveHelp(rights);
   if (kind === "salesforce") {
     const lost = rights.flatMap((right) => (Object.hasOwn(SALESFORCE_RIGHTS, right) ? [SALESFORCE_RIGHTS[right]!] : []));
-    return lost.length === 0 ? null : {
+    const fields = [...new Set(rights)].flatMap((right) => (Object.hasOwn(SALESFORCE_FIELDS, right) ? [SALESFORCE_FIELDS[right]!] : []));
+    return lost.length + fields.length === 0 ? null : {
       title: "The Salesforce user can't read everything", how: "To add it, give the integration user one more permission. The key stays the same, so there is nothing to paste here.",
-      stillWorks: "Accounts, contacts, leads and opportunities come in as usual. These don't:", what: lost.map(({ what }) => what),
+      stillWorks: "Accounts, contacts, leads and opportunities come in as usual. These don't:", what: [...lost, ...fields].map(({ what }) => what),
       steps: [
         "In Salesforce, open Setup, then Permission Sets, and click the one you made for Groundroot.",
-        `Open System Permissions, press Edit, and tick ${[...new Set(lost.map(({ box }) => box))].join(", and ")}. Press Save.`,
+        ...(lost.length > 0 ? [`Open System Permissions, press Edit, and tick ${[...new Set(lost.map(({ box }) => box))].join(", and ")}. Press Save.`] : []),
+        ...(fields.length > 0 ? [`Open Object Settings, press Edit in each of these, and tick Read for what is named: ${fields.map(({ box }) => box).join("; ")}. Press Save.`] : []),
         "Come back here and press Sync now.",
       ],
     };

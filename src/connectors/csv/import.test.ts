@@ -362,3 +362,20 @@ test("rankings are added up by week, with a total for each page and each search"
   ]);
   expect(skipped.map(({ why }) => why)).toEqual([expect.stringContaining("someone's email or phone number")]);
 });
+
+test("who owns it, where it is, the contract, and who is on a deal: from the columns that are there", async () => {
+  const [first, second] = (await imported("hubspot", "companies", lines("Record ID,Company name,Company owner,Country/Region,Renewal date", "1,Harbor Lane,Maya Ferris,France,4/1/2027", "2,Fernhill,,,next spring"))).records;
+  expect(first).toMatchObject({ ownerName: "Maya Ferris", region: "France", renewsOn: "2027-04-01" });
+  expect(second).toMatchObject({ ownerName: null, region: null, renewsOn: null });
+  // No column for it isn't the same as an empty one.
+  expect(first).not.toHaveProperty("contractStartsOn");
+
+  const contacts = (await imported("hubspot", "contacts", lines("Record ID,Email,Create Date,Job Title,Contact owner,Unsubscribed from all email", "1,ada@harborlane.example,2027-01-01,Head of Finance,Maya Ferris,true", "2,ivo@harborlane.example,2027-01-01,,,Subscribed", "3,nela@harborlane.example,2027-01-01,,,perhaps"))).records;
+  expect(contacts.map(({ jobTitle, ownerName, optedOut }) => [jobTitle, ownerName, optedOut])).toEqual([["Head of Finance", "Maya Ferris", true], [null, null, false], [null, null, null]]);
+
+  const deals = (await imported("salesforce", "deals", lines("Opportunity ID,Opportunity Name,Stage,Created Date,Close Date,Lost Reason,Won Reason,Contact ID",
+    "006Kx0000000001,One,Closed Lost,2027-01-01,2027-01-09,Too expensive,,003Kx0000000001AAA; 003Kx0000000002", "006Kx0000000002,Two,Closed Won,2027-01-01,2027-01-09,,Fast setup,", "006Kx0000000003,Three,Proposal,2027-01-01,,Too expensive,,3.1E+11"))).records;
+  expect(deals.map(({ closeReason, people }) => [closeReason, people])).toEqual([
+    ["Too expensive", [{ contactExternalId: "003Kx0000000001", role: null }, { contactExternalId: "003Kx0000000002", role: null }]], ["Fast setup", []], [null, undefined],
+  ]);
+});

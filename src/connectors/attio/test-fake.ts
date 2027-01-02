@@ -27,6 +27,8 @@ export const select = (title: string, at = AT) => ({ ...since(at), attribute_typ
 export const money = (value: number, at = AT, code = "USD") => ({ ...since(at), attribute_type: "currency", currency_value: value, currency_code: code });
 export const stageAt = (n: number, title: string, at = AT) => ({ ...since(at), attribute_type: "status", status: { id: { status_id: idOf("stages", n) }, title, is_archived: false, celebration_enabled: false } });
 export const member = (n: number, at = AT) => ({ ...since(at), attribute_type: "actor-reference", referenced_actor_type: "workspace-member", referenced_actor_id: idOf("members", n) });
+export const country = (code: string) => ({ ...since(AT), attribute_type: "location", line_1: "PLANTED street", locality: "Lyon", region: null, postcode: null, country_code: code });
+export const box = (value: boolean) => ({ ...since(AT), attribute_type: "checkbox", value });
 export const byAttio = { ...since(AT), attribute_type: "actor-reference", referenced_actor_type: "system", referenced_actor_id: null };
 export const to = (object: "companies" | "people" | "deals", n: number, at = AT) => ({ ...since(at), attribute_type: "record-reference", target_object: object, target_record_id: idOf(object, n) });
 export const mail = (address: string) => ({ ...since(AT), attribute_type: "email-address", email_address: address, original_email_address: address });
@@ -40,9 +42,9 @@ export const STANDARD: World["attributes"] = {
 };
 /** Everything that Groundroot looks for. */
 export const WITH_ALL: World["attributes"] = {
-  companies: [...STANDARD.companies, { slug: "industry", type: "select" }, { slug: "employees", type: "number" }],
-  people: [...STANDARD.people, { slug: "lead_source", type: "select" }, { slug: "qualified_on", type: "date" }, { slug: "campaign", type: "text" }],
-  deals: [...STANDARD.deals, { slug: "close_date", type: "date" }, { slug: "source", type: "select" }],
+  companies: [...STANDARD.companies, { slug: "industry", type: "select" }, { slug: "employees", type: "number" }, { slug: "account_owner", type: "actor-reference" }, { slug: "territory", type: "select" }, { slug: "contract_start", type: "date" }, { slug: "renewal_date", type: "date" }],
+  people: [...STANDARD.people, { slug: "lead_source", type: "select" }, { slug: "qualified_on", type: "date" }, { slug: "campaign", type: "text" }, { slug: "owner", type: "actor-reference" }, { slug: "opted_out", type: "checkbox" }],
+  deals: [...STANDARD.deals, { slug: "close_date", type: "date" }, { slug: "source", type: "select" }, { slug: "lost_reason", type: "select" }, { slug: "win_reason", type: "text" }],
 };
 export const STAGES = [{ n: 1, title: "Lead" }, { n: 2, title: "In Progress" }, { n: 3, title: "Won 🎉", celebrates: true }, { n: 4, title: "Lost" }];
 export const world = (own: Partial<World> = {}): World => ({ companies: [], people: [], deals: [], calls: [], members: [], stages: STAGES, tasks: [], meetings: [], attributes: WITH_ALL, ...own });

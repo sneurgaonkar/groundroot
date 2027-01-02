@@ -44,6 +44,10 @@ class Cells {
   readonly notes: Problem[] = [];
   constructor(private readonly values: Record<string, string>) {}
   text = (name: string): string => (Object.hasOwn(this.values, name) ? this.values[name]! : "");
+  /** undefined if no column of the file was matched to it. Then what is saved stays. An empty cell is null and empties it. */
+  known<T>(name: string, read: (text: string) => Reading<T>): T | null | undefined {
+    return Object.hasOwn(this.values, name) ? this.extra(name, read) : undefined;
+  }
   has = (name: string): boolean => this.text(name) !== "";
   stop(column: string, why: string): never {
     throw new Stop({ column, why });
@@ -89,6 +93,19 @@ function readImported(value: string): Reading<boolean> {
   const answer = readYesNo(value);
   return "value" in answer ? answer : { value: /\bimport/i.test(value) };
 }
+/** Yes or no, or what email tools call it, such as "Unsubscribed". */
+function readOptedOut(value: string): Reading<boolean> {
+  const word = value.toLowerCase().replaceAll(/[\s_-]+/g, " ").trim();
+  if (["unsubscribed", "opted out", "opt out"].includes(word)) return { value: true };
+  if (["subscribed", "opted in", "opt in", "no consent", "archived"].includes(word)) return { value: false };
+  return readYesNo(value);
+}
+/** An export lists every linked contact in one cell. */
+function readLinks(value: string): Reading<string[]> {
+  const all = [...new Set(value.split(/[;,]/).map((part) => part.trim()).filter(Boolean))].map(readId);
+  const wrong = all.find((one) => "why" in one);
+  return wrong && "why" in wrong ? wrong : { value: all.flatMap((one) => ("value" in one ? [one.value] : [])) };
+}
 function readBrand(value: string): Reading<string> {
   const word = value.toLowerCase().replaceAll(/[\s-]/g, "");
   if (["brand", "branded"].includes(word)) return { value: "yes" };
@@ -101,10 +118,11 @@ function readBrand(value: string): Reading<string> {
 const idIn = (kind: ToolKind, id: string): string => (kind === "salesforce" ? shortId(id) : id);
 const linkIn = (kind: ToolKind, cells: Cells): string | null => { const id = cells.maybe("companyExternalId", readLink); return id && idIn(kind, id); };
 
-function company(cells: Cells, { kind }: Setting) {
+function company(cells: Cells, { kind, dates }: Setting) {
   return {
     externalId: idIn(kind, cells.need("externalId", readId)), name: cells.need("name", text), domain: cells.extra("domain", readDomain),
     employees: cells.extra("employees", (value) => readCount(value)), segment: cells.extra("segment", text),
+    ownerName: cells.known("ownerName", text), region: cells.known("region", text), contractStartsOn: cells.known("contractStartsOn", dates.day), renewsOn: cells.known("renewsOn", dates.day),
   };
 }
 
@@ -114,6 +132,7 @@ function contact(cells: Cells, { kind, dates }: Setting) {
     externalId: idIn(kind, cells.need("externalId", readId)), name: cells.extra("name", text) || (parts.slice(0, 500) || null), email: cells.extra("email", readEmail),
     companyExternalId: linkIn(kind, cells), createdAt: cells.need("createdAt", dates.instant), qualifiedAt: cells.maybe("qualifiedAt", dates.instant),
     source: channelFrom(cells.text("source"), cells.text("sourceDetail")), campaign: cells.extra("campaign", text), createdByImport: cells.maybe("createdByImport", readImported) ?? false,
+    jobTitle: cells.known("jobTitle", text), ownerName: cells.known("ownerName", text), optedOut: cells.known("optedOut", readOptedOut),
   };
 }
 
@@ -142,6 +161,8 @@ function deal(cells: Cells, { kind, dates, currency, headingCurrency }: Setting)
   const code = cells.maybe("currency", readCurrency);
   const money = isNoNumber(cells.text("amount")) ? null : cells.maybe("amount", (value) => readMoney(value, code ?? headingCurrency.amount ?? currency));
   if (code && money && money.currency !== code) cells.stop("currency", "this names another currency than the amount does");
+  const reason = cells.known("closeReason", text), won = cells.known("wonReason", text);
+  const people = cells.known("contactExternalIds", readLinks);
   const closedAt = cells.maybe("closeDate", dates.instant);
   if (result !== "open" && !closedAt) cells.notes.push({ column: "closeDate", why: "this closed deal has no close date, so it can't be counted in any week" });
   return {
@@ -149,6 +170,9 @@ function deal(cells: Cells, { kind, dates, currency, headingCurrency }: Setting)
     amount: money?.amount ?? null, currency: money?.currency ?? code ?? currency, createdAt: cells.need("createdAt", dates.instant),
     closedAt: result === "open" ? null : closedAt, closeDate: cells.maybe("closeDate", dates.day), source: channelFrom(cells.text("source"), cells.text("sourceDetail")),
     isOpen: result === "open", isWon: result === "won", history: null,
+    closeReason: result === "won" && won !== undefined ? won : reason !== undefined && result !== "open" ? reason : reason === undefined && won === undefined ? undefined : null,
+    // A cell that couldn't be read says nothing about who is on the deal.
+    people: people ? people.map((id) => ({ contactExternalId: idIn(kind, id), role: null })) : people === null && !cells.has("contactExternalIds") ? [] : undefined,
   };
 }
 

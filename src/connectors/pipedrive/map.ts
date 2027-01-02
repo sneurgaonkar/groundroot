@@ -5,7 +5,7 @@ import { instantOf } from "../../core/dates.ts";
 import { channelOf } from "../channels.ts";
 import { domainFrom } from "../csv/convert.ts";
 import { minorUnits } from "../money.ts";
-import { instantText, shortText } from "../records.ts";
+import { dayText, instantText, shortOrUnknown, shortText } from "../records.ts";
 import type { DealChange } from "../types.ts";
 import type { Change, Pipeline, Row, Stage, User } from "./call.ts";
 import type { Field, Found } from "./fields.ts";
@@ -37,6 +37,8 @@ export function toCompany(item: unknown, fields: Found<"organizations">, industr
     // Not worth losing a company over.
     employees: Number.isSafeInteger(employees) && Number(employees) >= 0 ? employees : null,
     segment: ownValue(row, fields.segment) ?? shortText(industry?.options.get(String(row.industry))),
+    ownerExternalId: idText(row.owner_id), region: ownValue(row, fields.region) ?? shortText((row.address as { country?: unknown } | null | undefined)?.country),
+    contractStartsOn: dayText(ownValue(row, fields.contractStart)), renewsOn: dayText(ownValue(row, fields.renewal)),
   };
 }
 
@@ -46,6 +48,8 @@ export function toContact(item: unknown, fields: Found<"persons">, zone: string)
     externalId: refOf(row), name: shortText(row.name), email: shortText((emails.find((one) => one.primary === true) ?? emails[0])?.value)?.toLowerCase() ?? null, companyExternalId: idText(row.org_id),
     createdAt: utc(row.add_time), qualifiedAt: startOf(ownValue(row, fields.qualified), zone), source: channelOf(ownValue(row, fields.source)), campaign: ownValue(row, fields.campaign),
     createdByImport: false, mergedFrom: [],
+    // Both come only to some companies: the first with contact sync, the second with Campaigns.
+    jobTitle: shortOrUnknown(row.job_title), ownerExternalId: idText(row.owner_id), optedOut: row.marketing_status === undefined ? undefined : row.marketing_status === "unsubscribed",
   };
 }
 
@@ -126,7 +130,10 @@ const currencyOf = (row: Row, { currency }: Workspace): string => shortText(row.
 /** Where the deal is now, by the ID that its stage has with us. */
 export const stageNow = (row: Row, stages: ReadonlyMap<string, Stage>) => stageOf(idText(row.stage_id), row.status, row, stages);
 
-export function toDeal(item: unknown, fields: Found<"deals">, channel: Field | null, stages: ReadonlyMap<string, Stage>, about: Workspace, history: DealChange[]): object {
+/** The people on a deal. `more`: there are others that we don't know of. */
+export type People = { ids: string[]; more: boolean };
+
+export function toDeal(item: unknown, fields: Found<"deals">, channel: Field | null, stages: ReadonlyMap<string, Stage>, about: Workspace, history: DealChange[], people: People | undefined): object {
   const row = item as Row, status = statusOf(row.status), { value: stage, ref } = stageNow(row, stages), currency = currencyOf(row, about);
   const ended = utc(status === "won" ? row.won_time : row.lost_time) ?? utc(row.close_time) ?? history.findLast((one) => one.field === "stage")?.happenedAt ?? null;
   return {
@@ -134,6 +141,9 @@ export function toDeal(item: unknown, fields: Found<"deals">, channel: Field | n
     stage, stageExternalId: ref, pipelineExternalId: idText(row.pipeline_id), amount: money(row.value, currency), currency, createdAt: utc(row.add_time),
     closedAt: status === "open" ? null : ended, closeDate: shortText(row.expected_close_date)?.slice(0, 10) ?? null,
     source: channelOf(ownValue(row, fields.source) ?? shortText(channel?.options.get(String(row.channel)))), isOpen: status === "open", isWon: status === "won",
+    closeReason: status === "lost" ? shortText(row.lost_reason) : status === "won" ? ownValue(row, fields.wonReason) : null,
+    // Pipedrive has no buying roles.
+    ...(people && { people: people.ids.map((contactExternalId) => ({ contactExternalId, role: null })), morePeople: people.more }),
     history: history.toSorted((a, b) => Date.parse(a.happenedAt) - Date.parse(b.happenedAt)),
   };
 }

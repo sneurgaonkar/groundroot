@@ -80,21 +80,33 @@ describe("the address and the token", () => {
   });
 });
 
+const NOTHING = { ownerExternalId: null, region: null, contractStartsOn: null, renewsOn: null };
 describe("records", () => {
   test("a company, with the industry in words", async () => {
     onPipedrive(world({ organizations: [company(1, { industry: 7, employee_count: 40 }), company(2, { name: "", employee_count: 2.5, industry: 99 }), company(3, { name: null, website: null }), company(4, { is_deleted: true })] }));
     expect((await readAll("companies.page")).records).toEqual([
-      { externalId: "1", name: "Company 1", domain: "brightwave.example", employees: 40, segment: "Software" },
-      { externalId: "2", name: "brightwave.example", domain: "brightwave.example", employees: null, segment: null },
-      { externalId: "3", name: "Unnamed company", domain: null, employees: null, segment: null },
+      { externalId: "1", name: "Company 1", domain: "brightwave.example", employees: 40, segment: "Software", ...NOTHING },
+      { externalId: "2", name: "brightwave.example", domain: "brightwave.example", employees: null, segment: null, ...NOTHING },
+      { externalId: "3", name: "Unnamed company", domain: null, employees: null, segment: null, ...NOTHING },
     ]);
+  });
+
+  test("who looks after a company, where it is, and its contract", async () => {
+    const own: World["fields"] = { ...world().fields, organizations: [...STANDARD.organizations, { code: code(5), name: "Region", type: "enum", custom: true, options: [{ id: 3, label: "North" }] }, { code: code(6), name: "Contract start", type: "date", custom: true }, { code: code(7), name: "Renewal date", type: "date", custom: true }] };
+    const sent = onPipedrive(world({ fields: own, organizations: [
+      company(1, { owner_id: 2, address: { value: "PLANTED street", country: "France" }, custom_fields: { [code(5)]: 3, [code(6)]: "2026-04-01", [code(7)]: "2027-04-01" } }), company(2, { address: { country: "France" }, custom_fields: {} }),
+    ] }));
+    expect((await readAll("companies.page")).records).toMatchObject([
+      { ownerExternalId: "2", region: "North", contractStartsOn: "2026-04-01", renewsOn: "2027-04-01" }, { ownerExternalId: null, region: "France", contractStartsOn: null, renewsOn: null },
+    ]);
+    expect(sent.at(-1)!.url.searchParams.get("custom_fields")).toBe([5, 6, 7].map(code).join());
   });
 
   test("a person, with the company's own fields, and only those are asked for", async () => {
     const sent = onPipedrive(world({ persons: [person(1, { custom_fields: { [code(1)]: sourceId("Paid search"), [code(2)]: "2026-12-10", [code(3)]: "Winter offer", [code(9)]: "PLANTED" } }), person(2, { emails: [], org_id: null, custom_fields: { [code(1)]: 77 } })] }));
     const { records, lacks } = await readAll("contacts.page");
     expect(records).toEqual([
-      { externalId: "1", name: "Person 1", email: "person1@brightwave.example", companyExternalId: "1", createdAt: "2026-12-01T15:00:00.000Z", qualifiedAt: "2026-12-10T05:00:00.000Z", source: "Google Ads", campaign: "Winter offer", createdByImport: false, mergedFrom: [] },
+      { externalId: "1", name: "Person 1", email: "person1@brightwave.example", companyExternalId: "1", createdAt: "2026-12-01T15:00:00.000Z", qualifiedAt: "2026-12-10T05:00:00.000Z", source: "Google Ads", campaign: "Winter offer", createdByImport: false, mergedFrom: [], jobTitle: undefined, ownerExternalId: "1", optedOut: undefined },
       expect.objectContaining({ email: null, companyExternalId: null, source: null, qualifiedAt: null, campaign: null }),
     ]);
     expect(lacks).toEqual([]);
@@ -151,7 +163,7 @@ describe("deals", () => {
     })] }));
     const { records, lacks } = await readAll("deals.page"), start = "2026-12-01T15:00:00.000Z", end = "2026-12-20T15:00:00.000Z";
     expect(records).toEqual([{
-      externalId: "1", name: "Deal 1", companyExternalId: "1", ownerRef: null, ownerExternalId: "2", stage: "Won", stageExternalId: "won:1", pipelineExternalId: "1", amount: 120_050, currency: "USD", createdAt: start, closedAt: end, closeDate: "2026-12-31", source: "Referral", isOpen: false, isWon: true,
+      externalId: "1", name: "Deal 1", companyExternalId: "1", ownerRef: null, ownerExternalId: "2", stage: "Won", stageExternalId: "won:1", pipelineExternalId: "1", amount: 120_050, currency: "USD", createdAt: start, closedAt: end, closeDate: "2026-12-31", source: "Referral", isOpen: false, isWon: true, closeReason: null, people: [{ contactExternalId: "1", role: null }], morePeople: false,
       history: [
         { field: "stage", value: "Lead in", ref: "11", happenedAt: start }, { field: "amount", value: "100000", happenedAt: start }, { field: "close_date", value: null, happenedAt: start }, { field: "owner", value: null, ref: "1", happenedAt: start },
         { field: "stage", value: "Proposal", ref: "12", happenedAt: "2026-12-10T15:00:00.000Z" },
@@ -160,6 +172,37 @@ describe("deals", () => {
     }]);
     expect(lacks).toEqual([]);
     expect(pastsAsked(sent)).toEqual([1]);
+  });
+
+  test("the people on a deal: only one with several costs a question more", async () => {
+    const all = [deal(1, { participants: [1] }), deal(2, { participants: [5, 1, 6] }), deal(3, { person_id: null, participants: [] }), deal(4, { person_id: null, participants: [7] })];
+    const sent = onPipedrive(world({ deals: all }));
+    const peopleOf = async () => { const { records, lacks } = await readAll("deals.page"); return [records.map(({ people, morePeople }) => [people?.map((one: any) => one.contactExternalId), morePeople]), lacks]; };
+    expect(await peopleOf()).toEqual([[[["1"], false], [["1", "5", "6"], false], [[], false], [["7"], false]], []]);
+    expect(sent.flatMap(({ path }) => /deals\/(\d+)\/participants$/.exec(path)?.[1] ?? [])).toEqual(["2", "4"]);
+    // A user who may not see them. The deals come in, and it is said once.
+    onPipedrive(world({ deals: all }), { hidden: ["/participants"] });
+    expect(await peopleOf()).toEqual([[[["1"], false], [undefined, undefined], [[], false], [undefined, undefined]], ["deals_people"]]);
+    // A Pipedrive that doesn't know the count: the one it names is there, and nobody is said to be gone.
+    onPipedrive(world({ deals: all }), { extras: [] });
+    expect(await peopleOf()).toEqual([[[["1"], true], [["1"], true], [[], true], [[], true]], []]);
+  });
+
+  test("why a deal was lost, and why it was won if the company has a field for it", async () => {
+    const fields = { ...world().fields, deals: [...world().fields.deals, { code: code(8), name: "Win reason", type: "varchar", custom: true }] }, custom_fields = { [code(8)]: "Fast setup" };
+    onPipedrive(world({ fields, deals: [deal(1, { status: "lost", lost_time: AT, lost_reason: "Too expensive", custom_fields }), deal(2, { status: "won", won_time: AT, custom_fields }), deal(3, { custom_fields })] }));
+    expect((await readAll("deals.page")).records.map(({ closeReason }) => closeReason)).toEqual(["Too expensive", "Fast setup", null]);
+  });
+
+  test("job titles and who unsubscribed, where the company has them", async () => {
+    const persons = [person(1, { job_title: "Head of Finance", marketing_status: "unsubscribed" }), person(2, { job_title: null, marketing_status: "no_consent" })];
+    const read = async () => (await readAll("contacts.page")).records.map(({ jobTitle, optedOut }) => [jobTitle, optedOut]);
+    const sent = onPipedrive(world({ persons }), { extras: ["marketing_status"] });
+    expect(await read()).toEqual([["Head of Finance", true], [null, false]]);
+    expect(sent.filter(({ path }) => path.endsWith("/persons"))).toHaveLength(1);
+    // Refused, so it is asked again without.
+    onPipedrive(world({ persons }));
+    expect(await read()).toEqual([["Head of Finance", undefined], [null, undefined]]);
   });
 
   const stagesOf = async (more: Partial<DealRow>) => {

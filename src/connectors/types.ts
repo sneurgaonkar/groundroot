@@ -53,12 +53,20 @@ const short = z.string().max(500);
 /** Beyond this it is an event for a crowd, and the first ones have to do. */
 export const MOST_GUESTS = 100;
 
-export const companyRecord = z.object({ externalId, name: short.min(1), domain: short.nullable(), employees: z.number().int().nonnegative().nullable(), segment: short.nullable() });
+// In these three, what may be left out is what a route can't tell. Then the saved value stays. null means that the tool says there is none.
+export const companyRecord = z.object({
+  externalId, name: short.min(1), domain: short.nullable(), employees: z.number().int().nonnegative().nullable(), segment: short.nullable(),
+  ownerExternalId: externalId.nullish(), /** Only from a file, which knows an owner by name. */ ownerName: short.nullish(),
+  region: short.nullish(), contractStartsOn: day.nullish(), renewsOn: day.nullish(),
+});
 export const contactRecord = z.object({
   externalId, name: short.nullable(), email: z.string().max(254).nullable(), companyExternalId: externalId.nullable(),
   createdAt: instant, qualifiedAt: instant.nullable(), source: short.nullable(), campaign: short.nullable(), createdByImport: z.boolean(),
   /** Contacts that were merged into this one at the tool, by their old IDs. */
   mergedFrom: z.array(externalId).default([]),
+  jobTitle: short.nullish(), ownerExternalId: externalId.nullish(), /** Only from a file, which knows an owner by name. */ ownerName: short.nullish(),
+  /** They don't want email from the company any more. The sync notes when it first saw that, because no tool says since when. */
+  optedOut: z.boolean().nullish(),
 });
 /** One saved change to a deal. Amounts are whole minor units (cents) written as text, dates are YYYY-MM-DD. */
 export const dealChange = z.object({
@@ -72,6 +80,12 @@ export const dealRecord = z.object({
   source: short.nullable(), isOpen: z.boolean(), isWon: z.boolean(),
   /** The tool's own IDs, which stay the same when someone renames a stage. A file has only names, so it leaves these out. */
   stageExternalId: externalId.nullish(), pipelineExternalId: externalId.nullish(), ownerExternalId: externalId.nullish(),
+  /** Why it was won or lost, in the words of the CRM. */
+  closeReason: short.nullish(),
+  /** The contacts that the CRM links to this deal, each with the buying role it has there. Left out if the route can't tell. */
+  people: z.array(z.object({ contactExternalId: externalId, role: short.nullable() })).optional(),
+  /** The tool has more of them than it sent, so one that isn't named may still be there. */
+  morePeople: z.boolean().optional(),
   /** false: of this deal's owners the tool says only who it is now. The sync then notes when that changes, as it does for a file. */
   ownerHistory: z.boolean().optional(),
   /** Oldest first. null when this route has no history: the sync then notes what changed since last time. */
