@@ -87,6 +87,8 @@ export const peopleRoutes: Route[] = [
         closeAlert(db, "two_step_reset", id),
         // Only they could see or delete their saved answers, so nobody could afterwards.
         db.delete(outputs).where(eq(outputs.subjectRef, `user:${id}`)),
+        // The same goes for what a routine wrote when they ran it by hand.
+        db.delete(outputs).where(and(eq(outputs.module, "automations"), eq(outputs.kind, "routine_by_hand"), eq(outputs.createdBy, id))),
         // Their sessions and password go with them. Audit rows keep the id, which now leads to no name.
         db.delete(user).where(eq(user.id, id)),
         auditInsert(db, { actorId: actor.id, action: "person.remove", targetKind: "person", targetId: id, result: "ok", ipHash }),

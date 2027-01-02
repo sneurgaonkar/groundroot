@@ -12,24 +12,26 @@
 import { ABOUTS, EVENTS, MOVES, ONE_OF, rule as ruleShape, WHENS, type Condition, type Place, type Rule } from "../core/api/automations.ts";
 import { PICK, ruleSentence, WEEKDAYS, type Names } from "./words.ts";
 
+/** What a folder of skills calls it. */
+export const slugOf = (title: string): string => title.normalize("NFKD").toLowerCase().replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "").slice(0, 64) || "automation";
 export const SKILL_FILE = "SKILL.md";
 const KIND = "automation-1";
 const MOST_LETTERS = 20_000;
-const PICK_ONE = "(pick one)";
+export const PICK_ONE = "(pick one)";
 /** One of our own sentences about a file, for a person. */
 export class SkillProblem extends Error {
   constructor(readonly line: number | null, readonly what: string) { super(line === null ? what : `Line ${line}: ${what}`); }
 }
 
-const ABOUT_LINE: Record<Condition["about"], string> = { stage: "Stage", pipeline: "Pipeline", owner: "Owner", source: "Source", industry: "Industry", amount_from: "Amount at least", amount_to: "Amount at most", quiet: "Days without contact" };
+export const ABOUT_LINE: Record<Condition["about"], string> = { stage: "Stage", pipeline: "Pipeline", owner: "Owner", source: "Source", industry: "Industry", amount_from: "Amount at least", amount_to: "Amount at most", quiet: "Days without contact" };
 const PLACE_LINE: Record<Exclude<Place["to"], "role">, string> = { chat: "the team's chat", slack: "Slack", teams: "Teams", owner: "its owner", person: `a person ${PICK_ONE}` };
-const placeLine = (to: Place) => (to.to === "role" ? `everyone with the role ${to.role}` : PLACE_LINE[to.to]);
+export const placeLine = (to: Place) => (to.to === "role" ? `everyone with the role ${to.role}` : PLACE_LINE[to.to]);
 const STEP_LINE = { question: "Ask the team what to do", draft: "Start a draft", change: "Add a line to the list of changes" } as const;
 const READS: Record<"contact" | "deal" | "lead" | "said" | "none", string> = {
   contact: "Deals, companies, leads, and who emailed, called or met whom and when. Never what was written.", deal: "Deals, their stages and their companies.", said: "Open deals and their companies, what customers said on calls, and the texts that are copied from your CRM, to look for the names of the competitors in your Brain.", lead: "New leads and their companies.", none: "What Groundroot's own pages show.",
 };
 /** Company data has no place in the file, so it isn't named here either. */
-const NOBODY: Names = { currency: "USD", stage: () => "", pipeline: () => "", owner: () => "", person: () => "one person", chat: "the team's chat" };
+export const NOBODY: Names = { currency: "USD", stage: () => "", pipeline: () => "", owner: () => "", person: () => "one person", tool: () => "a tool", chat: "the team's chat" };
 const withoutNames = (rule: Rule): Omit<Rule, "title"> => ({
   ...rule, only: rule.only.map((one) => ((ONE_OF as readonly string[]).includes(one.about) ? { ...one, is: "" } as Condition : one)),
 });
@@ -37,10 +39,9 @@ const withoutNames = (rule: Rule): Omit<Rule, "title"> => ({
 export function toSkill(rule: Rule, currency: string): string {
   const { title, when, days, move, at, only, steps, anytime } = rule;
   const says = ruleSentence(withoutNames(rule), { ...NOBODY, currency });
-  const slug = title.normalize("NFKD").toLowerCase().replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "").slice(0, 64) || "automation";
   const reads = ["deal_quiet", "deal_no_meeting", "quiet_list", "email_waiting", "guest_missed", "lead_waiting"].includes(when) || only.some(({ about }) => about === "quiet") ? "contact" : when === "competitor_named" ? "said" : EVENTS[when].about ?? "none";
   return [
-    "---", `name: ${slug}`, `description: ${JSON.stringify(says)}`, "metadata:", `  groundroot: ${KIND}`, "---", "", `# ${title}`, "",
+    "---", `name: ${slugOf(title)}`, `description: ${JSON.stringify(says)}`, "metadata:", `  groundroot: ${KIND}`, "---", "", `# ${title}`, "",
     "## When to use it", "", says, "",
     "## When it runs", "",
     `- Starts with: ${when} (${PICK[when]})`,
@@ -79,8 +80,8 @@ export function openSkill(text: string): Skill {
 }
 
 const PARTS = ["When to use it", "When it runs", "Only if", "What it may read", "Steps", "What it can't do"];
-const reverse = <T extends string>(table: Record<T, string>, said: string): T | undefined => (Object.keys(table) as T[]).find((key) => table[key] === said);
-const unknown = (line: Line, what: string) => new SkillProblem(line.n, `Groundroot doesn't know this ${what}, so the file isn't loaded.`);
+export const reverse = <T extends string>(table: Record<T, string>, said: string): T | undefined => (Object.keys(table) as T[]).find((key) => table[key] === said);
+export const unknown = (line: Line, what: string) => new SkillProblem(line.n, `Groundroot doesn't know this ${what}, so the file isn't loaded.`);
 
 /** The rule in a file. What has to be picked is empty: a person without an ID, and a condition without a value. It is never complete by itself, so the builder always opens first. */
 export function fromSkill(text: string): Rule {
@@ -129,7 +130,7 @@ export function fromSkill(text: string): Rule {
   if (!whole.success) throw new SkillProblem(null, `This can't be an automation. ${whole.error.issues[0]!.message}`);
   return rule;
 }
-function placeOf(said: string): Place | undefined {
+export function placeOf(said: string): Place | undefined {
   const role = /^everyone with the role (owner|editor|reader)$/.exec(said)?.[1];
   if (role) return { to: "role", role: role as "owner" };
   const to = reverse(PLACE_LINE, said);

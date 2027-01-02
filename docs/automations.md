@@ -1,8 +1,19 @@
 # Automations
 
-An automation is one sentence: when something happens, maybe only under some conditions, do one to three small things. An example: *when a deal of $10,000 or more has had no contact for 14 days, send its owner a direct message in Slack. Then, 7 days later, if it's still true, tell #sales.*
+There are two kinds. A **rule** always does the same small things, without AI. A **routine** follows an instruction you wrote: the AI looks something up and writes about it.
 
-Owners and editors make them, under **Automations**. Everyone sees there which ones write to them, and can turn those off for themselves. This page uses no AI.
+A rule is one sentence: when something happens, maybe only under some conditions, do one to three small things. An example: *when a deal of $10,000 or more has had no contact for 14 days, send its owner a direct message in Slack. Then, 7 days later, if it's still true, tell #sales.*
+
+Owners and editors make them, under **Automations**. Everyone sees there which ones write to them, and can turn those off for themselves.
+
+## Say it in your own words
+
+Write what should happen, and when. For example: *When a deal over $10,000 has been quiet for 14 days, tell its owner.* The form opens filled in, as a rule or a routine. You check the sentence, save it and turn it on.
+
+- The AI only sorts your words into the fields. Each number, time and name is then looked up in what you typed, and each person, stage, pipeline, owner, source and tool on your real lists. What isn't there stays empty, and the page asks for it.
+- If it isn't clear when it starts or who should hear of it, you get a question, with sentences you can add.
+- Names of deals and companies stay off until you tick that yourself.
+- The AI gets the text you typed, and nothing of your data. Without AI, build it by hand as below.
 
 ## Start with a ready-made one
 
@@ -37,6 +48,22 @@ New leads without an owner are told by the hour: one note says how many came, on
 
 The sentence above the form always says what it will do. A new automation is off until you turn it on, and it acts only on what becomes true from that day on.
 
+## Routines
+
+A routine is for what a rule can't do: read, compare and write. **Write a routine** opens its form.
+
+- **Instruction:** in your own words, such as *write what moved in our pipeline last week*. From the box above, it is exactly what you typed.
+- **When:** on certain days at a set time, after a tool was read, or after something happened, with the same conditions as a rule.
+- **What it may look at:** numbers, pipeline, what customers said on calls, approved facts, one company at a time, campaigns. You tick them. It looks at nothing else.
+- **Where the result goes:** as a draft on this page for owners and editors, or as a note to any place below.
+- **Most it may cost in a day:** $0.50 unless you change it. It also counts toward the [limit for all AI](security-rules.md). When one is used up, the routine doesn't run, and the page says so.
+
+Numbers come from Groundroot and not from the AI, and each sentence passes the same checks as an answer under **Ask**. If the AI's text doesn't pass, you get the plain lines instead. If nothing is found, nobody gets a note.
+
+**Run once now** works before you turn it on. Only you see the result, and nothing is sent. Each run says what it looked at and about what it cost.
+
+A routine belongs to whoever made or last changed it, and sees what their role sees. If that person leaves or becomes a reader, it stops until someone else opens and saves it. What goes to a reader is looked up with a reader's rights. So is what goes to your team's chat, where anyone can be.
+
 ## Who gets a note
 
 - **Your team's chat:** the channel in Slack or Microsoft Teams where Groundroot's other notes go.
@@ -65,11 +92,12 @@ Each change keeps the version before it. **Earlier versions** brings one back. T
 **Download** gives you the automation as `SKILL.md`, a text file that a person can read. **Load a file** opens one in the form. Nothing is saved until you press the button, and it is off until you turn it on.
 
 - Channels, people, and the names of your stages, pipelines, owners, sources and industries are not in the file. You pick them again after loading.
-- The automation's name and your own wording are in it. Read them before you share the file.
+- The automation's name, your own wording and a routine's instruction are in it, word for word. Read them before you share the file.
 - A file can only say what the form can. One with a step or a line that Groundroot doesn't know isn't loaded, so a file can't bring code.
 
 ## Good to know
 
+- A routine starts within 15 minutes of its time, and at most 5 run in one go. One that is more than 12 hours late is left out. Results are kept for 90 days, or for as long as you keep calls if that is shorter. A note of a routine holds no link, no mention and no address.
 - Each acts once for each event. It looks every 15 minutes. What needs your CRM's emails and meetings is looked for once an hour, and changes only after a sync.
 - A later step waits until your CRM has been read after its day. If that doesn't happen within three days, the step is left out.
 - A note that fails isn't sent again, because it may have arrived. Only when Slack says that it is busy, the note goes out a little later.

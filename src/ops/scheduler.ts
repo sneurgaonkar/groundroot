@@ -2,7 +2,7 @@
 // this every 15 minutes. Each call works out the latest time each job was due,
 // so a missed call makes a job late but never lost, and never run twice.
 import { and, eq } from "drizzle-orm";
-import { runAutomations } from "../automations/run.ts";
+import { KEEP_RUNS_DAYS, runAutomations } from "../automations/run.ts";
 import { BRIEF_TABLES, morningBriefs } from "../accounts/briefs.ts";
 import { checkGroups, GROUP_TABLES } from "../groups/check.ts";
 import { checkBrain } from "../brain/checks.ts";
@@ -28,6 +28,7 @@ import { finishFailed, finishOk, takeLock } from "./locks.ts";
 import { MORNING, MORNING_TABLES, sendMorning } from "./morning.ts";
 import { tidyUp } from "./tidy.ts";
 import { askModel } from "../ai/index.ts";
+import { dropOldResults } from "../automations/routine-run.ts";
 import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
 import { lookAtNight, NEWS_TABLES } from "../news/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
@@ -60,7 +61,7 @@ const NUMBERS = ["workspace", "sources", "sync_runs", "companies", "leads", "pip
 // Finished weeks are saved after the night's syncs.
 // Monday's sync has a job of its own, an hour later. Backups run after Sunday's syncs, so they hold the week's last numbers.
 export const coreJobs: Job[] = [
-  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "utterances", "quotes", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now }) => { await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); await dropLooseLists({ env, now }); } },
+  { name: "tidy_up", schedule: { at: "00:15" }, tables: ["attempts", "session", "verification", "invites", "personal_keys", "oauth_clients", "oauth_consents", "oauth_tokens", "outputs", "meetings", "followup_marks", "deals", "activities", "leads", "utterances", "quotes", "chats", "chat_turns", "workspace", "team_messages", "proposed_changes", "decisions"], run: async ({ env, db, now, workspace }) => { await dropOldResults(db, Math.min(KEEP_RUNS_DAYS, workspace.transcriptDays), now); await dropOldMessages(db, now); await tidyUp(db, now); await dropOldFiles(env, now); await dropLooseLists({ env, now }); } },
   { name: "expire_transcripts", schedule: { at: "00:30" }, tables: ["calls", "utterances", "quotes", "proposed_changes", "decisions", "sources", "outputs", "search_text", "vectors"], run: expireCalls },
   // Apart from the calls, so that a mistake in one doesn't keep the other from its turn.
   { name: "expire_crm_texts", schedule: { at: "00:30" }, tables: ["activity_text", "activity_search", "activities", "deals", "deal_events", "sources", "chat_turns", "outputs"], run: expireCrmTexts },
@@ -104,7 +105,7 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.
   { name: "deal_history", tables: ["workspace", "sources", "deals", "deal_events", "stages", "deal_histories", "deal_steps"], run: async (context) => { await keepHistories(context); } },
   // After the alerts, because a tool that stopped syncing can set one off.
-  { name: "automations", module: "automations", tables: [...NUMBERS, "activities", "activity_text", "calls", "utterances", "quotes", "meetings", "people", "followup_marks", "sync_cursors", "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten", "owners", "user", "companies", "pipelines", "stages", "campaigns", "leads", "attempts", "automation_waits", "automation_mutes", "notes_waiting"], run: (context) => runAutomations(context) },
+  { name: "automations", module: "automations", tables: [...NUMBERS, "activities", "activity_text", "calls", "utterances", "quotes", "meetings", "people", "followup_marks", "sync_cursors", "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten", "owners", "user", "companies", "pipelines", "stages", "campaigns", "leads", "attempts", "automation_waits", "automation_mutes", "notes_waiting", "ai_runs", "search_text", "vectors", "facts", "changes", "search_rows", "signups", "tickets", "company_news", "account_lists", "account_list_companies", "subscriptions", "revenue_months"], run: (context) => runAutomations(context) },
   // Last, so that it knows all of this morning's news.
   { name: MORNING, tables: MORNING_TABLES, run: (context) => sendMorning(context) },
 ];

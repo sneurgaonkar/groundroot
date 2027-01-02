@@ -11,6 +11,7 @@
   "order": 20,
   "menu": { "group": "setup", "note": "When this happens, do that" },
   "actions": [
-    { "title": "Add an automation", "words": "rule, when, notify, alert, Slack, Teams", "min_role": "editor" }
+    { "title": "Add an automation", "words": "rule, when, notify, alert, Slack, Teams", "min_role": "editor" },
+    { "title": "Write a routine", "words": "AI, every week, summary, report, schedule, instruction", "min_role": "editor" }
   ]
 }

@@ -12,7 +12,7 @@ import { costOf, JOBS, type Model } from "./models.ts";
 export { aiState } from "./limit.ts";
 
 /** Which model does a job is decided in models.ts, never where it is used. */
-export type AiJob = "ask.plan" | "ask.write" | "brain.learn" | "brain.who" | "brain.current" | "connections.names" | "voices.read" | "voices.against" | "calls.write_up" | "answers.against" | "review.write" | "accounts.brief" | "write.draft" | "write.review" | "signals.tell" | "reports.reason" | "links.pick" | "news.pick";
+export type AiJob = "ask.plan" | "ask.write" | "brain.learn" | "brain.who" | "brain.current" | "connections.names" | "voices.read" | "voices.against" | "calls.write_up" | "answers.against" | "review.write" | "accounts.brief" | "write.draft" | "write.review" | "signals.tell" | "reports.reason" | "links.pick" | "news.pick" | "automations.say" | "automations.plan" | "automations.write";
 export type AiRequest<S extends z.ZodType> = {
   job: AiJob;
   /** The module it is counted under, for the spending limit. */
@@ -28,6 +28,8 @@ export type AiContext = {
   env: Env; db: Db; now?: Date;
   /** Evals may wait longer than a person would. */
   timeoutMs?: number;
+  /** Hears what each try cost, for work that has a limit of its own. */
+  onCost?: (usd: number) => void;
 };
 /** Tests and evals pass recorded answers instead. */
 export type AskModel = <S extends z.ZodType>(ctx: AiContext, request: AiRequest<S>) => Promise<z.output<S>>;
@@ -132,8 +134,10 @@ export const askModel: AskModel = async (ctx, { job, module, instruction, materi
     // An answer that never came or doesn't say its size may still be charged, so count the most it can be.
     const tokensIn = answer?.usage?.prompt_tokens ?? (sent === null ? 0 : guessIn);
     const tokensOut = answer?.usage?.completion_tokens ?? (sent === null ? 0 : maxTokens);
+    const cost = costOf(model, tokensIn, tokensOut);
+    ctx.onCost?.(cost);
     await db.insert(aiRuns).values({
-      id: newId(), module, model: model.id, tokensIn, tokensOut, costEstimate: costOf(model, tokensIn, tokensOut),
+      id: newId(), module, model: model.id, tokensIn, tokensOut, costEstimate: cost,
       status: tried.ok ? "ok" : down ? "failed" : "rejected", ...(ctx.now && { createdAt: ctx.now }),
     });
     if (tried.ok) return tried.value;

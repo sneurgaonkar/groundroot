@@ -13,6 +13,7 @@ import { claim, doInside, knownAndLeft } from "./acts.ts";
 import { eventsOf } from "./events.ts";
 import { deliver, isShared, receiversOf, whyNot, type Receiver, type Where } from "./places.ts";
 import { runRule } from "./run-rule.ts";
+import { runRoutines } from "./routine-round.ts";
 import { readRule } from "./rules.ts";
 import { sendNotes } from "./notes.ts";
 import { noteFor, type Happened } from "./words.ts";
@@ -41,6 +42,8 @@ export async function runAutomations(context: JobContext, post: Post = postNote)
   // Everything here goes with its automation, so without one there is nothing to do.
   if ((await context.db.select({ id: automations.id }).from(automations).limit(1)).length === 0) return;
   await runAll(context, post);
+  // After the rules, because each of these waits for the AI.
+  await runRoutines(context);
   try { await sendNotes(context, post); } catch (error) { await recordError(context.db, codeOf(error), "job:automations"); }
 }
 async function runAll(context: JobContext, post: Post): Promise<void> {

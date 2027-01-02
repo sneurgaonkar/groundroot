@@ -256,8 +256,8 @@ const SEALED: Readonly<Record<string, Readonly<Record<string, { as: string; tie:
 async function tableCsv(env: Env, { name, lastRow }: Table, after: number): Promise<{ content: string; after: number } | null> {
   const columns = COLUMNS[name]!.out.map((out) => kinds.get(name)!.find((column) => column.name === out)!);
   if (after === 0) return { content: heading(columns.map((column) => SEALED[name]?.[column.name]?.as ?? column.name)), after: 1 };
-  // A saved answer is seen only by the person who saved it, and any owner can open this file.
-  const where = name === "outputs" ? "NOT (module = 'ask' AND kind = 'answer')" : undefined;
+  // A saved answer, and what a routine wrote when someone ran it by hand, are seen only by that person. Any owner can open this file.
+  const where = name === "outputs" ? "NOT (module = 'ask' AND kind = 'answer') AND NOT (module = 'automations' AND kind = 'routine_by_hand')" : undefined;
   const page = await readRows(env.DB, { name, columns: columns.map((column) => column.name), lastRow, ...(where && { where }) }, after - 1);
   if (!page) return null;
   const sealed = columns.flatMap((column, at) => { const how = SEALED[name]?.[column.name]; return how ? [{ at, ...how }] : []; });

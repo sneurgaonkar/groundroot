@@ -48,7 +48,8 @@ export async function deliver(where: Where, { kind, ref }: Receiver, text: strin
 }
 
 /** What to choose from. */
-export async function readPlaces(where: Where): Promise<Returns<"automationPlaces">> {
+export type Places = Returns<"automationPlaces">;
+export async function readPlaces(where: Where): Promise<Places> {
   const { db } = where;
   const own = (column: SQLiteColumn) => db.selectDistinct({ value: sql<string>`${column}` }).from(column.table).where(sql`${column} <> ''`).orderBy(column).limit(MOST_VALUES);
   const [chats, app, people, fromDeals, fromLeads, industries] = await Promise.all([connectedChat(db), canPickPlace(db), db.select({ id: user.id, name: user.name }).from(user).orderBy(user.name, user.id), own(deals.source), own(leads.source), own(companies.segment)]);
