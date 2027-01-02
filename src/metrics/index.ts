@@ -17,6 +17,8 @@ export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
 export { eventDay, keptId, readEventPeople, readEventSums, type EventCounts, type EventPerson, type EventSums, type KeptSums } from "./event.ts";
 export { readOutreach, type Outreach } from "./outreach.ts";
 export { ACTIVE_RULE, readActivity, type ActiveAccount, type Activity } from "./activity.ts";
+export { LIST_WEEKS, readAccountList, type ListCompany, type ListNumbers, type ListWeek } from "./account-lists.ts";
+export { LEAST_ALIKE, readSimilar, type Similar, type Trait } from "./similar.ts";
 export { readBoard, type Board, type Card, type Comparison } from "./board.ts";
 export { finishedWeeks, readMoves, wordsOf, type DataProblem, type RealMove, type Split, type WeekMoves } from "./moves.ts";
 export { settingChanges, type SettingChange } from "./settings.ts";
@@ -30,7 +32,7 @@ export { membersOf, readGroup, readGroups, resultFor, sitesFor, type Group, type
 export { readSearchGaps, type SearchGap } from "./reports/search.ts";
 export { readRule } from "./groups/rule.ts";
 export { USUAL_WEEKS } from "./usual.ts";
-export { onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
+export { CONTACT_KINDS, onlySample, readKnowledge, type ContactKind, type Knowledge } from "./contact.ts";
 export { readDealPeople, type DealPerson } from "./deal-people.ts";
 export { MOVED_OFTEN, readDealsAtRisk, type RiskReason } from "./deals-at-risk.ts";
 export { isPastClose, LAST_CHANGE, LIVE, STALE_DAYS, staleBefore } from "./open-deals.ts";

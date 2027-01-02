@@ -7,5 +7,13 @@
   "needs": ["companies"],
   "enabledByDefault": true,
   "order": 10,
-  "menu": { "group": "customers", "note": "Companies and briefs" }
+  "menu": { "group": "customers", "note": "Companies and briefs" },
+  "pages": [
+    {
+      "name": "lists",
+      "title": "Target lists",
+      "section": "Win new ones",
+      "description": "Lists of companies you want to win, with how far you are with each, and companies like the ones you already won."
+    }
+  ]
 }

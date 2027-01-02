@@ -20,4 +20,4 @@ export const PLAN: Returns<"plan"> = {
   }],
 };
 /** The page around one company or plan, which brings no list. */
-export const ACCOUNTS_PAGE: Returns<"module"> = { module: accountsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { briefs: null, calendar: "ok", list: null } };
+export const ACCOUNTS_PAGE: Returns<"module"> = { module: accountsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { briefs: null, calendar: "ok", list: null, lists: null } };

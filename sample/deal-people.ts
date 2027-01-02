@@ -3,11 +3,13 @@
 // rows, by their place in the list and never by chance, so no other answer of
 // the sample moves. What Groundroot should find is in deal-people-key.ts.
 import type { dealPeople, routingRules } from "../src/db/schema.ts";
+import type { AccountListRows } from "./account-lists.ts";
 import { addDays, daysBetween } from "./dates.ts";
 import type { PersonRow, SampleRows } from "./generate.ts";
 
 export type DealPeopleRows = { dealPeople: (typeof dealPeople.$inferInsert)[]; routingRules: (typeof routingRules.$inferInsert)[] };
-type Rows = Omit<SampleRows, keyof DealPeopleRows>;
+type Made = Omit<SampleRows, keyof AccountListRows>;
+type Rows = Omit<Made, keyof DealPeopleRows>;
 
 const DAY = 86_400_000;
 /** The first three are what these people say of themselves on calls. */
@@ -20,7 +22,7 @@ export const MORE_PEOPLE = 20;
 const SLIPPED = 3;
 
 /** `name`: a name that nobody else in the sample has. */
-export function addDealPeople(rows: Rows, name: (n: number) => readonly [string, string]): SampleRows {
+export function addDealPeople(rows: Rows, name: (n: number) => readonly [string, string]): Made {
   const place = (id: string) => Number(id.slice(id.lastIndexOf("_") + 1)) - 1;
   const contacts = rows.people.filter((one) => one.id.startsWith("smp_person_"));
   const contactsOf = (company: string) => contacts.filter((one) => one.companyId === company);

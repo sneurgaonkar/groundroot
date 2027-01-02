@@ -491,6 +491,8 @@ The word "caused" is never allowed. If no reason passes, it says "We don't know 
 
 One page per company: deal stage, timeline, quotes, open promises, and fit with the ideal customer. Fit is a short list of yes, no or unknown against the approved facts, never a mystery score. The evening before a meeting with an outside guest, build a half-page brief: who, where things stand, what they last said, three questions to ask.
 
+A page beside it holds lists of companies to win, each with an owner: made by hand, from a file, or from what companies have in common. Each line has fit, contacts, last contact, meetings and the open deal, and the totals are the sum of the lines. "More like the ones you won" lists companies in the CRM that never had a deal and share industry, size or source with won customers. It says what they share and has no score.
+
 ### Follow-ups
 
 Each person's own list of customers to get back to, by fixed rules in code: an email without an answer, a new lead nobody got in touch with, a guest who didn't come, a meeting without a next step, an open deal without contact. The number of days, and of working hours for a lead, is an approved fact. Without the CRM's activity it says that it can't know, and lists nobody. Done and Later only change the list. Owners see everyone's, without counts for each person. A second page shows each person their own activity by week, and owners the team's totals without names, never for fewer than four people.

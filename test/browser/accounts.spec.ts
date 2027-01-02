@@ -14,7 +14,7 @@ const LIST: Returns<"accounts"> = { page: 1, more: true, accounts: [
   row(1, { name: "Harborlane Family Medicine", nextMeeting: "2027-03-02T15:00:00.000Z", deal: { stage: "Proposal", value: "$38,000", others: 1 }, lastCall: "2027-02-20T15:00:00.000Z" }),
   row(2, { deal: { stage: "Discovery", value: null, others: 0 } }), row(3, { domain: null }),
 ] };
-const BODY: Body = { briefs: { today: { day: "2027-03-01", meetings: 1 }, tomorrow: { day: "2027-03-02", meetings: 2 }, next: null }, calendar: "ok", list: LIST };
+const BODY: Body = { briefs: { today: { day: "2027-03-01", meetings: 1 }, tomorrow: { day: "2027-03-02", meetings: 2 }, next: null }, calendar: "ok", list: LIST, lists: null };
 const page_ = (body: Partial<Body> = {}, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: accountsModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body: { ...BODY, ...body }, ...more });
 
 const quote = (n: number, text: string, more = {}) => ({ id: `q${n}`, text, topic: "objection", saidOn: "2027-02-20", callTitle: "Demo with Harborlane Family Medicine", ...more });
