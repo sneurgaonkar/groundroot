@@ -2,14 +2,16 @@
 // channel that someone picked, or people of the team in a message only they
 // see. Who someone is in the CRM comes from src/followups/people.ts. When it
 // isn't clear who should get it, nobody does, and the page says so.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { canPickPlace, channelsForNotes, connectedChat, postNote, postToChannel, postToTeammate } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
 import type { Place } from "../core/api/automations.ts";
 import type { Returns } from "../core/contract.ts";
 import { AppError } from "../core/errors.ts";
 import type { Db } from "../db/index.ts";
-import { user } from "../db/schema.ts";
+import { companies, deals, leads, user } from "../db/schema.ts";
+import { codeOf, recordError } from "../ops/errors.ts";
 import { readOwners } from "../followups/people.ts";
 
 export type Where = { env: Env; db: Db };
@@ -51,16 +53,19 @@ export async function deliver(where: Where, { kind, ref }: Receiver, text: strin
 /** What to choose from. Without our Slack app, or when Slack doesn't answer, the rest is still there. */
 export async function readPlaces(where: Where): Promise<Returns<"automationPlaces">> {
   const { db } = where;
-  const [chats, app, people] = await Promise.all([connectedChat(db), canPickPlace(db), db.select({ id: user.id, name: user.name }).from(user).orderBy(user.name, user.id)]);
-  if (!app) return { chats, app, channels: [], people, problem: null };
+  const own = (column: SQLiteColumn) => db.selectDistinct({ value: sql<string>`${column}` }).from(column.table).where(sql`${column} <> ''`).orderBy(column).limit(MOST_VALUES);
+  const [chats, app, people, fromDeals, fromLeads, industries] = await Promise.all([connectedChat(db), canPickPlace(db), db.select({ id: user.id, name: user.name }).from(user).orderBy(user.name, user.id), own(deals.source), own(leads.source), own(companies.segment)]);
+  const rest = { chats, app, people, problem: null, sources: [...new Set([...fromDeals, ...fromLeads].map(({ value }) => value))].sort(), industries: industries.map(({ value }) => value) };
+  if (!app) return { ...rest, channels: [] };
   try {
-    return { chats, app, channels: await channelsForNotes(where), people, problem: null };
+    return { ...rest, channels: await channelsForNotes(where) };
   } catch (error) {
     if (!(error instanceof AppError) && !(error instanceof TryAgain)) throw error;
     const { what, next } = new AppError(error instanceof TryAgain ? "automation_no_list" : error.code);
-    return { chats, app, channels: [], people, problem: { what, next } };
+    return { ...rest, channels: [], problem: { what, next } };
   }
 }
+const MOST_VALUES = 100;
 
 /** The channel as it is called now, checked again: what a browser sends could name any. Everything else stays as it is. */
 export async function checkPlace(where: Where, place: Place): Promise<Place> {
@@ -71,4 +76,12 @@ export async function checkPlace(where: Where, place: Place): Promise<Place> {
   }
   if (place.to === "person" && (await where.db.select({ id: user.id }).from(user).where(eq(user.id, place.id))).length === 0) throw new AppError("automation_no_person");
   return place;
+}
+
+/** The code of why something didn't work, for the page. */
+export async function whyNot(db: Db, error: unknown): Promise<string> {
+  // Without an answer in time, the note may be there or not. It isn't sent twice.
+  if (error instanceof TryAgain) return error.code === "tool_timeout" ? "automation_stopped" : "automation_slack_busy";
+  if (!(error instanceof AppError)) await recordError(db, codeOf(error), "job:automations");
+  return codeOf(error);
 }

@@ -21,6 +21,8 @@ export type ModuleManifest = {
   reads?: DataKind[];
   /** For a later module that works without any data: once one of these is there, a new install shows it. Until then an owner finds it in Settings. */
   showsWith?: DataKind[];
+  /** The name of a module that this one was a part of. Until someone switches this one, the switch of that one counts for both, so an upgrade starts nothing that was off. */
+  switchedWith?: string;
   enabledByDefault: boolean;
   /** Its place within its part of the menu. */
   order: number;

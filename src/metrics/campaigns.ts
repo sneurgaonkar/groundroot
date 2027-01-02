@@ -55,6 +55,21 @@ const leadsByLabel = ({ db }: MetricsContext, sourceId: string, from: number, to
     sum(coalesce(qualified_on >= ${from} and qualified_on < ${to}, 0)) as qualified
   from leads where source_id = ${sourceId} and created_on >= ${leadsFrom(sourceId)} and ((created_on >= ${from} and created_on < ${to}) or (qualified_on >= ${from} and qualified_on < ${to})) group by 1`);
 
+/**
+ * How many leads each of these campaigns brought on these days. null where that can't be known: the CRM is another company's, doesn't
+ * cover the days, or never says which campaign a contact came from.
+ */
+export async function readCampaignLeads(ctx: MetricsContext, campaigns: readonly PlannedCampaign[], days: Period): Promise<Map<string, number | null>> {
+  const { sources: { leads: crm }, definitions, without } = await prepare(ctx, ["leads"]);
+  const span = spanOf(days, ctx.workspace.timeZone);
+  const fitting = campaigns.filter(({ id }) => crm !== undefined && (crm.route === "sample") === id.startsWith(SAMPLE_PREFIX));
+  if (!crm || fitting.length === 0 || !coverage(ctx, "leads", crm, days, span, without.leads).complete) return new Map(campaigns.map(({ id }) => [id, null]));
+  const [rows, [named]] = await Promise.all([leadsByLabel(ctx, crm.id, span.from, span.to), ctx.db.all(sql`select 1 from leads where source_id = ${crm.id} and campaign <> '' limit 1`)]);
+  const find = finder(fitting), count = new Map<string, number>();
+  for (const row of rows) { const id = find(row.label)?.id; if (id) count.set(id, (count.get(id) ?? 0) + row.created + (definitions.settings.countImports ? row.imported : 0)); }
+  return new Map(campaigns.map((one) => [one.id, named && fitting.includes(one) ? count.get(one.id) ?? 0 : null]));
+}
+
 const newestOf = (source: Picked): string | null => allOf(source).map((one) => one.lastDay ?? "").sort().at(-1) || null;
 const spendByLabel = ({ db, workspace }: MetricsContext, source: Picked, period: Period) => db.all<SpendRow>(sql`
   select coalesce(dimensions_json ->> 'campaign', '') as label, source as platform, coalesce(dimensions_json ->> 'currency', ${workspace.currency}) as currency,

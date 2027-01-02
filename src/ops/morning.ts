@@ -6,7 +6,7 @@ import { and, asc, count, desc, eq, inArray, lt, lte, ne, sql } from "drizzle-or
 import { HELD } from "../automations/errors.ts";
 import { connectedChat, postNote, wasTaken } from "../connectors/index.ts";
 import { TryAgain } from "../connectors/types.ts";
-import type { Trigger } from "../core/api/automations.ts";
+import type { When } from "../core/api/automations.ts";
 import { auditInsert } from "../core/audit.ts";
 import { changeIf, isOwner } from "../core/auth/guard.ts";
 import { originOf } from "../core/auth/session.ts";
@@ -40,10 +40,13 @@ const MOST_LETTERS = 2800;
 export const MORNING_TABLES = ["workspace", "module_runs", "module_settings", "alerts", "sources", "decisions", "proposed_changes", "facts", "proposals", "outputs", "automations", "automation_runs", "library_items", "attempts"];
 
 /** What an automation's note becomes: how often, and where to look. */
-const NOTICED: Record<Trigger, [what: string, page: string]> = {
+const NOTICED: Record<When, [what: string, page: string]> = {
   standout: ["Unusual numbers last week", "/m/numbers"], sync_failed: ["Tools that stopped syncing", "/m/connections"], deal_stale: ["Large deals without a change for 60 days", "/m/clean-up"], deal_pushed: ["Large deals that moved to a later month", "/m/numbers"],
   page_changed: ["Changes on pages you watch", "/m/signals"], review_approved: ["Weekly reviews that were approved", "/m/weekly-review"], decision_opened: ["New questions", "/m/brain"], proposals_waiting: ["New clean-up suggestions", "/m/clean-up"],
   lead_waiting: ["Times that new leads had waited too long for an answer", "/m/follow-ups"], lead_unowned: ["Times that new leads came in without an owner", "/m/follow-ups/leads"], competitor_named: ["Competitors that came up on an open deal", "/m/accounts"],
+  deal_quiet: ["Deals gone quiet", "/m/follow-ups"], deal_no_meeting: ["Deals without a next meeting", "/m/follow-ups/at-risk"], deal_close_passed: ["Deals past their close date", "/m/follow-ups/at-risk"], deal_moved: ["Deals that moved, were won or were lost", "/m/numbers"],
+  quiet_list: ["Lists of quiet deals", "/m/follow-ups"], email_waiting: ["Customers' emails without an answer", "/m/follow-ups"], guest_missed: ["Guests who didn't come", "/m/follow-ups"],
+  ad_spend_over: ["Campaigns over their planned spend", "/m/campaigns"], campaign_no_leads: ["Campaigns without leads for a week", "/m/campaigns"],
 };
 /** Which question it is, without its words: those can hold a fact, and a fact can name a customer. */
 const QUESTIONS: Record<string, string> = {
@@ -86,7 +89,7 @@ export async function buildMorning(db: Db, space: Workspace, origin: string, sin
   const times = new Map<string, number>();
   for (const { when } of held) if (!told.has(when)) times.set(when, (times.get(when) ?? 0) + 1);
   for (const [when, n] of times) {
-    const [what, page] = Object.hasOwn(NOTICED, when) ? NOTICED[when as Trigger] : ["Things your automations noticed", "/m/clean-up"];
+    const [what, page] = Object.hasOwn(NOTICED, when) ? NOTICED[when as When] : ["Things your automations noticed", "/m/automations"];
     updates.push(`${what}: ${n}. ${origin}${page}`);
   }
   if (over.length > 0) updates.push(`${plural(over.length, "earlier problem")} ${over.length === 1 ? "is" : "are"} over. ${origin}/health`);

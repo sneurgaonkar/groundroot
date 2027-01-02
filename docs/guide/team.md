@@ -21,6 +21,8 @@ Let everyone read, and choose who can change things. There are three roles, and 
 | Approve facts, make drafts, plan campaigns | Yes | Yes | No |
 | Edit and approve the weekly review | Yes | Yes | No |
 | Use Clean-up | Yes | Yes | No |
+| Make automations | Yes | Yes | No |
+| Turn an automation's notes off for yourself | Yes | Yes | Yes |
 | See Connections | Yes | Yes | No |
 | Connect or disconnect a tool | Yes | No | No |
 | Open the Leadership summary | Yes | No | No |

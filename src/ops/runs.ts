@@ -55,7 +55,7 @@ async function readRuns(db: Db, before: { time: number; id: string } | null, pro
       };
     }),
     ...acts.map(({ run, title }) => ({
-      id: run.id, kind: "automation" as const, title, does: "An automation from the Clean-up page.", ...times(run.createdAt, null), counts: null,
+      id: run.id, kind: "automation" as const, title, does: "An automation from the Automations page.", ...times(run.createdAt, null), counts: null,
       state: run.errorCode === HELD ? "waits" as const : run.status, problem: run.errorCode && run.errorCode !== HELD ? new AppError(run.errorCode).what : null,
     })),
   ].sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1));

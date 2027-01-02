@@ -551,7 +551,7 @@ Whoever stands under "Who keeps it right" at a feature or a product fact in the 
 
 ### Notes to a channel or a person
 
-With this app, an [automation](clean-up.md#automations) can write to any channel the app is in, or send a direct message to one person. You don't have to let it read a channel for that: after step 3 you can close the window.
+With this app, an [automation](automations.md) can write to any channel the app is in, or send a direct message to one person. You don't have to let it read a channel for that: after step 3 you can close the window.
 
 - **People:** someone with an account here, whose email is the same in Slack. They have to be a full member. Guests, people of other companies and people who left get nothing, and the automation says so.
 - **Channels:** only your company's own. One that is shared with another company, or about to be, isn't on the list and gets nothing. Everyone in the channel sees the note, guests of that channel too.

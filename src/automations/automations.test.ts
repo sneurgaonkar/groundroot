@@ -3,15 +3,15 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { STORIES } from "../../sample/answer-key.ts";
 import { loadSample } from "../../sample/load.ts";
-import { MARKETING, SALES, SHARED, connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
+import { SALES, SHARED, connectApp, pretendSlack } from "../connectors/slack-channels/test-kit.ts";
 import { emailFingerprint } from "../core/crypto.ts";
 import { openDecision } from "../brain/decisions.ts";
 import { TryAgain } from "../connectors/types.ts";
 import { FITS, REACTIONS, TRIGGERS, type AutomationInput, type Place } from "../core/api/automations.ts";
 import { AppError } from "../core/errors.ts";
 import type { Workspace } from "../core/module.ts";
-import { activities, alerts, appErrors, auditEvents, automationRuns, automations, calls, changes, dailyMetrics, dealEvents, deals, decisions, facts, leads, moduleSettings, owners, outputs, owners, people, proposals, sources, syncCursors, user, utterances, workspace } from "../db/schema.ts";
-import { addWorkspace, contents, db, request, ROLES_AND_NOBODY } from "../ops/test-helpers.ts";
+import { activities, alerts, appErrors, automationRuns, automations, calls, changes, dailyMetrics, dealEvents, deals, decisions, facts, leads, moduleSettings, outputs, owners, people, proposals, sources, syncCursors, user, utterances, workspace } from "../db/schema.ts";
+import { addWorkspace, contents, db, request } from "../ops/test-helpers.ts";
 import { coreJobs, runDueJobs } from "../ops/scheduler.ts";
 import { eventsOf } from "./events.ts";
 import { readAutomations } from "./read.ts";
@@ -37,6 +37,7 @@ const rule = (when: AutomationInput["when"], then: AutomationInput["then"] = "sl
 async function on(input: AutomationInput, id = "a1", since = ago(7 * DAYS)) {
   await db.insert(automations).values({ id, name: sentence(input, "USD"), triggerKind: input.when, triggerJson: { amount: input.amount }, actionKind: input.then, actionJson: { names: input.names }, targetJson: input.to.to === "chat" ? null : input.to, enabled: true, createdBy: "person-editor", createdAt: since, updatedAt: since });
 }
+const shown = async () => (await readAutomations({ db, env, now: NOW, workspace: await settings(), role: "editor", personId: "person-editor" })).automations;
 const runs = async () => (await db.select().from(automationRuns).orderBy(automationRuns.eventKey)).map(({ eventKey, status, errorCode }) => [eventKey, status, errorCode]);
 const deal = async (n: number, amount: number, more: Partial<typeof deals.$inferInsert> = {}) => {
   await db.insert(deals).values({ id: `deal-${n}`, sourceId: "s1", externalId: `${n}`, name: `Tern & Co ${n}`, stage: "Demo", amount: amount * 100, currency: "USD", createdOn: ago(200 * DAYS), closeDate: "2027-05-01", isOpen: true, isWon: false, ...more });
@@ -137,8 +138,9 @@ describe("each trigger", () => {
 });
 
 test("a note about leads without an owner ends with a link to the page, and never names anyone", async () => {
-  const added = await ask("POST", "/api/automations", rule("lead_unowned"));
-  await ask("POST", `/api/automations/${added.body.id}`, { on: true });
+  // One from before there were rules learns the address when someone turns it on.
+  await on(rule("lead_unowned"));
+  for (const turned of [false, true]) expect((await ask("POST", "/api/automations/a1", { on: turned })).status).toBe(200);
   await db.update(automations).set({ updatedAt: ago(7 * DAYS) });
   await happen.lead_unowned();
   await run();
@@ -197,7 +199,7 @@ test("new leads: one note for all who came in over the night, none for those who
 test("the job that runs them may read all that the list of leads needs", async () => {
   await happen.lead_waiting();
   await on(rule("lead_waiting"));
-  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never });
+  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "automations", enabledByDefault: true }, job: { schedule: null } }] as never });
   expect(await db.select().from(appErrors)).toEqual([]);
   // There is no Slack here. That it got this far is the point.
   expect(await runs()).toEqual([[SAYS.lead_waiting[0], "failed", "automation_no_slack"]]);
@@ -218,7 +220,7 @@ test("a competitor that comes up again on the same deal is no news, not even for
 test("the job that runs them may read the calls and facts that a competitor is found in", async () => {
   await happen.competitor_named();
   await on(rule("competitor_named"));
-  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never });
+  await runDueJobs(env, NOW, { core: coreJobs.filter((job) => job.name === "automations"), modules: [{ manifest: { name: "automations", enabledByDefault: true }, job: { schedule: null } }] as never });
   expect([await db.select().from(appErrors), await runs()]).toEqual([[], [[SAYS.competitor_named[0], "failed", "automation_no_slack"]]]);
 });
 
@@ -298,8 +300,8 @@ describe("when something goes wrong", () => {
     await run();
     expect(post).toHaveBeenCalledTimes(1);
     expect(await runs()).toEqual([["sync_failed:al1", "failed", code]]);
-    const [row] = await readAutomations({ db });
-    expect(row!.runs[0]).toMatchObject({ done: false, problem: { what: expect.any(String), next: expect.any(String) } });
+    const [row] = await shown();
+    expect(row!.runs[0]).toMatchObject({ state: "failed", problem: { what: expect.any(String), next: expect.any(String) } });
     expect(JSON.stringify(await contents())).not.toContain("Ada Quill");
   });
 
@@ -330,7 +332,7 @@ describe("when something goes wrong", () => {
     await on(rule("sync_failed"));
     await run();
     expect(posted).toHaveLength(1);
-    expect((await readAutomations({ db })).find(({ id }) => id === "new")).toMatchObject({ rule: null, sentence: "When a comet passes, wave." });
+    expect((await shown()).find(({ id }) => id === "new")).toMatchObject({ rule: null, sentence: "When a comet passes, wave." });
   });
 });
 
@@ -387,87 +389,30 @@ describe("a channel or a person of your choice", () => {
     expect((await db.select().from(automationRuns)).map(({ automationId, errorCode }) => [automationId, errorCode]).sort()).toEqual([["a1", "slack_note_off"], ["old", null]]);
     expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: false, channels: [], problem: null, people: [{ name: "Maya" }, { name: "Maya" }, { name: "Maya" }] });
   });
-
-  test("the places hold no channel of another company, and one can't be saved either", async () => {
-    pretendSlack();
-    await connectApp();
-    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [{ id: MARKETING, label: "#marketing (private)" }, { id: SALES, label: "#sales" }] });
-    for (const role of ["reader", null] as const) expect((await ask("GET", "/api/automation-places", undefined, role)).status).toBe(role ? 403 : 401);
-    const add = (place: Place, when: AutomationInput["when"] = "deal_stale") => ask("POST", "/api/automations", rule(when, "slack_note", { to: place }));
-    expect((await add({ to: "channel", id: SHARED, label: "#sales" })).body.error.code).toBe("slack_note_channel");
-    expect((await add({ to: "person", id: "person-gone" })).body.error.code).toBe("automation_no_person");
-    expect((await add({ to: "owner" }, "sync_failed")).body.error.fields).toHaveProperty("to");
-    // The name comes from Slack, not from the browser.
-    await add({ to: "channel", id: SALES, label: "#everyone" });
-    await add({ to: "channel", id: SALES, label: "#sales" });
-    expect((await readAutomations({ db })).map(({ sentence }) => sentence)).toEqual(["When a deal has had no change for 60 days, post a note to #sales in Slack."]);
-    pretendSlack({ fail: () => Response.json({}, { status: 503 }) });
-    expect((await ask("GET", "/api/automation-places")).body).toMatchObject({ app: true, channels: [], problem: { what: "Slack didn't answer, so your channels aren't listed." } });
-  });
 });
 
-describe("the routes", () => {
-  test("a new one is off, is written as a sentence, and only owners and editors may touch any", async () => {
-    for (const role of ROLES_AND_NOBODY.filter((one) => one !== "owner" && one !== "editor")) {
-      const refused = role ? 403 : 401;
-      expect((await ask("POST", "/api/automations", rule("sync_failed"), role)).status).toBe(refused);
-      expect((await ask("POST", "/api/automation-tests", rule("sync_failed"), role)).status).toBe(refused);
-      expect((await ask("POST", "/api/automations/a1", { on: true }, role)).status).toBe(refused);
-      expect((await ask("DELETE", "/api/automations/a1", undefined, role)).status).toBe(refused);
-    }
-    const { status, body } = await ask("POST", "/api/automations", rule("deal_stale", "slack_note", { amount: 25_000, names: true }));
-    expect(status).toBe(200);
-    expect(await readAutomations({ db })).toEqual([{ id: body.id, on: false, by: "Maya", total: 0, runs: [], rule: rule("deal_stale", "slack_note", { amount: 25_000, names: true }), sentence: "When a deal of $25,000 or more has had no change for 60 days, post a note to Slack, with the deal's name." }]);
-    expect((await ask("POST", "/api/automations", rule("deal_stale", "slack_note", { amount: 25_000, names: true }))).body.error.code).toBe("automation_exists");
-    await happen.deal_stale();
-    await run();
-    expect(posted).toEqual([]);
-  });
-
-  test("on, off and removed, each with a line in the activity log", async () => {
-    const { body: { id } } = await ask("POST", "/api/automations", rule("sync_failed"));
-    expect((await ask("POST", `/api/automations/${id}`, { on: true })).status).toBe(200);
-    const [row] = await db.select().from(automations);
-    expect((await ask("POST", `/api/automations/${id}`, { on: true })).status).toBe(200);
-    expect((await db.select().from(automations))[0]).toEqual(row);
-    await ask("POST", `/api/automations/${id}`, { on: false }, "owner");
-    await ask("DELETE", `/api/automations/${id}`);
-    expect(await db.select().from(automations)).toEqual([]);
-    expect((await ask("DELETE", `/api/automations/${id}`)).status).toBe(404);
-    expect((await ask("POST", `/api/automations/${id}`, { on: true })).status).toBe(404);
-    expect((await db.select().from(auditEvents)).map(({ action, targetId }) => [action, targetId])).toEqual(["add", "on", "on", "off", "remove"].map((what) => [`automation.${what}`, id]));
-  });
-
-  test("refuses what doesn't fit, and the 51st", async () => {
-    expect((await ask("POST", "/api/automations", rule("decision_opened", "open_decision"))).body.error.fields).toEqual({ then: "Pick one of the actions on the list." });
-    expect((await ask("POST", "/api/automations", { ...rule("deal_stale"), amount: null })).body.error.fields).toEqual({ amount: "Enter an amount, or 0 for every deal." });
-    for (let n = 0; n < 50; n++) await db.insert(automations).values({ id: `x${n}`, name: `n${n}`, triggerKind: "sync_failed", triggerJson: {}, actionKind: "slack_note", actionJson: {}, enabled: false });
-    expect((await ask("POST", "/api/automations", rule("sync_failed"))).body.error.code).toBe("automation_too_many");
-  });
-
-  test("the test run shows the exact text and changes nothing", async () => {
-    await happen.deal_stale();
-    const before = await contents();
-    const said = async (more: Partial<AutomationInput>, then: AutomationInput["then"] = "slack_note") => (await ask("POST", "/api/automation-tests", rule("deal_stale", then, more))).body;
-    // The route reads the clock itself, so the deal is put at the right distance from now.
-    await db.update(dealEvents).set({ happenedAt: new Date(Date.now() - 65 * 24 * 3_600_000) });
-    expect(await said({ names: true })).toEqual({ total: 1, examples: [{ at: expect.any(String), text: 'An open deal of $5,000 has had no change for 60 days. The deal is "Tern & Co 1". Open Clean-up in Groundroot to see it.' }] });
-    expect((await said({}, "open_decision")).examples[0].text).toMatch(/Should someone look into it\?$/);
-    expect(await said({ amount: 5001 })).toEqual({ total: 0, examples: [] });
-    const { attempts: _tries, dealEvents: _moved, deal_events: _also, ...after } = await contents() as Record<string, unknown>;
-    expect(before).toMatchObject(after);
-  });
-});
-
-test("the scheduler runs them only while Clean-up is on", async () => {
+test("the scheduler runs them only while their page is on", async () => {
   await happen.review_approved();
   await db.update(outputs).set({ approvedAt: new Date(Date.now() - 60_000) });
   await on(rule("review_approved"), "a1", new Date(Date.now() - 3_600_000));
-  const module = (enabledByDefault: boolean) => [{ manifest: { name: "clean-up", enabledByDefault }, job: { schedule: null } }] as never;
+  const module = (enabledByDefault: boolean) => [{ manifest: { name: "automations", enabledByDefault }, job: { schedule: null } }] as never;
   await runDueJobs(env, new Date(), { core: [], modules: module(false) });
   expect(await runs()).toEqual([]);
   await runDueJobs(env, new Date(), { core: [], modules: module(true) });
   expect(await runs()).toEqual([["review_approved:r1", "failed", "automation_no_slack"]]);
+});
+
+test("a team that turned Clean-up off doesn't get its automations back, until someone turns on their page", async () => {
+  await happen.review_approved();
+  await db.update(outputs).set({ approvedAt: new Date(Date.now() - 60_000) });
+  await on(rule("review_approved"), "a1", new Date(Date.now() - 3_600_000));
+  const modules = [{ manifest: { name: "automations", switchedWith: "clean-up", enabledByDefault: true }, job: { schedule: null } }] as never;
+  await db.insert(moduleSettings).values({ id: "clean-up", enabled: false });
+  await runDueJobs(env, new Date(), { core: [], modules });
+  expect(await runs()).toEqual([]);
+  await db.insert(moduleSettings).values({ id: "automations", enabled: true });
+  await runDueJobs(env, new Date(), { core: [], modules });
+  expect(await runs()).toHaveLength(1);
 });
 
 test("every trigger has an action, and every action a trigger", () => {

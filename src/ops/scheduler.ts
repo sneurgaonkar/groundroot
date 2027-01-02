@@ -104,7 +104,7 @@ export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module
   // Mostly it was made right after the sync, and this only sees that it holds. It is for all other changes: a clean-up, the sample, a restore, a new version.
   { name: "deal_history", tables: ["workspace", "sources", "deals", "deal_events", "stages", "deal_histories", "deal_steps"], run: async (context) => { await keepHistories(context); } },
   // After the alerts, because a tool that stopped syncing can set one off.
-  { name: "automations", module: "clean-up", tables: [...NUMBERS, "activities", "activity_text", "calls", "utterances", "quotes", "meetings", "people", "followup_marks", "sync_cursors", "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten", "owners", "user"], run: (context) => runAutomations(context) },
+  { name: "automations", module: "automations", tables: [...NUMBERS, "activities", "activity_text", "calls", "utterances", "quotes", "meetings", "people", "followup_marks", "sync_cursors", "automations", "automation_runs", "alerts", "outputs", "decisions", "proposals", "module_settings", "forgotten", "owners", "user", "companies", "pipelines", "stages", "campaigns", "leads", "attempts", "automation_waits", "automation_mutes", "notes_waiting"], run: (context) => runAutomations(context) },
   // Last, so that it knows all of this morning's news.
   { name: MORNING, tables: MORNING_TABLES, run: (context) => sendMorning(context) },
 ];
@@ -151,7 +151,7 @@ async function runAll(db: Db, env: Env, now: Date, installed: Installed): Promis
   const context: Context = { db, env, now, workspace: current };
 
   const switches = new Map((await db.select().from(moduleSettings)).map((row) => [row.id, row.enabled]));
-  const isOn = ({ name, enabledByDefault }: LoadedModule["manifest"]) => switches.get(name) ?? enabledByDefault;
+  const isOn = ({ name, switchedWith, enabledByDefault }: LoadedModule["manifest"]) => switches.get(name) ?? (switchedWith ? switches.get(switchedWith) : undefined) ?? enabledByDefault;
   const moduleJobs = installed.modules
     .filter(({ manifest }) => isOn(manifest))
     .flatMap(({ manifest, job }) => (job.schedule && job.run ? [{ name: `module:${manifest.name}`, schedule: job.schedule, tables: ["module_runs", ...(job.tables ?? [])], run: (c: Context) => runModule(c, manifest.name, job) }] : []));

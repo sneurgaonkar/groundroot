@@ -8,7 +8,6 @@ Clean-up finds deals, contacts and companies in your CRM that need a look, so yo
 - See deals with no change for 60 days.
 - Spot contacts or companies that are in your CRM twice.
 - Give many deals a new close date in one go, and undo it.
-- Get a note in Slack or Teams when a large deal goes quiet.
 
 ## Do it
 
@@ -30,13 +29,6 @@ This is off until an owner turns it on. It works only with HubSpot, connected wi
 4. Press the button that says **Change** and how many deals. This is the approval. Nothing happens in HubSpot before it.
 5. Look under **Changes made**. To go back, press **Undo this change** or **Undo all**, then **Put the old dates back**.
 
-### Add an automation
-
-1. Under **Automations**, press **Add an automation**.
-2. Pick **When** something happens, and **Then** what to do. Press **Add it, switched off**.
-3. Press **Test it** to see what it would have done in the last 30 days. The test sends nothing.
-4. Turn on the switch.
-
 ## Good to know
 
 - Groundroot changes only the close date. It never merges records, because HubSpot can't undo a merge.
@@ -45,12 +37,11 @@ This is off until an owner turns it on. It works only with HubSpot, connected wi
 - Up to 100 deals go in one batch. **Stop what hasn't changed yet** keeps back the rest.
 - If a workflow in HubSpot starts when a close date changes, it starts for these changes too. Undo doesn't take back what the workflow did.
 - After an owner presses **Turn it off**, you can't undo earlier changes until it is on again. Delete the key in HubSpot too.
-- An automation can post to Slack or Teams, ask your team a question, note a change or start a draft. It can't change your CRM. It acts at most 10 times a day.
-- Such a note names a deal only if you tick that. Everyone in the channel sees it.
 - Clean-up uses no AI.
 
 ## More
 
 - [Clean-up in detail](../clean-up.md)
+- [Automations](automations.md), to hear of a quiet deal by itself
 - [Connect your tools](connections.md)
 - [See your numbers](numbers.md)

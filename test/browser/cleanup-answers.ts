@@ -1,13 +1,13 @@
 // Made-up answers for the Clean-up page.
 import type { Returns } from "../../src/core/contract.ts";
-import type { AutomationRow } from "../../src/automations/shapes.ts";
 import type { Batch, Shown } from "../../src/cleanup/shapes.ts";
 import type { Body } from "../../src/modules/clean-up/output.ts";
+import { automationsModule } from "./automations-answers.ts";
 import { EDITOR, homeModule, OWNER } from "./mock.ts";
 
-export const cleanUpModule = { ...homeModule, name: "clean-up", title: "Clean-up", description: "Tidy the records in your CRM, and let small things happen by themselves.", release: 4, order: 900, menu: { group: "work" as const, note: null } };
-export const AS_OWNER: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, cleanUpModule] };
-export const AS_EDITOR: Returns<"session"> = { ...EDITOR, modules: [homeModule, cleanUpModule] };
+export const cleanUpModule = { ...homeModule, name: "clean-up", title: "Clean-up", description: "Tidy the records in your CRM.", release: 4, order: 900, menu: { group: "work" as const, note: null } };
+export const AS_OWNER: Returns<"session"> = { ...OWNER, sampleLoaded: false, sampleMixed: false, modules: [homeModule, cleanUpModule, automationsModule] };
+export const AS_EDITOR: Returns<"session"> = { ...EDITOR, modules: [homeModule, cleanUpModule, automationsModule] };
 
 const NAMES = ["Vantrell Dental", "Quillfold Clinics", "Harrow & Finch", "Marlowe Street Care", "Tamsin Family Practice", "Osterby Health", "Pell & Rowan", "Larkmoor Therapy"];
 const link = (type: string, n: number) => `https://app-na2.hubspot.com/contacts/1234567/record/${type}/${900 + n}`;
@@ -21,7 +21,7 @@ const pair = (n: number): Shown => row(n, {
   records: [{ name: "Odalys Brennick", detail: "Vantrell Dental", link: link("0-1", n) }, { name: "O. Brennick", detail: null, link: link("0-1", n + 1) }],
 });
 const TOOL = { id: "s1", writes: false };
-export const EMPTY: Body = { today: "2027-03-01", tool: TOOL, open: [], counts: [], sorted: [], batches: [], automations: [], slack: true, currency: "USD" };
+export const EMPTY: Body = { today: "2027-03-01", tool: TOOL, open: [], counts: [], sorted: [], batches: [] };
 const DEALS = [1, 2, 3, 4, 5, 6, 7].map((n) => row(n));
 export const READ_ONLY: Body = {
   ...EMPTY, open: [...DEALS, pair(20), row(30, { kind: "no_domain", why: "All 4 of its contacts have an email address there.", old: null, next: "harrowfinch.example", records: [{ name: "Harrow & Finch", detail: null, link: link("0-2", 30) }] })],
@@ -36,17 +36,6 @@ export const RUNNING: Batch = { id: "b2", at: "2027-03-01T14:40:00.000Z", by: "M
 export const FINISHED: Batch = { ...RUNNING, running: false, rows: [done(1, "changed"), done(2, "changed"), done(3, "not_changed", { problem: MEANWHILE }), done(4, "unknown", { problem: NOT_SURE })] };
 export const UNDONE: Batch = { ...FINISHED, rows: [done(1, "undone"), done(2, "undone")] };
 
-export const PLACES: Returns<"automationPlaces"> = {
-  chats: ["slack"], app: true, channels: [{ id: "G0MARKET01", label: "#marketing (private)" }, { id: "C0SALES001", label: "#sales" }], people: [{ id: "u2", name: "Dev Kowalczyk" }, { id: "u1", name: "Maya Ortiz" }], problem: null,
-};
-export const AUTOMATION: AutomationRow = {
-  id: "a1", on: true, by: "Dev Kowalczyk", sentence: "When a deal of $25,000 or more has had no change for 60 days, post a note to Slack.", total: 2,
-  rule: { when: "deal_stale", then: "slack_note", amount: 25_000, names: false, to: { to: "chat" } },
-  runs: [
-    { id: "r2", at: "2027-02-28T15:00:00.000Z", done: false, waits: false, problem: { what: "Neither Slack nor Teams is connected, so the note wasn't sent.", next: "Connect one under Connections. The next event sends a note again." } },
-    { id: "r1", at: "2027-02-20T15:00:00.000Z", done: true, waits: false, problem: null },
-  ],
-};
-export const FULL: Body = { ...WRITES, batches: [FINISHED], automations: [AUTOMATION, { ...AUTOMATION, id: "a2", on: false, sentence: "When a tool stops syncing, write it down in the list of changes.", rule: { when: "sync_failed", then: "add_change", amount: null, names: false, to: { to: "chat" } }, runs: [], total: 0 }], sorted: [row(40, { state: "left_out", by: "Maya Okafor" }), row(41, { state: "done" })] };
+export const FULL: Body = { ...WRITES, batches: [FINISHED], sorted: [row(40, { state: "left_out", by: "Maya Okafor" }), row(41, { state: "done" })] };
 
 export const cleanUpPage = (body: Body, more: Partial<Returns<"module">> = {}): Returns<"module"> => ({ module: cleanUpModule, state: "ready", asOf: "2027-03-01T08:10:00.000Z", sample: false, body, ...more });

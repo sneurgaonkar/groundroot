@@ -25,10 +25,11 @@ export function WhereField({ name, label = "Where", places, owner, value, onChan
     ...(channels.length > 0 ? [{ label: "A channel in Slack", options: channels.map(({ id, label }) => ({ value: `channel:${id}`, label })) }] : []),
     ...(app ? [{ label: "A direct message in Slack", options: [...(owner ? [{ value: "owner", label: "Its owner in the CRM" }] : []), ...people.map(({ id, name }) => ({ value: `person:${id}`, label: name })), ...ROLES.map(([role, label]) => ({ value: `role:${role}`, label }))] }] : []),
   ];
+  const missing = (value.to === "channel" || value.to === "person") && !value.id;
   const isListed = groups.some(({ options }) => options.some((one) => one.value === now));
   return (
     <>
-      <SelectField name={name} label={label} value={now} groups={[...groups, ...(isListed ? [] : [{ label: "Picked before", options: [{ value: now, label: value.to === "channel" ? value.label || "A channel" : value.to === "person" ? "Someone who isn't here any more" : `Only ${value.to}` }] }])]} onChange={(next) => onChange(placeOf(next, places))} />
+      <SelectField name={name} label={label} value={now} groups={[...(missing ? [{ label: "Still to pick", options: [{ value: now, label: value.to === "channel" ? "Pick a channel" : "Pick someone" }] }] : []), ...groups, ...(isListed || missing ? [] : [{ label: "Picked before", options: [{ value: now, label: value.to === "channel" ? value.label || "A channel" : value.to === "person" ? "Someone who isn't here any more" : `Only ${value.to}` }] }])]} onChange={(next) => onChange(placeOf(next, places))} />
       {!app && <p className="muted">To pick a channel or write to a person, an owner connects Slack channels under Connections.</p>}
       {app && places.problem && <p className="muted">{places.problem.what} {places.problem.next}</p>}
     </>
@@ -38,7 +39,7 @@ export function WhereField({ name, label = "Where", places, owner, value, onChan
 /** Who reads it, so that someone can decide whether a name may stand in it. */
 export function whoSees(place: Place): string {
   switch (place.to) {
-    case "channel": return `Everyone in ${place.label || "the channel"} sees it, guests of that channel too.`;
+    case "channel": return !place.id ? "Everyone in the channel you pick sees it." : `Everyone in ${place.label || "the channel"} sees it, guests of that channel too.`;
     case "owner": return "Only the owner sees it, in a direct message.";
     case "person": return "Only this person sees it, in a direct message.";
     case "role": return "Each of them sees it, in a direct message of their own.";

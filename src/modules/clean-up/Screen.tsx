@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate } from "react-router";
 import type { ScreenProps } from "../../core/module.ts";
 import { call } from "../../web/api.ts";
 import { plural } from "../../web/format.ts";
 import { Button, LateNote } from "../../web/parts.tsx";
-import { Automations } from "./automations.tsx";
+import { useCanOpen } from "../../web/session.tsx";
 import { Batches } from "./batches.tsx";
 import { output, type Body } from "./output.ts";
 import { Permission } from "./permission.tsx";
@@ -12,8 +13,14 @@ import { Sorted, Suggestions } from "./suggestions.tsx";
 
 const POLL_MS = 3000;
 
-export default function Screen({ body: first }: ScreenProps<Body>) {
+/** Automations stood here until January 2027, and people keep links. */
+export default function Screen(props: ScreenProps<Body>) {
+  return location.hash === "#automations" ? <Navigate to="/m/automations" replace /> : <CleanUpPage {...props} />;
+}
+
+function CleanUpPage({ body: first }: ScreenProps<Body>) {
   const { body, failure, busy, refresh } = useFresh(first);
+  const canOpen = useCanOpen();
   const cleanUp = useMemo(() => ({ body, refresh }), [body, refresh]);
   return (
     <CleanUpContext value={cleanUp}>
@@ -28,9 +35,10 @@ export default function Screen({ body: first }: ScreenProps<Body>) {
       <Suggestions />
       <Batches running={false} />
       <div className="columns">
-        <div><Automations /></div>
-        <div><Permission /><Sorted /></div>
+        <div><Permission /></div>
+        <div><Sorted /></div>
       </div>
+      {canOpen("automations") && <p className="muted">Notes and other small jobs that happen by themselves have a page of their own. <Link to="/m/automations">Open Automations</Link></p>}
     </CleanUpContext>
   );
 }

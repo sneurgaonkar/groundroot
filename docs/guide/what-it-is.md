@@ -26,6 +26,7 @@ Groundroot is one place for a marketing and sales team's numbers, company knowle
 - **Campaigns and Signals:** plans with tagged links and results, and what changed on your competitors' pages. [Plan campaigns](campaigns.md)
 - **Write:** first drafts from approved facts and quotes. [Write first drafts](write.md)
 - **Clean-up:** tidy deals in your CRM, with your approval. [Clean up your CRM](clean-up.md)
+- **Automations:** tell the right person when a deal goes quiet, a lead waits or a date passes. [Automations](automations.md)
 
 You don't have to use all of it. An owner can switch off the parts you don't need under **Settings**.
 

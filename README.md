@@ -91,7 +91,8 @@ week.
 - [Bring in your calls](docs/calls.md): consent, matching, and how long they stay
 - [Ask a question, and what the AI may do](docs/ask.md)
 - [Connect your own AI assistant, such as Claude or ChatGPT](docs/assistant.md): sign in once, and ask it about your numbers
-- [Clean up your CRM, and automations](docs/clean-up.md)
+- [Clean up your CRM](docs/clean-up.md)
+- [Automations](docs/automations.md)
 - [Write first drafts from your facts](docs/write.md)
 - [What customers say on calls](docs/voices.md)
 - [What the brain is, and who can approve](docs/brain.md)

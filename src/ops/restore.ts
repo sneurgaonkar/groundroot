@@ -50,6 +50,9 @@ export async function restoreBackup(env: Env, file: ReadableStream<Uint8Array>, 
       // The same goes for a private link, for the consent to calls, and for an automation that was turned off. An owner decides again.
       env.DB.prepare("DELETE FROM shared_links"),
       env.DB.prepare("UPDATE automations SET enabled = 0"),
+      // What still waited for its day or its hour is old news by now.
+      env.DB.prepare("UPDATE automation_waits SET status = 'dropped' WHERE status = 'waiting'"),
+      env.DB.prepare("UPDATE notes_waiting SET status = 'dropped', text = '' WHERE status = 'waiting'"),
       env.DB.prepare("UPDATE workspace SET calls_consent_at = NULL, calls_consent_by = NULL"),
       // Its links would lead to the install that the backup came from.
       env.DB.prepare("UPDATE workspace SET morning_note = 0"),

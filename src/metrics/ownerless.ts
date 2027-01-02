@@ -17,9 +17,9 @@ export type OwnerlessLead = {
 };
 export type OwnerlessLeads = { sample: boolean; /** Is there a tool that brings leads, and do any of them say who owns one? */ state: "ok" | "none" | "silent"; /** Labels of the tools that don't say it. */ silent: string[]; leads: OwnerlessLead[] };
 
-export async function readOwnerlessLeads(ctx: MetricsContext): Promise<OwnerlessLeads> {
+export async function readOwnerlessLeads(ctx: MetricsContext, lookBack = LOOK_BACK_DAYS): Promise<OwnerlessLeads> {
   const { db, now } = ctx;
-  const to = now.getTime() + 1, from = now.getTime() - LOOK_BACK_DAYS * 24 * 60 * 60_000;
+  const to = now.getTime() + 1, from = now.getTime() - lookBack * 24 * 60 * 60_000;
   const owned = (table: "leads" | "people" | "companies") => sql`exists (select 1 from ${sql.raw(table)} where owner_id is not null and source_id = s.id)`;
   const [sample, { settings }, all] = await Promise.all([onlySample(db), loadDefinitions(ctx), db.all<{ id: string; label: string; tells: number }>(sql`select s.id, s.label, (${owned("leads")} or ${owned("people")} or ${owned("companies")}) as tells
     from ${sources} s where s.status <> 'disconnected' and exists (select 1 from leads where source_id = s.id) order by s.label, s.id`)]);

@@ -14,7 +14,7 @@ import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX
 import { METRICS, presetPeriod, readBoard, readFollowups, readOwnerlessLeads } from "../metrics/index.ts";
 import { newlyNamed } from "../metrics/deal-rivals.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
-import type { Happened } from "./words.ts";
+import { PAGES, type Happened } from "./words.ts";
 
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 export const QUIET_DAYS = 60;
@@ -105,18 +105,11 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       }));
     }
     case "lead_unowned": {
-      const { sample, leads } = await readOwnerlessLeads({ db, now, workspace });
-      if (sample && !look.sample) return [];
-      // By when they came to us, because a night's sync brings those of the day before. All of one hour are one note,
-      // and only once the hour is over, or those that come later in it would never be told.
-      const hours = new Map<number, number>();
-      for (const { at, seen } of leads) {
-        const came = sample ? at : seen;
-        if (came > since.getTime() && (sample || look.sample || at > now.getTime() - NEWS_DAYS * DAY)) { const hour = Math.floor(came / HOUR); hours.set(hour, (hours.get(hour) ?? 0) + 1); }
-      }
-      return [...hours].filter(([hour]) => (hour + 1) * HOUR <= now.getTime()).sort(([a], [b]) => b - a).slice(0, MOST_EVENTS).map(([hour, n]) => ({
-        key: `lead_unowned:${hour}`, at: new Date(hour * HOUR), say: `${n === 1 ? "A new lead has" : `${n} new leads have`} come in that nobody owns in your CRM.`, name: null,
-        next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: "/m/follow-ups/leads",
+      const hours = new Map<string, number>();
+      for (const { key } of await unownedLeads(context, look)) hours.set(key, (hours.get(key) ?? 0) + 1);
+      return [...hours].slice(0, MOST_EVENTS).map(([key, n]) => ({
+        key, at: new Date(Number(key.split(":")[1]) * HOUR), say: unownedSay(n), name: null,
+        next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: PAGES.lead_unowned,
       }));
     }
     case "competitor_named":
@@ -125,6 +118,20 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       }));
   }
 }
+
+/**
+ * New leads without an owner, newest first, by when they came to us: a night's sync brings those of the day before. All of one
+ * hour have one key, and are there only once the hour is over, or those that come later in it would never be told.
+ */
+export async function unownedLeads(context: EventContext, look: Look): Promise<{ id: string; key: string; at: number }[]> {
+  const { sample, leads } = await readOwnerlessLeads(context, Math.ceil((context.now.getTime() - look.since.getTime()) / DAY) + NEWS_DAYS);
+  if (sample && !look.sample) return [];
+  return leads.map(({ id, at, seen }) => ({ id, created: at, at: sample ? at : seen }))
+    // One that was old when it came, as in a first load, is no news. That stays so however late someone looks.
+    .filter(({ at, created }) => at > look.since.getTime() && (sample || look.sample || created > at - NEWS_DAYS * DAY) && (Math.floor(at / HOUR) + 1) * HOUR <= context.now.getTime())
+    .map(({ id, at }) => ({ id, at, key: `lead_unowned:${Math.floor(at / HOUR)}` })).sort((a, b) => b.at - a.at);
+}
+export const unownedSay = (n: number): string => `${n === 1 ? "A new lead has" : `${n} new leads have`} come in that nobody owns in your CRM.`;
 
 /** The address someone typed when they started watching the page, and nothing that the page itself says. */
 function siteOf(body: unknown): string {

@@ -121,7 +121,7 @@ Good to know:
 - Each competitor has one plan for a deal, however often it comes up.
 - If an owner turned on [notes, meetings, calls or emails from your CRM](connect.md), those are looked at too.
 - A past deal counts if a customer named the competitor on a call before it ended, or if the won or lost reason in your CRM does. Deals where nobody wrote it down are missing.
-- No AI has a part in it. To hear when a competitor comes up, add an [automation](clean-up.md#automations).
+- No AI has a part in it. To hear when a competitor comes up, add an [automation](automations.md).
 
 ## Who sees what
 

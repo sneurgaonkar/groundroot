@@ -112,5 +112,8 @@ export function formatTime(instant: Date, zone: string): string {
   return `${time} ${zoneLabel(zone, instant)}`;
 }
 
+/** "9:00 AM" for "09:00" */
+export const clockWords = (clock: string): string => plain(formatter("UTC", "clock", { hour: "numeric", minute: "2-digit", hourCycle: "h12" }).format(new Date(`2027-01-01T${clock}:00Z`)));
+
 /** "Mar 1, 2027, 6:00 AM ET" */
 export const formatDateTime = (instant: Date, zone: string): string => `${formatDay(localDay(instant, zone))}, ${formatTime(instant, zone)}`;

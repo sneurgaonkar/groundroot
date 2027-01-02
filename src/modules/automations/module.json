@@ -1,0 +1,16 @@
+{
+  "name": "automations",
+  "title": "Automations",
+  "description": "When something happens, tell the right person or start the next step, by itself.",
+  "release": 4,
+  "roles": ["owner", "editor", "reader"],
+  "needs": [],
+  "showsWith": ["deals", "leads", "daily_metrics"],
+  "switchedWith": "clean-up",
+  "enabledByDefault": true,
+  "order": 20,
+  "menu": { "group": "setup", "note": "When this happens, do that" },
+  "actions": [
+    { "title": "Add an automation", "words": "rule, when, notify, alert, Slack, Teams", "min_role": "editor" }
+  ]
+}

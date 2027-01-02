@@ -1347,8 +1347,15 @@ ol.bullets { list-style: decimal; }
 .before-after .field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .before-after .field { position: relative; }
 
-#automations > .section-head { flex-wrap: nowrap; }
-#automations .section-aside { flex: none; }
+/* --- Automations --- */
+.automation-says { max-width: 42rem; padding-block: 0.5rem 1rem; }
+.builder { max-width: 46rem; }
+.builder .group { padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.builder .step + .step { border-top: 1px solid var(--line); padding-top: 1.25rem; }
+.builder .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.875rem 1rem; align-items: start; }
+.builder .condition { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.builder .condition > .button { margin-top: 1.75rem; }
+.note-text { white-space: pre-line; }
 
 /* Leadership summary: a sheet of paper, with what goes with it beside it. */
 .board { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 3rem; align-items: start; }
@@ -1409,7 +1416,8 @@ ol.bullets { list-style: decimal; }
   .whose, .whose .field { width: 100%; }
   .whose .field { grid-template-columns: auto minmax(0, 1fr); }
   .month-nav { margin-inline-start: 0; }
-  #automations > .section-head { flex-wrap: wrap; }
+  .builder .condition { grid-template-columns: minmax(0, 1fr); }
+  .builder .condition > .button { margin-top: 0; justify-self: start; }
   .tidy > li, .tidy > li:not(:has(> .pick)) { grid-template-columns: minmax(0, 1fr); }
   .tidy > li:has(> .pick) { grid-template-columns: auto minmax(0, 1fr); }
   .tidy > li:has(> .pick) .actions { grid-column: 2; }

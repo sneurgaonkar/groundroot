@@ -8,6 +8,7 @@ import { ACCOUNTS_PAGE, PLAN, withAccounts } from "./account-answers.ts";
 import { LIST, LISTS, listsAnswer, SIMILAR, withTargets } from "./account-lists-answers.ts";
 import { ANSWER, CHATS, PLAIN, turn } from "./answers.ts";
 import { ASSISTANT_OFF, MADE, NO_KEYS, STRANGER } from "./assistant-answers.ts";
+import { AS_OWNER as AUTOMATIONS_OWNER, automationsPage, SOME } from "./automations-answers.ts";
 import { LATE, MIXED, NO_NUMBERS } from "./board.ts";
 import { atRiskAnswer, LEADS, leadsAnswer, TEAM_RISKS, withLists } from "./follow-ups-answers.ts";
 import { ALERT, EXPORT_READY, type Answers, askPage, CODES, EMPTY_HOME, expect, HEALTH, homePage, NEW_INSTALL, NEW_OWNER, numbersPage, OWNER, READER, REFUSED, STARTED, test, TOKEN, VISITOR, withAsk, withNumbers, WITH_CONNECTIONS } from "./mock.ts";
@@ -47,6 +48,7 @@ const pages: [name: string, path: string, answers?: Answers, open?: (page: Page)
   ["home", "/", { alerts }],
   ["empty home", "/", { module: homePage({ body: EMPTY_HOME }) }],
   ["late home", "/", { module: homePage({ state: "late" }) }],
+  ["automations", "/m/automations", { session: AUTOMATIONS_OWNER, module: automationsPage(SOME) }],
   ["numbers", "/m/numbers", { session: withNumbers() }],
   ["numbers for other days", "/m/numbers?custom=yes", { session: withNumbers() }],
   ["no numbers", "/m/numbers", { session: withNumbers(), module: numbersPage(NO_NUMBERS) }],

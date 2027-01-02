@@ -1,8 +1,9 @@
 // The Clean-up page: suggestions, changing dates after a review, undo, the
-// permission behind it, and automations.
+// permission behind it.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { AS_EDITOR, AS_OWNER, AUTOMATION, cleanUpPage, EMPTY, FINISHED, FULL, PLACES, READ_ONLY, RUNNING, UNDONE, WRITES } from "./cleanup-answers.ts";
+import { AS_EDITOR, AS_OWNER, cleanUpPage, EMPTY, FINISHED, FULL, READ_ONLY, RUNNING, UNDONE, WRITES } from "./cleanup-answers.ts";
+import { automationsPage, NONE } from "./automations-answers.ts";
 import { type Answers, expect, NEVER, REFUSED, Refusal, test } from "./mock.ts";
 import { dark } from "./looks.ts";
 
@@ -164,81 +165,13 @@ test("without HubSpot, an owner is sent to Connections", async ({ page, api }) =
   await expect(part(page, "Permission to change deals").getByRole("link", { name: "Connect HubSpot" })).toHaveAttribute("href", "/m/connections#hubspot");
 });
 
-test("with only Teams connected, every sentence about notes says Teams", async ({ page, api }) => {
-  await api({ session: { ...session, workspace: { ...session.workspace!, chat: ["teams"] } }, automationPlaces: { chats: ["teams"], app: false, channels: [], people: [], problem: null }, module: cleanUpPage({ ...EMPTY, automations: [{ ...AUTOMATION, runs: [] }] }) });
+test("the old address of the automations leads to their own page, and a line points there", async ({ page, api }) => {
+  await api({ session, module: ({ params }) => (params.name === "automations" ? automationsPage(NONE) : cleanUpPage(EMPTY)) });
+  await page.goto(`${PATH}#automations`);
+  await expect(page).toHaveURL(/\/m\/automations$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Automations" })).toBeVisible();
   await page.goto(PATH);
-  await expect(page.getByText("When a deal of $25,000 or more has had no change for 60 days, post a note to Teams.")).toBeVisible();
-  await page.getByRole("button", { name: "Add an automation" }).click();
-  await expect(dialog(page).getByLabel("Where")).toContainText("Teams, where Groundroot's other notes go");
-  await expect(page.getByText(/to Slack/)).toHaveCount(0);
-});
-
-test("builds an automation as a sentence, tests it, and turns it on", async ({ page, api }) => {
-  const server = await api({ session: { ...session, workspace: { ...session.workspace!, chat: [] } }, module: cleanUpPage({ ...EMPTY, slack: false }), addAutomation: { id: "a1" }, switchAutomation: { ok: true }, removeAutomation: { ok: true }, tryAutomation: { total: 1, examples: [{ at: "2027-02-20T15:00:00.000Z", text: "An open deal of $30,000 has had no change for 60 days." }] } });
-  await page.goto(PATH);
-  await button(page, "Add an automation").click();
-  await expect(dialog(page)).toContainText("Neither Slack nor Teams is connected yet.");
-  await expect(dialog(page).getByLabel("Name the deal in the note")).not.toBeChecked();
-  await dialog(page).getByLabel(/Only for deals/).fill("lots");
-  await button(page, "Add it, switched off").click();
-  await expect(dialog(page).getByText("Enter a whole amount")).toBeVisible();
-  await dialog(page).getByLabel(/Only for deals/).fill("$25,000");
-  server.now({ module: cleanUpPage({ ...EMPTY, automations: [{ ...AUTOMATION, on: false, runs: [], total: 0 }] }) });
-  await button(page, "Add it, switched off").click();
-  await expect(dialog(page)).toBeHidden();
-  expect(server.last("addAutomation").body).toEqual({ when: "deal_stale", then: "slack_note", amount: 25_000, names: false, to: { to: "chat" } });
-
-  await button(page, /^Test it: /).click();
-  await button(page, "Test it").click();
-  await expect(dialog(page).getByRole("status")).toContainText("It would have acted 1 time in the last 30 days. Nothing was sent.");
-  await expect(dialog(page).getByText("An open deal of $30,000")).toBeVisible();
-  await button(page, "Close").click();
-  const toggle = page.getByRole("switch", { name: /^When a deal of \$25,000/ });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  server.now({ module: cleanUpPage({ ...EMPTY, automations: [AUTOMATION] }) });
-  await toggle.focus();
-  await page.keyboard.press("Space");
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(server.last("switchAutomation").body).toEqual({ on: true });
-  await expect(part(page, "Automations")).toContainText("Didn't work");
-  await page.getByText("What it did (2)").click();
-  await expect(page.getByText("Not done")).toBeVisible();
-  await button(page, /^Remove: /).click();
-  server.now({ module: cleanUpPage(EMPTY) });
-  await dialog(page).getByRole("button", { name: "Remove" }).click();
-  await expect(part(page, "Automations")).toContainText("None yet.");
-});
-
-test("each trigger offers only the actions that fit it", async ({ page, api }) => {
-  const server = await api({ session, module: cleanUpPage(EMPTY), addAutomation: { id: "a1" } });
-  await page.goto(PATH);
-  await button(page, "Add an automation").click();
-  await dialog(page).getByLabel("When").selectOption("decision_opened");
-  await expect(dialog(page).getByLabel("Then").getByRole("option")).toHaveCount(1);
-  await expect(dialog(page).getByLabel(/Only for deals/)).toHaveCount(0);
-  await dialog(page).getByLabel("When").selectOption("page_changed");
-  await dialog(page).getByLabel("Then").selectOption("add_change");
-  await button(page, "Add it, switched off").click();
-  await expect(dialog(page)).toBeHidden();
-  expect(server.last("addAutomation").body).toEqual({ when: "page_changed", then: "add_change", amount: null, names: false, to: { to: "chat" } });
-});
-
-test("a note can go to a channel or a person, and the screen says who will see it", async ({ page, api }) => {
-  const server = await api({ session, module: cleanUpPage(EMPTY), addAutomation: { id: "a1" }, automationPlaces: PLACES });
-  await page.goto(PATH);
-  await button(page, "Add an automation").click();
-  const where = dialog(page).getByLabel("Where");
-  await where.selectOption({ label: "#sales" });
-  await expect(dialog(page)).toContainText("Everyone in #sales sees it, guests of that channel too.");
-  await where.selectOption({ label: "Its owner in the CRM" });
-  await expect(dialog(page)).toContainText("Only the owner sees it, in a direct message.");
-  // Without a deal there is no owner, so the choice goes back to the chat.
-  await dialog(page).getByLabel("When").selectOption("sync_failed");
-  await expect(where).toHaveValue("chat");
-  await where.selectOption({ label: "Dev Kowalczyk" });
-  await button(page, "Add it, switched off").click();
-  await expect(dialog(page)).toBeHidden();
-  expect(server.last("addAutomation").body).toEqual({ when: "sync_failed", then: "slack_note", amount: null, names: false, to: { to: "person", id: "u2" } });
+  await expect(page.getByRole("link", { name: "Open Automations" })).toHaveAttribute("href", "/m/automations");
 });
 
 test("a refresh that fails says so and keeps the page", async ({ page, api }) => {
@@ -265,14 +198,12 @@ const looks: [string, Answers, ((page: Page) => Promise<void>)?][] = [
   ["review-with-mistakes", { module: cleanUpPage(WRITES) }, open(/^Set new dates/, /^Change 7 deals/)],
   ["permission", { module: cleanUpPage(READ_ONLY) }, open("Let Groundroot change close dates")],
   ["undo", { module: cleanUpPage(FULL) }, open(/^Undo all 3/)],
-  ["add-automation", { module: cleanUpPage(EMPTY), automationPlaces: PLACES }, open("Add an automation")],
-  ["test-automation", { module: cleanUpPage(FULL), tryAutomation: { total: 1, examples: [{ at: "2027-02-20T15:00:00.000Z", text: 'An open deal of $30,000 has had no change for 60 days. The deal is "Vantrell Dental". Open Clean-up in Groundroot to see it.' }] } }, open(/^Test it:/, /^Test it$/)],
 ];
 for (const [name, answers, then] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {
     await api({ session, ...answers });
     await page.goto(PATH);
-    await page.getByRole("region", { name: "Automations", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Open Automations" }).waitFor();
     await then?.(page);
     for (const [how, width, colorScheme] of [["wide", 1280, "light"], ["dark", 1280, "dark"], ["phone", 390, "light"]] as const) {
       await page.setViewportSize({ width, height: 844 });
