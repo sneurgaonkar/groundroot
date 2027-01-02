@@ -107,9 +107,9 @@ test("the steps hold this Groundroot's own address, and say what nobody has trie
   await expect(page.getByText(`claude mcp add --scope user --transport http groundroot ${at} --header "Authorization: Bearer YOUR_KEY"`)).toBeVisible();
   await page.locator("summary", { hasText: "Cursor" }).click();
   expect(JSON.parse(await page.locator(".snippet", { hasText: "mcpServers" }).innerText())).toEqual({ mcpServers: { groundroot: { url: at, headers: { Authorization: "Bearer YOUR_KEY" } } } });
-  for (const [name, host] of [["Claude", "claude.ai"], ["ChatGPT", "chatgpt.com"]] as const) {
-    await page.locator("summary", { hasText: new RegExp(`^${name}$`) }).click();
-    const steps = page.locator("details", { has: page.locator("summary", { hasText: new RegExp(`^${name}$`) }) });
+  for (const [hasText, host] of [[/^Claude$/, "claude.ai"], [/^ChatGPT$/, "chatgpt.com"]] as const) {
+    await page.locator("summary", { hasText }).click();
+    const steps = page.locator("details", { has: page.locator("summary", { hasText }) });
     await expect(steps).toContainText(`Check that it says ${host}, then press Allow.`);
     await expect(steps).not.toContainText("YOUR_KEY");
   }
