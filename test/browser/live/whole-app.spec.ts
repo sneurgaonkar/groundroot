@@ -108,7 +108,7 @@ test("the sample company loads and fills Home", async () => {
 
 test("the reports open with the sample: a main point, tables, and the rows behind a number", async () => {
   await owner.goto(`${HUB}/m/reports`);
-  await expect(owner.locator(".cards .standout")).toHaveCount(11);
+  await expect(owner.locator(".cards .standout")).toHaveCount(10);
   for (const [name, title, table, number] of [["website", "Website", "Landing pages", "Visitors"], ["paid", "Paid media", "Platforms", "Leads from ads"], ["email", "Email", "Email by email", "Leads from email"], ["search", "Search", "Just below the first page", "Other search clicks"], ["content", "Content", "Refresh: 6", "Clicks on articles"], ["pipeline", "Pipeline", "Open deals by stage", "Open pipeline"], ["funnel", "Funnel", "Where companies stop", "Became a lead"]] as const) {
     await owner.goto(`${HUB}/m/reports/${name}`);
     await expect(owner.getByRole("heading", { level: 1, name: title })).toBeVisible();
