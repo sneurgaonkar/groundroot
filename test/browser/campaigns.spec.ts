@@ -84,12 +84,24 @@ const LIST: List = {
     markedTotal: 3, marked: [{ n: 31, who: "Tom Okafor", email: "tom(at)tarn.example", company: null, say: "The email can't be right." }],
   },
 };
+const OPEN_DAY: Campaign = campaign("openday", "Open day for clinics", { channel: "Events", endsOn: "2027-02-20" });
+const guest = (id: string, name: string | null, company: string | null, say: string) => ({ id, name, email: `${id}@${(company ?? "walk in").toLowerCase().replaceAll(" ", "-")}.example`, company, say });
+const AFTER: Returns<"eventPeople"> = {
+  counts: { invited: 214, signedUp: 96, came: 41, talked: 12 }, people: 219, known: 148, day: "2027-02-20", isOver: true, keep: { days: 60, until: "2027-04-22T00:00:00.000Z" }, ai: "on", greet: { total: 0, rows: [] },
+  after: [
+    { id: "talked", title: "Talked to you", total: 3, rows: [guest("ida", "Ida Moss", "Tarn Clinic", "Open deal: Tarn, two sites. Dev Kowalczyk looks after them."), guest("lee", "Lee Park", "Elm Dental", "In your CRM."), guest("walkin", null, null, "Not in your CRM yet.")] },
+    { id: "came", title: "Came, without a talk you noted", total: 14, rows: Array.from({ length: 14 }, (_, i) => guest(`came${i}`, `Guest Number${i + 1}`, "Alder Care", "In your CRM.")) },
+    { id: "missed", title: "Signed up, but didn't come", total: 2, rows: [guest("bo", "Bo Oak", "Oak Vets", "A customer. Maya Lindqvist looks after them."), guest("sam", "Sam Gray", "Fir Physio", "Not in your CRM yet.")] },
+  ],
+};
+const BEFORE: Returns<"eventPeople"> = { ...AFTER, counts: { invited: 214, signedUp: 96, came: 0, talked: 0 }, day: "2027-03-20", isOver: false, after: null, greet: { total: 2, rows: [guest("ida", "Ida Moss", "Tarn Clinic", "Open deal: Tarn, two sites. Dev Kowalczyk looks after them. Signed up."), guest("bo", "Bo Oak", "Oak Vets", "A customer. Invited.")] } };
+const NOBODY: Returns<"eventPeople"> = { ...AFTER, counts: null, people: 0, known: 0, after: null, isOver: false, keep: { days: 60, until: null } };
 const csv = (name: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from("Email\na@tarn.example\n") });
 const EMPTY: Body = { ...FULL, campaigns: [], unplanned: [], changes: [] };
 const pageOf = (body: Body, more: Partial<Returns<"module">> = {}) => homePage({ module: about, body, ...more });
 const answers = (body: Body = FULL, more: Answers = {}): Answers => ({
   session: owner, module: pageOf(body), campaignReport: REPORT, addCampaign: { id: "clinics" }, editCampaign: { ok: true }, moveCampaign: { ok: true }, deleteCampaign: { ok: true }, addStep: { ok: true }, tickStep: { ok: true }, removeStep: { ok: true },
-  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, campaignList: { list: LIST }, checkList: LIST, outreach: OUTREACH, saveSeries: OUTREACH, writeEmail: { subject: "A new subject", text: "Hi {{firstName}},\n\nwritten by the AI.\n\n{{senderName}}\n{{postalAddress}}\n{{optOut}}" }, signOffSeries: OUTREACH, loadResults: { rows: 412, added: 430, known: 12, skipped: 2, optedOut: 10 }, deleteList: { ok: true }, ...more,
+  addLink: { url: "x" }, removeLink: { ok: true }, adoptCampaign: { id: "ad" }, logChange: { id: "n" }, removeChange: { ok: true }, campaignList: { list: LIST }, checkList: LIST, outreach: OUTREACH, saveSeries: OUTREACH, writeEmail: { subject: "A new subject", text: "Hi {{firstName}},\n\nwritten by the AI.\n\n{{senderName}}\n{{postalAddress}}\n{{optOut}}" }, signOffSeries: OUTREACH, eventPeople: AFTER, loadEventList: { rows: 43, people: 41, added: 5, skipped: 1, own: 1 }, clearEvent: { ok: true }, keepEventLists: { ok: true }, draftForGroup: { id: "draft-1" }, loadResults: { rows: 412, added: 430, known: 12, skipped: 2, optedOut: 10 }, deleteList: { ok: true }, ...more,
 });
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (within: Page | ReturnType<typeof dialog>, name: string | RegExp) => within.getByRole("button", { name, exact: true }).click();
@@ -406,10 +418,73 @@ test("a cold email: loading and a failure show", async ({ page, api }) => {
   await expect(page.getByRole("alert")).toBeVisible();
 });
 
+const WITH_EVENT: Body = { ...FULL, campaigns: [...FULL.campaigns, OPEN_DAY] };
+test("an event: load who came, see who needs a follow-up, and draft an email for a group", async ({ page, api }) => {
+  const server = await api(answers(WITH_EVENT, { eventPeople: NOBODY }));
+  await page.goto("/m/campaigns?campaign=openday");
+  await page.getByRole("link", { name: "Who came" }).click();
+  await expect(page.getByRole("button", { name: "Delete them now" })).toHaveCount(0);
+  server.now({ eventPeople: BEFORE });
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Whom to greet" })).toContainText("Ida Moss");
+  await expect(page.getByText("Who still needs a follow-up")).toHaveCount(0);
+  await page.getByLabel("File with the people").setInputFiles(csv("came.csv"));
+  await page.getByRole("radio", { name: /^Came/ }).check();
+  server.now({ eventPeople: AFTER });
+  await press(page, "Load this list");
+  await expect(page.getByText("41 people from 43 rows, 5 of them new. 1 from your own team left out. 1 row left out")).toBeVisible();
+  const group = page.getByRole("region", { name: "Who still needs a follow-up" });
+  await expect(group).toContainText("Lee Park");
+  await expect(group.getByText("Guest Number14")).toHaveCount(0);
+  await press(group, "Show 4 more");
+  await expect(group.getByText("Guest Number14")).toBeVisible();
+  await press(group, "Draft an email for them: Signed up, but didn't come");
+  await expect(dialog(page)).toContainText("no thanks for coming");
+  await dialog(page).getByLabel("What were the two or three main points?").fill("Who covers a sick day.");
+  server.now({ draftForGroup: new Refusal(409, "event_draft_wrong", "The AI wrote as if these people had been there, and your lists don't say so. We threw the draft away.", "Try again, or start without AI.") });
+  await press(dialog(page), "Write it with AI");
+  await expect(dialog(page).getByRole("alert")).toContainText("We threw the draft away");
+  server.now({ draftForGroup: { id: "draft-1" } });
+  await press(dialog(page), "Write it with AI");
+  await expect(page).toHaveURL(/\/m\/write\?draft=draft-1/);
+  const sent = server.sent.filter((one) => one.key === "draftForGroup").map((one) => one.body as { id: string });
+  expect(sent[0]).toMatchObject({ group: "missed", how: "ai", about: "Who covers a sick day." });
+  expect(sent[1]!.id).toBe(sent[0]!.id);
+});
+
+test("an event: an owner sets how long people are kept, others can't, and deleting asks first", async ({ page, api }) => {
+  const server = await api(answers(WITH_EVENT));
+  await page.goto("/m/campaigns?campaign=openday&view=event");
+  await press(page, "Change the time");
+  await dialog(page).getByLabel("Days after the event").fill("30");
+  await press(dialog(page), "Save");
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(server.sent.find((one) => one.key === "keepEventLists")!.body).toEqual({ days: 30 });
+  await press(page, "Delete them now");
+  await press(dialog(page), "Delete them");
+  await expect(page.getByText("The people are deleted.")).toBeVisible();
+  server.now({ session: { ...owner, person: { ...owner.person!, role: "editor" } } });
+  await page.reload();
+  await expect(page.getByText("An owner can change the time.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change the time" })).toHaveCount(0);
+  await page.goto("/m/campaigns?campaign=clinics&view=event");
+  await expect(page.getByText(/for campaigns with the channel Events and webinars/)).toBeVisible();
+});
+
+test("an event: loading and a failure show", async ({ page, api }) => {
+  const server = await api(answers(WITH_EVENT, { eventPeople: NEVER }));
+  await page.goto("/m/campaigns?campaign=openday&view=event");
+  await expect(page.getByRole("status").filter({ hasText: "Loading" }).first()).toBeAttached();
+  server.now({ eventPeople: REFUSED });
+  await page.reload();
+  await expect(page.getByRole("alert")).toBeVisible();
+});
+
 const looks: [name: string, path: string, body: Body, open?: (page: Page) => Promise<unknown>][] = [
   ["campaigns", "/m/campaigns", FULL], ["campaigns-empty", "/m/campaigns", EMPTY], ["campaign", "/m/campaigns?campaign=clinics", FULL], ["campaign-planned", "/m/campaigns?campaign=late", FULL],
   ["campaign-add", "/m/campaigns", FULL, async (page) => { await press(page, "Add a campaign"); await press(dialog(page), "Add the campaign"); await dialog(page).getByText("Enter a name.").waitFor(); }],
   ["campaign-report", "/m/campaigns?campaign=clinics&view=report", FULL], ["campaign-list", "/m/campaigns?campaign=clinics&view=list", FULL, async (page) => { await page.getByText("Show 25 rows and why").click(); await page.getByText("Show 3 rows").click(); }], ["campaign-outreach", "/m/campaigns?campaign=winter&view=outreach", WITH_WINTER], ["campaign-pause", "/m/campaigns?campaign=clinics", FULL, (page) => press(page, "Pause")], ["campaign-change", "/m/campaigns", FULL, (page) => press(page, "Note a change")],
+  ["campaign-event", "/m/campaigns?campaign=openday&view=event", WITH_EVENT],
 ];
 for (const [name, path, body, open] of looks) {
   test(`looks and reads right: ${name}`, async ({ page, api }) => {

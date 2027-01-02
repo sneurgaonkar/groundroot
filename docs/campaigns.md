@@ -105,6 +105,20 @@ A column named Step says which email of the series it was, counted from 1. If yo
 
 Only a one-way fingerprint of each address is kept. Whoever opted out is taken off every list you check from now on. Tell your CRM too, because Groundroot doesn't write to it here. For those who replied and are in your CRM, the page and the report show whether a meeting, a call or a deal followed. "Sent" counts as delivered unless the email bounced, because most of these tools don't say more.
 
+## See who came to an event
+
+Open a campaign with the channel **Events and webinars** and press **Who came**. The event's day is the last day in the plan.
+
+Load a CSV file at each step and say what everyone in it has in common: they were invited, signed up, came, or talked to you. It needs a column for emails, and may have 5,000 rows. Someone who is on two lists stays one person. If a list of sign-ups has a column named Attended with yes or no, it also says who came.
+
+- **Before the event** you see whom to greet: people from customers and from companies with an open deal, with the person in your team who looks after them.
+- **After the event** you see who still needs a follow-up: first those who talked to you, then those who came, then those who signed up and didn't come. Whoever had an email, a call or a meeting since is left out, as far as your CRM and calendar know.
+- **Draft an email for them** makes a draft under Write, with the recipe for events or webinars. People who signed up and didn't come are never thanked for coming: a draft that does so is thrown away. Until a list says who came, nobody counts as missing.
+
+The campaign's report shows the steps from the invitation to the deal. "Cost per meeting" is the budget in the plan, divided by the people who came and then had a meeting or a call, they or someone from their company. Deals count if a company that came got one after the event.
+
+Nobody on these lists becomes a contact. They are deleted 60 days after the event, and an owner can change that to anything from 1 to 365 days. The numbers stay in the report.
+
 ## Note a change
 
 Use **Note a change** for anything that could move your numbers, such as a new price page or a trade show.

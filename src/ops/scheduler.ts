@@ -31,6 +31,7 @@ import { askModel } from "../ai/index.ts";
 import { LINK_TABLES, linksInTheMorning } from "../links/look.ts";
 import { SITE_TABLES, updateSitePages } from "../site/index.ts";
 import { keepHistories } from "../metrics/history.ts";
+import { dropOldEvents } from "../events/store.ts";
 import { dropLooseLists, dropOldLists } from "../lists/store.ts";
 import { saveWeeks } from "../metrics/snapshots.ts";
 import { resumeErase } from "../your-data/erase.ts";
@@ -88,6 +89,7 @@ export const coreJobs: Job[] = [
 export const constantJobs: (Omit<Job, "schedule"> & { /** Only while this module is on. */ module?: string })[] = [
   { name: "old_connections", tables: ["sources"], run: retireOldConnections },
   { name: "old_lists", tables: ["checked_lists"], run: dropOldLists },
+  { name: "old_events", tables: ["event_people", "campaigns", "people", "companies", "deals", "meetings", "calls", "activities", "outputs"], run: dropOldEvents },
   { name: "old_exports", tables: ["jobs"], run: ({ env, db, now }) => tidyExports(env, db, now) },
   { name: "dead_syncs", tables: SYNC, run: ({ env, db, now }) => handleDeadRuns(env, db, now) },
   { name: "resume_cleanup", tables: ["proposals", "jobs"], run: ({ env, db, now }) => resumeWork(env, db, now) },

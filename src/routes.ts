@@ -13,6 +13,7 @@ import { accountsRoutes } from "./accounts/routes.ts";
 import { followupsRoutes } from "./followups/routes.ts";
 import { writeRoutes } from "./write/routes.ts";
 import { campaignsRoutes } from "./campaigns/routes.ts";
+import { eventRoutes } from "./events/routes.ts";
 import { listRoutes } from "./lists/routes.ts";
 import { outreachRoutes } from "./outreach/routes.ts";
 import { groupsRoutes } from "./groups/routes.ts";
@@ -32,4 +33,4 @@ import { opsRoutes } from "./ops/index.ts";
 import { reportRoutes } from "./reports/routes.ts";
 import { yourDataRoutes } from "./your-data/routes.ts";
 
-export const routes: Route[] = [...authRoutes, ...buildModuleRoutes(modules), ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...calendarRoutes, ...metricRoutes, ...reportRoutes, ...brainRoutes, ...askRoutes, ...yourDataRoutes, ...sampleRoutes, ...callsRoutes, ...voicesRoutes, ...reviewRoutes, ...leadershipRoutes, ...accountsRoutes, ...followupsRoutes, ...writeRoutes, ...campaignsRoutes, ...listRoutes, ...outreachRoutes, ...groupsRoutes, ...signalsRoutes, ...answersRoutes, ...linksRoutes, ...cleanupRoutes, ...copyOutRoutes, ...learnRoutes, ...automationsRoutes, ...assistantRoutes];
+export const routes: Route[] = [...authRoutes, ...buildModuleRoutes(modules), ...opsRoutes, ...connectionRoutes, ...uploadRoutes, ...calendarRoutes, ...metricRoutes, ...reportRoutes, ...brainRoutes, ...askRoutes, ...yourDataRoutes, ...sampleRoutes, ...callsRoutes, ...voicesRoutes, ...reviewRoutes, ...leadershipRoutes, ...accountsRoutes, ...followupsRoutes, ...writeRoutes, ...campaignsRoutes, ...listRoutes, ...eventRoutes, ...outreachRoutes, ...groupsRoutes, ...signalsRoutes, ...answersRoutes, ...linksRoutes, ...cleanupRoutes, ...copyOutRoutes, ...learnRoutes, ...automationsRoutes, ...assistantRoutes];

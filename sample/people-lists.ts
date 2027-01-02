@@ -6,6 +6,21 @@ import type { SampleRows } from "./generate.ts";
 /** They told the sample's CRM that they don't want emails. Their companies never had a deal. */
 export const OPTED_OUT = ["smp_person_0171", "smp_person_0185", "smp_person_0204"];
 
+/** Who was at the webinar, and who is expected at the open house. Nobody is on a list twice. */
+export function eventLists({ people, companies, deals }: Pick<SampleRows, "people" | "companies" | "deals">) {
+  const contacts = people.filter((one) => one.companyId !== null), firms = new Map(companies.map((one) => [one.id, one]));
+  const open = new Set(deals.filter((deal) => deal.isOpen).map((deal) => deal.companyId)), any = new Set(deals.map((deal) => deal.companyId));
+  const row = (campaignId: string, { email, name, companyId, id }: { email: string; name?: string | null; companyId?: string | null; id?: string }, ...[invited, signedUp, came, talked]: boolean[]) => ({ campaignId, email, name: name ?? null, companyId: companyId ?? null, personId: id ?? null, invited: !!invited, signedUp: !!signedUp, came: !!came, talked: !!talked });
+  // The webinar: 30 invited, 18 of them signed up, and 8 of those came. 4 of the 8 talked to us. Two more came without an invitation, and aren't in the CRM.
+  const webinar = contacts.filter((_, i) => i % 5 === 2).slice(0, 30).map((one, i) => row("smp_campaign_5", one, true, i < 18, i < 8, i < 4));
+  const strangers = [{ email: "kai.winter@far-orchard.example", name: "Kai Winter" }, { email: "sol.reyes@far-orchard.example", name: "Sol Reyes" }].map((one) => row("smp_campaign_5", one, false, false, true, false));
+  // The open house: two from companies with an open deal and three that never bought, all signed up. Four more are invited.
+  const busy = contacts.filter((one) => open.has(one.companyId!) && firms.has(one.companyId!)), calm = contacts.filter((one) => !any.has(one.companyId!));
+  const house = [busy[0]!, busy.find((one) => one.companyId !== busy[0]!.companyId)!, ...calm.slice(10, 17)].map((one, i) => row("smp_campaign_6", one, true, i < 5));
+  return [...webinar, ...strangers, ...house];
+}
+export const EVENT_KEY = { webinar: { invited: 30, signedUp: 18, came: 10, talked: 4, missed: 10, people: 32, known: 30 }, house: { invited: 9, signedUp: 5, came: 0, talked: 0, greet: 2 } };
+
 const line = (cells: readonly string[]) => cells.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",");
 
 /** A list with each kind of problem. `forgotten` is someone on it who asked to be forgotten. */

@@ -32,7 +32,7 @@ export const LIST_COLUMNS = [
 
 const LEGAL = /[\s,]+(?:inc|llc|ltd|limited|corp|corporation|co|gmbh|ag|bv|plc|sarl|sa|oy|ab)\.?$/i;
 /** "Larkhollow Clinic, Inc." and "larkhollow clinic" are one company. */
-const bare = (name: string) => name.replace(LEGAL, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const bare = (name: string) => name.replace(LEGAL, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 function hostOf(text: string): string | null {
   const address = text && (/^https?:\/\//i.test(text) ? text : `https://${text}`);
   return address && URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, "") : null;

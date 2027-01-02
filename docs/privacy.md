@@ -56,6 +56,8 @@ Cloudflare keeps the two databases in one region, near where your team works if 
 | A list of contacts that someone checked for a campaign, encrypted. Nobody on it becomes a contact | Your file storage (R2) | One day, or until someone deletes it. The counts stay with the campaign |
 | The emails of a cold email campaign, as you wrote them | Main database | Until you delete the campaign |
 | What happened to each email of a cold email campaign, from the file of your sending tool: delivered, bounced, replied or opted out, with the day and a one-way fingerprint of the address. Not the address, the name or what someone wrote | Main database | Until you delete the campaign or forget the person |
+| The people on the lists of an event: name and email, both encrypted, a one-way fingerprint of the email, their company and contact record if your CRM knows them, and whether they were invited, signed up, came and talked to you | Main database | 60 days after the event, or as many as an owner sets, from 1 to 365. Counted from the newest list if that is later |
+| The numbers of an event after its people are deleted. No names | Main database | Until you delete the campaign, or load a new list |
 | Who opted out of your emails, as a one-way fingerprint, so that they stay off later lists | Main database | Until you forget the person. The list of forgotten people then keeps them off |
 | Copies of what customers said on calls, for the word search in Ask and Voices | Search database (D1) | Until the call is deleted. The copy goes the next time someone searches, or that night. It is never shown on its own |
 | Quotes from calls, with a one-line summary that the AI wrote, a theme, the kind of job the speaker said they have, and what kind of company it was. Names of people in them become [name] | Main database | Until the call is deleted. A quote marked safe to use stays when the transcript expires |
@@ -143,6 +145,7 @@ Sixteen things use AI on Cloudflare. Six only when you start them: a question yo
 | Finding out what to search for | The text of your website's home page, and its address |
 | Writing a draft | What you typed for it, the recipe, approved facts, quotes marked safe to use with the company's name, and what the recipe asks for: numbers with their names, a campaign with its dates and budget, and entries from your list of changes. If you start from an answer in Ask, its approved facts go along, and those of its quotes that are marked safe to use. A fact that is for your team only never does If you start from a topic, its title and brief go along. If you pick a person's voice, how they write and their approved stories go along, without their name. A sentence that repeats a note for your team is taken out first |
 | Writing an email of a cold email campaign | The same as for a draft, with what you typed about the campaign and the earlier emails of the series. Nobody on the list |
+| Writing an email for a group after an event | The same as for a draft, with what you typed and the name and day of the event. Nobody on the lists |
 | Checking a draft | The text of the draft, without emails, phone numbers, card and account numbers, and without sentences that repeat a note for your team. For the doubtful buyer, also your approved public facts about buyers and personas |
 | Saying what changed on a watched page | The changed lines, with each number replaced by a stand-in. Not the page's address |
 | Wording why an article needs something | The article's title or address, what to do with it, its numbers, the search it is seen for and the address of a page of yours that does better. Public pages only, and no search with contact details |
@@ -210,6 +213,7 @@ An owner types an email, a full name or both, sees what was found, and confirms.
 | Their full name, email and copied words in any other text: the names of chats, facts, documents, earlier versions, decisions, changes, calls, deals, company names | Replaced by "[removed]" | The rest of the text is your company's own |
 | A fact or document whose short name is the person's name | Deleted | It is about them |
 | Their rows in uploaded files and in checked lists | Deleted. | |
+| Their rows on the lists of events | Deleted | The numbers of an event that was already over stay, without names |
 | Searches with their full name in them | Deleted, and the same search doesn't come back with the next sync | |
 | Watched pages that name them | The saved text is deleted. In noted changes the name is replaced. A page whose address is their name is taken off the list | |
 | Exports that are waiting | Deleted | |

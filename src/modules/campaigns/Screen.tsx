@@ -10,6 +10,7 @@ import { useSignedIn } from "../../web/session.tsx";
 import { Calendar } from "./calendar.tsx";
 import { Detail } from "./detail.tsx";
 import { ChangeForm, kindName, PlanForm } from "./forms.tsx";
+import { EventPage } from "./event.tsx";
 import { ListPage } from "./list.tsx";
 import { type Body, output } from "./output.ts";
 import { OutreachPage } from "./outreach.tsx";
@@ -18,7 +19,7 @@ import { PageContext, usePage } from "./shared.tsx";
 import { type Campaign, isDue, money, signOf, type Status, when } from "./words.ts";
 
 /** Pages of one campaign, behind its own. */
-const VIEWS = [{ name: "report", Page: Report }, { name: "list", Page: ListPage }, { name: "outreach", Page: OutreachPage }];
+const VIEWS = [{ name: "report", Page: Report }, { name: "list", Page: ListPage }, { name: "outreach", Page: OutreachPage }, { name: "event", Page: EventPage }];
 
 export default function Screen({ body: first }: ScreenProps<Body>) {
   const { say } = useSignedIn();

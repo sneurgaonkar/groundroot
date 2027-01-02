@@ -92,6 +92,7 @@ export function Detail({ campaign }: { campaign: Campaign }) {
 function Ways({ campaign: { id, channel } }: { campaign: Campaign }) {
   const ways = [
     ...(channel === COLD_EMAIL ? [{ view: "outreach", title: "The emails", detail: "Write two to four of them, get the files for your sending tool, and load what came back." }] : []),
+    ...(channel === "Events" ? [{ view: "event", title: "Who came", detail: "Load who was invited, signed up, came and talked to you. See whom to greet, and who needs a follow-up." }] : []),
     { view: "list", title: "Check a list", detail: "Takes out customers, open deals, opt-outs and doubles, before you write to anyone." },
   ];
   return <Rows empty="" items={ways.map(({ view, title, detail }) => ({ id: view, title: <Link to={`/m/campaigns?campaign=${id}&view=${view}`}>{title}</Link>, detail }))} />;
