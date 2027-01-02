@@ -1,4 +1,4 @@
-# Clean-up and automations
+# Clean-up
 
 The **Clean-up** page finds records in your CRM that need a look, and can change close dates for you. Owners and editors can use it. It uses no AI.
 
@@ -56,24 +56,4 @@ The page then shows where each deal stands:
 
 ## Automations
 
-An automation is one sentence: when something happens, do one small thing. **Test it** shows what it would have done in the last 30 days, and sends nothing. A new one is off until you turn it on.
-
-| When | Then it can |
-| --- | --- |
-| A number is well above or below its usual level last week | Post to your team's chat, ask your team |
-| A tool stops syncing | Post to your team's chat, write it down in the list of changes |
-| A deal over an amount had no change for 60 days, or moves to a later month | Post to your team's chat, ask your team, start a follow-up email |
-| A page you watch in Signals changes | Post to your team's chat, ask your team, write it down, start a battlecard |
-| A weekly review is approved | Post to your team's chat |
-| A new lead has waited too long for an answer, by the hours set under [Follow-ups](follow-ups.md) | Post to your team's chat |
-| New leads come in that [nobody owns](follow-ups.md#new-leads-without-an-owner) | Post to your team's chat |
-| A [competitor from your Brain](accounts.md#a-plan-for-a-deal-with-a-competitor) comes up on an open deal for the first time | Post to your team's chat, ask your team |
-| A new question or new suggestions are waiting | Post to your team's chat |
-
-- Each acts once for each event, and only on what happens after you turn it on. It checks every 15 minutes, so one started by a tool's data acts after the night's sync.
-- Each acts 10 times a day at most. The rest is listed as left out.
-- A draft it starts under Write is the outline of a recipe, made without AI, with your facts beside it. It never sends anything.
-- Your team's chat is Slack or Microsoft Teams, whichever is connected. With both, each gets the note.
-- These notes have fixed wording. A deal's name is in one only if you choose that. Everyone in the channel sees it. While the [morning message](connect.md#one-morning-message) is on, these notes wait for it and become a count with a link, without a name.
-- **What it did** shows each time, and why if it didn't work. A note that fails isn't sent again, so that nobody gets it twice.
-- An automation can't change anything in your CRM, and can't set off another one.
+These have a page of their own since January 2027. [More about automations](automations.md)

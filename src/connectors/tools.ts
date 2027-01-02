@@ -320,7 +320,7 @@ export const TOOLS: Record<ToolKind, Tool> = {
     routes: ["direct"], objects: [], choice: null, uploads: [],
   },
   slack_channels: {
-    kind: "slack_channels", title: "Slack channels", description: "What your team says about the product in channels you pick.",
+    kind: "slack_channels", title: "Slack channels", description: "What your team says about the product in channels you pick, and notes to a person.",
     brings: "Single sentences about your features and buyers' questions, for the nightly look at what may have changed in the Brain.",
     routes: ["direct"], objects: ["messages"],
     choice: { title: "Which channels?", help: "Pick the channels where your team talks about the product or about customers. Only channels that you invited the app to are listed.", asksBrandWords: false, what: "channels" },

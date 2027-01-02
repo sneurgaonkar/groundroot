@@ -134,7 +134,7 @@ export const EVENTS: Returns<"audit"> = {
 export const RUNS: Returns<"runs"> = {
   runs: [
     { id: "n1", kind: "morning", title: "Morning message", does: "Sends one Slack message with what waits for your team.", counts: "Sent", state: "ok", startedAt: "2027-03-01T13:00:00.000Z", finishedAt: "2027-03-01T13:00:02.000Z", problem: null },
-    { id: "n2", kind: "automation", title: "When a page you watch changes, post a note to Slack.", does: "An automation from the Clean-up page.", counts: null, state: "waits", startedAt: "2027-03-01T12:00:00.000Z", finishedAt: null, problem: null },
+    { id: "n2", kind: "automation", title: "When a page you watch changes, post a note to Slack.", does: "An automation from the Automations page.", counts: null, state: "waits", startedAt: "2027-03-01T12:00:00.000Z", finishedAt: null, problem: null },
     { id: "n3", kind: "sync", title: "Sync of HubSpot", does: "Copies what is new. It reads the tool and changes nothing there.", counts: "1,204 records came in, 3 records left out", state: "failed", startedAt: "2027-03-01T08:00:00.000Z", finishedAt: "2027-03-01T08:04:00.000Z", problem: "HubSpot doesn't accept the key any more." },
   ],
   before: null,
@@ -181,6 +181,7 @@ export const COPY_ON: Returns<"copyOut"> = { ...NO_COPY, state: "on", dataset: "
 const DEFAULTS: Answers = {
   learn: { ai: "on", website: null, run: null },
   session: OWNER,
+  automationPlaces: { chats: [], app: false, people: [], sources: [], industries: [] },
   module: ({ params }) => (params.name === "home" ? homePage() : params.name === "numbers" ? numbersPage() : params.name === "ask" ? askPage() : homePage({ module: { ...reviewModule, enabled: true }, state: "needs_data", asOf: null, body: null })),
   subPage: ({ params }) => homePage({ page: homeModule.pages.find((page) => page.name === params.page), body: null }),
   alerts: { alerts: [] },

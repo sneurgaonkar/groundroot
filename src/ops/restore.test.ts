@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { aiRuns, appErrors, auditEvents, automations, companies, facts, jobs, moduleSettings, oauthClients, oauthConsents, oauthTokens, session, sharedLinks, user, watchedPages, workspace } from "../db/schema.ts";
+import { aiRuns, appErrors, auditEvents, automations, automationWaits, companies, facts, jobs, moduleSettings, notesWaiting, oauthClients, oauthConsents, oauthTokens, session, sharedLinks, user, watchedPages, workspace } from "../db/schema.ts";
 import { sealFrame, type Frame } from "./backup-format.ts";
 import { recordError } from "./errors.ts";
 import { clearUnfinishedRestore } from "./restore.ts";
@@ -24,6 +24,8 @@ async function backUp(rows: number): Promise<void> {
   // These are switched off by a restore, which has its own test below.
   await db.update(workspace).set({ callsConsentAt: null, callsConsentBy: null, morningNote: false });
   await db.update(automations).set({ enabled: false });
+  await db.update(automationWaits).set({ status: "dropped" });
+  await db.update(notesWaiting).set({ status: "sent", text: "" });
   // The fingerprint before the backup, since the backup writes to these two tables when it ends.
   file = await makeBackup();
   auditIds = Array.from({ length: rows }, (_, i) => `audit_events-id-${i}`);
@@ -268,11 +270,15 @@ test("what may have ended since the backup doesn't start again by itself", async
   await db.update(workspace).set({ callsConsentAt: new Date(), callsConsentBy: "someone", morningNote: true });
   await db.insert(moduleSettings).values({ id: "morning_note", enabled: true, recipe: "https://old.example" });
   await db.update(automations).set({ enabled: true });
+  await db.update(automationWaits).set({ status: "waiting" });
+  await db.update(notesWaiting).set({ status: "waiting", text: "Old news" });
   const backup = await makeBackup();
   await freshInstall();
   expect((await restore(backup)).status).toBe(200);
   expect((await db.select().from(workspace))[0]).toMatchObject({ callsConsentAt: null, callsConsentBy: null, morningNote: false });
   expect((await db.select().from(moduleSettings)).filter(({ id }) => id === "morning_note")).toEqual([]);
   expect((await db.select().from(automations)).map((one) => one.enabled)).toEqual([false, false]);
+  expect((await db.select().from(automationWaits)).map(({ status }) => status)).toEqual(["dropped", "dropped"]);
+  expect((await db.select().from(notesWaiting)).map(({ status, text }) => [status, text])).toEqual([["dropped", ""], ["dropped", ""]]);
   expect(await db.select().from(sharedLinks)).toEqual([]);
 });

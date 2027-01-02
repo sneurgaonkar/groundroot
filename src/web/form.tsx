@@ -118,11 +118,11 @@ export function SelectField({ label, hint, name, options, groups, value, onChang
   );
 }
 
-export function CheckField({ label, hint, name, checked }: Shared & { checked: boolean }) {
+export function CheckField({ label, hint, name, checked, onChange }: Shared & { checked: boolean; onChange?: (checked: boolean) => void }) {
   const { control, notes } = useField({ label, hint, name });
   return (
     <div className="field">
-      <label className="check"><input type="checkbox" {...control} value="yes" defaultChecked={checked} />{label}</label>
+      <label className="check"><input type="checkbox" {...control} value="yes" defaultChecked={checked} onChange={(event) => onChange?.(event.target.checked)} />{label}</label>
       {notes}
     </div>
   );

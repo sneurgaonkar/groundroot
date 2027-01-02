@@ -64,7 +64,7 @@ The page looks again every 30 minutes while it is open. Emails, calls, meetings 
 
 ## A note in Slack or Teams
 
-Under **Clean-up**, **Automations**, you can add one that posts to Slack or Teams when a new lead has waited too long, by the hours you set here. It says how many, and never who. All who reached the limit in the same hour are one note. [More about automations](clean-up.md)
+Under **Automations**, you can add one that tells a lead's owner or a channel when a new lead has waited too long, by the hours you set here. It names the company only if you choose that. [More about automations](automations.md)
 
 How fast new leads hear back, by source and by week, is in the [Funnel report](reports.md#funnel).
 
@@ -104,7 +104,7 @@ Good to know:
 - If your CRM names no owner for any contact or company, the page says that it can't know which leads are free, and lists none.
 - Owners and editors can change the rules. They are kept in Groundroot only.
 
-Under **Clean-up**, **Automations**, you can add a note for Slack or Teams when new leads come in that nobody owns. It says how many, with a link to this page, and never who.
+Under **Automations**, you can add a note for Slack or Teams when new leads come in that nobody owns. It says how many, with a link to this page, and never who. [More about automations](automations.md)
 
 ## Who sees what
 

@@ -89,7 +89,7 @@ export const doneBy = (rows: SampleRows, ownerId: string, timeZone: string, from
 
 export type Waiting = { company: string; kind: "answer" | "lead" | "no_show" | "meeting" | "deal"; owner: string | null; /** Of the last contact, or the day the lead came in. null if there was none. */ day: string | null };
 /** Minutes of work up to `most`: Monday to Friday from 9 to 5. Counted one by one on a clock. */
-function minutesWorked(from: Date, to: Date, timeZone: string, most: number): number {
+export function minutesWorked(from: Date, to: Date, timeZone: string, most: number): number {
   const clock = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "2-digit", hourCycle: "h23" });
   let worked = 0;
   for (let at = from.getTime() + 60_000; at <= to.getTime() && worked < most; at += 60_000) {

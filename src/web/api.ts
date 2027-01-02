@@ -149,6 +149,19 @@ function checked(definition: Api[Key], body: unknown): unknown {
   throw checkFields(fields);
 }
 
+/** Gives the browser a text to keep as a file. */
+export function saveText(name: string, text: string): void {
+  save(new Blob([text], { type: "text/plain" }), name);
+}
+function save(file: Blob, name: string): void {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  // The browser needs the address until it has started saving.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 /** Fetches a file and hands it to the browser, so a refusal shows as an error and not as a broken download. */
 export async function download(key: "exportAudit" | "downloadBackup" | "exportBrain" | "downloadExport" | "exportLinks" | "exportDraft" | "cleanList" | "takenOutList" | "outreachPeople" | "outreachEmails", fallbackName: string, params: Record<string, string> = {}): Promise<void> {
   const response = await call(key, { params });
@@ -158,10 +171,5 @@ export async function download(key: "exportAudit" | "downloadBackup" | "exportBr
   } catch {
     throw offline();
   }
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
-  link.click();
-  // The browser needs the address until it has started saving.
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  save(file, response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName);
 }

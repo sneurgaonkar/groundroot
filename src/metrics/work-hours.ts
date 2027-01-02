@@ -46,3 +46,12 @@ export function workHours(zone: string, from: number, to: number): WorkHours {
     },
   };
 }
+
+/** This moment if people are at work, otherwise when they next are. */
+export function nextWorkTime(now: Date, zone: string): Date {
+  for (let day = localDay(now, zone); ; day = addDays(day, 1)) {
+    if ([0, 6].includes(weekdayOf(day)) || now >= instantOf(day, WORK_DAY.to, zone)) continue;
+    const start = instantOf(day, WORK_DAY.from, zone);
+    return now > start ? now : start;
+  }
+}

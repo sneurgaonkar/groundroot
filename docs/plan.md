@@ -247,7 +247,7 @@ Google, Slack, LinkedIn and HubSpot sign-in buttons only work if somebody has re
 | Google Analytics and Search Console | One key of a Google service account, for both | Read the websites the account is let into |
 | Slack, for notes | A webhook address | Post to one channel |
 | Microsoft Teams, for notes | The webhook link of a workflow | Send a note to that one workflow, which posts to one channel |
-| Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. [Decision 13](decisions/0013-reading-slack-channels.md) |
+| Slack, for reading | The bot token of an app of their own | Read the channels that it was invited to and an owner picked, never direct messages. Post one fixed notice in each before reading starts. Send the notes of automations to a full member, and never to a channel. [Decision 13](decisions/0013-reading-slack-channels.md) |
 | PostHog | A personal key that may only read queries, limited to one project | Ask one kind of question at the US or EU address: who signed up, and when they did the steps an owner named. If an owner turns it on, also how often each event happened on each day |
 | Stripe | A [restricted key](https://docs.stripe.com/keys/restricted-api-keys) with six rights, all to read | Read customers, subscriptions, invoices, products, prices and coupons. Never cards, bank details or addresses |
 | Google BigQuery, only if they have it | The key of a second service account | Read the columns an owner picked, in up to three tables that an owner named. [Decision 14](decisions/0014-a-data-warehouse.md) |
@@ -516,7 +516,7 @@ Check a short list of pages the owner picks, such as competitor pricing pages, o
 ### Clean-up and automations
 
 - **Clean-up** finds duplicates, missing fields, stale deals and broken stage orders, and writes a proposal for each. A person approves, one by one or as a reviewed batch.
-- **Automations** join one trigger to one action from a short list: post to Slack, create a draft, open a decision, add a change.
+- **Automations** have a page of their own since January 2027 (#147): one trigger, up to five conditions and up to three steps from a short list: send a note, start a draft, ask a question, add a change. The last step may wait and looks again first. Each can be downloaded and loaded as a skill file.
 - This is the only release that writes to other tools. It MUST stay off until the owner turns it on, use a separate permission, show old and new values, cap a batch at 100 records, and offer undo from the saved old values.
 
 ### Your own AI assistant

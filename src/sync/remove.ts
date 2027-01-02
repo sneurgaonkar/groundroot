@@ -53,6 +53,13 @@ export async function runDelete(env: Env, { sourceId, runId }: SyncParams, steps
         db.delete(proposals).where(eq(proposals.connectionId, sourceId)),
         // What an automation asked about a deal has its name, and the deal's ID in "automation:<trigger>:<ID>:...". All its deals are gone by now.
         db.run(sql`delete from decisions where kind = 'automation' and evidence_json ->> '$.about' like 'automation:deal_%' and not exists (select 1 from deals where deals.id = ('["' || replace(evidence_json ->> '$.about', ':', '","') || '"]') ->> '$[2]')`),
+        // A note that waits can name a deal or a company. It goes when the record that it is about has gone.
+        db.run(sql`delete from notes_waiting where status = 'waiting' and case substr(subject_ref, 1, instr(subject_ref, ':') - 1)
+          when 'deal' then not exists (select 1 from deals where deals.id = substr(subject_ref, 6)) when 'lead' then not exists (select 1 from leads where leads.id = substr(subject_ref, 6))
+          when 'email' then not exists (select 1 from activities where activities.id = substr(subject_ref, 7)) when 'owner' then not exists (select 1 from owners where owners.id = substr(subject_ref, 7))
+          when 'call' then not exists (select 1 from calls where calls.id = substr(subject_ref, 6))
+          when 'meeting' then not exists (select 1 from activities where activities.id = substr(subject_ref, 9)) and not exists (select 1 from meetings where meetings.id = substr(subject_ref, 9)) else 0 end`),
+        db.run(sql`delete from automation_waits where status = 'waiting' and subject_ref like 'deal:%' and not exists (select 1 from deals where deals.id = substr(subject_ref, 6))`),
         // Suggestions for the Brain that stand on a stage, pipeline or form of this tool. Those that stand on its calls went with them.
         db.run(sql`delete from proposed_changes where exists (select 1 from json_each(evidence_json) e where e.type = 'object' and case when e.type = 'object' then e.value ->> 'row' end not in (select id from stages union all select id from pipelines union all select id from forms))`),
         ...dropUnfounded(db, { decided: true }),

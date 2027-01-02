@@ -63,7 +63,7 @@ type Contact = Links & { id: string; subject: string | null; how: "in" | "out" |
 type Meeting = Links & { id: string; at: number; title: string | null; persons: string; companies: string; /** Did the guest stay away? null for a calendar, which can't know. */ missed: number | null };
 type Lead = Links & { id: string; at: number; channel: string };
 /** Before duplicates of one deal are put together and marks are looked at. */
-type Found = Omit<Followup, "covers" | "since" | "lead"> & { lead?: Followup["lead"] } & { ids: string[]; at: number; known: boolean; scope: string };
+type Found = Omit<Followup, "covers" | "since" | "lead"> & { /** When it began to be too long. */ lateAt: number } & { lead?: Followup["lead"] } & { ids: string[]; at: number; known: boolean; scope: string };
 
 /** A mail service in place of a company would make strangers colleagues, so then only the person counts. */
 const realCompany = (id: string | null, domain: string | null) => (id !== null && !(domain !== null && FREE_MAIL.has(domainOf(domain).replace(/^www\./, ""))) ? id : null);
@@ -138,8 +138,14 @@ function eventsOf(meetings: Records["meetings"]): Event[] {
   return found;
 }
 
-function findAll({ contacts, meetings, recorded, deals, leads }: Records, rules: FollowupRules, at: number, zone: string, hours: WorkHours): Found[] {
+/** An open deal and its silence. The times are those of the last contact and the last meeting that we can see, or of the deal's own first day. */
+export type OpenDeal = { id: string; name: string; stage: string; company: Followup["company"]; ownerId: string | null; known: boolean; since: number; met: number; /** A meeting lies ahead. */ isBooked: boolean };
+function findAll({ contacts, meetings, recorded, deals, leads }: Records, rules: FollowupRules, at: number, zone: string, hours: WorkHours, lookBack = LOOK_BACK_DAYS): { found: Found[]; open: OpenDeal[] } {
   const today = localDay(new Date(at), zone);
+  const oldest = at - lookBack * DAY_MS;
+  const startOf = (day: string) => instantOf(day, "00:00", zone).getTime();
+  /** The first moment after this many business days. */
+  const lateAfter = (from: number, count: number) => startOf(addDays(addBusinessDays(localDay(new Date(from), zone), count), 1));
   const overdue = (from: number, count: number) => addBusinessDays(localDay(new Date(from), zone), count) < today;
   const events = eventsOf(meetings);
   const wrote = new Latest(), called = new Latest(), met = new Latest(), booked = new Latest(), heard = new Latest(), missed = new Latest();
@@ -168,46 +174,49 @@ function findAll({ contacts, meetings, recorded, deals, leads }: Records, rules:
 
   const answers = contacts.filter((one) => one.how === "in").flatMap((one): Found[] => {
     const keys = keysOf(one);
-    if (keys.length === 0 || one.at < at - LOOK_BACK_DAYS * DAY_MS || !overdue(one.at, rules.replyDays) || Math.max(wrote.of(keys), called.of(keys), met.of(keys)) > one.at) return [];
+    if (keys.length === 0 || one.at < oldest || !overdue(one.at, rules.replyDays) || Math.max(wrote.of(keys), called.of(keys), met.of(keys)) > one.at) return [];
     const deal = about(keys, one.deal, one.at);
     const company = realCompany(one.company, one.domain);
-    return deal === undefined ? [] : [{ item: `email:${one.id}`, kind: "answer", ids: [`email:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: one.subject, at: one.at, known: true, ownerIds: ownersOf(one.owner ? [one.owner] : [], deal), scope: scopeOf(deal, keys) }];
+    return deal === undefined ? [] : [{ item: `email:${one.id}`, kind: "answer", ids: [`email:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: one.subject, at: one.at, lateAt: lateAfter(one.at, rules.replyDays), known: true, ownerIds: ownersOf(one.owner ? [one.owner] : [], deal), scope: scopeOf(deal, keys) }];
   });
   const fresh = leads.flatMap((one): Found[] => {
     const keys = keysOf(one), day = localDay(new Date(one.at), zone);
-    const lateAt = keys.length === 0 || one.at < at - LOOK_BACK_DAYS * DAY_MS ? null : hours.after(one.at, rules.leadHours);
+    const lateAt = keys.length === 0 || one.at < oldest ? null : hours.after(one.at, rules.leadHours);
     if (lateAt === null) return [];
     /** A meeting that the guest missed was an answer too. */
     const reached = (of: readonly string[]) => Math.max(...[wrote, called, met, booked, missed].map((times) => times.of(of)));
     // People often write first and put someone in the CRM afterwards, so with the person themselves the whole day counts.
     if (reached(keys) > one.at || (one.person && reached([`p:${one.person}`]) >= instantOf(day, "00:00", zone).getTime())) return [];
     const deal = about(keys, null, one.at), company = realCompany(one.company, one.domain);
-    return deal === undefined ? [] : [{ item: `lead:${one.id}`, kind: "lead", ids: [`lead:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: null, at: one.at, known: true, ownerIds: ownersOf([], deal), scope: scopeOf(deal, keys),
+    return deal === undefined ? [] : [{ item: `lead:${one.id}`, kind: "lead", ids: [`lead:${one.id}`], company: company ? { id: company, name: one.companyName! } : null, deal: show(deal), person: one.personName, title: null, at: one.at, lateAt, known: true, ownerIds: ownersOf([], deal), scope: scopeOf(deal, keys),
       lead: { channel: one.channel || null, hours: hours.between(one.at, at), lateAt } }];
   });
   // Nobody can say yet that nothing followed on the day itself.
   const noShows = events.flatMap((one): Found[] => {
-    if (!one.missed || one.at < at - LOOK_BACK_DAYS * DAY_MS || localDay(new Date(one.at), zone) >= today) return [];
+    if (!one.missed || one.at < oldest || localDay(new Date(one.at), zone) >= today) return [];
     if (Math.max(wrote.of(one.keys), called.of(one.keys), met.of(one.keys), booked.of(one.keys), missed.of(one.keys)) > one.at) return [];
     const deal = about(one.keys, one.deal, one.at);
-    return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "no_show", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
+    return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "no_show", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, lateAt: lateAfter(one.at, 0), known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
   });
   const after = events.flatMap((one): Found[] => {
-    if (one.missed || one.at > at || one.at < at - LOOK_BACK_DAYS * DAY_MS || !overdue(one.at, rules.meetingDays)) return [];
+    if (one.missed || one.at > at || one.at < oldest || !overdue(one.at, rules.meetingDays)) return [];
     if (wrote.of(one.keys) > one.at || Math.max(called.of(one.keys), met.of(one.keys), booked.of(one.keys)) > one.at + SAME_MS) return [];
     const deal = about(one.keys, one.deal, one.at);
-    return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "meeting", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
+    return deal === undefined ? [] : [{ item: one.ids[0]!, kind: "meeting", ids: one.ids, company: one.company, deal: show(deal), person: one.person, title: one.title, at: one.at, lateAt: lateAfter(one.at, rules.meetingDays), known: true, ownerIds: ownersOf(one.owners, deal), scope: scopeOf(deal, one.keys) }];
   });
-  const quiet = [...open.values()].flatMap((deal): Found[] => {
+  const all = [...open.values()].map((deal): OpenDeal => {
     const company = realCompany(deal.company, deal.domain);
     // What belongs to another deal of the same company isn't about this one.
     const keys = [`d:${deal.id}`, ...(company ? [`loose:${company}`] : [])];
     const last = Math.max(wrote.of(keys), called.of(keys), met.of(keys), heard.of(keys));
-    const since = Math.max(last, deal.created);
-    if (booked.of(keys) > at || daysBetween(localDay(new Date(since), zone), today) < rules.quietDays) return [];
-    return [{ item: `deal:${deal.id}`, kind: "deal", ids: [`deal:${deal.id}`], company: company ? { id: company, name: deal.companyName! } : null, deal: show(deal), person: null, title: null, at: since, known: last > -Infinity, ownerIds: deal.owner ? [deal.owner] : [], scope: `d:${deal.id}` }];
+    return { id: deal.id, name: deal.name, stage: deal.stage, company: company ? { id: company, name: deal.companyName! } : null, ownerId: deal.owner, known: last > -Infinity, since: Math.max(last, deal.created), met: Math.max(met.of(keys), deal.created), isBooked: booked.of(keys) > at };
   });
-  return [...answers, ...fresh, ...noShows, ...after, ...quiet];
+  const quiet = all.flatMap((deal): Found[] => {
+    const from = localDay(new Date(deal.since), zone);
+    if (deal.isBooked || daysBetween(from, today) < rules.quietDays) return [];
+    return [{ item: `deal:${deal.id}`, kind: "deal", ids: [`deal:${deal.id}`], company: deal.company, deal: { id: deal.id, name: deal.name, stage: deal.stage }, person: null, title: null, at: deal.since, lateAt: startOf(addDays(from, rules.quietDays)), known: deal.known, ownerIds: deal.ownerId ? [deal.ownerId] : [], scope: `d:${deal.id}` }];
+  });
+  return { found: [...answers, ...fresh, ...noShows, ...after, ...quiet], open: all };
 }
 
 type Mark = Pick<typeof followupMarks.$inferSelect, "action" | "until" | "updatedAt">;
@@ -230,7 +239,7 @@ function together(found: readonly Found[], zone: string): Followup[] {
   const groups = new Map<string, Found[]>();
   for (const one of [...found].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byTime(a, b) || (a.item < b.item ? -1 : 1))) groups.set(one.scope, [...groups.get(one.scope) ?? [], one]);
   return [...groups.values()].map((all) => {
-    const [{ ids: _ids, at, known, scope: _scope, ...first }] = all as [Found, ...Found[]];
+    const [{ ids: _ids, at, lateAt: _late, known, scope: _scope, ...first }] = all as [Found, ...Found[]];
     return { ...first, lead: first.lead ?? null, since: known ? localDay(new Date(at), zone) : null, covers: both(all.flatMap((one) => one.ids), first.deal ? [`deal:${first.deal.id}`] : []), ownerIds: [...new Set(all.flatMap((one) => one.ownerIds))].sort() };
   });
 }
@@ -268,9 +277,27 @@ export async function readFollowups(ctx: MetricsContext, { marked = true }: { ma
   const today = localDay(knowledge.through, timeZone);
   const from = instantOf(addDays(today, -Math.max(LOOK_BACK_DAYS, read.rules.quietDays) - 1), "00:00", timeZone).getTime();
   const [records, rows] = await Promise.all([readRecords(ctx, knowledge, from, at, settings.countImports), marked ? db.select().from(followupMarks) : []]);
-  const found = findAll(records, read.rules, at, timeZone, workHours(timeZone, from, at));
+  const { found } = findAll(records, read.rules, at, timeZone, workHours(timeZone, from, at));
   const marks = new Map(rows.map((row) => [row.item, row]));
   return { ...read, knowledge, items: together(found.filter((one) => !isCleared(one, marks, ctx, read.rules.quietDays)), timeZone) };
+}
+
+/** One thing that waits, with the moments a program needs: since when, and when it became too long. */
+export type Waiting = Pick<Followup, "item" | "kind" | "company" | "deal" | "person" | "ownerIds"> & { at: number; lateAt: number };
+/**
+ * The same as the list above, each for itself and with the moments, for automations. Quiet deals are found by `quietDays` and not by
+ * the rule, and how long each open deal has been silent comes along. `lookBack`: the longest silence that has to be told apart.
+ */
+export async function readWaiting(ctx: MetricsContext, { quietDays, lookBack }: { quietDays: number; lookBack: number }): Promise<{ knowledge: Knowledge; rules: FollowupRules; items: Waiting[]; open: OpenDeal[] }> {
+  const { db, workspace: { timeZone } } = ctx;
+  const [{ rules }, { knowledge }, { settings }] = await Promise.all([readFollowupRules(ctx), knowsAnswers(ctx), loadDefinitions(ctx)]);
+  if (knowledge.state !== "ok" || !knowledge.through) return { knowledge, rules, items: [], open: [] };
+  const at = knowledge.through.getTime(), days = Math.max(LOOK_BACK_DAYS, quietDays, lookBack);
+  const from = instantOf(addDays(localDay(knowledge.through, timeZone), -days - 1), "00:00", timeZone).getTime();
+  const [records, rows] = await Promise.all([readRecords(ctx, knowledge, from, at, settings.countImports), db.select().from(followupMarks)]);
+  const { found, open } = findAll(records, { ...rules, quietDays }, at, timeZone, workHours(timeZone, from, at), days);
+  const marks = new Map(rows.map((row) => [row.item, row]));
+  return { knowledge, rules, open, items: found.filter((one) => !isCleared(one, marks, ctx, quietDays)).map(({ item, kind, company, deal, person, ownerIds, at, lateAt }) => ({ item, kind, company, deal, person, ownerIds, at, lateAt })) };
 }
 
 /** When a quiet deal's customer was last in contact, however long ago. Only for the few that are shown. */

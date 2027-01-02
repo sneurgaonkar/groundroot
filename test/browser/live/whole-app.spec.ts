@@ -154,7 +154,7 @@ test("an invited reader joins, and sees only what a reader may", async () => {
   await reader.getByLabel("Choose a password", { exact: true }).fill(READER.password);
   await reader.getByRole("button", { name: "Join" }).click();
   await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Settings"]);
+  await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Automations", "Settings"]);
   // The server refuses too, not only the menu.
   expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health", "/api/runs"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403, 403]);
 
@@ -485,7 +485,7 @@ test("a file of signups becomes a report, without a tester, and the steps have t
 test("the real pages pass the accessibility check", async () => {
   // Every page, one after the other, and each new page adds to it.
   test.setTimeout(180_000);
-  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/reports/events", "/m/ask", "/help", "/help/team", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/write/topics", "/m/write/voice", "/m/write?draft=@", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/accounts/lists", "/m/accounts/lists?list=smp_list_1", "/m/accounts?customers=all", "/m/accounts?renewal=smp_company_0181", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
+  for (const path of ["/", "/m/weekly-review", "/m/numbers", "/m/reports", "/m/reports/website", "/m/reports/paid", "/m/reports/search", "/m/reports/content", "/m/reports/assistants", "/m/reports/groups", "/m/reports/groups?group=smp_group_1", "/m/reports/pipeline", "/m/reports/funnel", "/m/reports/signups", "/m/reports/events", "/m/ask", "/help", "/help/team", "/m/brain", "/m/brain/message-guide", "/m/brain/product-tour", "/m/brain/buyer-questions", "/m/brain/competitors", "/m/brain/price-calculator", "/m/write/library", "/m/write/links", "/m/write/topics", "/m/write/voice", "/m/write?draft=@", "/m/brain/keep-current", "/m/voices", "/m/accounts", "/m/accounts/lists", "/m/accounts/lists?list=smp_list_1", "/m/accounts?customers=all", "/m/accounts?renewal=smp_company_0181", "/m/campaigns", "/m/campaigns?campaign=smp_campaign_1&view=report", "/m/leadership-summary", "/m/signals", "/m/signals/answers", "/m/write", "/m/clean-up", "/m/automations", "/m/follow-ups", "/m/follow-ups/activity", "/m/connections", "/people", "/settings", "/assistant", "/activity", "/health", "/runs"]) {
     await owner.goto(`${HUB}${path.replace("@", checkedDraft)}`);
     await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: owner }).analyze();

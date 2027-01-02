@@ -24,6 +24,7 @@ Short pages for the people who use it. You don't need to be technical. The same 
 - [Plan campaigns, and watch the market](campaigns.md)
 - [Write first drafts](write.md)
 - [Clean up your CRM](clean-up.md)
+- [Automations](automations.md)
 
 ## Run it
 

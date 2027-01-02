@@ -2,7 +2,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { expect, test } from "vitest";
-import { activityText, aiAnswers, aiQuestions, alerts, appErrors, auditEvents, calls, companies, deals, forms, jobs, leads, metricSnapshots, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
+import { activityText, aiAnswers, aiQuestions, alerts, appErrors, auditEvents, automations, automationWaits, calls, companies, deals, forms, jobs, leads, metricSnapshots, notesWaiting, outputs, proposedChanges, quotes, sources, syncRuns, utterances } from "../db/schema.ts";
 import { openAlert } from "../ops/alerts.ts";
 import { takeLock } from "../ops/locks.ts";
 import { addWorkspace, allTables, contents, db, fillEveryTable } from "../ops/test-helpers.ts";
@@ -172,6 +172,19 @@ test("a draft that an automation started stays, without the name of the deleted 
   expect((await db.select().from(outputs).orderBy(outputs.id)).map((row) => row.bodyJson)).toEqual([
     { title: "Email", text: "Someone's own words", notes: ["An automation started this for a deal that was deleted since."] }, { title: "Email", text: "Someone's own words", notes: ["Something was left out."] },
   ]);
+});
+
+test("what automations still wanted to say about its deals goes with it, and the rest stays", async () => {
+  await addWorkspace();
+  for (const id of ["s1", "s2"]) { await addSource(id); await db.insert(deals).values({ id: `deal-${id}`, sourceId: id, externalId: "1", name: "Tern rollout", stage: "Demo", createdOn: TUESDAY, currency: "USD", isOpen: true, isWon: false }); }
+  await db.insert(automations).values({ id: "a", name: "Quiet", triggerKind: "deal_quiet", triggerJson: {}, actionKind: "steps", actionJson: {}, enabled: true });
+  await db.insert(leads).values(["s1", "s2"].map((id) => ({ id: `lead-${id}`, sourceId: id, externalId: "1", createdOn: TUESDAY })));
+  const about = ["deal:deal-s1", "deal:deal-s2", "lead:lead-s1", "lead:lead-s2", "campaign:c1", null];
+  await db.insert(notesWaiting).values(about.map((subjectRef, i) => ({ id: `n${i}`, automationId: "a", eventKey: `k${i}@0`, targetKind: "channel" as const, targetRef: "chat", subjectRef, text: "Tern rollout", dueAt: TUESDAY, status: "waiting" as const })));
+  await db.insert(automationWaits).values(about.slice(0, 2).map((subjectRef, i) => ({ id: `w${i}`, automationId: "a", eventKey: `k${i}`, step: 1, subjectRef, stateJson: {}, dueAt: TUESDAY, status: "waiting" as const })));
+  expect(await remove("s1")).toEqual({ status: "deleted" });
+  expect((await db.select().from(notesWaiting)).map((one) => one.subjectRef)).toEqual(about.filter((one) => !one?.endsWith("-s1")));
+  expect((await db.select().from(automationWaits)).map((one) => one.subjectRef)).toEqual(["deal:deal-s2"]);
 });
 
 test("what an AI company answered goes with its connection. The questions, and what others answered, stay", async () => {

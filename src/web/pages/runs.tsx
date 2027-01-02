@@ -14,7 +14,7 @@ type Data = Returns<"runs">;
 type Run = Data["runs"][number];
 const SIGN: Record<Run["kind"], IconName> = { sync: "connections", automation: "steps", morning: "chat", page: "page" };
 const STATE: Record<Run["state"], [string, "good" | "warn" | "bad" | "plain"]> = { running: ["Running", "plain"], ok: ["Done", "good"], partial: ["Partly done", "warn"], failed: ["Failed", "bad"], waits: ["In the next morning message", "plain"] };
-const WHERE: Record<Run["kind"], [string, string] | null> = { sync: ["/m/connections", "Open Connections"], automation: ["/m/clean-up", "Open Clean-up"], morning: ["/settings#morning", "Open Settings"], page: null };
+const WHERE: Record<Run["kind"], [string, string] | null> = { sync: ["/m/connections", "Open Connections"], automation: ["/m/automations", "Open Automations"], morning: ["/settings#morning", "Open Settings"], page: null };
 
 export default function RunsPage() {
   const [only, setOnly] = useState(false);

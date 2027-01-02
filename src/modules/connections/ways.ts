@@ -559,17 +559,19 @@ const KEYS: Partial<Record<ToolKind, Help>> = {
   // https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
   slack_channels: {
     label: "Bot User OAuth Token", heading: "Make a Slack app of your own, then paste its token", submit: "Connect", isFile: false, letIn: null,
-    how: "You make a small app in your own Slack. It can read only the channels you invite it to, and it has no right to read direct messages. Your notes from Groundroot, if you get any, stay as they are.",
+    how: "You make a small app in your own Slack. It can read only the channels you invite it to, and it has no right to read direct messages. Automations can then also send a note to a channel you pick or to one person. Your notes from Groundroot, if you get any, stay as they are.",
     steps: [
       "Open the first link below. Slack opens with the app already described. Choose your workspace, press Next, and check the list of rights. Then press Create.",
       "In the app's menu, open Install App, press Install to Workspace, and allow it.",
       "Copy the Bot User OAuth Token. It starts with xoxb-. Paste it below, and treat it like a password.",
-      "In Slack, open each channel you want to pick and type /invite @Groundroot.",
+      "In Slack, open each channel you want it to read, or to get notes in, and type /invite @Groundroot.",
     ],
     links: [{ title: "Make the app in Slack", url: MANIFEST_LINK }, { title: "Read Slack's guide", url: "https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests" }],
     copy: { label: "The app's description, if you'd rather paste it: in Slack press Create New App, From a manifest, and choose JSON", text: MANIFEST_TEXT },
     trouble: [
       { title: "Slack doesn't let me add an app", text: "In some workspaces an admin has to allow apps first. Ask one to approve it, or to do these steps and give you the token.", links: [] },
+      { title: "I made this app before January 2027 and want notes to people", text: "It is missing one right: to open a direct message. In Slack, open the app, then OAuth & Permissions. Under Bot Token Scopes, press Add an OAuth Scope and add im:write. Check that chat:write, users:read and users:read.email are there too. Then press Reinstall to Workspace. The token normally stays the same. If Slack shows a new one, paste it here. Without it, all else goes on as before.", links: [{ title: "Open your Slack apps", url: "https://api.slack.com/apps" }] },
+      { title: "I only want to send notes, and read no channel", text: "Paste the token and close this. Automations can use it right away, and no channel is read until you pick one.", links: [] },
       { title: "I already have a Groundroot app for notes", text: "Leave it as it is. This one is a second app, so you can delete one without the other.", links: [] },
     ],
   },

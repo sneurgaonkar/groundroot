@@ -65,6 +65,7 @@ export function checkManifest(manifest, name) {
     !only(DATA_KINDS, manifest.needs) && `"needs" may only list: ${DATA_KINDS.join(", ")}. Use [] if it needs nothing.`,
     manifest.reads !== undefined && !only(DATA_KINDS, manifest.reads) && `"reads" may only list: ${DATA_KINDS.join(", ")}. Leave it out if "needs" says it all.`,
     manifest.showsWith !== undefined && !(only(DATA_KINDS, manifest.showsWith) && manifest.showsWith.length > 0) && `"showsWith" may only list: ${DATA_KINDS.join(", ")}. Leave it out if the page doesn't wait for data.`,
+    manifest.switchedWith !== undefined && !isText(manifest.switchedWith) && `"switchedWith" must be the name of another module. Leave it out if the module has a switch of its own from the start.`,
     typeof manifest.enabledByDefault !== "boolean" && `"enabledByDefault" must be true or false.`,
     typeof manifest.order !== "number" && `"order" must be a number. Smaller ones come first in the menu.`,
     !isMenu && `"menu" may only have "group" and "note". Leave it out if the page needs neither.`,

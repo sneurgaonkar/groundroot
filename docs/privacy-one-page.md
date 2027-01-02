@@ -28,14 +28,14 @@ For teams that want to try Groundroot. [All the details](privacy.md) are on thei
 | Your team | What their role allows: owner, editor or reader |
 | Anyone who can open your Cloudflare account | Nearly everything. Keep that list short |
 | Cloudflare | It runs the app, the storage and the AI. It says it doesn't train AI models on your text |
-| The tools you connect | That Groundroot reads from them. Slack or Microsoft Teams gets only the notes, and Slack one notice in each channel that is read. An AI company you connect gets only the questions on your list. No other company stands in between |
+| The tools you connect | That Groundroot reads from them. Slack or Microsoft Teams gets only the notes, and Slack one notice in each channel that is read, and the email of a teammate who gets a note as a direct message. An AI company you connect gets only the questions on your list. No other company stands in between |
 | Someone with a private link | One approved weekly review, or one approved leadership summary if an owner made the link, for 14 days. Customer names are hidden unless an owner decides otherwise |
 
 **What does the AI get?** Your question and the few rows that answer it, which can include customers' words, and what was written in your CRM if you copy that. For the weekly review and the leadership summary, only numbers and the changes you logged. For a meeting brief, the company's deal and up to three quotes. For a draft: what you type, approved facts, and quotes marked safe to use. If you watch web pages, the lines that changed on them. Each night, new calls, if the people on them agreed. Never your contacts' emails, or keys. An owner can turn the AI off.
 
 **Can we use our own AI assistant?** Only if an owner turns that on. The company behind it, such as Anthropic, then sees what your people ask it for. It can read what each person can read, and change nothing.
 
-**Can Groundroot change my tools?** Not unless an owner allows it. It reads, and posts its own notes in one Slack or Teams channel that you pick. If you let it read channels, it posts one fixed notice in each, when you press the button. An owner can also let it change the close dates of deals in HubSpot. That needs a second key, a person approves each change, and you can undo it.
+**Can Groundroot change my tools?** Not unless an owner allows it. It reads, and posts its own notes in one Slack or Teams channel that you pick. With a Slack app of your own, automations can also write to other channels and to teammates, never to guests or people of other companies. If you let it read channels, it posts one fixed notice in each, when you press the button. An owner can also let it change the close dates of deals in HubSpot. That needs a second key, a person approves each change, and you can undo it.
 
 **Can our analysts use the data?** An owner can have it copied once a day to your company's own BigQuery, if you have one. It is off by default. Contacts with their emails, and quotes marked safe to use, go along only if the owner ticks them. Whoever can open that dataset at Google sees all of it, whatever their role is here.
 

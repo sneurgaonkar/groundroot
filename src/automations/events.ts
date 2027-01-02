@@ -14,7 +14,7 @@ import { alerts, dealEvents, deals, decisions, outputs, proposals, SAMPLE_PREFIX
 import { METRICS, presetPeriod, readBoard, readFollowups, readOwnerlessLeads } from "../metrics/index.ts";
 import { newlyNamed } from "../metrics/deal-rivals.ts";
 import { formatValue, minorUnits } from "../metrics/format.ts";
-import type { Happened } from "./words.ts";
+import { PAGES, type Happened } from "./words.ts";
 
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 export const QUIET_DAYS = 60;
@@ -55,18 +55,18 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
     case "deal_stale": {
       const last = db.$with("last").as(db.select({ dealId: dealEvents.dealId, at: sql<number>`max(${dealEvents.happenedAt})`.as("at") }).from(dealEvents).groupBy(dealEvents.dealId));
       const quiet = QUIET_DAYS * DAY;
-      const rows = await db.with(last).select({ id: deals.id, name: deals.name, amount: deals.amount, at: last.at }).from(deals).innerJoin(last, eq(last.dealId, deals.id))
+      const rows = await db.with(last).select({ id: deals.id, name: deals.name, amount: deals.amount, owner: deals.ownerId, at: last.at }).from(deals).innerJoin(last, eq(last.dealId, deals.id))
         .where(and(large, fresh, sql`${last.at} > ${since.getTime() - quiet}`, sql`${last.at} <= ${now.getTime() - quiet}`)).orderBy(sql`${last.at} desc`).limit(MOST_EVENTS);
-      return rows.map(({ id, name, amount: value, at }) => ({ key: `deal_stale:${id}:${at}`, at: new Date(at + quiet), say: `${worth(value)} has had no change for ${QUIET_DAYS} days.`, name, next: "Open Clean-up in Groundroot to see it." }));
+      return rows.map(({ id, name, amount: value, owner, at }) => ({ key: `deal_stale:${id}:${at}`, at: new Date(at + quiet), say: `${worth(value)} has had no change for ${QUIET_DAYS} days.`, name, next: "Open Clean-up in Groundroot to see it.", ownerIds: owner ? [owner] : [] }));
     }
     case "deal_pushed": {
       const month = (column: SQL | { getSQL(): SQL }) => sql`substr(${column}, 1, 7)`;
-      const rows = await db.select({ id: dealEvents.id, dealId: deals.id, at: dealEvents.happenedAt, to: dealEvents.newValue, name: deals.name, amount: deals.amount }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId))
+      const rows = await db.select({ id: dealEvents.id, dealId: deals.id, at: dealEvents.happenedAt, to: dealEvents.newValue, name: deals.name, amount: deals.amount, owner: deals.ownerId }).from(dealEvents).innerJoin(deals, eq(deals.id, dealEvents.dealId))
         .where(and(large, eq(dealEvents.field, "close_date"), sql`${month(dealEvents.newValue)} > ${month(dealEvents.oldValue)}`,
           // A night's sync brings what happened the day before, so it is new by when it arrived.
           look.sample ? gt(dealEvents.happenedAt, since) : and(gt(dealEvents.createdAt, since), gt(dealEvents.happenedAt, new Date(now.getTime() - NEWS_DAYS * DAY)))))
         .orderBy(desc(dealEvents.happenedAt)).limit(MOST_EVENTS);
-      return rows.map(({ id, dealId, at, to, name, amount: value }) => ({ key: `deal_pushed:${dealId}:${id}`, at, say: `${worth(value)} moved to a later month. It is now due to close on ${formatDay(to!)}.`, name, next: "Open Numbers in Groundroot to see all deals that moved." }));
+      return rows.map(({ id, dealId, at, to, name, amount: value, owner }) => ({ key: `deal_pushed:${dealId}:${id}`, at, say: `${worth(value)} moved to a later month. It is now due to close on ${formatDay(to!)}.`, name, next: "Open Numbers in Groundroot to see all deals that moved.", ownerIds: owner ? [owner] : [] }));
     }
     case "page_changed": {
       const rows = await db.select({ id: outputs.id, at: outputs.createdAt, body: outputs.bodyJson }).from(outputs)
@@ -105,18 +105,11 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       }));
     }
     case "lead_unowned": {
-      const { sample, leads } = await readOwnerlessLeads({ db, now, workspace });
-      if (sample && !look.sample) return [];
-      // By when they came to us, because a night's sync brings those of the day before. All of one hour are one note,
-      // and only once the hour is over, or those that come later in it would never be told.
-      const hours = new Map<number, number>();
-      for (const { at, seen } of leads) {
-        const came = sample ? at : seen;
-        if (came > since.getTime() && (sample || look.sample || at > now.getTime() - NEWS_DAYS * DAY)) { const hour = Math.floor(came / HOUR); hours.set(hour, (hours.get(hour) ?? 0) + 1); }
-      }
-      return [...hours].filter(([hour]) => (hour + 1) * HOUR <= now.getTime()).sort(([a], [b]) => b - a).slice(0, MOST_EVENTS).map(([hour, n]) => ({
-        key: `lead_unowned:${hour}`, at: new Date(hour * HOUR), say: `${n === 1 ? "A new lead has" : `${n} new leads have`} come in that nobody owns in your CRM.`, name: null,
-        next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: "/m/follow-ups/leads",
+      const hours = new Map<string, number>();
+      for (const { key } of await unownedLeads(context, look)) hours.set(key, (hours.get(key) ?? 0) + 1);
+      return [...hours].slice(0, MOST_EVENTS).map(([key, n]) => ({
+        key, at: new Date(Number(key.split(":")[1]) * HOUR), say: unownedSay(n), name: null,
+        next: "Open New leads under Follow-ups in Groundroot to see who could take them.", page: PAGES.lead_unowned,
       }));
     }
     case "competitor_named":
@@ -125,6 +118,20 @@ export async function eventsOf(context: EventContext, { when, amount }: Pick<Aut
       }));
   }
 }
+
+/**
+ * New leads without an owner, newest first, by when they came to us: a night's sync brings those of the day before. All of one
+ * hour have one key, and are there only once the hour is over, or those that come later in it would never be told.
+ */
+export async function unownedLeads(context: EventContext, look: Look): Promise<{ id: string; key: string; at: number }[]> {
+  const { sample, leads } = await readOwnerlessLeads(context, Math.ceil((context.now.getTime() - look.since.getTime()) / DAY) + NEWS_DAYS);
+  if (sample && !look.sample) return [];
+  return leads.map(({ id, at, seen }) => ({ id, created: at, at: sample ? at : seen }))
+    // One that was old when it came, as in a first load, is no news. That stays so however late someone looks.
+    .filter(({ at, created }) => at > look.since.getTime() && (sample || look.sample || created > at - NEWS_DAYS * DAY) && (Math.floor(at / HOUR) + 1) * HOUR <= context.now.getTime())
+    .map(({ id, at }) => ({ id, at, key: `lead_unowned:${Math.floor(at / HOUR)}` })).sort((a, b) => b.at - a.at);
+}
+export const unownedSay = (n: number): string => `${n === 1 ? "A new lead has" : `${n} new leads have`} come in that nobody owns in your CRM.`;
 
 /** The address someone typed when they started watching the page, and nothing that the page itself says. */
 function siteOf(body: unknown): string {

@@ -18,7 +18,7 @@ const ON_GITHUB = `https://github.com/${SOURCE_REPO}/blob/main/`;
 /** The pages behind the guide. Those for people who build Groundroot stay on GitHub. */
 const DETAILS = [
   ["Install and run", ["install", "upgrade", "restore", "runbook"]],
-  ["In detail", ["connect", "connect-files", "brain", "numbers", "reports", "ask", "assistant", "voices", "calls", "weekly-review", "leadership-summary", "accounts", "follow-ups", "campaigns", "signals", "write", "clean-up"]],
+  ["In detail", ["connect", "connect-files", "brain", "numbers", "reports", "ask", "assistant", "voices", "calls", "weekly-review", "leadership-summary", "accounts", "follow-ups", "campaigns", "signals", "write", "clean-up", "automations"]],
   ["Privacy and security", ["privacy-one-page", "privacy", "security-rules"]],
 ];
 const DIRECT = new Set(DETAILS[0][1]);

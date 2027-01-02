@@ -12,7 +12,7 @@ export * from "./types.ts";
 export { formatValue } from "./format.ts";
 export { readTargets, type Target } from "./targets.ts";
 export { checkPeriod, presetPeriod, today, PRESETS, type Preset } from "./periods.ts";
-export { readCampaignResults, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
+export { readCampaignResults, readCampaignLeads, type CampaignResult, type CampaignResults, type PlannedCampaign, type UnplannedCampaign } from "./campaigns.ts";
 export { readCampaignReport, type CampaignReport } from "./campaign-report.ts";
 export { eventDay, keptId, readEventPeople, readEventSums, type EventCounts, type EventPerson, type EventSums, type KeptSums } from "./event.ts";
 export { readOutreach, type Outreach } from "./outreach.ts";
@@ -39,8 +39,9 @@ export { MOVED_OFTEN, readDealsAtRisk, type RiskReason } from "./deals-at-risk.t
 export { isPastClose, LAST_CHANGE, LIVE, STALE_DAYS, staleBefore } from "./open-deals.ts";
 export { readOwnerlessLeads, type OwnerlessLead } from "./ownerless.ts";
 export { atRisk, BRIEF_DAYS, isComing, readCustomers, readyForMore, RENEWAL_DAYS, renewalsDue, soonest, type Customer, type CustomerReason, type Customers, type QuoteAt, type RenewalDue } from "./customers.ts";
-export { FOLLOWUP_KEY, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, STANDARD_RULES, type Followup, type FollowupRules, type Followups } from "./followups.ts";
+export { FOLLOWUP_KEY, knowsAnswers, lastContacts, LOOK_BACK_DAYS, readFollowupRules, readFollowups, readWaiting, STANDARD_RULES, type Followup, type FollowupRules, type Followups, type OpenDeal, type Waiting } from "./followups.ts";
 export { LEAST_PEOPLE, readOwnActivity, readTeamActivity, type OwnActivity, type TeamActivity } from "./team-activity.ts";
+export { nextWorkTime } from "./work-hours.ts";
 export { readHeard, type Heard } from "./heard.ts";
 export { type PartMove, type Standout, type Standouts } from "./standouts.ts";
 

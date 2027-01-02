@@ -145,6 +145,16 @@ test("a later module that works without data waits in Settings until the data it
   expect((await listModules(db, "reader", list)).map((module) => module.name)).toEqual(["plans"]);
 });
 
+test("a page that was a part of another follows its switch, until it is switched itself", async () => {
+  const list = [fake("whole"), fake("part", { switchedWith: "whole" })];
+  const on = async () => (await listModules(db, "reader", list)).map((module) => module.name);
+  expect((await on()).sort()).toEqual(["part", "whole"]);
+  await ask(list, "PATCH", "whole", "owner", { enabled: false });
+  expect(await on()).toEqual([]);
+  await ask(list, "PATCH", "part", "owner", { enabled: true });
+  expect(await on()).toEqual(["part"]);
+});
+
 test("the menu's main pages come before those for setting up, each part in its own order", async () => {
   const list = [fake("tools", { order: 0, menu: { group: "setup" } }), fake("facts", { order: 5, menu: { note: "What is true" } }), fake("start", { order: 1, menu: { group: "main" } })];
   const views = (await listModules(db, "owner", list)).map((view) => moduleView.parse(view));

@@ -540,7 +540,7 @@ This is a second app, next to the one for notes. Tell your team first. In some c
 1. In Groundroot, press **Connect** beside Slack channels, and open the link **Make the app in Slack**. Slack shows the app with everything filled in. Choose your workspace, press **Next** and then **Create**.
 2. In the app's menu, open **Install App**, press **Install to Workspace**, and allow it.
 3. Copy the **Bot User OAuth Token**, paste it in Groundroot, and press **Connect**.
-4. In Slack, open each channel you want and type `/invite @Groundroot`.
+4. In Slack, open each channel you want it to read, and type `/invite @Groundroot`.
 5. In Groundroot, tick the channels and press **Save**. Then press **Post the notices**.
 
 The notice is one fixed text in each channel. It says that Groundroot reads there, what it keeps and for how long. Reading starts with what is written after it. If Slack doesn't say whether it arrived, look in the channel, then press **It's there** or **Post it again**.
@@ -548,6 +548,25 @@ The notice is one fixed text in each channel. It says that Groundroot reads ther
 A sentence is kept for 90 days. It goes sooner if you take the tick away, or if its message is deleted in Slack: that night if it is from the last week, otherwise on the next Monday night. After you disconnect and connect again, each channel needs a new notice.
 
 Whoever stands under "Who keeps it right" at a feature or a product fact in the Brain speaks for the product. Only their sentences can suggest that a feature is live. Their email in Slack has to be the one of their account here.
+
+### Notes to a person
+
+With this app, an [automation](automations.md) can send a direct message to one person. You don't have to let it read a channel for that: after step 3 you can close the window.
+
+It writes to someone with an account here, whose email is the same in Slack. They have to be a full member. Guests, people of other companies and people who left get nothing, and the automation says so.
+
+| The app's right | What for |
+|---|---|
+| `chat:write` | Posting the notice and the notes |
+| `im:write` | Opening a direct message to one person |
+| `users:read.email` | Finding a teammate by the email of their account here |
+| `users:read` | Slack gives the one above only with this one. Groundroot uses it to see that someone is a full member, and never asks for the list of members |
+| `channels:read`, `groups:read` | Listing the channels the app is in, and whether one is shared |
+| `channels:history`, `groups:history` | Reading the channels you pick |
+
+**If you made the app before January 2027,** it is missing `im:write`. Everything else goes on without it. To add it, open [your Slack apps](https://api.slack.com/apps), pick the app, open **OAuth & Permissions**, and under **Bot Token Scopes** add `im:write`. Then press **Reinstall to Workspace**. The token normally stays the same. If Slack shows a new one, paste it in Groundroot.
+
+We have tried this only with a stand-in for Slack so far.
 
 ## PostHog
 

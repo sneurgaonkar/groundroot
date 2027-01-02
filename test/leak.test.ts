@@ -5,9 +5,11 @@ import { z } from "zod";
 import { TOOLS } from "../src/assistant/tools.ts";
 import { auditInsert } from "../src/core/audit.ts";
 import { API } from "../src/core/contract.ts";
+import { rule, type Rule } from "../src/core/api/automations.ts";
+import { toColumns } from "../src/automations/rules.ts";
 import { buildApp, OWNER, route, type Actor, type Route } from "../src/core/http.ts";
 import { openDb } from "../src/db/index.ts";
-import { activities, activityText, calls, companies, people, moduleSettings, personalKeys, revenueMonths, sources, tickets, user, utterances, workspace } from "../src/db/schema.ts";
+import { activities, activityText, automationRuns, automations, calls, companies, deals, people, moduleSettings, personalKeys, revenueMonths, sources, tickets, user, utterances, workspace } from "../src/db/schema.ts";
 import { sealSettings } from "../src/connectors/index.ts";
 import * as attio from "../src/connectors/attio/test-fake.ts";
 import * as intercom from "../src/connectors/intercom/test-fake.ts";
@@ -35,13 +37,18 @@ const LINE = "Honestly the zebrafinch pricing made us pause the renewal";
 const MARKS = ["odalys", "vantrell", "leakprobe", "zebrafinch"];
 
 const ORIGIN = "https://hub.example";
-const CODES_ONLY = ["app_errors", "audit_events", "jobs", "module_runs", "sync_runs", "alerts", "attempts"];
+const CODES_ONLY = ["app_errors", "audit_events", "jobs", "module_runs", "sync_runs", "alerts", "attempts", "automation_runs", "automation_waits"];
 const owner: Actor = { id: "u1", name: NAME, email: EMAIL, role: "owner", sessionId: "s1", twoStep: true };
 
 /** Fills a schema with planted text wherever the schema takes it. */
 const TOKEN = "zebrafinch-zebrafinch-zebrafinch-token";
 const LEAVES: unknown[] = [EMAIL, LINE, NAME, TOKEN, "zebrafinch", "0123456789abcdef0123456789abcdef", "USD", "America/New_York", "2027-03-01", "2027-03-01T11:00:00.000Z", 1, 10, 20, 30, true, "company.zebrafinch", "deal:zebrafinch", "C0CHANNEL1", "harborlane-data.sales.deals", "1", "forget", "2.0", "yes", null, [{ subject: NAME, text: LINE, wait: 0 }, { subject: EMAIL, text: LINE, wait: 3 }]];
+/** Where one field decides what another may be, a whole example, with a customer in every text. */
+const WHOLE = new Map<unknown, unknown>([[rule, {
+  title: NAME, when: "deal_close_passed", days: null, move: null, at: null, anytime: true, only: [{ about: "source", is: EMAIL }, { about: "industry", is: LINE }], steps: [{ do: "note", after: null, to: { to: "chat" }, text: `${LINE} {deal}`, names: true }, { do: "draft", after: 1 }],
+} satisfies Rule]]);
 function sample(schema: any): unknown {
+  if (WHOLE.has(schema)) return WHOLE.get(schema);
   if (schema.shape) return Object.fromEntries(Object.entries(schema.shape).map(([key, field]) => [key, sample(field)]));
   const leaf = [...LEAVES, ...(schema.options ?? [])].find((value) => schema.safeParse(value).success);
   if (leaf !== undefined) return leaf;
@@ -181,6 +188,10 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
 
   test("the schedule, hour by hour through a week", async () => {
     await seed();
+    // One automation that is on, with a customer in its name, its wording and what it finds.
+    const early = new Date("2027-01-01T00:00:00Z");
+    await openDb(env).insert(deals).values({ id: "deal1", sourceId: "source1", externalId: EMAIL, name: LINE, companyId: "company1", stage: NAME, createdOn: early, closeDate: "2027-02-02", currency: "USD", isOpen: true, isWon: false });
+    await openDb(env).insert(automations).values({ id: "automation1", ...toColumns({ ...(WHOLE.get(rule) as Rule), only: [] }, ORIGIN, "USD"), enabled: true, createdAt: early, updatedAt: early });
     expect(await leaksFrom(async () => {
       for (const where of [workingEnv(), brokenEnv()]) {
         for (let hour = 0; hour < 7 * 24; hour += 1) {
@@ -192,6 +203,7 @@ describe("no customer text in logs, errors, jobs or the audit log", () => {
         }
       }
     })).toEqual([]);
+    expect(await openDb(env).select().from(automationRuns)).not.toEqual([]);
   });
 
   test("a sync and a removal, with good records, bad ones, broken tools and a broken database", async () => {

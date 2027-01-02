@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { workHours } from "./work-hours.ts";
+import { nextWorkTime, workHours } from "./work-hours.ts";
 
 const ET = "America/New_York";
 const ms = (text: string) => Date.parse(text);
@@ -57,4 +57,14 @@ describe("the moment when a number of working hours has passed", () => {
     expect(after(ET, "2027-03-03T10:00:00-05:00", 4, "2027-03-03T14:00:00-05:00")).toBe("2027-03-03T19:00:00.000Z");
     expect(after(ET, "2027-03-06T10:00:00-05:00", 4, "2027-03-07T14:00:00-05:00")).toBeNull();
   });
+});
+
+test.each([
+  ["during the day, right away", "2027-03-03T10:20:00-05:00", "2027-03-03T10:20:00-05:00"],
+  ["early in the morning, at nine", "2027-03-03T06:00:00-05:00", "2027-03-03T09:00:00-05:00"],
+  ["in the evening, the next morning", "2027-03-03T17:00:00-05:00", "2027-03-04T09:00:00-05:00"],
+  ["on Friday evening, Monday", "2027-03-05T18:00:00-05:00", "2027-03-08T09:00:00-05:00"],
+  ["over the night when clocks change", "2027-03-13T12:00:00-05:00", "2027-03-15T09:00:00-04:00"],
+])("when people next are at work: %s", (_what, now, next) => {
+  expect(nextWorkTime(new Date(now), ET)).toEqual(new Date(next));
 });
