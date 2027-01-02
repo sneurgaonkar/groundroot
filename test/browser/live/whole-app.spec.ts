@@ -154,7 +154,7 @@ test("an invited reader joins, and sees only what a reader may", async () => {
   await reader.getByLabel("Choose a password", { exact: true }).fill(READER.password);
   await reader.getByRole("button", { name: "Join" }).click();
   await expect(reader.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Settings"]);
+  await expect(reader.getByRole("navigation", { name: "Set up" }).getByRole("link")).toHaveText(["Automations", "Settings"]);
   // The server refuses too, not only the menu.
   expect(await reader.evaluate(async () => Promise.all(["/api/people", "/api/audit", "/api/backups", "/api/health", "/api/runs"].map(async (path) => (await fetch(path)).status)))).toEqual([403, 403, 403, 403, 403]);
 
